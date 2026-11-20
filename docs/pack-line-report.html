@@ -1,0 +1,631 @@
+<title>팩 조립 라인 개요</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one reading column (~880px) of numbered sections; diagrams break out to full column width inside scrollable frames. */
+:root {
+  --bg: #f3f5f6;
+  --surface: #ffffff;
+  --ink: #1b2328;
+  --muted: #5d6a72;
+  --line: #d3dade;
+  --belt: #3a454c;
+  --belt-hi: #56636b;
+  --accent: #0f7c8c;        /* station / robot teal */
+  --accent-soft: #d6eef1;
+  --cell: #c9d2d7;
+  --cell-pos: #e2a33b;      /* + terminal */
+  --strip: #8a6b3c;
+  --ok: #2f8a4c;
+  --ok-soft: #dcefe2;
+  --ng: #c2412d;
+  --ng-soft: #f6dfda;
+  --warn: #b7791f;
+  --warn-soft: #f6ead3;
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171a; --surface: #1a2125; --ink: #e4eaed; --muted: #94a2aa; --line: #2e383e;
+    --belt: #4a565d; --belt-hi: #66737a; --accent: #3bb3c3; --accent-soft: #163a40;
+    --cell: #5a666d; --cell-pos: #e8b04f; --strip: #c39a5b;
+    --ok: #5cc07a; --ok-soft: #173525; --ng: #ec6f5a; --ng-soft: #3d1f1a; --warn: #e0a548; --warn-soft: #3a2d15;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171a; --surface: #1a2125; --ink: #e4eaed; --muted: #94a2aa; --line: #2e383e;
+  --belt: #4a565d; --belt-hi: #66737a; --accent: #3bb3c3; --accent-soft: #163a40;
+  --cell: #5a666d; --cell-pos: #e8b04f; --strip: #c39a5b;
+  --ok: #5cc07a; --ok-soft: #173525; --ng: #ec6f5a; --ng-soft: #3d1f1a; --warn: #e0a548; --warn-soft: #3a2d15;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15.5px; line-height: 1.7; }
+.wrap { max-width: 920px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 72px; display: grid; gap: 56px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.3; margin: 0; }
+h1 { font-size: clamp(28px, 5vw, 40px); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 23px; font-weight: 700; display: flex; align-items: baseline; gap: 12px; }
+h2 .no { font-family: var(--font-mono); font-size: 14px; color: var(--accent); font-weight: 600; }
+h3 { font-size: 16.5px; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.mono { font-family: var(--font-mono); }
+section { display: grid; gap: 18px; min-width: 0; }
+header { display: grid; gap: 14px; }
+.lede { font-size: 17px; color: var(--muted); max-width: 62ch; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font-family: var(--font-mono); font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
+.chip.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.chip.ng { background: var(--ng-soft); color: var(--ng); border-color: transparent; }
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.chip.acc { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+.figure { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+.scroll { overflow-x: auto; }
+.scroll svg { display: block; min-width: 760px; width: 100%; height: auto; }
+.figure .cap { font-size: 13px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+/* svg tokens */
+svg text { font-family: var(--font-body); fill: var(--ink); }
+svg .t-mono { font-family: var(--font-mono); }
+svg .t-muted { fill: var(--muted); }
+svg .t-acc { fill: var(--accent); }
+svg .t-ok { fill: var(--ok); }
+svg .t-ng { fill: var(--ng); }
+svg .t-warn { fill: var(--warn); }
+svg .t-inv { fill: var(--surface); }
+svg .belt { fill: var(--belt); }
+svg .roller { stroke: var(--belt-hi); stroke-width: 1; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-acc { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-ok { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.5; }
+svg .box-ng { fill: var(--ng-soft); stroke: var(--ng); stroke-width: 1.5; }
+svg .box-warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+svg .robot { fill: var(--accent); }
+svg .robot-arm { stroke: var(--accent); stroke-width: 7; stroke-linecap: round; fill: none; }
+svg .flow { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+svg .flow-acc { stroke: var(--accent); stroke-width: 1.8; fill: none; }
+svg .flow-ok { stroke: var(--ok); stroke-width: 2; fill: none; }
+svg .flow-ng { stroke: var(--ng); stroke-width: 2; fill: none; }
+svg .flow-warn { stroke: var(--warn); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 6 5; }
+svg .fill-acc { fill: var(--accent); }
+svg .fill-ok { fill: var(--ok); }
+svg .fill-ng { fill: var(--ng); }
+svg .fill-warn { fill: var(--warn); }
+svg .fill-ink { fill: var(--ink); }
+svg .fill-muted { fill: var(--muted); }
+svg .fill-surface { fill: var(--surface); }
+svg .fill-bg { fill: var(--bg); }
+svg .stroke-line { stroke: var(--line); fill: none; }
+svg .cell { fill: var(--cell); stroke: var(--belt); stroke-width: 1.2; }
+svg .cell-pos { fill: var(--cell-pos); }
+svg .strip { fill: var(--strip); }
+svg .pallet { fill: var(--cell-pos); stroke: var(--strip); stroke-width: 1; }
+
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 720px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 720px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+.fact b { font-size: 19px; font-weight: 700; }
+.fact span { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+/* station steps */
+.steps { display: grid; gap: 10px; counter-reset: st; }
+.step { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 14px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.step .tag { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 6px; text-align: center; padding: 6px 0; }
+.step.cand .tag { color: var(--warn); background: var(--warn-soft); }
+.step h3 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.step p { font-size: 14.5px; color: var(--muted); margin-top: 4px; }
+.step ul { margin: 6px 0 0; padding-left: 18px; font-size: 14.5px; color: var(--muted); }
+
+/* pack viewer */
+.toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+.toggle button { font: 500 13.5px var(--font-body); padding: 6px 14px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.toggle button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+.toggle button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.packsvg svg { display: block; width: 100%; height: auto; max-width: 560px; margin: 0 auto; }
+.ngcard { display: grid; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.ngcard svg { width: 100%; height: auto; display: block; }
+.ngcard p { font-size: 14px; color: var(--muted); }
+
+/* table */
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 600px; font-size: 14px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-mono); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+
+/* data trace */
+.trace { display: grid; gap: 0; }
+.trace-row { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 16px; padding: 12px 0; border-top: 1px dashed var(--line); }
+.trace-row:first-child { border-top: 0; }
+.trace-row .who { font-family: var(--font-mono); font-size: 12.5px; color: var(--accent); font-weight: 600; padding-top: 3px; }
+.trace-row .fields { display: flex; flex-wrap: wrap; gap: 6px; }
+.field { font-family: var(--font-mono); font-size: 12.5px; padding: 3px 9px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); }
+@media (max-width: 520px) { .trace-row { grid-template-columns: 1fr; gap: 6px; } }
+
+/* questions */
+.qs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 720px) { .qs { grid-template-columns: 1fr; } }
+.q { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; }
+.q .area { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warn); }
+.q b { font-weight: 600; font-size: 14.5px; }
+.q span { font-size: 13.5px; color: var(--muted); line-height: 1.55; }
+footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 18px; }
+@media (prefers-reduced-motion: no-preference) {
+  .pulse { animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+}
+</style>
+
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">pack-production · 11/20 초안</div>
+  <h1>팩 조립 라인 개요</h1>
+  <p class="lede">전공정에서 등급별로 담겨 온 셀 박스를 받아, 실물 PLC·로봇 3대·비전으로 4셀 또는 6셀 팩을 조립하고 검사·분류하는 라인이다. 팀이 말로 공유하던 그림을 한 장으로 맞춰 두려는 문서다.</p>
+  <div class="meta">
+    <span class="chip acc">로봇 R1 · R2 · R3</span>
+    <span class="chip acc">QR 비전 3곳</span>
+    <span class="chip">팩 4셀 / 6셀</span>
+    <span class="chip">직렬 연결</span>
+    <span class="chip warn">노란색 = 아직 후보안</span>
+  </div>
+</header>
+
+<section>
+  <h2><span class="no">01</span>한눈에 보기</h2>
+  <div class="facts">
+    <div class="fact"><b>4 / 6 셀</b><span>팔레트 QR이 어느 팩인지 정한다</span></div>
+    <div class="fact"><b>직렬</b><span>+/− 번갈아 넣어 용접된 완성 팩을 흉내</span></div>
+    <div class="fact"><b>자석 뚜껑</b><span>R2가 덮는 동작이 용접·외함 공정을 대신</span></div>
+    <div class="fact"><b>NG 2단계</b><span>조립 비전(빈칸·방향) → 전압 검사</span></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">02</span>저장소 네 개의 관계</h2>
+  <p>이 저장소는 실물 라인 담당이다. 셀은 전공정(2A)에서 오고, 모든 이력은 battery-db에 모인다.</p>
+  <div class="figure">
+    <div class="scroll">
+      <svg viewBox="0 0 900 300" role="img" aria-label="저장소 관계도">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-ink"/></marker>
+          <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-acc"/></marker>
+        </defs>
+        <!-- dtwin-a -->
+        <rect x="20" y="40" width="210" height="96" rx="10" class="box"/>
+        <text x="40" y="70" class="t-mono t-muted" font-size="12">digital-twin-a</text>
+        <text x="40" y="96" font-size="17" font-weight="700">전공정 (2A)</text>
+        <text x="40" y="120" font-size="13" class="t-muted">셀 입고 · 검사 · A/B/C 등급</text>
+        <!-- cell box -->
+        <rect x="270" y="62" width="104" height="52" rx="6" class="box-warn"/>
+        <g transform="translate(284,74)">
+          <rect x="0" y="0" width="12" height="28" rx="3" class="cell"/><rect x="0" y="0" width="12" height="5" rx="2" class="cell-pos"/>
+          <rect x="16" y="0" width="12" height="28" rx="3" class="cell"/><rect x="16" y="0" width="12" height="5" rx="2" class="cell-pos"/>
+          <rect x="32" y="0" width="12" height="28" rx="3" class="cell"/><rect x="32" y="0" width="12" height="5" rx="2" class="cell-pos"/>
+          <rect x="48" y="0" width="12" height="28" rx="3" class="cell"/><rect x="48" y="0" width="12" height="5" rx="2" class="cell-pos"/>
+        </g>
+        <text x="322" y="134" text-anchor="middle" font-size="13" font-weight="600">셀 박스 + QR</text>
+        <line x1="230" y1="88" x2="266" y2="88" class="flow" marker-end="url(#arr)"/>
+        <line x1="374" y1="88" x2="436" y2="88" class="flow" marker-end="url(#arr)"/>
+        <!-- pack-production -->
+        <rect x="440" y="28" width="230" height="120" rx="10" class="box-acc" stroke-width="2.2"/>
+        <text x="460" y="58" class="t-mono t-acc" font-size="12">pack-production</text>
+        <text x="460" y="86" font-size="17" font-weight="700">실물 팩 조립 라인</text>
+        <text x="460" y="110" font-size="13" class="t-muted">PLC · R1/R2/R3 · 비전</text>
+        <text x="460" y="131" font-size="13" class="t-acc" font-weight="600">← 이 저장소</text>
+        <!-- dtwin-b -->
+        <rect x="710" y="40" width="170" height="96" rx="10" class="box"/>
+        <text x="728" y="70" class="t-mono t-muted" font-size="12">digital-twin-b</text>
+        <text x="728" y="96" font-size="17" font-weight="700">후공정 (2B)</text>
+        <text x="728" y="120" font-size="13" class="t-muted">팩 공정 디지털 트윈</text>
+        <line x1="670" y1="88" x2="706" y2="88" class="flow dash"/>
+        <!-- db -->
+        <g transform="translate(330,206)">
+          <ellipse cx="120" cy="12" rx="120" ry="12" class="box"/>
+          <path d="M0,12 v46 a120,12 0 0 0 240,0 v-46" class="box"/>
+          <ellipse cx="120" cy="12" rx="120" ry="12" class="box"/>
+          <text x="120" y="44" text-anchor="middle" class="t-mono" font-size="13" font-weight="600">battery-db</text>
+          <text x="120" y="64" text-anchor="middle" font-size="12" class="t-muted">셀 · 팩 · 주문 이력 공통 DB</text>
+        </g>
+        <path d="M125,136 C125,190 250,236 326,236" class="flow-acc dash" marker-end="url(#arrA)"/>
+        <line x1="555" y1="148" x2="510" y2="202" class="flow-acc dash" marker-end="url(#arrA)"/>
+        <path d="M795,136 C795,190 660,236 574,236" class="flow-acc dash" marker-end="url(#arrA)"/>
+        <text x="20" y="290" font-size="12" class="t-muted">실선 = 물건 흐름, 점선(청록) = 데이터 기록, 회색 점선 = 짝을 이루는 공정</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">03</span>라인 배치</h2>
+  <p>컨베이어 하나를 따라 팔레트가 흐르고, 로봇 세 대가 순서대로 작업한다. 아래는 위에서 내려다본 개념도다. 실제 치수와 간격은 아직 정하지 않았다.</p>
+  <div class="figure">
+    <div class="scroll">
+      <svg viewBox="0 0 1000 470" role="img" aria-label="라인 배치 개념도">
+        <defs>
+          <marker id="arrK" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-ink"/></marker>
+          <marker id="arrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-ok"/></marker>
+          <marker id="arrN" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-ng"/></marker>
+          <marker id="arrW" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-warn"/></marker>
+          <marker id="arrC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-acc"/></marker>
+          <pattern id="rollers" width="14" height="44" patternUnits="userSpaceOnUse"><rect width="14" height="44" class="belt"/><line x1="7" y1="2" x2="7" y2="42" class="roller"/></pattern>
+          <g id="cam"><rect x="-13" y="-10" width="26" height="20" rx="4" class="fill-ink"/><circle cx="0" cy="0" r="5.5" class="fill-surface"/><circle cx="0" cy="0" r="2.5" class="fill-acc"/></g>
+          <g id="pal"><rect x="-22" y="-14" width="44" height="28" rx="3" class="pallet"/><rect x="-18" y="-10" width="9" height="9" class="fill-ink"/><rect x="-16.5" y="-8.5" width="2.5" height="2.5" class="fill-surface"/><rect x="-12.5" y="-4.5" width="2.5" height="2.5" class="fill-surface"/></g>
+        </defs>
+
+        <!-- order chain -->
+        <rect x="20" y="20" width="118" height="44" rx="8" class="box-warn"/>
+        <text x="79" y="40" text-anchor="middle" font-size="13" font-weight="600">모바일 주문</text>
+        <text x="79" y="56" text-anchor="middle" font-size="11" class="t-muted">웹 UI (후보)</text>
+        <line x1="138" y1="42" x2="166" y2="42" class="flow-warn dash" marker-end="url(#arrW)"/>
+        <rect x="170" y="20" width="90" height="44" rx="8" class="box"/>
+        <text x="215" y="40" text-anchor="middle" font-size="13" font-weight="600">MES</text>
+        <text x="215" y="56" text-anchor="middle" font-size="11" class="t-muted">작업 지시</text>
+        <path d="M215,64 L215,92 L82,92 L82,118" class="flow" marker-end="url(#arrK)"/>
+
+        <!-- operator -->
+        <circle cx="62" cy="132" r="10" class="fill-muted"/>
+        <path d="M46,168 q16,-26 32,0 z" class="fill-muted"/>
+        <text x="62" y="186" text-anchor="middle" font-size="12" class="t-muted">작업자</text>
+
+        <!-- belt main -->
+        <rect x="30" y="218" width="910" height="44" rx="4" fill="url(#rollers)"/>
+        <path d="M948,240 l-14,-8 v16 z" class="fill-ink"/>
+        <text x="944" y="282" text-anchor="end" font-size="11" class="t-muted t-mono">흐름 →</text>
+
+        <!-- pallets on belt -->
+        <use href="#pal" x="80" y="240"/>
+        <use href="#pal" x="300" y="240"/>
+        <use href="#pal" x="660" y="240"/>
+
+        <!-- station markers -->
+        <!-- 1 input -->
+        <text x="80" y="300" text-anchor="middle" font-size="13" font-weight="700">① 투입</text>
+        <text x="80" y="316" text-anchor="middle" font-size="11" class="t-muted">팔레트 + QR</text>
+
+        <!-- 2 QR vision -->
+        <use href="#cam" x="180" y="190"/>
+        <path d="M172,200 L164,218 M188,200 L196,218" class="stroke-line" stroke-width="1.4" style="stroke: var(--accent)"/>
+        <text x="180" y="300" text-anchor="middle" font-size="13" font-weight="700">② QR 비전</text>
+        <text x="180" y="316" text-anchor="middle" font-size="11" class="t-muted">팔레트·셀 박스 ID</text>
+
+        <!-- cell boxes + R1 -->
+        <rect x="238" y="78" width="66" height="50" rx="5" class="box"/>
+        <text x="271" y="100" text-anchor="middle" font-size="18" font-weight="700" class="t-warn">+↑</text>
+        <text x="271" y="119" text-anchor="middle" font-size="10.5" class="t-muted">셀 박스 A</text>
+        <rect x="336" y="78" width="66" height="50" rx="5" class="box"/>
+        <text x="369" y="100" text-anchor="middle" font-size="18" font-weight="700" class="t-muted">−↓</text>
+        <text x="369" y="119" text-anchor="middle" font-size="10.5" class="t-muted">셀 박스 B</text>
+        <use href="#cam" x="320" y="62"/>
+        <text x="320" y="44" text-anchor="middle" font-size="10.5" class="t-muted">셀 QR</text>
+        <circle cx="320" cy="170" r="18" class="robot"/>
+        <text x="320" y="175" text-anchor="middle" font-size="13" font-weight="700" class="t-inv">R1</text>
+        <path d="M320,170 L290,130" class="robot-arm"/>
+        <rect x="272" y="216" width="8" height="48" rx="2" class="fill-ng"/>
+        <text x="276" y="210" text-anchor="middle" font-size="10" class="t-ng" font-weight="600">스토퍼</text>
+        <text x="320" y="300" text-anchor="middle" font-size="13" font-weight="700">③ R1 셀 삽입</text>
+        <text x="320" y="316" text-anchor="middle" font-size="11" class="t-muted">레시피대로 +/− 번갈아</text>
+
+        <!-- 4 assembly vision -->
+        <use href="#cam" x="450" y="190"/>
+        <path d="M442,200 L434,218 M458,200 L466,218" style="stroke: var(--accent)" stroke-width="1.4"/>
+        <text x="450" y="300" text-anchor="middle" font-size="13" font-weight="700">④ 조립 비전</text>
+        <text x="450" y="316" text-anchor="middle" font-size="11" class="t-muted">빈칸 · 방향 확인</text>
+
+        <!-- 5 R2 + lids -->
+        <rect x="520" y="82" width="64" height="42" rx="5" class="box"/>
+        <rect x="528" y="90" width="48" height="8" rx="2" class="fill-muted"/>
+        <rect x="528" y="102" width="48" height="8" rx="2" class="fill-muted"/>
+        <text x="552" y="76" text-anchor="middle" font-size="10.5" class="t-muted">자석 뚜껑</text>
+        <circle cx="575" cy="170" r="18" class="robot"/>
+        <text x="575" y="175" text-anchor="middle" font-size="13" font-weight="700" class="t-inv">R2</text>
+        <path d="M575,170 L556,128" class="robot-arm"/>
+        <text x="575" y="300" text-anchor="middle" font-size="13" font-weight="700">⑤ R2 뚜껑</text>
+        <text x="575" y="316" text-anchor="middle" font-size="11" class="t-muted">용접 흉내</text>
+
+        <!-- 6 voltage test A (top probe) -->
+        <rect x="644" y="168" width="34" height="22" rx="4" class="box-warn"/>
+        <line x1="652" y1="190" x2="652" y2="222" style="stroke: var(--warn)" stroke-width="2.5"/>
+        <line x1="670" y1="190" x2="670" y2="222" style="stroke: var(--warn)" stroke-width="2.5"/>
+        <text x="661" y="160" text-anchor="middle" font-size="11" class="t-warn" font-weight="600">안 A 프로브</text>
+        <!-- option B rig -->
+        <rect x="560" y="372" width="120" height="58" rx="6" class="box-warn"/>
+        <text x="620" y="396" text-anchor="middle" font-size="12" font-weight="600">안 B 측정 지그</text>
+        <text x="620" y="414" text-anchor="middle" font-size="10.5" class="t-muted">3D 프린트 + 아두이노</text>
+        <path d="M585,188 C620,250 620,330 612,368" class="flow-warn dash" marker-end="url(#arrW)"/>
+        <text x="661" y="300" text-anchor="middle" font-size="13" font-weight="700">⑥ 전압 검사</text>
+        <text x="661" y="316" text-anchor="middle" font-size="11" class="t-muted">팩 OK / NG</text>
+
+        <!-- R3 + bins -->
+        <circle cx="830" cy="170" r="18" class="robot"/>
+        <text x="830" y="175" text-anchor="middle" font-size="13" font-weight="700" class="t-inv">R3</text>
+        <rect x="770" y="58" width="80" height="54" rx="6" class="box-ok"/>
+        <text x="810" y="82" text-anchor="middle" font-size="14" font-weight="700" class="t-ok">양품</text>
+        <text x="810" y="100" text-anchor="middle" font-size="10.5" class="t-muted">출하 위치</text>
+        <rect x="870" y="58" width="80" height="54" rx="6" class="box-ng"/>
+        <text x="910" y="82" text-anchor="middle" font-size="14" font-weight="700" class="t-ng">NG</text>
+        <text x="910" y="100" text-anchor="middle" font-size="10.5" class="t-muted">재작업 불가</text>
+        <path d="M824,154 L812,116" class="flow-ok" marker-end="url(#arrO)"/>
+        <path d="M842,156 L890,116" class="flow-ng" marker-end="url(#arrN)"/>
+        <text x="830" y="300" text-anchor="middle" font-size="13" font-weight="700">⑦ R3 분류</text>
+        <text x="830" y="316" text-anchor="middle" font-size="11" class="t-muted">판정대로 놓기</text>
+
+        <!-- rework loops -->
+        <path d="M830,262 L830,350 L330,350 L330,266" class="flow-ng dash" marker-end="url(#arrN)"/>
+        <text x="740" y="344" font-size="11.5" class="t-ng" font-weight="600">재작업: 컨베이어로 되돌림 (후보)</text>
+        <path d="M450,262 L450,334 L346,334 L346,266" class="flow-warn dash" marker-end="url(#arrW)"/>
+        <text x="398" y="328" text-anchor="middle" font-size="10.5" class="t-warn">빈칸 재삽입?</text>
+
+        <text x="30" y="456" font-size="12" class="t-muted">청록 원 = 로봇, 카메라 = QR 비전, 빨간 막대 = 스토퍼, 노란색 = 후보안</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">04</span>팩 구조</h2>
+  <p>셀은 직렬로 연결된다. 이웃한 셀을 뒤집어 넣으면 한 셀의 +와 다음 셀의 −가 같은 쪽에 오므로, 위·아래를 번갈아 짧은 연결판으로 이을 수 있다. 실제 팩의 용접 스트립 배치를 그대로 흉내 낸 것이다. R1이 셀 박스 두 개에서 번갈아 꺼내는 이유가 이것이다.</p>
+  <div class="figure">
+    <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between">
+      <div class="toggle" role="group" aria-label="팩 종류">
+        <button type="button" id="btn4" aria-pressed="true">4셀 팩</button>
+        <button type="button" id="btn6" aria-pressed="false">6셀 팩</button>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--cell-pos)"></i>+ 단자</span>
+        <span><i style="background:var(--strip)"></i>연결판 (용접 흉내)</span>
+        <span><i style="background:var(--accent)"></i>전류 경로</span>
+      </div>
+    </div>
+    <div class="packsvg" id="packView"></div>
+    <div class="cap" id="packCap"></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">05</span>스테이션별 동작</h2>
+  <div class="steps">
+    <div class="step cand"><div class="tag">0</div><div><h3>주문 <span class="chip warn">후보</span></h3><p>고객이 모바일 웹 UI로 주문하면 MES 작업이 생기는 흐름. 이번 과정 범위에 넣을지는 미정이다.</p></div></div>
+    <div class="step"><div class="tag">1</div><div><h3>투입</h3><p>작업자가 MES 지시를 보고 첫 컨베이어에 하우징 팔레트를 올린다. 팔레트마다 QR이 붙어 있다.</p></div></div>
+    <div class="step"><div class="tag">2</div><div><h3>QR 비전</h3><ul><li>팔레트 QR → 팔레트·팩 ID, 4셀/6셀 구분</li><li>셀 박스 QR → 이 작업에 쓸 수 있는 셀인지 확인 (전공정에서 온 박스)</li></ul></div></div>
+    <div class="step"><div class="tag">3</div><div><h3>R1 셀 삽입</h3><p>R1 앞 스토퍼가 팔레트를 세운다. 팔레트 QR로 레시피를 고르고, 정해진 +/− 배치대로 셀 박스 두 개에서 픽앤플레이스한다.</p></div></div>
+    <div class="step"><div class="tag">4</div><div><h3>조립 비전</h3><p>삽입이 끝난 팩을 찍어 OK/NG를 가린다. 빈 자리(셀 낙하)와 방향 틀림 두 가지를 본다. 처리 방법은 06 판정 규칙 참고.</p></div></div>
+    <div class="step"><div class="tag">5</div><div><h3>R2 뚜껑</h3><p>OK 팩에만 자석 뚜껑을 덮는다. 실제 라인의 용접·외함 공정을 대신하는 동작이다.</p></div></div>
+    <div class="step cand"><div class="tag">6</div><div><h3>전압 검사 <span class="chip warn">안 A / 안 B</span></h3><p>팩 전체 전압으로 OK/NG를 정한다. 방식은 07에서 비교한다.</p></div></div>
+    <div class="step"><div class="tag">7</div><div><h3>R3 분류</h3><p>판정을 받아 양품/NG 위치로 놓는다. 재작업 가능한 NG는 다시 컨베이어에 올려 재작업 단계로 보낸다.</p></div></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">06</span>판정 규칙</h2>
+  <p>NG는 조립 직후와 뚜껑 이후 두 번 걸러진다. 핵심은 <b>빈칸은 라인에서 고칠 수 있지만 방향 틀림은 못 고친다</b>는 점이다. 방향 오류는 셀 박스 단계에서 이미 들어온 문제라서 같은 박스에서 다시 집어도 해결되지 않는다.</p>
+  <div class="grid3">
+    <div class="ngcard"><span class="chip ok" style="justify-self:start">OK</span><div id="ngOk"></div><p>레시피 배치와 일치. R2로 진행.</p></div>
+    <div class="ngcard"><span class="chip warn" style="justify-self:start">NG · 재작업 가능</span><div id="ngEmpty"></div><p>3번 자리 비어 있음 (집다가 떨어뜨림). 셀만 다시 넣으면 된다.</p></div>
+    <div class="ngcard"><span class="chip ng" style="justify-self:start">NG · 재작업 불가</span><div id="ngFlip"></div><p>2번 셀이 뒤집혀 있음. 셀 박스에서 들어온 오류라 라인에서 고치지 않는다.</p></div>
+  </div>
+  <div class="figure">
+    <div class="scroll">
+      <svg viewBox="0 0 900 330" role="img" aria-label="판정 흐름도">
+        <defs>
+          <marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-ink"/></marker>
+          <marker id="fo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-ok"/></marker>
+          <marker id="fn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-ng"/></marker>
+          <marker id="fw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fill-warn"/></marker>
+        </defs>
+        <rect x="20" y="130" width="120" height="50" rx="8" class="box-acc"/>
+        <text x="80" y="160" text-anchor="middle" font-size="14" font-weight="600">R1 삽입 끝</text>
+        <line x1="140" y1="155" x2="186" y2="155" class="flow" marker-end="url(#fa)"/>
+        <polygon points="250,105 320,155 250,205 180,155" class="box"/>
+        <text x="250" y="151" text-anchor="middle" font-size="13" font-weight="600">빈 자리</text>
+        <text x="250" y="168" text-anchor="middle" font-size="13" font-weight="600">있음?</text>
+        <path d="M250,105 L250,50 L330,50" class="flow-warn" marker-end="url(#fw)"/>
+        <text x="258" y="80" font-size="12" class="t-warn" font-weight="600">예</text>
+        <rect x="334" y="26" width="160" height="48" rx="8" class="box-warn"/>
+        <text x="414" y="47" text-anchor="middle" font-size="13" font-weight="600">NG · 재작업</text>
+        <text x="414" y="64" text-anchor="middle" font-size="11" class="t-muted">셀 재삽입 후 다시 비전</text>
+        <path d="M320,155 L366,155" class="flow" marker-end="url(#fa)"/>
+        <text x="332" y="148" font-size="12" class="t-muted">아니오</text>
+        <polygon points="430,105 500,155 430,205 360,155" class="box"/>
+        <text x="430" y="151" text-anchor="middle" font-size="13" font-weight="600">방향</text>
+        <text x="430" y="168" text-anchor="middle" font-size="13" font-weight="600">틀림?</text>
+        <path d="M430,205 L430,270 L760,270" class="flow-ng" marker-end="url(#fn)"/>
+        <text x="438" y="240" font-size="12" class="t-ng" font-weight="600">예</text>
+        <line x1="500" y1="155" x2="540" y2="155" class="flow" marker-end="url(#fa)"/>
+        <rect x="544" y="130" width="96" height="50" rx="8" class="box-acc"/>
+        <text x="592" y="152" text-anchor="middle" font-size="13" font-weight="600">R2 뚜껑</text>
+        <text x="592" y="169" text-anchor="middle" font-size="11" class="t-muted">→ 전압 검사</text>
+        <line x1="640" y1="155" x2="666" y2="155" class="flow" marker-end="url(#fa)"/>
+        <polygon points="720,115 774,155 720,195 666,155" class="box"/>
+        <text x="720" y="151" text-anchor="middle" font-size="12.5" font-weight="600">전압</text>
+        <text x="720" y="167" text-anchor="middle" font-size="12.5" font-weight="600">기준 안?</text>
+        <path d="M774,155 L790,155 L790,60 L800,60" class="flow-ok" marker-end="url(#fo)"/>
+        <text x="796" y="110" font-size="12" class="t-ok" font-weight="600">예</text>
+        <rect x="804" y="36" width="80" height="48" rx="8" class="box-ok"/>
+        <text x="844" y="58" text-anchor="middle" font-size="13" font-weight="700" class="t-ok">양품</text>
+        <text x="844" y="74" text-anchor="middle" font-size="11" class="t-muted">R3</text>
+        <path d="M720,195 L720,240 L800,240 L800,250" class="flow-ng" marker-end="url(#fn)"/>
+        <text x="728" y="226" font-size="12" class="t-ng" font-weight="600">아니오</text>
+        <rect x="764" y="252" width="120" height="48" rx="8" class="box-ng"/>
+        <text x="824" y="274" text-anchor="middle" font-size="13" font-weight="700" class="t-ng">NG</text>
+        <text x="824" y="290" text-anchor="middle" font-size="11" class="t-muted">R3 · 폐기 또는 재작업?</text>
+        <path d="M414,74 L414,96 L80,96 L80,126" class="flow-warn dash" marker-end="url(#fw)"/>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">07</span>전압 검사 두 가지 안</h2>
+  <div class="grid2">
+    <div class="figure">
+      <div style="display:flex; gap:8px; align-items:center"><span class="chip warn">안 A</span><h3>라인 위에서 프로브</h3></div>
+      <svg viewBox="0 0 360 200" role="img" aria-label="안 A: 라인 위 프로브" style="width:100%;height:auto">
+        <rect x="10" y="150" width="340" height="30" rx="3" class="belt"/>
+        <rect x="120" y="108" width="120" height="42" rx="4" class="fill-muted"/>
+        <rect x="126" y="102" width="108" height="8" rx="2" class="fill-ink"/>
+        <rect x="140" y="20" width="80" height="30" rx="5" class="box-warn"/>
+        <text x="180" y="40" text-anchor="middle" font-size="12" font-weight="600">상하 실린더</text>
+        <line x1="160" y1="50" x2="160" y2="96" style="stroke: var(--warn)" stroke-width="3"/>
+        <line x1="200" y1="50" x2="200" y2="96" style="stroke: var(--warn)" stroke-width="3"/>
+        <circle cx="160" cy="98" r="3.5" class="fill-warn"/><circle cx="200" cy="98" r="3.5" class="fill-warn"/>
+        <path d="M70,165 h40" class="flow" stroke-width="2"/><path d="M110,165 l-8,-5 v10 z" class="fill-ink"/>
+        <text x="180" y="196" text-anchor="middle" font-size="11" class="t-muted">팔레트가 멈추면 위에서 내려와 측정</text>
+      </svg>
+      <ul style="margin:0; padding-left:18px; font-size:14px; color:var(--muted)">
+        <li>로봇 이동 없음, 사이클이 짧음</li>
+        <li>뚜껑에 측정용 접점(구멍·패드)이 필요</li>
+        <li>스토퍼 하나 더, 상하 기구 필요</li>
+      </ul>
+    </div>
+    <div class="figure">
+      <div style="display:flex; gap:8px; align-items:center"><span class="chip warn">안 B</span><h3>R2가 측정 지그로 옮김</h3></div>
+      <svg viewBox="0 0 360 200" role="img" aria-label="안 B: 측정 지그" style="width:100%;height:auto">
+        <rect x="10" y="150" width="200" height="30" rx="3" class="belt"/>
+        <circle cx="110" cy="70" r="20" class="robot"/>
+        <text x="110" y="75" text-anchor="middle" font-size="13" font-weight="700" class="t-inv">R2</text>
+        <path d="M128,64 Q190,30 240,74" class="flow-warn dash" fill="none"/>
+        <path d="M240,74 l-2,-10 l-7,7 z" class="fill-warn"/>
+        <rect x="222" y="86" width="120" height="64" rx="6" class="box-warn"/>
+        <rect x="244" y="96" width="76" height="26" rx="3" class="fill-muted"/>
+        <rect x="236" y="130" width="40" height="14" rx="2" class="fill-acc"/>
+        <text x="256" y="141" text-anchor="middle" font-size="8.5" class="t-inv t-mono">MCU</text>
+        <path d="M282,137 q14,0 18,-15 M300,137 q10,0 14,-15" style="stroke: var(--strip)" stroke-width="1.6" fill="none"/>
+        <text x="282" y="172" text-anchor="middle" font-size="11" class="t-muted">3D 프린트 지그 + 배선 + 아두이노</text>
+      </svg>
+      <ul style="margin:0; padding-left:18px; font-size:14px; color:var(--muted)">
+        <li>측정 회로를 자유롭게 구성, 안정적인 접촉</li>
+        <li>R2 작업이 늘어남 (뚜껑 + 이송 + 복귀)</li>
+        <li>아두이노 → PLC/DB 연결 방법 정해야 함</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">08</span>팩 하나에 남는 기록</h2>
+  <p>스테이션을 지날 때마다 팩 ID에 값이 붙는다. 필드 이름은 예시이고 스키마는 battery-db에서 정한다.</p>
+  <div class="figure">
+    <div class="trace">
+      <div class="trace-row"><div class="who">MES / 투입</div><div class="fields"><span class="field">order_id</span><span class="field">job_id</span><span class="field">pallet_id</span><span class="field">pack_type = 4 | 6</span></div></div>
+      <div class="trace-row"><div class="who">② QR 비전</div><div class="fields"><span class="field">pack_id</span><span class="field">cell_box_id[]</span><span class="field">box_ok</span></div></div>
+      <div class="trace-row"><div class="who">③ R1</div><div class="fields"><span class="field">slot → cell_id</span><span class="field">slot → 방향 (+/−)</span><span class="field">recipe_id</span></div></div>
+      <div class="trace-row"><div class="who">④ 조립 비전</div><div class="fields"><span class="field">vision_result</span><span class="field">ng_reason = empty | flipped</span><span class="field">ng_slot</span></div></div>
+      <div class="trace-row"><div class="who">⑥ 전압 검사</div><div class="fields"><span class="field">pack_voltage_mV</span><span class="field">voltage_result</span></div></div>
+      <div class="trace-row"><div class="who">⑦ R3</div><div class="fields"><span class="field">final_result</span><span class="field">destination</span><span class="field">rework_count</span><span class="field">timestamps</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">09</span>정해야 할 것</h2>
+  <div class="qs">
+    <div class="q"><span class="area">팩</span><b>4셀/6셀 레시피</b><span>슬롯 위치와 +/− 배치, 팔레트 하우징 모양</span></div>
+    <div class="q"><span class="area">셀 공급</span><b>셀 박스 두 개의 의미</b><span>방향별 박스인지, 2A 포장(박스당 4셀)과 어떻게 맞출지</span></div>
+    <div class="q"><span class="area">비전</span><b>셀 QR 단위</b><span>셀마다 QR인지 박스 단위인지</span></div>
+    <div class="q"><span class="area">비전</span><b>방향 구분 방법</b><span>QR, 색 표시, 단자 모양 중 무엇으로 볼지</span></div>
+    <div class="q"><span class="area">재작업</span><b>빈칸 재작업 경로</b><span>R1으로 되돌려 다시 넣는지, 별도 위치인지</span></div>
+    <div class="q"><span class="area">검사</span><b>전압 검사 안 A / 안 B</b><span>선택과 판정 기준값</span></div>
+    <div class="q"><span class="area">분류</span><b>전압 NG 처리</b><span>재작업으로 보낼지 폐기할지, R3 NG 위치를 조립 NG와 나눌지</span></div>
+    <div class="q"><span class="area">범위</span><b>주문 웹 UI와 MES</b><span>이번 과정에 넣는지, 넣으면 어디까지인지</span></div>
+    <div class="q"><span class="area">제어</span><b>PLC·로봇·비전 연결</b><span>PLC 기종과 통신, 디바이스 대역(로봇 프로젝트 0~1999) 세부 분할</span></div>
+    <div class="q"><span class="area">연계</span><b>digital-twin-b와의 관계</b><span>후공정 트윈이 이 라인을 그대로 따라 만드는지</span></div>
+  </div>
+</section>
+
+<footer>pack-production/docs · 원문 메모는 <span class="mono">docs/process.md</span>. 그림은 개념도이며 치수·배치는 확정 전.</footer>
+</div>
+
+<script>
+(function () {
+  const W = 46, GAP = 18, H = 128, NUB = 9;
+
+  // orient: +1 = + up, -1 = + down. state per slot: 'ok' | 'empty' | 'flip'
+  function packSVG(n, opts) {
+    opts = opts || {};
+    const states = opts.states || [];
+    const small = !!opts.small;
+    const padX = 36, top = 46;
+    const width = padX * 2 + n * W + (n - 1) * GAP;
+    const height = top + H + 70;
+    const x = i => padX + i * (W + GAP);
+    let s = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="' + n + '셀 팩">';
+    // enclosure
+    s += '<rect x="' + (padX - 16) + '" y="' + (top - 22) + '" width="' + (width - 2 * padX + 32) + '" height="' + (H + 44) + '" rx="10" class="box" stroke-dasharray="' + (small ? '0' : '5 4') + '"/>';
+    for (let i = 0; i < n; i++) {
+      const st = states[i] || 'ok';
+      const want = i % 2 === 0 ? 1 : -1;
+      const orient = st === 'flip' ? -want : want;
+      const cx = x(i);
+      if (st === 'empty') {
+        s += '<rect x="' + cx + '" y="' + top + '" width="' + W + '" height="' + H + '" rx="8" fill="none" style="stroke: var(--warn)" stroke-width="2" stroke-dasharray="5 4"/>';
+        s += '<text x="' + (cx + W / 2) + '" y="' + (top + H / 2 + 5) + '" text-anchor="middle" font-size="15" font-weight="700" class="t-warn">?</text>';
+      } else {
+        const hi = st === 'flip' ? ' style="stroke: var(--ng)" stroke-width="2.5"' : '';
+        s += '<rect x="' + cx + '" y="' + top + '" width="' + W + '" height="' + H + '" rx="8" class="cell"' + hi + '/>';
+        const ny = orient === 1 ? top : top + H - NUB;
+        s += '<rect x="' + (cx + 4) + '" y="' + ny + '" width="' + (W - 8) + '" height="' + NUB + '" rx="3" class="cell-pos"/>';
+        s += '<text x="' + (cx + W / 2) + '" y="' + (top + 30) + '" text-anchor="middle" font-size="17" font-weight="700"' + (st === 'flip' ? ' class="t-ng"' : '') + '>' + (orient === 1 ? '+' : '−') + '</text>';
+        s += '<text x="' + (cx + W / 2) + '" y="' + (top + H - 18) + '" text-anchor="middle" font-size="17" font-weight="700"' + (st === 'flip' ? ' class="t-ng"' : '') + '>' + (orient === 1 ? '−' : '+') + '</text>';
+      }
+      s += '<text x="' + (cx + W / 2) + '" y="' + (top + H / 2 + 5) + '" text-anchor="middle" font-size="11" class="t-mono t-muted">' + (st === 'empty' ? '' : (i + 1)) + '</text>';
+    }
+    // strips: top joins (0-1, 2-3, ...), bottom joins (1-2, 3-4, ...)
+    for (let i = 0; i < n - 1; i++) {
+      const isTop = i % 2 === 0;
+      const y = isTop ? top - 7 : top + H + 1;
+      s += '<rect x="' + (x(i) + 8) + '" y="' + y + '" width="' + (W + GAP + W - 16) + '" height="6" rx="2" class="strip"/>';
+    }
+    if (!small) {
+      // pack terminals on bottom of cell 1 (−) and cell n (+)
+      const by = top + H + 22;
+      s += '<line x1="' + (x(0) + W / 2) + '" y1="' + (top + H) + '" x2="' + (x(0) + W / 2) + '" y2="' + (by + 10) + '" style="stroke: var(--ink)" stroke-width="2"/>';
+      s += '<line x1="' + (x(n - 1) + W / 2) + '" y1="' + (top + H) + '" x2="' + (x(n - 1) + W / 2) + '" y2="' + (by + 10) + '" style="stroke: var(--ink)" stroke-width="2"/>';
+      s += '<text x="' + (x(0) + W / 2) + '" y="' + (by + 30) + '" text-anchor="middle" font-size="13" font-weight="700">팩 −</text>';
+      s += '<text x="' + (x(n - 1) + W / 2) + '" y="' + (by + 30) + '" text-anchor="middle" font-size="13" font-weight="700" class="t-warn">팩 +</text>';
+      // current path zigzag
+      let d = 'M' + (x(0) + W / 2) + ',' + (top + H - 4);
+      for (let i = 0; i < n; i++) {
+        const goingUp = i % 2 === 0;
+        const cx = x(i) + W / 2 + (goingUp ? -10 : 10);
+        d += ' L' + cx + ',' + (goingUp ? top + H - 4 : top + 4);
+        d += ' L' + cx + ',' + (goingUp ? top + 4 : top + H - 4);
+        if (i < n - 1) {
+          const nx = x(i + 1) + W / 2 + (goingUp ? 10 : -10);
+          d += ' L' + nx + ',' + (goingUp ? top + 4 : top + H - 4);
+        }
+      }
+      s += '<path d="' + d + '" fill="none" style="stroke: var(--accent)" stroke-width="2" stroke-linejoin="round" class="pulse" opacity=".85"/>';
+      s += '<text x="' + (width / 2) + '" y="' + (top - 30) + '" text-anchor="middle" font-size="12" class="t-muted">자석 외함 (뚜껑은 R2가 덮음)</text>';
+    }
+    return s + '</svg>';
+  }
+
+  const view = document.getElementById('packView');
+  const cap = document.getElementById('packCap');
+  const b4 = document.getElementById('btn4'), b6 = document.getElementById('btn6');
+  function show(n) {
+    view.innerHTML = packSVG(n);
+    b4.setAttribute('aria-pressed', n === 4);
+    b6.setAttribute('aria-pressed', n === 6);
+    cap.textContent = n + '셀 직렬: 홀수 번째 셀은 + 위, 짝수 번째 셀은 + 아래. 위쪽 연결판 ' + Math.ceil((n - 1) / 2) + '개, 아래쪽 ' + Math.floor((n - 1) / 2) + '개, 팩 단자는 1번과 ' + n + '번 셀 아래쪽. 팩 전압 = 셀 전압 × ' + n + ' (예: 3.7 V 셀이면 ' + (3.7 * n).toFixed(1) + ' V).';
+  }
+  b4.addEventListener('click', () => show(4));
+  b6.addEventListener('click', () => show(6));
+  show(4);
+
+  document.getElementById('ngOk').innerHTML = packSVG(4, { small: true });
+  document.getElementById('ngEmpty').innerHTML = packSVG(4, { small: true, states: ['ok', 'ok', 'empty', 'ok'] });
+  document.getElementById('ngFlip').innerHTML = packSVG(4, { small: true, states: ['ok', 'flip', 'ok', 'ok'] });
+})();
+</script>
