@@ -66,7 +66,7 @@ for s, (x, y) in b.SLOTS.items():
     items.append((moved(w5201 if up else s5223, x, y, b.PLATE_T - b.SQ_DEPTH + GAP * 0.45, rz=P.TAB_DIR[s]), NI, 1))
 for x, y in b.CORNERS:
     items.append((moved(mag, x, y, b.PLATE_T + b.BODY_H + GAP * 1.6), NI, 1))
-draw(ax, items, "분해 조립도 (v4)", elev=16, azim=-60)
+draw(ax, items, f"분해 조립도 ({b.VERSION})", elev=16, azim=-60)
 
 cards = [
     (lid.rotate((0, 0, 0), (1, 0, 0), 180), "#a9bccd", "01 뚜껑 (밑면)"), (lid, "#a9bccd", "01 뚜껑 (윗면)"),

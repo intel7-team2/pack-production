@@ -1,4 +1,4 @@
-﻿"""부품별 2D 치수 도면 (현재 battery_pack.py 기준)
+"""부품별 2D 치수 도면 (현재 battery_pack.py 기준)
 출력: out/2D도면/
   배터리팩_2D도면.pdf   : 1 하단 판 · 2 본체 · 3 뚜껑 · 4 조립 (A3 가로)
   각 시트 PNG
@@ -114,7 +114,7 @@ def sheet(no, name, part, notes):
     rows = [("도면명", f"배터리 카트리지 4S 하우징 — {name}"), ("부품", part),
             ("재질 / 출력", "PLA / 신도리코 3DWOX DP200 (노즐 0.4)"),
             ("단위 · 척도", "mm · 임의 척도 (치수 기준, 1:1 아님)"),
-            ("버전 · 일자", f"v4 · {TODAY}   시트 {no}/4")]
+            ("버전 · 일자", f"{b.VERSION} · {TODAY}   시트 {no}/4")]
     for i, (k, v) in enumerate(rows):
         y = 1 - (i + 0.5) / len(rows)
         tb.plot([0, 1], [1 - (i + 1) / len(rows)] * 2, color="k", lw=0.5)
@@ -196,8 +196,8 @@ def sheet_body(pdf):
     H, O, h, Dh = b.BODY_H, b.OUTER, b.h, b.HOLE_D
     Dm, Hm = b.MAG_D + b.MAG_CLR, b.MAG_H + 0.1
     notes = ["주기",
-             f"1. 셀 관통 구멍 4-Ø{Dh:.1f} (18650 Ø{b.CELL_D} + 공차 {b.CELL_CLR})",
-             f"   셀 사이 벽 {b.WALL:.1f}",
+             f"1. 셀 관통 구멍 4-Ø{Dh:.1f} = 18650 최대 Ø{b.CELL_D} + 끼움 여유 {b.FIT_CLR} + 출력 보정 {b.PRINT_COMP}",
+             f"   (공칭 셀 Ø{b.CELL_D_NOM} 과 틈 {Dh - b.CELL_D_NOM:.1f}), 윗면 입구 모따기 C{b.HOLE_CHAMFER}, 셀 사이 벽 {b.WALL:.1f}",
              f"2. 윗면 자석 자리 4-Ø{Dm:.1f} 깊이 {Hm:.1f} : 사라홀 자석 Ø{b.MAG_D:.0f}×{b.MAG_H:.0f}",
              f"   그 아래 M3 밑구멍 Ø{b.SCREW_PILOT} 깊이 {b.SCREW_DEPTH} (M3 접시머리 ×10)",
              f"3. 밑면 M3 밑구멍 4-Ø{b.SCREW_PILOT} 깊이 {b.SCREW_DEPTH} : 하단 판 고정",
@@ -229,6 +229,7 @@ def sheet_body(pdf):
     draw_cut(ax, bd, "y", h, hatch=True)
     vdim(ax, 0, H, O / 2, O / 2 + 5, f"{H:.2f}")
     hdim(ax, -h - Dh / 2, -h + Dh / 2, H, H + 4, f"Ø{Dh:.1f}")
+    leader(ax, h + Dh / 2 + 0.25, H - 0.25, O / 2 + 3, H + 5, f"입구 C{b.HOLE_CHAMFER}", fs=7.5)
     hdim(ax, -O / 2, O / 2, 0, -5, f"{O}")
     hdim(ax, h - Dh / 2 - b.WALL, h - Dh / 2, H * 0.5, H * 0.5 + 3, f"{b.WALL:.1f}", fs=7)
     view(ax, "단면 A–A (A·B 셀 중심선)", (-38, 40), (-9, H + 9))
@@ -258,7 +259,7 @@ def sheet_lid(pdf):
              f"1. 함몰 포켓 A+ / D- : Ø{b.POCKET_D} 깊이 {b.POCKET_DEPTH}, 입구 C{b.POCKET_CHAMFER}×45° (Ø{top_d:.1f})",
              f"   금도금 패드 Ø{b.PAD_D} 를 포켓 바닥에, 포고핀 간격 {b.PITCH} (A·D 셀 바로 위)",
              f"   배선 구멍 Ø{b.WIRE_HOLE_D} (패드 중심에서 1.6 옆) → 천장 접점 홈",
-             f"2. 셀 캡 4-Ø{b.HOLE_D:.1f} 깊이 {C:.1f} (밑면에서)",
+             f"2. 셀 캡 4-Ø{b.HOLE_D:.1f} 깊이 {C:.1f} (밑면에서), 입구 모따기 C{b.HOLE_CHAMFER}",
              f"3. 천장 접점 홈 □{b.SQ} 깊이 {b.SQ_DEPTH} + 통로 {b.CH_W} 깊이 {b.CH_DEPTH} (하단 판과 같은 패턴)",
              f"   A·C 자리 5223(버튼), B·D 자리 5201(스프링), 점퍼 B–C",
              f"4. 밑면 자석 자리 4-Ø{Dm:.1f} 깊이 {Hm:.1f} + M3 밑구멍 Ø{b.SCREW_PILOT} 깊이 {b.SCREW_DEPTH}",
@@ -303,6 +304,7 @@ def sheet_lid(pdf):
     vdim(ax, C + b.CH_DEPTH, H - b.POCKET_DEPTH, -h - b.POCKET_D / 2, -O / 2 - 11, f"{b.LID_FLOOR:.1f}", side="left", fs=7)
     vdim(ax, C, C + b.CH_DEPTH, 0, -4, f"{b.CH_DEPTH}", side="left", fs=7)
     hdim(ax, -h - b.HOLE_D / 2, -h + b.HOLE_D / 2, 0, -4, f"Ø{b.HOLE_D:.1f}")
+    leader(ax, h + b.HOLE_D / 2 + 0.25, 0.25, O / 2 + 3, -4, f"입구 C{b.HOLE_CHAMFER}", fs=7)
     hdim(ax, -h - top_d / 2, -h + top_d / 2, H, H + 3.5, f"Ø{top_d:.1f}", fs=7)
     view(ax, "단면 A–A (A·B 셀 중심선, 조립 방향)", (-48, 44), (-8, H + 7))
 

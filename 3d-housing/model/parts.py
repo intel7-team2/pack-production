@@ -152,7 +152,7 @@ def build():
 
     # ── 전체 조립
     zb, zl = b.PLATE_T, b.PLATE_T + b.BODY_H
-    asm = cq.Assembly(name="battery_cartridge_4s_v4")
+    asm = cq.Assembly(name=f"battery_cartridge_4s_{b.VERSION}")
     asm.add(plate, name="03_plate", color=C["pla_plate"])
     asm.add(body, name="02_body", loc=loc(z=zb), color=C["pla_body"])
     asm.add(lid, name="01_lid", loc=loc(z=zl), color=C["pla_lid"])
@@ -189,7 +189,7 @@ def build():
     return asm
 
 
-BOM = f"""# 부품 목록 — 배터리 카트리지 4S 하우징 v4
+BOM = f"""# 부품 목록 — 배터리 카트리지 4S 하우징 {b.VERSION}
 
 | 번호 | 파일 | 부품 | 수량/팩 | 구분 | 비고 |
 |---|---|---|---|---|---|
@@ -200,7 +200,7 @@ BOM = f"""# 부품 목록 — 배터리 카트리지 4S 하우징 v4
 | 12 | 12_Keystone_5223_버튼 | Keystone 5223 + 버튼 | 4 | 구매 | |
 | 13 | 13_사라홀자석_8x3 | 네오디뮴 사라홀 자석 Ø8×3, 구멍 Ø3 | 8 | 구매 | 본체 4 + 뚜껑 4, 극성 확인 |
 | 14 | 14_M3x10_접시머리나사 | M3×10 접시머리 나사 | 12 | 구매 | 자석 8 + 하단 판 4 |
-| 15 | 15_18650_셀 | 18650 Ø{CELL_D}×{CELL_L} | 4 | 구매 | A·C + 위 / B·D − 위 |
+| 15 | 15_18650_셀 | 18650 최대 Ø{CELL_D}×{CELL_L} (공칭 Ø{b.CELL_D_NOM}) | 4 | 구매 | A·C + 위 / B·D − 위, 셀 구멍 Ø{b.HOLE_D:.1f} |
 | 16 | 16_금도금패드_5 | 금도금 패드 Ø5 ×{PAD_T} | 2 | 구매 | 뚜껑 포켓 A+ / D− (두께 가정) |
 | 00 | 00_전체조립 | 모든 부품 조립 (스프링 {b.SPRING_WORK} 눌림 상태) | — | — | STEP, 색 구분 |
 

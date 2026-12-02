@@ -124,7 +124,8 @@ def pack_drawing():
         "주요 치수 (mm)",
         f"· 외곽 {b.OUTER}×{b.OUTER}, 전체 높이 {H:.2f}",
         f"· 하단 판 {b.PLATE_T} / 본체 {b.BODY_H:.2f} / 뚜껑 {b.LID_H}",
-        f"· 셀 18650: Ø{b.CELL_D} × {b.CELL_L}, 구멍 Ø{b.HOLE_D:.1f}",
+        f"· 셀 18650: 최대 Ø{b.CELL_D} (공칭 {b.CELL_D_NOM}) × {b.CELL_L}",
+        f"   셀 구멍 Ø{b.HOLE_D:.1f} = {b.CELL_D} + 여유 {b.FIT_CLR} + 출력 보정 {b.PRINT_COMP}, 입구 C{b.HOLE_CHAMFER}",
         f"· 셀 칸(접점 면 사이) {b.CELL_SPAN:.2f}",
         f"   = 셀 {b.CELL_L} + 버튼 {b.BUTTON_H - b.CT_T:.2f} + 스프링 {b.SPRING_WORK}",
         f"· 스프링 5201: 자유 {b.SPRING_FREE} → 작동 {b.SPRING_WORK}",
@@ -140,7 +141,7 @@ def pack_drawing():
     ]
     ax.text(0, 1, "\n".join(notes), va="top", fontsize=9.5, family="Malgun Gothic", linespacing=1.55)
 
-    fig.suptitle("배터리 카트리지 4S 하우징 v4 — Keystone 5201/5223 · 사라홀 자석 Ø8×3 반영", fontsize=13, weight="bold")
+    fig.suptitle(f"배터리 카트리지 4S 하우징 {b.VERSION} — Keystone 5201/5223 · 사라홀 자석 Ø8×3 · 셀 구멍 Ø{b.HOLE_D:.1f}", fontsize=13, weight="bold")
     fig.tight_layout()
     out = HERE / "out" / "배터리팩_도면.png"
     fig.savefig(out, dpi=120)

@@ -27,11 +27,19 @@
 from pathlib import Path
 import cadquery as cq
 
+VERSION = "v5"         # v5: 셀 구멍을 18650 최대 지름 기준 Ø19.0 + 입구 모따기 C0.5 로 수정
+
 # ───────── 셀 (18650) ─────────
-CELL_D = 18.6          # 셀 지름
-CELL_L = 65.2          # ★ + 버튼 포함 길이 (보유 셀 실측으로 교체)
-CELL_CLR = 0.5         # ★ PLA 셀 구멍 공차 (지름 +)
-HOLE_D = CELL_D + CELL_CLR
+# 제조사 데이터시트 최대 지름: Molicel M35A·P30B 18.6 / Samsung 35E 18.55 / Panasonic PF 18.5 /
+#                             Samsung 30Q 18.4 / LG B4 18.29±0.11  → 공칭 약 18.3
+CELL_D = 18.6          # 셀 최대 지름 (가장 굵은 셀 기준)
+CELL_D_NOM = 18.3      # 셀 공칭 지름 (참고)
+CELL_L = 65.2          # ★ + 버튼 포함 길이 (Molicel 최대 65.2, Samsung 35E 65.25 → 보유 셀 실측)
+FIT_CLR = 0.2          # 최대 지름 셀도 걸리지 않고 들어가는 끼움 여유 (지름 +)
+PRINT_COMP = 0.2       # ★ FDM(PLA) 구멍이 작게 나오는 만큼 보정 (지름 +)
+CELL_CLR = FIT_CLR + PRINT_COMP
+HOLE_D = CELL_D + CELL_CLR          # 셀 구멍 Ø19.0 (공칭 셀과 틈 0.7 → 한쪽 0.35)
+HOLE_CHAMFER = 0.5     # 셀 구멍 입구 모따기 C0.5 (본체 윗면·뚜껑 밑면, 셀이 걸리지 않게)
 
 # ───────── 배치 · 외곽 [시뮬] ─────────
 PITCH = 21.0           # 셀 중심 간격
@@ -165,11 +173,21 @@ def make_plate():
     return p
 
 
+def mouth_chamfer(x, y, face_z, direction):
+    """셀 구멍 입구 45° 모따기. direction -1: face_z 면에서 아래로 좁아짐, +1: 위로 좁아짐."""
+    c = HOLE_CHAMFER + 0.2
+    r0, r1 = HOLE_D / 2 + HOLE_CHAMFER, HOLE_D / 2 - 0.2
+    base = cq.Vector(x, y, face_z + (0.2 if direction < 0 else -0.2))
+    cone = cq.Solid.makeCone(r0 + 0.2, r1, c + 0.2, base, cq.Vector(0, 0, direction))
+    return cq.Workplane("XY").add(cone)
+
+
 # ───────── ② 2×2 하우징 ─────────
 def make_body():
     b = outer_block(BODY_H)
     for x, y in SLOTS.values():
         b = b.cut(cyl(HOLE_D, BODY_H + 2, x, y, -1))               # 셀 관통
+        b = b.cut(mouth_chamfer(x, y, BODY_H, -1))                 # 윗면 입구 모따기 (셀 넣는 쪽)
     b = b.cut(magnet_seat(BODY_H, -1))                             # 윗면: 사라홀 자석 Ø8×3 + M3 밑구멍
     b = b.cut(corners(lambda x, y: cyl(SCREW_PILOT, SCREW_DEPTH, x, y, -0.1)))  # 아랫면: 하단 판 나사 밑구멍
     return b
@@ -180,6 +198,7 @@ def make_lid():
     l = outer_block(LID_H)
     for x, y in SLOTS.values():
         l = l.cut(cyl(HOLE_D, LID_CAP + 1, x, y, -1))              # 셀 윗부분 캡
+        l = l.cut(mouth_chamfer(x, y, 0, +1))                      # 밑면 입구 모따기 (셀 머리가 들어오는 쪽)
     l = l.cut(contact_pattern(LID_CAP, +1))                        # 천장 접점 패턴 (스케치)
     for x, y in POCKETS.values():
         l = l.cut(cyl(POCKET_D, POCKET_DEPTH + 1, x, y, LID_H - POCKET_DEPTH))   # 함몰 포켓
