@@ -7,6 +7,7 @@
 """
 from pathlib import Path
 import datetime
+import math
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -90,6 +91,15 @@ def centerlines(ax, pts, r=12):
     for x, y in pts:
         ax.plot([x - r, x + r], [y, y], color="#b0413e", lw=0.4, ls=(0, (8, 2, 1, 2)))
         ax.plot([x, x], [y - r, y + r], color="#b0413e", lw=0.4, ls=(0, (8, 2, 1, 2)))
+
+
+PLAN_DEPTH = b.HOLE_CHAMFER + 0.5      # 평면도 자르는 깊이: 셀 구멍 입구 모따기보다 깊게 (구멍이 실제 지름으로 보이게)
+
+
+def chamfer_edges(ax, pts):
+    """셀 구멍 입구 모따기 바깥선 (Ø HOLE_D + 2C) 을 가는 선으로."""
+    for x, y in pts:
+        ax.add_patch(plt.Circle((x, y), b.HOLE_D / 2 + b.HOLE_CHAMFER, fill=False, lw=0.5, color="#555"))
 
 
 def cut_mark(ax, y, x0, x1, label):
@@ -201,14 +211,16 @@ def sheet_body(pdf):
              f"2. 윗면 자석 자리 4-Ø{Dm:.1f} 깊이 {Hm:.1f} : 사라홀 자석 Ø{b.MAG_D:.0f}×{b.MAG_H:.0f}",
              f"   그 아래 M3 밑구멍 Ø{b.SCREW_PILOT} 깊이 {b.SCREW_DEPTH} (M3 접시머리 ×10)",
              f"3. 밑면 M3 밑구멍 4-Ø{b.SCREW_PILOT} 깊이 {b.SCREW_DEPTH} : 하단 판 고정",
-             f"4. 자석 둘레 벽: 외곽 쪽 {b.OUTER / 2 - b.MAG_POS - Dm / 2:.1f}, 셀 구멍 쪽 1.6",
+             f"4. 자석 둘레 벽: 외곽 쪽 {b.OUTER / 2 - b.MAG_POS - Dm / 2:.2f}, "
+             f"셀 구멍 쪽 {math.hypot(b.MAG_POS - h, b.MAG_POS - h) - Dh / 2 - Dm / 2:.2f}",
              "5. 자석 극성: 뚜껑 자석과 붙는 방향 확인 후 고정",
              "6. 출력 자세: 밑면이 베드, 서포트 없음"]
     fig = sheet(2, "② 2×2 하우징 본체", f"본체 (body) {O}×{O}×{H:.2f}", notes)
     gs = fig.add_gridspec(2, 2, left=0.03, right=0.68, top=0.95, bottom=0.05, width_ratios=[1.1, 1], hspace=0.1)
 
     ax = fig.add_subplot(gs[0, 0])
-    draw_cut(ax, bd, "z", H - 0.3)
+    draw_cut(ax, bd, "z", H - PLAN_DEPTH)                          # 모따기 아래에서 잘라 실제 구멍 지름
+    chamfer_edges(ax, b.SLOTS.values())
     centerlines(ax, b.SLOTS.values(), 12)
     hdim(ax, -O / 2, O / 2, -O / 2, -O / 2 - 7, f"{O}")
     vdim(ax, -O / 2, O / 2, O / 2, O / 2 + 7, f"{O}")
@@ -216,7 +228,8 @@ def sheet_body(pdf):
     vdim(ax, -h, h, -h - Dh / 2, -O / 2 - 3, f"{b.PITCH}", side="left")
     hdim(ax, -b.MAG_POS, b.MAG_POS, -b.MAG_POS, -O / 2 - 13, f"{2 * b.MAG_POS:.1f}")
     vdim(ax, -b.MAG_POS, b.MAG_POS, b.MAG_POS, O / 2 + 16, f"{2 * b.MAG_POS:.1f}")
-    leader(ax, h + Dh / 2 * 0.7, -h - Dh / 2 * 0.7, 33, -36, f"4-Ø{Dh:.1f} 관통")
+    leader(ax, h + Dh / 2 * 0.7, -h - Dh / 2 * 0.7, 33, -36,
+           f"4-Ø{Dh:.1f} 관통\n입구 C{b.HOLE_CHAMFER} (가는 선 Ø{Dh + 2 * b.HOLE_CHAMFER:.1f})")
     leader(ax, -b.MAG_POS, b.MAG_POS, -8, 40, f"4-Ø{Dm:.1f} 깊이 {Hm:.1f} (자석)\nM3 밑구멍 Ø{b.SCREW_PILOT} 깊이 {b.SCREW_DEPTH}")
     for k, (x, y) in b.SLOTS.items():
         ax.text(x, y, k, ha="center", va="center", fontsize=11, weight="bold",
@@ -244,7 +257,7 @@ def sheet_body(pdf):
     hdim(ax, x - Dm / 2, x + Dm / 2, H, H + 3.5, f"Ø{Dm:.1f}", fs=7)
     view(ax, "단면 B–B (자석·나사 구멍)", (-38, 40), (-6, H + 7))
 
-    export_dxf(bd, "z", H - 0.3, "본체_평면_윗면")
+    export_dxf(bd, "z", H - PLAN_DEPTH, "본체_평면_윗면")
     export_dxf(bd, "y", h, "본체_단면A-A")
     pdf.savefig(fig); fig.savefig(OUT / "2_본체.png", dpi=110); plt.close(fig)
 
@@ -258,7 +271,7 @@ def sheet_lid(pdf):
     notes = ["주기",
              f"1. 함몰 포켓 A+ / D- : Ø{b.POCKET_D} 깊이 {b.POCKET_DEPTH}, 입구 C{b.POCKET_CHAMFER}×45° (Ø{top_d:.1f})",
              f"   금도금 패드 Ø{b.PAD_D} 를 포켓 바닥에, 포고핀 간격 {b.PITCH} (A·D 셀 바로 위)",
-             f"   배선 구멍 Ø{b.WIRE_HOLE_D} (패드 중심에서 1.6 옆) → 천장 접점 홈",
+             f"   배선 구멍 Ø{b.WIRE_HOLE_D} (패드 중심에서 {b.WIRE_HOLE_OFF} 옆) → 천장 접점 홈",
              f"2. 셀 캡 4-Ø{b.HOLE_D:.1f} 깊이 {C:.1f} (밑면에서), 입구 모따기 C{b.HOLE_CHAMFER}",
              f"3. 천장 접점 홈 □{b.SQ} 깊이 {b.SQ_DEPTH} + 통로 {b.CH_W} 깊이 {b.CH_DEPTH} (하단 판과 같은 패턴)",
              f"   A·C 자리 5223(버튼), B·D 자리 5201(스프링), 점퍼 B–C",
@@ -289,10 +302,11 @@ def sheet_lid(pdf):
     view(ax, f"천장 (밑에서 {C + 0.5:.1f}, 위에서 투시)", (-34, 34), (-34, 32))
 
     ax = fig.add_subplot(gs[0, 2])
-    draw_cut(ax, ld, "z", 0.3)
+    draw_cut(ax, ld, "z", PLAN_DEPTH)
+    chamfer_edges(ax, b.SLOTS.values())
     hdim(ax, -b.MAG_POS, b.MAG_POS, -b.MAG_POS, -O / 2 - 5, f"{2 * b.MAG_POS:.1f}", fs=7.5)
     leader(ax, b.MAG_POS, b.MAG_POS, 18, 36, f"4-Ø{Dm:.1f} 깊이 {Hm:.1f}", fs=7.5)
-    leader(ax, h, -h + 4, 18, -38, f"4-Ø{b.HOLE_D:.1f} 깊이 {C:.1f}", fs=7.5)
+    leader(ax, h, -h + 4, 18, -38, f"4-Ø{b.HOLE_D:.1f} 깊이 {C:.1f}\n입구 C{b.HOLE_CHAMFER} (Ø{b.HOLE_D + 2 * b.HOLE_CHAMFER:.1f})", fs=7.5)
     view(ax, "밑면 (위에서 투시)", (-36, 36), (-42, 40))
 
     ax = fig.add_subplot(gs[1, :2])

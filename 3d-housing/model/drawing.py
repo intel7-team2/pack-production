@@ -110,7 +110,7 @@ def pack_drawing():
 
     # ── 본체 윗면 (자석)
     ax = fig.add_subplot(gs[1, 1])
-    section(ax, body, "XY", (0, 0, b.BODY_H - 0.5), ("x", "y"), "<Z", "#d8d2c4")
+    section(ax, body, "XY", (0, 0, b.BODY_H - b.HOLE_CHAMFER - 0.5), ("x", "y"), "<Z", "#d8d2c4")  # 모따기 아래
     dim(ax, -b.MAG_POS, b.MAG_POS, f"자석 중심 {2 * b.MAG_POS:.1f}", off=-b.OUTER / 2 - 4)
     ax.text(0, -b.OUTER / 2 - 9.5, f"사라홀 자석 Ø{b.MAG_D:.0f}×{b.MAG_H:.0f} → 홈 Ø{b.MAG_D + b.MAG_CLR:.1f} 깊이 {b.MAG_H + 0.1:.1f}, M3 밑구멍 Ø{b.SCREW_PILOT}",
             ha="center", fontsize=8)

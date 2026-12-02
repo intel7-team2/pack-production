@@ -1,12 +1,13 @@
 """
-배터리 카트리지 3단 하우징 — CadQuery 모델 (v3: Keystone 5201/5223 접점 반영)
-  ③ 하단 판 (plate)  4 mm   : 윗면에 접점 패턴 (12 mm 사각 홈 4 + 3 mm 통로 고리)
-  ② 2×2 하우징 (body)       : 셀 관통 구멍 4개, 윗면 4코너 체결 자석
-  ① 뚜껑 (lid)       25 mm : 셀 윗부분 캡, 천장에 같은 접점 패턴, A+ / D− 함몰 포켓
+배터리 카트리지 3단 하우징 — CadQuery 모델 (v5, 외곽 54 × 54, 전체 높이 81.41)
+  ③ 하단 판 (plate)  4 mm     : 윗면에 접점 패턴 (□12.4 홈 4 + 폭 3.4 통로 고리), M3 접시머리 ×4 로 본체 고정
+  ② 2×2 하우징 (body) 52.41 mm : 셀 관통 구멍 4-Ø19.0 (입구 C0.5), 윗면 4코너 사라홀 자석 Ø8×3
+  ① 뚜껑 (lid)       25 mm     : 셀 윗부분 캡 깊이 18.7, 천장에 같은 접점 패턴, A+ / D− 함몰 포켓, 밑면 자석
+  (위 숫자는 설명용 — 실제 값은 아래 변수에서 계산됨. 최신 표는 dims_report.py → out/치수표.md)
 
-접점 패턴 (위에서 본 모습, 사용자 스케치 기준)
-    ┌──┐───┌──┐        □ = 12 mm 사각 홈 (접점 판 11.2 × 12.0 × 0.51)
-    │A │   │B │        ─ │ = 3 mm 통로 (접점 납땜 탭 폭 3.0, 점퍼선)
+접점 패턴 (위에서 본 모습, 사용자 스케치 기준: 스케치 12 / 3 → 출력 여유를 더해 12.4 / 3.4)
+    ┌──┐───┌──┐        □ = 12.4 mm 사각 홈 (접점 판 11.2 × 12.0 × 0.51)
+    │A │   │B │        ─ │ = 3.4 mm 통로 (접점 납땜 탭 폭 3.0, 점퍼선)
     └──┘   └──┘        → A–B, B–C, C–D, D–A 네 통로가 고리 모양
      │       │            어느 통로에 선을 넣을지는 배선에 따라 고른다
     ┌──┐   ┌──┐            (하단 판: A–B, D–C 점퍼 / 뚜껑: B–C 점퍼)
@@ -71,6 +72,7 @@ POCKET_D = PAD_D + 0.6
 POCKET_DEPTH = 3.0     # h_p
 POCKET_CHAMFER = 1.2   # C1.2 × 45°
 WIRE_HOLE_D = 2.0      # ★ 포켓 바닥 → 접점 홈 배선 구멍
+WIRE_HOLE_OFF = 1.6    # 배선 구멍 위치: 패드(포켓) 중심에서 옆으로
 LID_CAP = LID_H - POCKET_DEPTH - LID_FLOOR_MIN - CH_DEPTH   # 뚜껑이 셀 윗부분을 덮는 깊이 (18.7)
 
 # ───────── 자석 (4코너): 네오디뮴 사라홀(접시홀) Ø8 × 3 ─────────
@@ -79,7 +81,7 @@ MAG_H = 3.0            # 두께 (두께 방향 자화)
 MAG_HOLE = 3.0         # 관통 구멍 (판매처 3~3.5)
 MAG_CLR = 0.2          # PLA 압입 공차 (지름 +) → 홈 Ø8.2
 MAG_POS = 21.3         # 코너 자석 중심 (±). 시뮬 23 은 Ø8 이 외곽을 뚫어 안쪽으로 옮김
-                       #   → 외곽 벽 1.6 mm, 셀 구멍과 벽 1.6 mm
+                       #   → 자석 둘레 벽: 외곽 쪽 1.60 mm, 셀 구멍(Ø19.0) 쪽 1.67 mm
 SCREW_PILOT = 2.5      # M3 접시머리 나사 PLA 밑구멍 (셀프 태핑)
 SCREW_DEPTH = 8.0      # 밑구멍 깊이 (M3×10 나사: 자석 3 + 수지 7)
 SCREW_CLEAR = 3.4      # 판 관통 구멍 (하단 판 ↔ 본체 고정 나사)
@@ -206,7 +208,7 @@ def make_lid():
                                  POCKET_CHAMFER + 0.3,
                                  cq.Vector(x, y, LID_H - POCKET_CHAMFER), cq.Vector(0, 0, 1))
         l = l.cut(cq.Workplane("XY").add(cone))                    # 입구 챔퍼
-        l = l.cut(cyl(WIRE_HOLE_D, LID_H, x + 1.6, y, LID_CAP - 1))  # 패드 → 접점 홈 배선 구멍
+        l = l.cut(cyl(WIRE_HOLE_D, LID_H, x + WIRE_HOLE_OFF, y, LID_CAP - 1))  # 패드 → 접점 홈 배선 구멍
     l = l.cut(magnet_seat(0, +1))                                  # 밑면: 사라홀 자석 Ø8×3 + M3 밑구멍
     return l
 
@@ -258,5 +260,5 @@ if __name__ == "__main__":
 
     print(f"셀 구멍 Ø{HOLE_D:.1f}, 셀 사이 벽 {WALL:.1f} mm")
     print(f"접점 면 아래 z={FACE_BOT:.2f}, 위 z={FACE_TOP:.2f}, 셀 칸 길이 {CELL_SPAN:.2f} mm")
-    print(f"본체 높이 {BODY_H:.2f} mm (v2 45.0), 뚜껑 {LID_H}, 포켓 바닥 두께 {LID_FLOOR:.2f}")
+    print(f"본체 높이 {BODY_H:.2f} mm, 뚜껑 {LID_H}, 포켓 바닥 두께 {LID_FLOOR:.2f}")
     print(f"전체 높이 {PLATE_T + BODY_H + LID_H:.2f} mm, 외곽 {OUTER}×{OUTER}")
