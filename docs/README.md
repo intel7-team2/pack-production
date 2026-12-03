@@ -23,9 +23,8 @@ docs/
   README.md      이 문서
   process.md     공정 흐름, 스테이션별 동작, 판정 규칙, 미정 항목
   pack-line-report.html  팀 공유용 그림 위주 개요 (process.md와 같은 내용)
+  robot-control.md       로봇 R1~R3 제어 작업 목록, PLC 신호, Indy7 파이썬 코드
 ```
-
-로봇 R1~R3 제어 작업 목록(PLC 신호, Indy7 파이썬 코드)은 `ROBOT/robot-control.md`에 있다.
 
 ## 규칙
 
