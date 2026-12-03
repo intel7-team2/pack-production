@@ -1,0 +1,45 @@
+# ROBOT — 로봇 제어 작업 현황 — 2026.12.03
+
+R1~R3 로봇(뉴로메카 Indy7)을 파이썬으로 제어하는 코드를 모아 둔다. 로봇별 동작 단계, PLC 신호, 전체 코드 설계는 [docs/robot-control.md](../docs/robot-control.md)에 정리했다. 지금은 Indy7 한 대를 단독으로 움직이는 1단계 시험까지 실장비에서 확인했다.
+
+## 환경
+
+- **로봇** — 뉴로메카 Indy7, Conty 3.3 (Indy Framework 3.x)
+- **라이브러리** — `pip install neuromeka` 의 `IndyDCP3` (gRPC, 포트 20002). PLC 통신은 `pymcprotocol`(MC 프로토콜)로 할 예정이다.
+- **그리퍼** — 공압. 컨트롤 박스 DO0 = 열기, DO1 = 닫기. 두 신호는 항상 반대로 낸다. `set_do`에는 `True/False` 대신 `DigitalState.ON / OFF`를 넣는다(ON = 1, OFF = 0).
+
+## 파일
+
+| 파일 | 내용 |
+|---|---|
+| [indy7_step1.py](indy7_step1.py) | 1단계 단독 시험. 상태 출력 → 그리퍼 닫기·열기 → 현재 위치에서 z +50 mm 왕복(속도 10 %). 단계마다 Enter로 진행하고, 이동 중 Ctrl+C면 정지한다. |
+
+실행:
+
+```
+pip install neuromeka
+python indy7_step1.py <로봇 IP>
+```
+
+실행 전 로봇 위 50 mm 안에 물건이 없는지, 비상정지 버튼이 손 닿는 곳에 있는지, Conty에서 대기 상태인지 확인한다.
+
+## 1단계 시험 결과
+
+| 항목 | 결과 |
+|---|---|
+| 연결 | 정상 |
+| `op_state` | 대기 5, 이동 중 6 |
+| 그리퍼 | 닫기 DO1 ON·DO0 OFF, 열기 DO0 ON·DO1 OFF 정상 |
+| z +50 mm 왕복 | 520.78 → 570.79 → 520.70 mm, 0.1 mm 안쪽으로 복귀 |
+| 이동 완료 판정 | `get_motion_data()`의 `is_target_reached`·`is_in_motion`으로 확인 가능 |
+
+- 툴이 아래를 향할 때 자세는 약 (u, v, w) = (180, 0, 180)이다.
+- 관절 (0, 0, −90, 0, −90, 0) 자세의 작업 좌표는 약 (349.6, −186.0, 520.8) mm다. `HOME` 후보로 쓸 수 있다.
+- 첫 이동 전에는 `is_target_reached`가 False로 나온다. 이동 명령 뒤에는 정상으로 바뀐다.
+
+## 다음 작업
+
+1. **PLC 통신 시험** — GX Works2에서 MC 프로토콜 포트를 열고, 파이썬으로 D·M 번지를 읽고 써서 모니터 값과 맞춘다.
+2. **핸드셰이크 번지 확정** — READY / START / BUSY / DONE / ERROR 번지를 정한다(제안: R1 M400~, R2 M420~, R3 M440~). R1 PLC(.150)는 지금 셀 4개 투입 완료를 `X1000`으로 받아 재이송하므로, 로봇 DONE을 이 조건에 연결한다([PLC(R1~R3)/R1](../PLC%28R1~R3%29/R1/README.md)).
+3. **티칭** — Conty에서 TCP를 설정하고 R1 트레이·슬롯, R2 매거진·놓는 위치, R3 집는 위치·OK/NG 트레이 좌표를 잡는다.
+4. **스테이션 코드** — `common.py`, `r1.py`, `r2.py`, `r3.py`를 이 폴더에 추가한다. 설계와 예시 코드는 [docs/robot-control.md](../docs/robot-control.md)의 "파이썬으로 로봇 움직이기"에 있다.
