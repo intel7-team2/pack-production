@@ -1,0 +1,7 @@
+path: E:/intel/battery/vision/datasets/v1_cell_polarity
+train: train/images
+val: val/images
+names:
+  0: pos
+  1: neg
+  2: empty

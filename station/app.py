@@ -1,0 +1,645 @@
+"""FastAPI backend for the Battery Vision AI Training & Commissioning Station."""
+
+from __future__ import annotations
+
+import base64
+import csv
+import json
+import shutil
+import subprocess
+import sys
+import threading
+from collections import deque
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel, Field
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from src.camera_utils import enumerate_cameras
+from src.dataset_tools import (
+    IMAGE_EXTS,
+    audit_dataset,
+    import_roboflow_zip,
+    list_split_samples,
+    save_uploaded_sample,
+    sync_data_yaml,
+)
+from src.judges import (
+    NG_LABELS,
+    Vision1Judge,
+    Vision2Judge,
+    imdecode_bytes,
+    imread_unicode,
+    render_v1_overlay,
+    render_v2_overlay,
+)
+
+CONFIG_PATH = ROOT_DIR / "configs" / "config.json"
+CALIB_PATH = ROOT_DIR / "configs" / "v2_roi_calib.json"
+DATASET_DIR = ROOT_DIR / "datasets" / "v1_cell_polarity"
+MODELS_DIR = ROOT_DIR / "models"
+SAMPLES_DIR = ROOT_DIR / "samples"
+LOGS_DIR = ROOT_DIR / "logs"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+app = FastAPI(title="Battery Vision AI Station", version="8.0")
+
+
+class _ManagedProc:
+    """Thread-safe subprocess wrapper with bounded log ring buffer."""
+
+    def __init__(self, log_file: Path | None = None):
+        self.lock = threading.Lock()
+        self.proc: subprocess.Popen[str] | None = None
+        self.logs: deque[str] = deque(maxlen=400)
+        self.command: list[str] = []
+        self.returncode: int | None = None
+        self.log_file = log_file
+
+    def is_running(self) -> bool:
+        with self.lock:
+            if self.proc is None:
+                return False
+            rc = self.proc.poll()
+            if rc is not None:
+                self.returncode = rc
+                return False
+            return True
+
+    def start(self, cmd: list[str]) -> None:
+        with self.lock:
+            if self.proc is not None and self.proc.poll() is None:
+                raise HTTPException(status_code=409, detail="이미 실행 중인 프로세스가 있습니다.")
+            self.logs.clear()
+            self.returncode = None
+            self.command = cmd
+            if self.log_file is not None:
+                self.log_file.parent.mkdir(parents=True, exist_ok=True)
+                self.log_file.write_text("", encoding="utf-8")
+            self.proc = subprocess.Popen(
+                cmd,
+                cwd=str(ROOT_DIR),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+            )
+            threading.Thread(target=self._pump, args=(self.proc,), daemon=True).start()
+
+    def _pump(self, proc: subprocess.Popen[str]) -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            clean = line.rstrip("\r\n")
+            with self.lock:
+                self.logs.append(clean)
+            if self.log_file is not None:
+                try:
+                    with self.log_file.open("a", encoding="utf-8") as f:
+                        f.write(clean + "\n")
+                except Exception:
+                    pass
+        rc = proc.wait()
+        with self.lock:
+            self.returncode = rc
+
+    def send_stdin(self, text: str) -> None:
+        with self.lock:
+            if self.proc is None or self.proc.poll() is not None or self.proc.stdin is None:
+                raise HTTPException(status_code=409, detail="실행 중인 프로세스가 없습니다.")
+            self.proc.stdin.write(text)
+            self.proc.stdin.flush()
+
+    def stop(self) -> None:
+        with self.lock:
+            proc = self.proc
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+    def snapshot(self) -> dict[str, Any]:
+        running = self.is_running()
+        with self.lock:
+            return {
+                "running": running,
+                "returncode": self.returncode,
+                "command": " ".join(self.command),
+                "logs": list(self.logs)[-200:],
+            }
+
+
+TRAINER = _ManagedProc(LOGS_DIR / "train_latest.log")
+BRIDGE = _ManagedProc(LOGS_DIR / "bridge_latest.log")
+
+
+def _active_python() -> tuple[str, bool]:
+    venv_py = ROOT_DIR / ".venv" / "Scripts" / "python.exe"
+    if venv_py.is_file():
+        return str(venv_py), True
+    return sys.executable, False
+
+
+def _probe_runtime(py_exe: str) -> dict[str, Any]:
+    """Probe installed ML/CV/PLC libraries and GPU status in the active Python."""
+    probe_code = (
+        "import json, sys\n"
+        "out = {'python_version': sys.version.split()[0], 'torch': False, 'torch_version': None, "
+        "'cuda_available': False, 'gpu_name': None, 'vram_gb': None, 'ultralytics': False, "
+        "'cv2': False, 'pymcprotocol': False, 'fastapi': False}\n"
+        "for name in ('ultralytics', 'cv2', 'pymcprotocol', 'fastapi'):\n"
+        "    try:\n"
+        "        __import__(name)\n"
+        "        out[name] = True\n"
+        "    except Exception:\n"
+        "        pass\n"
+        "try:\n"
+        "    import torch\n"
+        "    out['torch'] = True\n"
+        "    out['torch_version'] = torch.__version__\n"
+        "    out['cuda_available'] = bool(torch.cuda.is_available())\n"
+        "    if out['cuda_available']:\n"
+        "        props = torch.cuda.get_device_properties(0)\n"
+        "        out['gpu_name'] = props.name\n"
+        "        out['vram_gb'] = round(props.total_memory / (1024**3), 2)\n"
+        "except Exception:\n"
+        "    pass\n"
+        "print(json.dumps(out))\n"
+    )
+    try:
+        res = subprocess.run(
+            [py_exe, "-c", probe_code],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return json.loads(res.stdout.strip().splitlines()[-1])
+    except Exception:
+        pass
+    return {
+        "python_version": sys.version.split()[0],
+        "torch": False,
+        "torch_version": None,
+        "cuda_available": False,
+        "gpu_name": None,
+        "vram_gb": None,
+        "ultralytics": False,
+        "cv2": False,
+        "pymcprotocol": False,
+        "fastapi": True,
+    }
+
+
+def _load_config() -> dict[str, Any]:
+    return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+
+
+def _load_calib() -> dict[str, Any]:
+    if CALIB_PATH.is_file():
+        return json.loads(CALIB_PATH.read_text(encoding="utf-8"))
+    return _load_config()["v2"]["default_calib"]
+
+
+def _decode_b64_bytes(raw_b64: str) -> bytes:
+    if "," in raw_b64 and raw_b64.strip().startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+    return base64.b64decode(raw_b64)
+
+
+def _resolve_sample_or_b64(image_b64: str | None, sample_path: str | None) -> Any:
+    if image_b64:
+        return imdecode_bytes(_decode_b64_bytes(image_b64))
+    if sample_path:
+        target = (SAMPLES_DIR / sample_path).resolve()
+        if not target.is_relative_to(SAMPLES_DIR.resolve()) or not target.is_file():
+            raise HTTPException(status_code=404, detail=f"샘플 파일을 찾을 수 없습니다: {sample_path}")
+        frame = imread_unicode(target)
+        if frame is None:
+            raise HTTPException(status_code=400, detail=f"이미지 디코딩 실패: {sample_path}")
+        return frame
+    raise HTTPException(status_code=400, detail="image_b64 또는 sample_path 중 하나를 제공해야 합니다.")
+
+
+def _parse_latest_results_csv() -> list[dict[str, float]]:
+    runs_dir = ROOT_DIR / "runs" / "detect"
+    if not runs_dir.is_dir():
+        return []
+    csvs = sorted(runs_dir.glob("*/results.csv"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not csvs:
+        return []
+    rows = list(csv.DictReader(csvs[0].read_text(encoding="utf-8", errors="replace").splitlines()))
+    series: list[dict[str, float]] = []
+    for row in rows:
+        clean = {k.strip(): v.strip() for k, v in row.items() if k}
+        def pick(prefix: str, default: float = 0.0) -> float:
+            for k, v in clean.items():
+                if k.startswith(prefix):
+                    try:
+                        return float(v)
+                    except ValueError:
+                        return default
+            return default
+        series.append(
+            {
+                "epoch": pick("epoch"),
+                "box_loss": round(pick("train/box_loss"), 4),
+                "val_cls_loss": round(pick("val/cls_loss"), 4),
+                "mAP50": round(pick("metrics/mAP50("), 4),
+                "recall": round(pick("metrics/recall"), 4),
+            }
+        )
+    return series
+
+
+# ---------------- Pydantic Request Models ----------------
+
+class ZipImportReq(BaseModel):
+    zip_b64: str
+    clear_existing: bool = False
+
+
+class SampleUploadReq(BaseModel):
+    split: str = Field(..., pattern="^(train|val)$")
+    filename: str
+    image_b64: str
+    label_text: str | None = None
+
+
+class TrainStartReq(BaseModel):
+    epochs: int = Field(80, ge=1, le=300)
+    imgsz: int = Field(640, ge=320, le=1280)
+    batch: int = Field(0, ge=0, le=64)
+    patience: int = Field(20, ge=1, le=100)
+    hsv_v: float = Field(0.25, ge=0.0, le=1.0)
+    degrees: float = Field(5.0, ge=0.0, le=45.0)
+    allow_cpu: bool = False
+
+
+class PromoteModelReq(BaseModel):
+    archive_name: str
+
+
+class V1TestReq(BaseModel):
+    image_b64: str | None = None
+    sample_path: str | None = None
+    conf_thresh: float = Field(0.85, ge=0.1, le=0.99)
+
+
+class V2TestReq(BaseModel):
+    image_b64: str | None = None
+    sample_path: str | None = None
+    calib: dict[str, Any] | None = None
+
+
+class BridgeStartReq(BaseModel):
+    mock_cam: bool = True
+    mock_plc: bool = True
+    preview: bool = False
+
+
+class BridgeTriggerReq(BaseModel):
+    station: str = Field(..., pattern="^(v1|v2)$")
+
+
+# ---------------- Routes ----------------
+
+@app.get("/", response_class=HTMLResponse)
+def index_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/health")
+def api_health() -> dict[str, Any]:
+    py_exe, venv_exists = _active_python()
+    runtime = _probe_runtime(py_exe)
+    pretrained = MODELS_DIR / "pretrained" / "yolov8n.pt"
+    best_pt = MODELS_DIR / "v1_cell_polarity_best.pt"
+    report_path = MODELS_DIR / "v1_training_report.json"
+    audit = audit_dataset(DATASET_DIR)
+
+    v1_report = None
+    if report_path.is_file():
+        try:
+            v1_report = json.loads(report_path.read_text(encoding="utf-8"))
+        except Exception:
+            v1_report = None
+
+    return {
+        "venv_exists": venv_exists,
+        "python_exe": py_exe,
+        "runtime": runtime,
+        "pretrained_yolov8n": {
+            "exists": pretrained.is_file(),
+            "size_mb": round(pretrained.stat().st_size / (1024 * 1024), 2) if pretrained.is_file() else 0.0,
+        },
+        "v1_best_model": {
+            "exists": best_pt.is_file(),
+            "size_mb": round(best_pt.stat().st_size / (1024 * 1024), 2) if best_pt.is_file() else 0.0,
+            "mtime": int(best_pt.stat().st_mtime) if best_pt.is_file() else None,
+        },
+        "v1_training_report": v1_report,
+        "v2_calib_exists": CALIB_PATH.is_file(),
+        "dataset_counts": {
+            "train": audit["splits"]["train"]["images"],
+            "val": audit["splits"]["val"]["images"],
+            "ready": audit["ready_for_training"],
+        },
+        "trainer_running": TRAINER.is_running(),
+        "bridge_running": BRIDGE.is_running(),
+    }
+
+
+@app.get("/api/dataset/audit")
+def api_dataset_audit() -> dict[str, Any]:
+    return audit_dataset(DATASET_DIR)
+
+
+@app.post("/api/dataset/sync-yaml")
+def api_dataset_sync_yaml() -> dict[str, Any]:
+    p = sync_data_yaml(DATASET_DIR)
+    return {"yaml_path": p.as_posix(), "audit": audit_dataset(DATASET_DIR)}
+
+
+@app.post("/api/dataset/import-zip")
+def api_dataset_import_zip(req: ZipImportReq) -> dict[str, Any]:
+    try:
+        zbytes = _decode_b64_bytes(req.zip_b64)
+        return import_roboflow_zip(zbytes, DATASET_DIR, clear_existing=req.clear_existing)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"ZIP 가져오기 실패: {exc}") from exc
+
+
+@app.post("/api/dataset/upload")
+def api_dataset_upload(req: SampleUploadReq) -> dict[str, Any]:
+    try:
+        img_bytes = _decode_b64_bytes(req.image_b64)
+        saved = save_uploaded_sample(DATASET_DIR, req.split, req.filename, img_bytes, req.label_text)
+        return {"saved": saved, "audit": audit_dataset(DATASET_DIR)}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/dataset/samples")
+def api_dataset_samples(split: str = Query("train", pattern="^(train|val)$"), limit: int = 40) -> dict[str, Any]:
+    return {"split": split, "items": list_split_samples(DATASET_DIR, split, limit=limit)}
+
+
+@app.get("/api/dataset/image/{split}/{filename}")
+def api_dataset_image(split: str, filename: str) -> FileResponse:
+    if split not in ("train", "val"):
+        raise HTTPException(status_code=400, detail="invalid split")
+    base_dir = (DATASET_DIR / split / "images").resolve()
+    target = (base_dir / filename).resolve()
+    if not target.is_relative_to(base_dir) or not target.is_file():
+        raise HTTPException(status_code=404, detail="image not found")
+    return FileResponse(target)
+
+
+@app.post("/api/train/start")
+def api_train_start(req: TrainStartReq) -> dict[str, Any]:
+    py_exe, _ = _active_python()
+    cmd = [
+        py_exe,
+        "scripts/train_v1.py",
+        "--epochs",
+        str(req.epochs),
+        "--imgsz",
+        str(req.imgsz),
+        "--batch",
+        str(req.batch),
+        "--patience",
+        str(req.patience),
+        "--hsv-v",
+        str(req.hsv_v),
+        "--degrees",
+        str(req.degrees),
+    ]
+    if req.allow_cpu:
+        cmd.append("--allow-cpu")
+    TRAINER.start(cmd)
+    return {"started": True, "command": " ".join(cmd)}
+
+
+@app.post("/api/train/stop")
+def api_train_stop() -> dict[str, Any]:
+    TRAINER.stop()
+    return {"stopped": True}
+
+
+@app.get("/api/train/status")
+def api_train_status() -> dict[str, Any]:
+    snap = TRAINER.snapshot()
+    report_path = MODELS_DIR / "v1_training_report.json"
+    report = None
+    if report_path.is_file():
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except Exception:
+            report = None
+    archive_dir = MODELS_DIR / "archive"
+    archives = []
+    if archive_dir.is_dir():
+        for p in sorted(archive_dir.glob("*.pt"), key=lambda x: x.stat().st_mtime, reverse=True):
+            archives.append(
+                {
+                    "name": p.name,
+                    "size_mb": round(p.stat().st_size / (1024 * 1024), 2),
+                    "mtime": int(p.stat().st_mtime),
+                }
+            )
+    snap["series"] = _parse_latest_results_csv()
+    snap["report"] = report
+    snap["archives"] = archives
+    return snap
+
+
+@app.post("/api/models/promote")
+def api_models_promote(req: PromoteModelReq) -> dict[str, Any]:
+    archive_dir = (MODELS_DIR / "archive").resolve()
+    src = (archive_dir / req.archive_name).resolve()
+    if not src.is_relative_to(archive_dir) or not src.is_file() or src.suffix != ".pt":
+        raise HTTPException(status_code=404, detail="아카이브 모델 파일을 찾을 수 없습니다.")
+    dst = MODELS_DIR / "v1_cell_polarity_best.pt"
+    shutil.copy2(src, dst)
+    return {"promoted": src.name, "target": dst.as_posix()}
+
+
+@app.post("/api/v1/test")
+def api_v1_test(req: V1TestReq) -> dict[str, Any]:
+    best_pt = MODELS_DIR / "v1_cell_polarity_best.pt"
+    if not best_pt.is_file():
+        raise HTTPException(
+            status_code=400,
+            detail="학습된 모델(models/v1_cell_polarity_best.pt)이 없습니다. 먼저 V1 데이터를 학습하세요.",
+        )
+    try:
+        from ultralytics import YOLO
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="현재 Python 환경에 ultralytics가 설치되어 있지 않습니다. .\\setup.ps1 실행 후 .venv로 기동하세요.",
+        ) from exc
+
+    frame = _resolve_sample_or_b64(req.image_b64, req.sample_path)
+    model = YOLO(str(best_pt))
+    judge = Vision1Judge(model, conf_thresh=req.conf_thresh, expected_cw=tuple(_load_config()["v1"]["expected_cw"]))
+    res, ng, dbg = judge.judge(frame)
+    dets = dbg.get("dets", [])
+    overlay_png = render_v1_overlay(frame, dets, res, ng, dbg)
+    return {
+        "res": res,
+        "ng": ng,
+        "ng_label": NG_LABELS.get(ng, str(ng)),
+        "plc_words": {"D100": res, "D101": ng},
+        "dbg": {k: v for k, v in dbg.items() if k != "slots"},
+        "overlay_b64": "data:image/png;base64," + base64.b64encode(overlay_png).decode("ascii"),
+    }
+
+
+@app.get("/api/v2/calib")
+def api_v2_calib_get() -> dict[str, Any]:
+    return _load_calib()
+
+
+@app.post("/api/v2/calib")
+def api_v2_calib_save(calib: dict[str, Any]) -> dict[str, Any]:
+    try:
+        validated = Vision2Judge.validate_calib(calib)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    CALIB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CALIB_PATH.write_text(json.dumps(validated, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {"saved": CALIB_PATH.as_posix(), "calib": validated}
+
+
+@app.post("/api/v2/test")
+def api_v2_test(req: V2TestReq) -> dict[str, Any]:
+    calib = req.calib if req.calib is not None else _load_calib()
+    try:
+        judge = Vision2Judge(calib)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    frame = _resolve_sample_or_b64(req.image_b64, req.sample_path)
+    res, ng, dbg = judge.judge(frame)
+    overlay_png = render_v2_overlay(frame, calib, res, ng, dbg)
+    return {
+        "res": res,
+        "ng": ng,
+        "ng_label": NG_LABELS.get(ng, str(ng)),
+        "plc_words": {"D105": res, "D106": ng},
+        "dbg": dbg,
+        "overlay_b64": "data:image/png;base64," + base64.b64encode(overlay_png).decode("ascii"),
+    }
+
+
+@app.get("/api/samples")
+def api_samples() -> dict[str, list[str]]:
+    res: dict[str, list[str]] = {"v1": [], "v2": []}
+    for key in ("v1", "v2"):
+        d = SAMPLES_DIR / key
+        if d.is_dir():
+            res[key] = sorted(
+                f"{key}/{p.name}" for p in d.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS
+            )
+    return res
+
+
+@app.get("/api/samples/image/{sample_path:path}")
+def api_samples_image(sample_path: str) -> FileResponse:
+    target = (SAMPLES_DIR / sample_path).resolve()
+    if not target.is_relative_to(SAMPLES_DIR.resolve()) or not target.is_file():
+        raise HTTPException(status_code=404, detail="sample image not found")
+    return FileResponse(target)
+
+
+@app.get("/api/config")
+def api_config_get() -> dict[str, Any]:
+    return _load_config()
+
+
+@app.post("/api/config")
+def api_config_save(cfg: dict[str, Any]) -> dict[str, Any]:
+    for section in ("plc", "cameras", "v1", "v2", "logging"):
+        if section not in cfg:
+            raise HTTPException(status_code=400, detail=f"config.json에 필수 섹션 '{section}'이 없습니다.")
+    CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {"saved": CONFIG_PATH.as_posix(), "config": cfg}
+
+
+@app.get("/api/cameras")
+def api_cameras() -> dict[str, Any]:
+    return enumerate_cameras()
+
+
+@app.post("/api/bridge/start")
+def api_bridge_start(req: BridgeStartReq) -> dict[str, Any]:
+    py_exe, _ = _active_python()
+    cmd = [py_exe, "-u", "src/vision_plc_bridge.py"]
+    if req.mock_cam:
+        cmd.append("--mock-cam")
+    if req.mock_plc:
+        cmd.append("--mock-plc")
+    if req.preview:
+        cmd.append("--preview")
+    BRIDGE.start(cmd)
+    return {"started": True, "command": " ".join(cmd)}
+
+
+@app.post("/api/bridge/stop")
+def api_bridge_stop() -> dict[str, Any]:
+    BRIDGE.stop()
+    return {"stopped": True}
+
+
+@app.post("/api/bridge/trigger")
+def api_bridge_trigger(req: BridgeTriggerReq) -> dict[str, Any]:
+    code = "1\n" if req.station == "v1" else "2\n"
+    BRIDGE.send_stdin(code)
+    return {"triggered": req.station}
+
+
+@app.get("/api/bridge/status")
+def api_bridge_status() -> dict[str, Any]:
+    return BRIDGE.snapshot()
+
+
+@app.get("/api/logs/ng")
+def api_logs_ng(limit: int = 50) -> dict[str, Any]:
+    ng_dir = (ROOT_DIR / _load_config()["logging"]["ng_dir"]).resolve()
+    if not ng_dir.is_dir():
+        return {"items": []}
+    imgs = sorted(ng_dir.rglob("*.jpg"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]
+    items: list[dict[str, Any]] = []
+    for img_p in imgs:
+        meta = {}
+        jp = img_p.with_suffix(".json")
+        if jp.is_file():
+            try:
+                meta = json.loads(jp.read_text(encoding="utf-8"))
+            except Exception:
+                meta = {}
+        rel = img_p.relative_to(ng_dir).as_posix()
+        items.append({"relpath": rel, "meta": meta})
+    return {"items": items}
+
+
+@app.get("/api/logs/ng/image/{relpath:path}")
+def api_logs_ng_image(relpath: str) -> FileResponse:
+    ng_dir = (ROOT_DIR / _load_config()["logging"]["ng_dir"]).resolve()
+    target = (ng_dir / relpath).resolve()
+    if not target.is_relative_to(ng_dir) or not target.is_file():
+        raise HTTPException(status_code=404, detail="NG evidence image not found")
+    return FileResponse(target)

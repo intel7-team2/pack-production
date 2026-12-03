@@ -1,0 +1,70 @@
+{
+  "_provisional_notice": "PLC IP(192.168.3.70), 비전 전용 포트(1027/5000), 디바이스(M100~M111, D100~D111)는 임시 배정값입니다. 기존 전압 측정 모듈(포트 1026, D200~D203) 및 실제 래더와 충돌하지 않도록 실라인 투입 시 반드시 확정 주소로 교체하세요.",
+  "_v9_geometry": "pack=66x66x89.81mm(R5), jig_top=94.81mm(CAM2 optical axis), cell_step=6.58mm(A/C 85.02 vs B/D 78.44, CAM1 manual focus z=81.7mm), front_marker=15x6mm@z71-77mm",
+  "plc": {
+    "protocol": "MC_3E_BINARY",
+    "ip": "192.168.3.70",
+    "port": 1027,
+    "devices": {
+      "v1_trig": "M100",
+      "v1_busy": "M101",
+      "v1_done": "M102",
+      "v2_trig": "M105",
+      "v2_busy": "M106",
+      "v2_done": "M107",
+      "heartbeat": "M110",
+      "sys_ready": "M111",
+      "v1_result": "D100",
+      "v1_ng_code": "D101",
+      "v2_result": "D105",
+      "v2_ng_code": "D106"
+    }
+  },
+  "cameras": {
+    "v1": {
+      "index": 0,
+      "device_path": "\\\\?\\usb#v1_top",
+      "width": 640,
+      "height": 480,
+      "fps": 30,
+      "fourcc": "MJPG",
+      "auto_exposure": 0.25,
+      "exposure": -6,
+      "flush_grabs": 5
+    },
+    "v2": {
+      "index": 1,
+      "device_path": "\\\\?\\usb#v2_side",
+      "width": 640,
+      "height": 480,
+      "fps": 30,
+      "fourcc": "MJPG",
+      "auto_exposure": 0.25,
+      "exposure": -6,
+      "flush_grabs": 5
+    }
+  },
+  "v1": {
+    "model_path": "models/v1_cell_polarity_best.pt",
+    "conf_thresh": 0.85,
+    "expected_cw": ["pos", "neg", "pos", "neg"]
+  },
+  "v2": {
+    "calib_path": "configs/v2_roi_calib.json",
+    "default_calib": {
+      "mid_roi": [160, 250, 240, 290],
+      "top_roi": [150, 195, 490, 215],
+      "dir_roi": [280, 255, 360, 285],
+      "backdrop_luma": 225,
+      "diff_thresh": 45,
+      "mid_min_fill_pct": 60.0,
+      "top_max_intrusion_pct": 5.0,
+      "dir_max_luma": 65.0
+    }
+  },
+  "logging": {
+    "ng_dir": "logs/ng_evidence",
+    "save_pass": false,
+    "max_files": 2000
+  }
+}
