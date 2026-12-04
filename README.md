@@ -1,6 +1,14 @@
-# Battery Voltage Measurement Station (Track B · ESP32 + W5500 + INA226)
+# 🔋 Battery Voltage Measurement Station (Track B · ESP32 + W5500 + INA226)
 
-`전압측정 모듈.html` 설계서의 **Track B (PC 없는 단독 유선 이더넷 설비)** 사양을 구현한 **ESP32-DevKitC + W5500 + INA226 펌웨어** 및 **로컬 관제·DB 수신·MC 3E 시뮬레이터 웹 스테이션**입니다.
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![ESP32](https://img.shields.io/badge/ESP32-DevKitC-E7352C?style=for-the-badge&logo=espressif&logoColor=white)
+![W5500](https://img.shields.io/badge/W5500-Wired%20Ethernet-0F766E?style=for-the-badge)
+![INA226](https://img.shields.io/badge/INA226-0~36V%20I2C-4F46E5?style=for-the-badge)
+![FastAPI](https://img.shields.io/badge/FastAPI-Web%20Station-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-Bearer%20DB%20Ingest-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![PLC](https://img.shields.io/badge/PLC-MELSEC--Q%20MC%203E%20Binary-E60012?style=for-the-badge)
+
+> `전압측정 모듈.html` 설계서의 **Track B (PC 없는 단독 유선 이더넷 설비)** 사양을 구현한 **ESP32-DevKitC + W5500 + INA226 펌웨어** 및 **로컬 관제·DB 수신·MC 3E 시뮬레이터 웹 스테이션**입니다.
 
 ---
 
