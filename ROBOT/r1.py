@@ -1,14 +1,15 @@
 """R1 셀 투입 (Indy7)
 
-하우징 1개마다 + 트레이와 - 트레이에서 셀을 번갈아 집어
+하우징 1개마다 + 트레이와 - 트레이에서 셀을 번갈아 흡착해
 슬롯 A(+) -> B(-) -> C(+) -> D(-) 순서로 넣는다 (직렬 4S).
+툴은 흡착이다. 셀 윗면(A·C는 + 단자, B·D는 - 단자)을 빨아 들고, 슬롯에서 진공을 끊어 놓는다.
 
 실행
   python r1.py --fake-plc --fake-robot --trays-full
         PC에서 순서만 확인 (장비 없이)
-  python r1.py --fake-plc --robot 192.168.0.10 --speed 0.2 --trays-full
+  python r1.py --fake-plc --robot 192.168.3.7 --speed 0.2 --trays-full
         PLC 없이 로봇만 1사이클 (티칭 좌표 확인용)
-  python r1.py --robot 192.168.0.10 --plc 192.168.3.150 --port 5010
+  python r1.py --robot 192.168.3.7 --plc 192.168.3.150 --port 5010
         실제 운전 (PLC START를 기다림)
 
   --trays-full : 작업자가 +/- 트레이를 12칸 가득 채웠음을 확인했을 때만 붙인다.
@@ -46,12 +47,12 @@ R1 PLC(.150, Q03UDV) 래더(PLC(R1~R3)/R1, 2026-12-03)에서 쓰는 번지
 
 ---------------------------------------------------------------- 복구 규칙
   - 셀을 집은 뒤(그리퍼에 셀이 있다고 보는 상태) 멈추면, 재개할 때 새로 집지 않고 바로 넣는다.
-    셀이 떨어졌거나 작업자가 뺐다면, 재개 전에 HMI '그리퍼 열기'(M222)를 누른다.
+    셀이 떨어졌거나 작업자가 뺐다면, 재개 전에 HMI '그리퍼 열기'(M222, 흡착 해제)를 누른다.
     그러면 '셀 없음'으로 바뀌어 재개할 때 다음 칸에서 새로 집는다.
   - 그리퍼를 연 뒤(셀을 놓은 뒤) 멈춘 슬롯은 완료로 기록되어, 재개할 때 건너뛴다.
   - 'NG 지정'(M226)은 멈춘 사이클에만 적용된다. 남은 슬롯을 이상(3)으로 표시하고
     D401 = 2로 DONE을 낸다. 그리퍼에 셀이 있으면 먼저 빼라고 알리고 받지 않는다.
-  - 그리퍼 파지 센서가 없으면(GRIP_SENSOR = None) 빈 그리퍼를 알아낼 수 없다.
+  - 진공 확인(GRIP_SENSOR 또는 VAC_DI)이 없으면 셀을 못 빨아들인 것을 알아낼 수 없다.
     최종 셀 유무와 극성은 Vision 1이 확인한다.
 """
 import argparse
@@ -73,7 +74,13 @@ RUN = "M0"               # .150 운전 중 (HMI 표준 M101 대신 .150 래더 �
 EMG = None               # .150에는 비상정지 번지가 아직 없음 (X104는 전체 리셋)
 HOUSING_SEN = "X101"     # .150 하우징 감지 센서 (HMI M200 대신 실제 입력)
 STOPPER_UP = "Y20"       # .150 스토퍼 출력 (상승 확인 센서가 없어 출력으로 대신)
-GRIP_SENSOR = None       # 그리퍼 파지 센서 없음. 생기면 그 번지 (예: "M201")
+GRIP_SENSOR = None       # 흡착 확인 PLC 번지. 진공 스위치가 PLC에 물리면 그 번지 (예: "M201")
+
+# 흡착 툴. DO/DI 번호는 실제 배선에 맞게 바꾼다
+VAC_DO = 2               # DO.2 하나로 흡착: ON = 잡기, OFF = 놓기
+BLOW_DO = None           # 파기(놓을 때 불어 주기) DO가 따로 생기면 그 번호
+BLOW_TIME = 0.2          # 파기 DO가 있을 때 불어 주는 시간 s (None이면 해제 신호를 계속 켜 둠)
+VAC_DI = None            # 진공 확인 스위치를 물린 로봇 DI. 없으면 None
 
 PERM = "M203"            # R1 수동 권한 (HMI)
 STEP = "D201"            # R1 공정 순서 단계 1~6 (HMI)
@@ -120,8 +127,8 @@ SLOT = {                                    # 하우징 슬롯에 셀을 끝까�
 LIFT = 90           # 집고 들어 올리는 높이 mm (셀 길이 65 mm보다 크게)
 INSERT_DEPTH = 45   # 셀이 하우징 구멍에 들어가는 깊이 mm (실물로 재기)
 SLOW_MARGIN = 5     # 구멍 입구 몇 mm 위부터 천천히 넣을지
-GRIP_TIME = 0.4     # 그리퍼 동작 대기 s
-RETRY = 2           # 집기 시도 횟수 (파지 센서가 있을 때만 의미 있음)
+GRIP_TIME = 0.4     # 흡착이 잡히거나 풀리기를 기다리는 시간 s
+RETRY = 2           # 집기 시도 횟수 (진공 확인이 있을 때만 의미 있음)
 
 SPEED_FAST = 50     # 빈 손 이동
 SPEED_CARRY = 30    # 셀 들고 이동
@@ -270,12 +277,12 @@ class R1(Station):
             self.robot.grip(True)
             time.sleep(GRIP_TIME)
             self.move_l(up(p, LIFT), SPEED_PICK)
-            if GRIP_SENSOR is None or self.plc.bit(GRIP_SENSOR):
+            if self.holding(GRIP_SENSOR):
                 break
-            print(f"  파지 실패 ({attempt}/{RETRY})")
+            print(f"  흡착 실패 ({attempt}/{RETRY})")
         else:
             self.robot.grip(False)
-            raise StationError(1, "셀 파지 실패")
+            raise StationError(1, "셀 흡착 실패")
 
         # 칸에서 셀이 빠졌으므로 재고를 바로 줄인다 (실제로 집은 idx는 따로 들고 간다)
         bits = self.plc.word(t["bits"])
@@ -357,10 +364,13 @@ def make_fake_plc():
 
 def main():
     ap = argparse.ArgumentParser(description="R1 셀 투입 (Indy7)")
-    ap.add_argument("--robot", help="Indy7 IP")
+    ap.add_argument("--robot", nargs="?", const="192.168.3.7",
+                    help="Indy7 IP. --robot 만 쓰면 R1 로봇 192.168.3.7")
     ap.add_argument("--plc", default="192.168.3.150", help="R1 PLC IP")
     ap.add_argument("--port", type=int, default=5010, help="MC 프로토콜 포트 (GX Works2 오픈 설정)")
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
+    ap.add_argument("--z-offset", type=float, default=0.0,
+                    help="허공 운전: 대기 위치를 뺀 좌표를 이만큼(mm) 띄움 (하우징 없이 시험, 예: 100)")
     ap.add_argument("--trays-full", action="store_true",
                     help="작업자가 +/- 트레이를 12칸 가득 채웠음을 확인했을 때만")
     ap.add_argument("--fake-plc", action="store_true", help="PLC 없이 1사이클만 실행")
@@ -370,15 +380,16 @@ def main():
     if a.fake_robot:
         robot = FakeRobot()
     elif a.robot:
-        robot = Indy7(a.robot, do_close=1, do_open=0)
+        robot = Indy7(a.robot, tool="vacuum", vac_do=VAC_DO, blow_do=BLOW_DO,
+                      blow_time=BLOW_TIME, vac_di=VAC_DI)
     else:
         ap.error("--robot <IP> 또는 --fake-robot 이 필요합니다")
 
-    if GRIP_SENSOR is None:
-        print("주의: 그리퍼 파지 센서 없음 - 빈 그리퍼를 알아낼 수 없습니다. Vision 1 결과로 확인하세요.")
+    if GRIP_SENSOR is None and VAC_DI is None:
+        print("주의: 흡착 확인 신호 없음 - 셀을 못 빨아들여도 알아낼 수 없습니다. Vision 1 결과로 확인하세요.")
 
     plc = make_fake_plc() if a.fake_plc else PLC(a.plc, a.port)
-    r1 = R1(plc, robot, HS, HOME, speed_scale=a.speed)
+    r1 = R1(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset)
     r1.load_trays(trays_full=a.trays_full)
     r1.run(max_cycles=1 if a.fake_plc else None)
 

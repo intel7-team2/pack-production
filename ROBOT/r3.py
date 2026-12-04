@@ -1,14 +1,19 @@
 """R3 OK/NG 분류 (Indy7)
 
-측정이 끝나 라인 끝 스토퍼에 선 팩을 집어, 판정(D312)에 따라 OK 트레이 또는 NG 트레이의
-다음 빈 칸에 놓는다. 뚜껑은 자석으로만 붙어 있으므로 반드시 '본체'를 잡는다.
+측정이 끝나 라인 끝 스토퍼에 선 팩을 흡착해, 판정(D312)에 따라 OK 트레이 또는 NG 트레이의
+다음 빈 칸에 놓는다. 툴은 흡착이라 뚜껑 윗면을 빨아 든다.
+  - 뚜껑 윗면의 측정 포켓 A+/D-(입구 Ø8)를 피한 평평한 곳에 흡착 패드를 댄다.
+  - 본체는 뚜껑의 자석 4개로만 매달린다. 셀 스프링이 뚜껑을 밀어내므로 자석이 팩 무게(약 0.3 kg)와
+    스프링 힘을 버티는지 실물로 확인해야 한다.
+  - Vision 1 NG로 뚜껑 없이 온 팩은 위에서 흡착하면 셀만 빨려 나온다. 이런 팩은 R3가 집지 않도록
+    LID_SENSOR(뚜껑 있음)를 두고, 없으면 에러로 멈춰 작업자가 치우게 한다.
 
 실행
   python r3.py --fake-plc --fake-robot --trays-empty
         PC에서 순서만 확인 (장비 없이)
-  python r3.py --fake-plc --robot 192.168.0.12 --speed 0.2 --trays-empty
+  python r3.py --fake-plc --robot 192.168.3.5 --speed 0.2 --trays-empty
         PLC 없이 로봇만 1사이클 (티칭 좌표 확인용)
-  python r3.py --robot 192.168.0.12 --plc 192.168.3.120 --port 5012
+  python r3.py --robot 192.168.3.5 --plc 192.168.3.120 --port 5012
         실제 운전 (PLC START를 기다림)
 
   --trays-empty : 작업자가 OK/NG 트레이를 비웠음을 확인했을 때만 붙인다.
@@ -65,7 +70,14 @@ EMG = "M300"             # .120에 비상정지 번지가 생기면 그 번지�
 PERM = "M266"
 END_SEN = "M267"         # 끝단 감지
 STOPPER_UP = "M261"      # 스토퍼 상승
-GRIP_SENSOR = None       # 팩 파지 센서가 생기면 "M265"
+GRIP_SENSOR = None       # 흡착 확인 PLC 번지. 진공 스위치가 PLC에 물리면 "M265"
+LID_SENSOR = None        # 끝단 팩에 뚜껑이 있는지 (PLC 번지). 정해지면 넣는다 (예: Vision 2 결과)
+
+# 흡착 툴. DO/DI 번호는 실제 배선에 맞게 바꾼다
+VAC_DO = 2               # DO.2 하나로 흡착: ON = 잡기, OFF = 놓기
+BLOW_DO = None           # 파기(놓을 때 불어 주기) DO가 따로 생기면 그 번호
+BLOW_TIME = 0.2          # 파기 DO가 있을 때 불어 주는 시간 s (None이면 해제 신호를 계속 켜 둠)
+VAC_DI = None            # 진공 확인 스위치를 물린 로봇 DI. 없으면 None
 JUDGE = "D312"           # 끝단 현재 하우징 판정
 PACK_ID = "D300"         # 측정 스테이션 현재 하우징 번호
 STATE = "D157"
@@ -91,10 +103,10 @@ def P(x, y, z):
 
 HOME = P(349.6, -186.0, 520.8)
 
-PICK = P(420.0, 0.0, 110.0)         # 라인 끝에서 팩 '본체' 옆면을 잡는 위치 (본체 52.4 mm 가운데쯤)
-TRAY_P0 = {                          # 트레이 1번 칸에 팩을 놓는 위치 (같은 높이로 잡은 상태)
-    OK: P(150.0, -250.0, 110.0),
-    NG: P(150.0, 250.0, 110.0),
+PICK = P(420.0, 0.0, 81.4)          # 라인 끝 팩의 뚜껑 윗면을 흡착하는 위치 (포켓을 피해서)
+TRAY_P0 = {                          # 트레이 1번 칸에 팩을 내려놓았을 때 흡착 패드 위치
+    OK: P(150.0, -250.0, 81.4),
+    NG: P(150.0, 250.0, 81.4),
 }
 CAP = 9                              # 트레이 한 개 칸 수 (3 x 3)
 COLS = 3
@@ -174,6 +186,8 @@ class R3(Station):
             dest = NG if self.force_ng else self.plc.word(JUDGE)
             if dest not in TRAYS:
                 raise StationError(3, f"끝단 판정 없음 (D312 = {dest})")
+            if LID_SENSOR and not self.plc.bit(LID_SENSOR):
+                raise StationError(1, "뚜껑 없는 팩 - 위에서 흡착하면 셀이 빠짐. 작업자가 치우세요")
             self.check_space(dest)
             self.plc.set_word(STATE, dest)
             self.pick_pack()
@@ -202,10 +216,10 @@ class R3(Station):
         self.move_l(PICK, SPEED_PICK)
         self.robot.grip(True)
         time.sleep(GRIP_TIME)
-        if GRIP_SENSOR and not self.plc.bit(GRIP_SENSOR):
+        if not self.holding(GRIP_SENSOR):
             self.robot.grip(False)
             self.move_l(up(PICK, LIFT), SPEED_PICK)
-            raise StationError(1, "팩 파지 실패")
+            raise StationError(1, "팩 흡착 실패")
         self.move_l(up(PICK, LIFT), SPEED_PICK)
 
     def place_pack(self, dest):
@@ -281,10 +295,13 @@ def make_fake_plc(judge=OK):
 
 def main():
     ap = argparse.ArgumentParser(description="R3 OK/NG 분류 (Indy7)")
-    ap.add_argument("--robot", help="Indy7 IP")
+    ap.add_argument("--robot", nargs="?", const="192.168.3.5",
+                    help="Indy7 IP. --robot 만 쓰면 R3 로봇 192.168.3.5")
     ap.add_argument("--plc", default="192.168.3.120", help="R3 PLC IP")
     ap.add_argument("--port", type=int, default=5012, help="MC 프로토콜 포트")
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
+    ap.add_argument("--z-offset", type=float, default=0.0,
+                    help="허공 운전: 대기 위치를 뺀 좌표를 이만큼(mm) 띄움 (하우징 없이 시험, 예: 100)")
     ap.add_argument("--trays-empty", action="store_true",
                     help="작업자가 OK/NG 트레이를 비웠음을 확인했을 때만")
     ap.add_argument("--fake-plc", action="store_true", help="PLC 없이 1사이클만 실행")
@@ -295,12 +312,13 @@ def main():
     if a.fake_robot:
         robot = FakeRobot()
     elif a.robot:
-        robot = Indy7(a.robot, do_close=1, do_open=0)
+        robot = Indy7(a.robot, tool="vacuum", vac_do=VAC_DO, blow_do=BLOW_DO,
+                      blow_time=BLOW_TIME, vac_di=VAC_DI)
     else:
         ap.error("--robot <IP> 또는 --fake-robot 이 필요합니다")
 
     plc = make_fake_plc(OK if a.fake_judge == "OK" else NG) if a.fake_plc else PLC(a.plc, a.port)
-    r3 = R3(plc, robot, HS, HOME, speed_scale=a.speed)
+    r3 = R3(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset)
     r3.load_trays(trays_empty=a.trays_empty)
     r3.run(max_cycles=1 if a.fake_plc else None)
 

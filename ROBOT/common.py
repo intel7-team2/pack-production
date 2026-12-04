@@ -2,7 +2,7 @@
 
 - PLC      : MC 프로토콜(pymcprotocol)로 Q03UDV/UDE의 M/D/X/Y 번지를 읽고 쓴다
 - FakePLC  : PLC 없이 시험할 때 쓰는 메모리 PLC
-- Indy7    : 뉴로메카 Indy7 (Conty 3.3, IndyDCP3)
+- Indy7    : 뉴로메카 Indy7 (Conty 3.3, IndyDCP3). 툴은 그리퍼(R2) 또는 흡착(R1, R3)
 - FakeRobot: 로봇 없이 시험할 때 동작을 화면에 출력
 - Station  : START를 기다렸다가 사이클 실행, 수동 버튼, 비상정지, 재개 처리
 
@@ -80,17 +80,30 @@ class FakePLC:
 # ---------------------------------------------------------------- 로봇
 class Indy7:
     """뉴로메카 Indy7. pose = (x, y, z, u, v, w) mm / deg, 로봇 베이스 기준.
-    speed = vel_ratio 1~100 %"""
+    speed = vel_ratio 1~100 %
+
+    tool = "gripper": 공압 그리퍼. do_close / do_open 두 신호를 반대로 낸다 (R2: DO1 닫기, DO0 열기)
+    tool = "vacuum" : 흡착. vac_do = 진공 ON, blow_do = 해제/파기 (없으면 None),
+                      blow_time = 숫자면 놓을 때 그 시간만 해제 신호를 켰다 끈다 (파기 펄스)
+                                  None이면 해제 신호를 계속 켜 둔다 (흡착과 항상 반대, Conty CLOSE/OPEN 방식)
+                      vac_di = 진공 확인 스위치가 물린 로봇 DI (없으면 None)"""
 
     OP_IDLE, OP_MOVING = 5, 6          # 1단계 시험에서 확인한 값
+    OP_NAMES = {0: "시스템 꺼짐", 1: "시스템 켜짐", 2: "위반(VIOLATE)", 3: "복구 중(HARD)",
+                4: "복구 중(SOFT)", 5: "대기", 6: "이동 중", 7: "직접교시", 8: "충돌 감지(COLLISION)",
+                9: "정지 후 꺼짐"}
+    ACC = 30                           # 가속도 비율 %. 100이면 흡착 툴에서 충돌 감지가 걸렸다 (op_state 8)
 
-    def __init__(self, ip, do_close=1, do_open=0):
+    def __init__(self, ip, tool="gripper", do_close=1, do_open=0,
+                 vac_do=0, blow_do=None, blow_time=0.2, vac_di=None):
         from neuromeka import IndyDCP3
         from neuromeka.enums import DigitalState
 
         self.indy = IndyDCP3(robot_ip=ip, index=0)
         self.ON, self.OFF = DigitalState.ON, DigitalState.OFF
+        self.tool = tool
         self.do_close, self.do_open = do_close, do_open
+        self.vac_do, self.blow_do, self.blow_time, self.vac_di = vac_do, blow_do, blow_time, vac_di
 
     def _wait(self, timeout=60):
         """이동 명령은 바로 돌아오므로 도착할 때까지 기다린다"""
@@ -105,12 +118,13 @@ class Indy7:
             if m["is_target_reached"] and not m["is_in_motion"]:
                 return
             if not self.ok():
-                raise StationError(9, "로봇이 정지 또는 에러 상태")
+                st = int(self.indy.get_robot_data()["op_state"])
+                raise StationError(9, f"로봇 상태 {st} {self.OP_NAMES.get(st, '')} - Conty에서 확인 후 복구")
             time.sleep(0.05)
         raise StationError(3, "로봇 이동 시간 초과")
 
     def move_l(self, pose, speed):
-        self.indy.movel(ttarget=list(pose), vel_ratio=speed, acc_ratio=100)
+        self.indy.movel(ttarget=list(pose), vel_ratio=speed, acc_ratio=self.ACC)
         self._wait()
 
     def move_j(self, pose, speed):
@@ -118,11 +132,30 @@ class Indy7:
         self.move_l(pose, speed)
 
     def grip(self, close):
+        """True = 잡기 (그리퍼 닫기 / 진공 ON), False = 놓기 (그리퍼 열기 / 진공 OFF + 파기)"""
         on, off = self.ON, self.OFF
+        if self.tool == "vacuum":
+            steady = self.blow_do is not None and self.blow_time is None
+            sig = [{"address": self.vac_do, "state": on if close else off}]
+            if self.blow_do is not None:
+                sig.append({"address": self.blow_do, "state": off if close or not steady else on})
+            self.indy.set_do(sig)
+            if not close and self.blow_do is not None and not steady:   # 진공을 끊고 잠깐 불어 떼어 낸다
+                self.indy.set_do([{"address": self.blow_do, "state": on}])
+                time.sleep(self.blow_time)
+                self.indy.set_do([{"address": self.blow_do, "state": off}])
+            return
         self.indy.set_do([
             {"address": self.do_close, "state": on if close else off},
             {"address": self.do_open, "state": off if close else on},
         ])
+
+    def holding(self):
+        """흡착 진공 확인 스위치가 로봇 DI에 있으면 True/False, 없으면 None (확인 불가)"""
+        if self.tool != "vacuum" or self.vac_di is None:
+            return None
+        sig = list(self.indy.get_di().values())[0]
+        return any(x["address"] == self.vac_di and int(x["state"]) == 1 for x in sig)
 
     def stop(self):
         self.indy.stop_motion()
@@ -141,7 +174,10 @@ class FakeRobot:
         print(f"    [로봇] 빠른 이동 -> {fmt(pose)}  속도 {speed}%")
 
     def grip(self, close):
-        print(f"    [로봇] 그리퍼 {'닫기' if close else '열기'}")
+        print(f"    [로봇] {'잡기' if close else '놓기'}")
+
+    def holding(self):
+        return None
 
     def stop(self):
         print("    [로봇] 정지")
@@ -178,9 +214,10 @@ class Station:
     run_dev = "M101"     # 운전 중 번지. 이 비트가 1일 때만 새 사이클 시작
     emg_dev = "M300"     # 비상정지 번지. 없으면 None
 
-    def __init__(self, plc, robot, hs, home, speed_scale=1.0):
+    def __init__(self, plc, robot, hs, home, speed_scale=1.0, z_offset=0.0):
         self.plc, self.robot, self.hs, self.home = plc, robot, hs, home
         self.speed_scale = speed_scale   # 모든 속도에 곱함 (처음엔 0.2~0.3)
+        self.z_offset = z_offset         # 허공 운전: 대기 위치를 뺀 모든 좌표를 이만큼(mm) 띄운다
         self.resume_step = 1             # 다음 사이클을 몇 단계부터 시작할지
         self.paused = False              # HMI '공정 정지' 뒤에는 '재개'까지 START를 받지 않음
         self.prev = {}                   # 버튼 이전 상태
@@ -198,11 +235,21 @@ class Station:
     def speed(self, s):
         return max(1, min(100, round(s * self.speed_scale)))
 
+    def target(self, pose):
+        return pose if pose == self.home or not self.z_offset else up(pose, self.z_offset)
+
     def move_j(self, pose, speed=50):
-        self.robot.move_j(pose, self.speed(speed))
+        self.robot.move_j(self.target(pose), self.speed(speed))
 
     def move_l(self, pose, speed=50):
-        self.robot.move_l(pose, self.speed(speed))
+        self.robot.move_l(self.target(pose), self.speed(speed))
+
+    def holding(self, plc_dev=None):
+        """집었는지 확인: PLC 센서 번지 -> 로봇 DI(흡착 진공 스위치) 순. 둘 다 없으면 True(확인 불가)"""
+        if plc_dev:
+            return self.plc.bit(plc_dev)
+        h = self.robot.holding()
+        return True if h is None else h
 
     # ---- PLC 도우미
     def wait(self, dev, on=True, timeout=10.0):
@@ -261,6 +308,8 @@ class Station:
     def run(self, max_cycles=None):
         hs = self.hs
         print(f"{self.name} 시작. 대기 위치로 이동")
+        if self.z_offset:
+            print(f"  허공 운전: 집기·놓기 좌표를 {self.z_offset:g} mm 띄워서 움직입니다")
         self.move_j(self.home, 30)
         done = 0
         try:

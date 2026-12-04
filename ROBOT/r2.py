@@ -7,9 +7,9 @@ Vision 1 PASS인 하우징에 매거진의 자석 뚜껑을 집어, 포켓 A+/D-
 실행
   python r2.py --fake-plc --fake-robot
         PC에서 순서만 확인 (장비 없이)
-  python r2.py --fake-plc --robot 192.168.0.11 --speed 0.2
+  python r2.py --fake-plc --robot 192.168.3.6 --speed 0.2
         PLC 없이 로봇만 1사이클 (티칭 좌표 확인용)
-  python r2.py --robot 192.168.0.11 --plc 192.168.3.130 --port 5011
+  python r2.py --robot 192.168.3.6 --plc 192.168.3.130 --port 5011
         실제 운전 (PLC START를 기다림)
 
 아래 '티칭 값'은 모두 예시다. Conty에서 TCP를 설정하고 실제 좌표로 바꾼 뒤 쓴다.
@@ -266,13 +266,17 @@ def make_fake_plc():
             plc.mem[OPEN_OK] = 1 if value == 5 else 0
         plc.mem[LID_DIR] = plc.mem[ALIGN] = plc.mem.get(GRIP_SENSOR, 0)
 
-    class GripLinkedRobot(FakeRobot):
-        """가짜 그리퍼: 닫으면 파지 센서(M240)가 켜진다"""
-        def __init__(self, plc):
-            self.plc = plc
+    class GripLinkedRobot:
+        """가짜 PLC에서는 실제 파지 센서가 없으므로, 그리퍼를 닫으면 M240을 켜 준다.
+        실제 로봇이든 가짜 로봇이든 감싸서 쓴다."""
+        def __init__(self, plc, robot=None):
+            self.plc, self.robot = plc, robot or FakeRobot()
+
+        def __getattr__(self, name):
+            return getattr(self.robot, name)
 
         def grip(self, close):
-            super().grip(close)
+            self.robot.grip(close)
             self.plc.mem[GRIP_SENSOR] = 1 if close else 0
 
     plc = FakePLC(init, on_set=ladder)
@@ -281,31 +285,34 @@ def make_fake_plc():
 
 def main():
     ap = argparse.ArgumentParser(description="R2 뚜껑 덮기 (Indy7)")
-    ap.add_argument("--robot", help="Indy7 IP")
+    ap.add_argument("--robot", nargs="?", const="192.168.3.6",
+                    help="Indy7 IP. --robot 만 쓰면 R2 로봇 192.168.3.6")
     ap.add_argument("--plc", default="192.168.3.130", help="R2 PLC IP")
     ap.add_argument("--port", type=int, default=5011, help="MC 프로토콜 포트")
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
+    ap.add_argument("--z-offset", type=float, default=0.0,
+                    help="허공 운전: 대기 위치를 뺀 좌표를 이만큼(mm) 띄움 (하우징 없이 시험, 예: 100)")
     ap.add_argument("--mag", type=int, help="매거진에 실제로 채운 뚜껑 수 (D159에 씀)")
     ap.add_argument("--fake-plc", action="store_true", help="PLC 없이 1사이클만 실행")
     ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
     a = ap.parse_args()
 
-    fake_robot_cls = FakeRobot
-    if a.fake_plc:
-        plc, fake_robot_cls = make_fake_plc()
-    else:
-        plc = PLC(a.plc, a.port)
-
     if a.fake_robot:
-        robot = fake_robot_cls(plc) if a.fake_plc else FakeRobot()
+        robot = FakeRobot()
     elif a.robot:
-        robot = Indy7(a.robot, do_close=1, do_open=0)
+        robot = Indy7(a.robot, tool="gripper", do_close=1, do_open=0)   # R2는 공압 그리퍼
     else:
         ap.error("--robot <IP> 또는 --fake-robot 이 필요합니다")
 
+    if a.fake_plc:
+        plc, linked = make_fake_plc()
+        robot = linked(plc, robot)          # 가짜 PLC의 파지 센서가 그리퍼를 따라가게
+    else:
+        plc = PLC(a.plc, a.port)
+
     if a.mag is not None:
         plc.set_word(MAG_CNT, a.mag)
-    r2 = R2(plc, robot, HS, HOME, speed_scale=a.speed)
+    r2 = R2(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset)
     r2.held = plc.word(HOLD) == 1                 # 다시 켰을 때 PLC에 남은 보유 상태를 따른다
     if r2.held:
         print("주의: D253 = 1 (뚜껑을 들고 있음)으로 시작합니다. 재개하면 바로 덮습니다.")

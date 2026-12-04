@@ -9,7 +9,7 @@
 움직이는 중 Ctrl+C를 누르면 로봇을 정지시킵니다.
 실행 전: 로봇 주변에 사람/물건 없음, 비상정지 버튼 손 닿는 곳, Conty에서 로봇이 대기 상태인지 확인.
 
-사용법:  python indy7_step1.py 192.168.0.10
+사용법:  py -3.13 indy7_step1.py 192.168.3.6      (R2 그리퍼 로봇)
 """
 import sys
 import time
@@ -21,6 +21,8 @@ GRIP_DO_CLOSE = 1     # DO1 = 닫기
 GRIP_DO_OPEN = 0      # DO0 = 열기
 LIFT_MM = 50.0        # 올릴 높이
 VEL = 10              # 속도 비율 %
+ACC = 30              # 가속도 비율 %. 100이면 충돌 감지(op_state 8)가 걸릴 수 있다
+OP_NAMES = {5: "대기", 6: "이동 중", 7: "직접교시", 8: "충돌 감지(COLLISION)", 2: "위반(VIOLATE)"}
 
 
 def ask(msg):
@@ -33,7 +35,7 @@ def ask(msg):
 def show_state(indy, title):
     d = indy.get_robot_data()
     st = d.get("op_state")
-    print(f"[{title}] op_state = {st!r}")
+    print(f"[{title}] op_state = {st!r} {OP_NAMES.get(int(st), '') if st is not None else ''}")
     print(f"[{title}] p (x, y, z, u, v, w) = {[round(v, 2) for v in d.get('p', [])]}")
     print(f"[{title}] q (관절, deg)         = {[round(v, 2) for v in d.get('q', [])]}")
     return d
@@ -91,13 +93,13 @@ def main():
 
     try:
         ask(f"z를 {LIFT_MM} mm 올립니다 (속도 {VEL} %)")
-        indy.movel(ttarget=up, vel_ratio=VEL, acc_ratio=100)
+        indy.movel(ttarget=up, vel_ratio=VEL, acc_ratio=ACC)
         print("이동 중... op_state =", indy.get_robot_data().get("op_state"), "(이 값이 MOVING)")
         wait_motion(indy)
         show_state(indy, "올린 뒤")
 
         ask("원래 위치로 내립니다")
-        indy.movel(ttarget=start, vel_ratio=VEL, acc_ratio=100)
+        indy.movel(ttarget=start, vel_ratio=VEL, acc_ratio=ACC)
         wait_motion(indy)
         show_state(indy, "내린 뒤")
     except KeyboardInterrupt:
