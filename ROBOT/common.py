@@ -77,6 +77,98 @@ class FakePLC:
             self.on_set(self, dev, value)
 
 
+class MirrorPLC:
+    """로봇 PLC(main)는 그대로 쓰고, HMI와 주고받는 번지만 HMI PLC(.110)를 쓴다.
+    HMI가 .110 하나에만 연결돼 있어서, 표시값은 .110에 올리고 버튼은 .110에서 읽는다.
+
+    words : .110에도 같이 쓰는 D 번지 (표시값). 읽기는 main에서 한다.
+    bits  : .110에서 읽는 HMI 버튼 (수동 권한, 수동 버튼). 핸드셰이크(M400~ 등)는 main만 쓴다.
+    .110이 끊겨도 로봇은 멈추지 않는다. 버튼은 안 눌린 것으로 보고, 10초마다 다시 연결한다."""
+
+    RETRY = 10.0
+
+    def __init__(self, main, hmi_ip, hmi_port, words, bits=()):
+        self.main = main
+        self.ip, self.port = hmi_ip, hmi_port
+        self.words = set(words)
+        self.bits = set(bits)
+        self.hmi = None
+        self.down_at = None
+        self._connect()
+        self.sync()
+
+    def _connect(self):
+        try:
+            self.hmi = PLC(self.ip, self.port)
+            self.down_at = None
+            print(f"HMI PLC {self.ip}:{self.port} 연결 - 워드 {len(self.words)}개 같이 씀, 버튼 {len(self.bits)}개 읽음")
+        except Exception as e:
+            self.hmi = None
+            self.down_at = time.time()
+            print(f"!! HMI PLC {self.ip}:{self.port} 연결 실패 ({e}). 로봇은 계속 돌고 {self.RETRY:.0f}초마다 재시도")
+
+    def _alive(self):
+        """연결돼 있으면 True. 끊겼으면 RETRY초마다 다시 연결하고 값을 맞춘다"""
+        if self.hmi is None:
+            if time.time() - self.down_at < self.RETRY:
+                return False
+            self._connect()
+            if self.hmi is None:
+                return False
+            self.sync()                    # 끊긴 동안 바뀐 값까지 다시 맞춘다
+        return self.hmi is not None
+
+    def _lost(self, what, e):
+        print(f"!! HMI PLC {what} 실패 ({e}). {self.RETRY:.0f}초 뒤 재연결")
+        self.hmi = None
+        self.down_at = time.time()
+
+    def _hmi_write(self, dev, value):
+        if not self._alive():
+            return
+        try:
+            self.hmi.set_word(dev, value)
+        except Exception as e:
+            self._lost(f"쓰기 {dev}", e)
+
+    def _hmi_bit(self, dev):
+        if not self._alive():
+            return False                   # 끊겼으면 버튼은 안 눌린 것으로 본다
+        try:
+            return self.hmi.bit(dev)
+        except Exception as e:
+            self._lost(f"읽기 {dev}", e)
+            return False
+
+    def sync(self):
+        """main의 현재 값을 .110에 한 번에 맞춘다 (시작할 때, 재연결할 때)"""
+        if self.hmi is None:
+            return
+        try:
+            for dev in sorted(self.words):
+                self.hmi.set_word(dev, self.main.word(dev))
+        except Exception as e:
+            print(f"!! HMI PLC 동기화 실패 ({e})")
+            self.hmi = None
+            self.down_at = time.time()
+
+    def bit(self, dev):
+        if dev in self.bits:
+            return self._hmi_bit(dev)
+        return self.main.bit(dev)
+
+    def word(self, dev):
+        return self.main.word(dev)
+
+    def set_bit(self, dev, on):
+        self.main.set_bit(dev, on)
+
+    def set_word(self, dev, value):
+        self.main.set_word(dev, value)
+        if dev in self.words:
+            self._hmi_write(dev, value)
+
+
 # ---------------------------------------------------------------- 로봇
 class Indy7:
     """뉴로메카 Indy7. pose = (x, y, z, u, v, w) mm / deg, 로봇 베이스 기준.
@@ -160,6 +252,10 @@ class Indy7:
     def stop(self):
         self.indy.stop_motion()
 
+    def pose(self):
+        """지금 툴 위치 (x, y, z, u, v, w)"""
+        return tuple(self.indy.get_robot_data()["p"])
+
     def ok(self):
         return int(self.indy.get_robot_data()["op_state"]) in (self.OP_IDLE, self.OP_MOVING)
 
@@ -167,11 +263,18 @@ class Indy7:
 class FakeRobot:
     """로봇 없이 시험할 때: 움직이는 대신 화면에 출력"""
 
+    last = None                        # 마지막으로 보낸 목표 위치 (가짜 '지금 위치')
+
     def move_l(self, pose, speed):
         print(f"    [로봇] 직선 이동 -> {fmt(pose)}  속도 {speed}%")
+        self.last = tuple(pose)
 
     def move_j(self, pose, speed):
         print(f"    [로봇] 빠른 이동 -> {fmt(pose)}  속도 {speed}%")
+        self.last = tuple(pose)
+
+    def pose(self):
+        return self.last
 
     def grip(self, close):
         print(f"    [로봇] {'잡기' if close else '놓기'}")
@@ -213,6 +316,9 @@ class Station:
     step_dev = None      # 단계 번호 번지 (R1 D201, R2 D251)
     run_dev = "M101"     # 운전 중 번지. 이 비트가 1일 때만 새 사이클 시작
     emg_dev = "M300"     # 비상정지 번지. 없으면 None
+    retreat_on_error = False   # True면 에러로 멈출 때 위로 똑바로 빠진 뒤 홈으로 간다
+    retreat_lift = 90          # 그때 위로 올리는 높이 mm
+    retreat_speed = 10         # 그때 속도 % (배율 적용 전)
 
     def __init__(self, plc, robot, hs, home, speed_scale=1.0, z_offset=0.0):
         self.plc, self.robot, self.hs, self.home = plc, robot, hs, home
@@ -250,6 +356,23 @@ class Station:
             return self.plc.bit(plc_dev)
         h = self.robot.holding()
         return True if h is None else h
+
+    def retreat(self):
+        """에러로 멈췄을 때: 지금 위치에서 위로 똑바로 빠진 뒤 홈으로 간다.
+        충돌·위반 상태라 로봇이 움직일 수 없으면 그대로 둔다. 잡고 있던 것은 놓지 않는다."""
+        try:
+            if not self.robot.ok():
+                print(f"  {self.name} 로봇이 움직일 수 없는 상태 - 그 자리에 둡니다 (Conty에서 복구 후 HMI 복구 위치 이동)")
+                return
+            p = self.robot.pose()
+            sp = self.speed(self.retreat_speed)
+            if p is not None:
+                print(f"  {self.name} 에러 후 위로 {self.retreat_lift} mm 빠짐")
+                self.robot.move_l(up(p, self.retreat_lift), sp)
+            print(f"  {self.name} 홈으로 복귀")
+            self.robot.move_j(self.home, sp)
+        except Exception as e:                      # 복귀 실패는 원래 에러를 가리지 않게 알리기만 한다
+            print(f"  {self.name} 복귀 실패: {e}")
 
     # ---- PLC 도우미
     def wait(self, dev, on=True, timeout=10.0):
@@ -357,6 +480,8 @@ class Station:
         except StationError as e:
             print(f"{self.name} 에러 {e.code}: {e}")
             self.remember_step()
+            if self.retreat_on_error:
+                self.retreat()
             self.plc.set_word(hs["CODE"], e.code)
             self.plc.set_bit(hs["ERROR"], True)
         finally:

@@ -11,6 +11,8 @@
         PLC 없이 로봇만 1사이클 (티칭 좌표 확인용)
   python r1.py --robot 192.168.3.7 --plc 192.168.3.150 --port 5010
         실제 운전 (PLC START를 기다림)
+  python r1.py --robot --plc 192.168.3.150 --hmi-plc 192.168.3.110
+        실제 운전 + HMI 표시값(D152, D200~D213)은 .110에도 쓰고, HMI 버튼(M203, M220~M228)은 .110에서 읽음
 
   --trays-full : 작업자가 +/- 트레이를 12칸 가득 채웠음을 확인했을 때만 붙인다.
                  붙이지 않으면 PLC 값 -> 저장 파일(r1_tray_state.json) 순서로 재고를 복구한다.
@@ -45,7 +47,16 @@ R1 PLC(.150, Q03UDV) 래더(PLC(R1~R3)/R1, 2026-12-03)에서 쓰는 번지
   4) GX Works2 내장 이더넷 오픈 설정에 MC 프로토콜 포트(TCP, 바이너리, 5010) 추가,
      'RUN 중 쓰기 허가' 켜기
 
+HMI는 .110 PLC 하나에 연결된다. --hmi-plc 192.168.3.110을 주면
+  - HMI_WORDS(D152, D200~D213)를 .150에 쓸 때마다 .110의 같은 번지에도 쓴다.
+  - HMI_BITS(수동 권한 M203, 수동 버튼 M220~M228)는 .110에서 읽는다.
+.110에도 MC 프로토콜 포트(--hmi-port, 기본 5010)가 필요하다.
+.110 연결이 끊겨도 로봇은 멈추지 않는다. 버튼은 안 눌린 것으로 보고, 10초마다 다시 연결해 값을 맞춘다.
+
 ---------------------------------------------------------------- 복구 규칙
+  - 에러로 멈추면 지금 위치에서 위로 LIFT(90 mm)만큼 똑바로 빠진 뒤 홈으로 간다.
+    흡착은 끊지 않으므로 셀을 들고 있었다면 그대로 들고 온다 (재개 때 다시 넣는다).
+    충돌 감지(op_state 8)처럼 로봇이 움직일 수 없는 상태면 그 자리에 둔다.
   - 셀을 집은 뒤(그리퍼에 셀이 있다고 보는 상태) 멈추면, 재개할 때 새로 집지 않고 바로 넣는다.
     셀이 떨어졌거나 작업자가 뺐다면, 재개 전에 HMI '그리퍼 열기'(M222, 흡착 해제)를 누른다.
     그러면 '셀 없음'으로 바뀌어 재개할 때 다음 칸에서 새로 집는다.
@@ -61,7 +72,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from common import (PLC, FakePLC, Indy7, FakeRobot, Station, StationError,
+from common import (PLC, FakePLC, MirrorPLC, Indy7, FakeRobot, Station, StationError,
                     up, grid_pose)
 
 # ======================================================== PLC 번지
@@ -94,6 +105,12 @@ TRAY = {   # 트레이별 번지 (잔량, 다음 칸 1~12 / 13 = 다 씀, 12칸 
     "-": dict(rem="D209", next="D211", bits="D213"),
 }
 TRAY_SIZE = 12
+
+# .110(HMI PLC)에 같이 쓰는 워드: 상태 D152, 하우징 번호 D200, 단계 D201, 셀 A~D 상태 D202~D205,
+# 투입 수량 D206, 현재 셀 D207, 트레이 D208~D213
+HMI_WORDS = ["D152"] + [f"D{n}" for n in range(200, 214)]
+# .110(HMI PLC)에서 읽는 버튼: 수동 권한 + buttons()의 수동 버튼 (R1.buttons()와 맞춘다)
+HMI_BITS = [PERM, "M220", "M221", "M222", "M223", "M226", "M227", "M228"]
 
 HERE = Path(__file__).resolve().parent
 STATE_FILE = HERE / "r1_tray_state.json"       # 트레이 재고 백업 (PLC 값이 지워졌을 때 복구용)
@@ -151,6 +168,8 @@ class R1(Station):
     step_dev = STEP
     run_dev = RUN
     emg_dev = EMG
+    retreat_on_error = True   # 에러로 멈추면 위로 똑바로 빠진 뒤 홈으로 (셀은 흡착한 채로)
+    retreat_lift = LIFT
 
     def __init__(self, *args, **kw):
         super().__init__(*args, **kw)
@@ -368,6 +387,8 @@ def main():
                     help="Indy7 IP. --robot 만 쓰면 R1 로봇 192.168.3.7")
     ap.add_argument("--plc", default="192.168.3.150", help="R1 PLC IP")
     ap.add_argument("--port", type=int, default=5010, help="MC 프로토콜 포트 (GX Works2 오픈 설정)")
+    ap.add_argument("--hmi-plc", help="HMI PLC IP (예: 192.168.3.110). 주면 HMI 표시값을 여기에도 쓰고 HMI 버튼은 여기서 읽음")
+    ap.add_argument("--hmi-port", type=int, default=5010, help="HMI PLC의 MC 프로토콜 포트")
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
     ap.add_argument("--z-offset", type=float, default=0.0,
                     help="허공 운전: 대기 위치를 뺀 좌표를 이만큼(mm) 띄움 (하우징 없이 시험, 예: 100)")
@@ -389,6 +410,8 @@ def main():
         print("주의: 흡착 확인 신호 없음 - 셀을 못 빨아들여도 알아낼 수 없습니다. Vision 1 결과로 확인하세요.")
 
     plc = make_fake_plc() if a.fake_plc else PLC(a.plc, a.port)
+    if a.hmi_plc:
+        plc = MirrorPLC(plc, a.hmi_plc, a.hmi_port, HMI_WORDS, HMI_BITS)
     r1 = R1(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset)
     r1.load_trays(trays_full=a.trays_full)
     r1.run(max_cycles=1 if a.fake_plc else None)
