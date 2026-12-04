@@ -1,0 +1,75 @@
+{
+  "_notice": "Track B (ESP32-DevKitC + W5500 SPI Ethernet + INA226 0~36V I2C) 통합 설정. configs/config.json 수정 후 scripts/generate_firmware_config.py 또는 웹 스테이션 [펌웨어 설정]에서 firmware/esp32_w5500_ina226/config.h를 동기화하세요.",
+  "device": {
+    "device_id": "VOLT-TRB-01",
+    "track": "B",
+    "static_ip": "192.168.3.85",
+    "gateway": "192.168.3.1",
+    "subnet": "255.255.255.0",
+    "dns": "192.168.3.1",
+    "mac": "DE:AD:BE:EF:00:85",
+    "http_port": 80
+  },
+  "pins": {
+    "i2c_sda": 21,
+    "i2c_scl": 22,
+    "spi_sck": 18,
+    "spi_miso": 19,
+    "spi_mosi": 23,
+    "w5500_cs": 5,
+    "w5500_rst": 4,
+    "relay_good": 25,
+    "relay_ng": 26,
+    "trig_in": 32,
+    "pack_sel": 33,
+    "ready_led": 27
+  },
+  "sensor": {
+    "model": "INA226",
+    "i2c_addr": "0x40",
+    "averages": 16,
+    "stabilize_ms": 30,
+    "open_contact_v": 1.0,
+    "recontact_retries": 1,
+    "recontact_delay_ms": 120
+  },
+  "packs": {
+    "4S": {
+      "cells": 4,
+      "min_v": 14.4,
+      "max_v": 16.8,
+      "nominal_v": 16.0
+    },
+    "6S": {
+      "cells": 6,
+      "min_v": 21.6,
+      "max_v": 25.2,
+      "nominal_v": 24.0
+    }
+  },
+  "db": {
+    "enabled": true,
+    "url": "http://192.168.3.100:8600/api/v1/voltage",
+    "host": "192.168.3.100",
+    "port": 8600,
+    "path": "/api/v1/voltage",
+    "api_token": "CHANGE_ME_BEARER_TOKEN",
+    "timeout_sec": 2.0,
+    "retry_count": 1
+  },
+  "plc": {
+    "mode": "BOTH",
+    "protocol": "MC_3E_BINARY",
+    "ip": "192.168.3.70",
+    "port": 1026,
+    "head_device": "D200",
+    "relay_active_high": true,
+    "timeout_sec": 2.0
+  },
+  "station": {
+    "host": "127.0.0.1",
+    "port": 8600,
+    "db_file": "logs/voltage_measurements.db",
+    "max_records": 10000
+  }
+}

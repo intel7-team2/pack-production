@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>배터리 전압측정 스테이션 · Track B (ESP32 + W5500 + INA226)</title>
+  <style>
+    :root {
+      --chassis: #E6E4DF;
+      --panel: #F3F2EE;
+      --recess: #D7D4CC;
+      --oled: #0E1012;
+      --oled-card: #15191F;
+      --ink-0: #141413;
+      --ink-1: #5A5954;
+      --hairline: rgba(20, 20, 19, 0.14);
+      --hairline-strong: rgba(20, 20, 19, 0.25);
+      --accent: #0F766E;
+      --accent-dark: #115E59;
+      --signal: #FF4D00;
+      --ok: #34D399;
+      --warn: #FBBF24;
+      --ng: #F43F5E;
+      --oled-ink: #E8ECEF;
+      --oled-muted: #8E97A4;
+      --font-sans: 'Pretendard', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; background: var(--chassis); color: var(--ink-0);
+      font-family: var(--font-sans); font-size: 14px; line-height: 1.55;
+    }
+    code, pre, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    code { background: rgba(20,20,19,0.08); padding: 1px 5px; border-radius: 4px; font-size: 0.86em; }
+
+    .shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); min-height: 100vh; }
+    .left-rail {
+      position: sticky; top: 0; height: 100vh; background: var(--panel);
+      border-right: 1px solid var(--hairline-strong); display: flex; flex-direction: column; overflow-y: auto;
+    }
+    .rail-head { padding: 15px 14px 12px; border-bottom: 1px solid var(--hairline); }
+    .brand-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .brand-title { font-family: var(--font-mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; }
+    .ver-badge {
+      font-family: var(--font-mono); font-size: 9.5px; font-weight: 800; color: #FFF;
+      background: var(--accent); padding: 2px 7px; border-radius: 4px;
+    }
+    .rail-tele {
+      background: var(--oled); border: 1.5px solid #262C36; border-radius: 6px; padding: 8px 10px;
+      font-family: var(--font-mono); font-size: 9.8px; line-height: 1.68; color: var(--oled-muted);
+    }
+    .tele-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .tele-val { display: inline-flex; align-items: center; gap: 5px; color: var(--oled-ink); font-weight: 700; }
+
+    .led { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .led-ok { background: var(--ok); box-shadow: 0 0 6px rgba(52,211,153,0.85); }
+    .led-warn { background: var(--warn); box-shadow: 0 0 6px rgba(251,191,36,0.85); }
+    .led-ng { background: var(--ng); box-shadow: 0 0 7px rgba(244,63,94,0.9); }
+    .led-accent { background: var(--signal); box-shadow: 0 0 6px rgba(255,77,0,0.85); }
+
+    .rail-nav { padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+    .nav-btn {
+      display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 6px;
+      background: transparent; border: 1px solid transparent; text-align: left; cursor: pointer;
+      color: var(--ink-1); font-size: 12.2px; font-weight: 600; font-family: var(--font-sans);
+    }
+    .nav-btn:hover { background: rgba(20,20,19,0.05); color: var(--ink-0); }
+    .nav-btn.active {
+      background: var(--chassis); color: var(--ink-0); font-weight: 700;
+      border-color: var(--hairline-strong); box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .nav-num { font-family: var(--font-mono); font-size: 10.2px; font-weight: 800; color: var(--ink-1); }
+    .nav-btn.active .nav-num { color: var(--accent); }
+    .rail-foot { margin-top: auto; padding: 12px 14px; border-top: 1px solid var(--hairline); background: var(--recess); }
+
+    .canvas-outer { padding: 22px 28px 64px; min-width: 0; }
+    .canvas { max-width: 1180px; margin: 0 auto; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .panel-head {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+      padding-bottom: 10px; border-bottom: 2px solid var(--ink-0); margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .engraved {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 800;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-1);
+    }
+    .panel-head h1, .panel-head h2 { margin: 2px 0 0; font-size: 1.3rem; font-weight: 800; letter-spacing: -0.02em; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--hairline-strong); border-radius: 8px;
+      padding: 14px 16px; box-shadow: 0 1px 0 rgba(0,0,0,0.05), inset 0 1px 0 rgba(255,255,255,0.8);
+      margin-bottom: 14px;
+    }
+    .card h3 { margin: 4px 0 8px; font-size: 13.8px; font-weight: 800; }
+    .card p, .card li { font-size: 12.6px; color: var(--ink-1); margin: 0 0 5px; }
+
+    .oled-box {
+      background: var(--oled); color: var(--oled-ink); border: 2px solid #262C36; border-radius: 10px;
+      overflow: hidden; margin-bottom: 16px; box-shadow: inset 0 2px 10px rgba(0,0,0,0.8);
+    }
+    .oled-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 14px; background: var(--oled-card); border-bottom: 1px solid rgba(255,255,255,0.09); flex-wrap: wrap;
+    }
+    .oled-title {
+      display: flex; align-items: center; gap: 8px; font-family: var(--font-mono);
+      font-size: 10.2px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    .oled-inner { padding: 14px 16px; }
+
+    .keycap {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 12px; border-radius: 6px; background: var(--panel); color: var(--ink-0);
+      font-family: var(--font-sans); font-size: 12px; font-weight: 700; cursor: pointer;
+      border: 1px solid var(--hairline-strong);
+      box-shadow: 0 1.5px 0 rgba(20,20,19,0.22);
+      transition: transform 0.08s ease;
+    }
+    .keycap:active { transform: translateY(1px); box-shadow: none; }
+    .keycap-primary { background: var(--accent); color: #FFF; border-color: var(--accent-dark); }
+    .keycap-signal { background: var(--signal); color: #FFF; border-color: #CC3D00; }
+    .keycap-danger { background: #BE123C; color: #FFF; border-color: #9F1239; }
+    .keycap-sm { padding: 5px 9px; font-size: 11.4px; }
+
+    .kpi-card {
+      background: var(--oled); color: var(--oled-ink); border: 1.5px solid #262C36;
+      border-radius: 8px; padding: 12px 14px;
+    }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.45rem; font-weight: 800; margin-top: 4px; }
+    .kpi-sub { font-size: 11px; color: var(--oled-muted); margin-top: 2px; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+      font-family: var(--font-mono); font-size: 10.6px; font-weight: 700;
+    }
+    .pill-ok { background: rgba(52,211,153,0.18); color: #047857; border: 1px solid rgba(52,211,153,0.5); }
+    .pill-ng { background: rgba(244,63,94,0.16); color: #BE123C; border: 1px solid rgba(244,63,94,0.45); }
+    .pill-warn { background: rgba(251,191,36,0.2); color: #B45309; border: 1px solid rgba(251,191,36,0.5); }
+    .pill-dark-ok { background: rgba(52,211,153,0.18); color: #6EE7B7; border: 1px solid rgba(52,211,153,0.45); }
+    .pill-dark-ng { background: rgba(244,63,94,0.2); color: #FDA4AF; border: 1px solid rgba(244,63,94,0.45); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12.2px; }
+    th, td { padding: 7px 10px; border-bottom: 1px solid var(--hairline); text-align: left; }
+    th { font-family: var(--font-mono); font-size: 10.6px; text-transform: uppercase; color: var(--ink-1); background: var(--recess); }
+    td.num, th.num { text-align: right; font-family: var(--font-mono); }
+
+    input[type="text"], input[type="number"], select {
+      width: 100%; padding: 6px 9px; border-radius: 5px; border: 1px solid var(--hairline-strong);
+      background: #FFF; font-family: var(--font-mono); font-size: 12px; color: var(--ink-0);
+    }
+    label.field-lbl { display: block; font-size: 11px; font-weight: 700; color: var(--ink-1); margin-bottom: 4px; font-family: var(--font-mono); }
+
+    .volt-readout {
+      font-family: var(--font-mono); font-size: 2.35rem; font-weight: 800; letter-spacing: -0.02em;
+    }
+    pre.term {
+      margin: 0; font-family: var(--font-mono); font-size: 11.4px; line-height: 1.5;
+      white-space: pre-wrap; word-break: break-all; color: #D1D5DB;
+    }
+    .seg { display: inline-flex; background: var(--recess); padding: 3px; border-radius: 6px; border: 1px solid var(--hairline-strong); gap: 3px; }
+    .seg button { border: none; background: transparent; padding: 5px 11px; border-radius: 4px; font-weight: 700; font-size: 12px; cursor: pointer; color: var(--ink-1); }
+    .seg button.active { background: var(--panel); color: var(--ink-0); box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
+
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 1fr; }
+      .left-rail { position: static; height: auto; }
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="left-rail">
+      <div class="rail-head">
+        <div class="brand-row">
+          <span class="brand-title">VOLTAGE STATION</span>
+          <span class="ver-badge">TRACK B</span>
+        </div>
+        <div style="font-size:11.2px; color:var(--ink-1); margin-bottom:9px;">
+          ESP32-DevKitC + W5500 + INA226
+        </div>
+        <div class="rail-tele">
+          <div class="tele-row"><span>ESP32 IP</span><span class="tele-val" id="rail-ip">192.168.3.85</span></div>
+          <div class="tele-row"><span>PLC (MC3E)</span><span class="tele-val"><span class="led led-warn" id="rail-plc-led"></span><span id="rail-plc-txt">IDLE</span></span></div>
+          <div class="tele-row"><span>DB INGEST</span><span class="tele-val"><span class="led led-ok"></span>/api/v1/voltage</span></div>
+          <div class="tele-row"><span>CONFIG.H</span><span class="tele-val" id="rail-fw-sync">-</span></div>
+          <div class="tele-row"><span>TOTAL / OK</span><span class="tele-val" id="rail-counts">0 / 0</span></div>
+        </div>
+      </div>
+
+      <nav class="rail-nav">
+        <button class="nav-btn active" data-tab="tab-overview"><span class="nav-num">01</span>개요 · 환경 진단</button>
+        <button class="nav-btn" data-tab="tab-sim"><span class="nav-num">02</span>실시간 측정 · 시뮬레이터</button>
+        <button class="nav-btn" data-tab="tab-db"><span class="nav-num">03</span>DB 수신기 · 측정 이력</button>
+        <button class="nav-btn" data-tab="tab-plc"><span class="nav-num">04</span>PLC 연동 · MC 3E / 릴레이</button>
+        <button class="nav-btn" data-tab="tab-fw"><span class="nav-num">05</span>펌웨어 설정 · config.h</button>
+      </nav>
+
+      <div class="rail-foot">
+        <div class="engraved" style="margin-bottom:4px;">4S / 6S SPEC (단셀 삭제)</div>
+        <div class="mono" style="font-size:11px; color:var(--ink-0);">
+          4S: 14.40 ~ 16.80 V<br />
+          6S: 21.60 ~ 25.20 V<br />
+          0V Open: &lt; 1.00 V
+        </div>
+      </div>
+    </aside>
+
+    <main class="canvas-outer">
+      <div class="canvas">
+
+        <!-- TAB 01: OVERVIEW -->
+        <section id="tab-overview" class="tab-panel active">
+          <div class="panel-head">
+            <div>
+              <div class="engraved">SECTION 01 · SYSTEM DIAGNOSTICS</div>
+              <h1>Track B 단독 유선 이더넷 전압측정 스테이션</h1>
+            </div>
+            <button class="keycap keycap-primary" onclick="refreshAll()">상태 새로고침</button>
+          </div>
+
+          <div class="grid-4">
+            <div class="kpi-card">
+              <div class="engraved" style="color:var(--oled-muted);">TOTAL INSPECTIONS</div>
+              <div class="kpi-val" id="kpi-total">0</div>
+              <div class="kpi-sub" id="kpi-split">4S: 0 · 6S: 0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="engraved" style="color:var(--oled-muted);">GOOD / NG</div>
+              <div class="kpi-val"><span style="color:var(--ok)" id="kpi-good">0</span> / <span style="color:var(--ng)" id="kpi-ng">0</span></div>
+              <div class="kpi-sub" id="kpi-rate">합격률: 0.0%</div>
+            </div>
+            <div class="kpi-card">
+              <div class="engraved" style="color:var(--oled-muted);">LATEST PACK</div>
+              <div class="kpi-val" id="kpi-last-v">-- V</div>
+              <div class="kpi-sub" id="kpi-last-judge">측정 대기 중</div>
+            </div>
+            <div class="kpi-card">
+              <div class="engraved" style="color:var(--oled-muted);">MOCK PLC (MC 3E)</div>
+              <div class="kpi-val" id="kpi-plc-state">STOPPED</div>
+              <div class="kpi-sub" id="kpi-plc-port">Target 192.168.3.70:1026</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="engraved">ARCHITECTURE · TRACK B</div>
+              <h3>ESP32-DevKitC + W5500 + INA226 단독 유선 구성</h3>
+              <ul style="padding-left:18px; margin:6px 0 0;">
+                <li><strong>센서 계측</strong>: <code>INA226</code> (0~36V, 1.25mV 단위, I²C <code>0x40</code>, 분압 저항 없음)</li>
+                <li><strong>유선 이더넷</strong>: <code>W5500 [RD121]</code> (VSPI 6선) → 고정 IP <code>192.168.3.85</code></li>
+                <li><strong>DB 직접 전송</strong>: <code>POST /api/v1/voltage</code> + <code>Authorization: Bearer &lt;Token&gt;</code></li>
+                <li><strong>PLC 라인 인터록</strong>: 24V 릴레이(<code>X0=GOOD</code>, <code>X1=NG</code>) + MC 3E Binary(<code>D200~D203</code>)</li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <div class="engraved">PYTHON RUNTIME &amp; CONFIG SYNC</div>
+              <h3>로컬 스테이션 환경 진단</h3>
+              <table>
+                <tbody id="env-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 02: LIVE SIMULATOR & ESP32 -->
+        <section id="tab-sim" class="tab-panel">
+          <div class="panel-head">
+            <div>
+              <div class="engraved">SECTION 02 · LIVE MEASUREMENT &amp; DIGITAL TWIN</div>
+              <h2>4구(4S) · 6구(6S) 실시간 측정 시뮬레이터 &amp; 실물 ESP32 트리거</h2>
+            </div>
+            <div class="seg" id="sim-pack-seg">
+              <button class="active" data-cells="4" onclick="setSimPack(4)">4구 (4S · 14.4~16.8V)</button>
+              <button data-cells="6" onclick="setSimPack(6)">6구 (6S · 21.6~25.2V)</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="engraved">TEST INPUT CONTROLS</div>
+              <h3>가상 INA226 전압 주입 (1.25mV 양자화)</h3>
+
+              <div style="display:flex; justify-content:space-between; align-items:center; margin:8px 0 4px;">
+                <span class="mono" style="font-size:12px;">시리얼 번호</span>
+                <span class="mono" style="font-size:13px; font-weight:800; color:var(--accent);" id="sim-v-lbl">16.00 V</span>
+              </div>
+              <input type="text" id="sim-serial" placeholder="미입력 시 자동 생성 (예: PACK-4S-001)" style="margin-bottom:10px;" />
+
+              <input type="range" id="sim-slider" min="0" max="28" step="0.05" value="16.00" style="width:100%; accent-color:var(--accent); margin-bottom:10px;" oninput="onSimSlider(this.value)" />
+
+              <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
+                <button class="keycap keycap-sm" onclick="presetVolt('good')">정상 (GOOD)</button>
+                <button class="keycap keycap-sm" onclick="presetVolt('low')">저전압 (NG)</button>
+                <button class="keycap keycap-sm" onclick="presetVolt('high')">과전압 (NG)</button>
+                <button class="keycap keycap-sm" onclick="presetVolt('zero')">0V 미접촉</button>
+                <button class="keycap keycap-sm" onclick="runSim({sensorOk:false})">센서 오류 (ERR 9)</button>
+                <button class="keycap keycap-sm" onclick="runSim({forceDbFail:true})">DB 실패 테스트 (D203=0)</button>
+              </div>
+
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button class="keycap keycap-primary" onclick="runSim({})">시뮬레이션 1사이클 실행</button>
+                <button class="keycap keycap-signal" onclick="triggerRealEsp32()">실물 ESP32 LAN 측정 요청</button>
+                <button class="keycap" onclick="pingRealEsp32()">ESP32 연결 확인</button>
+              </div>
+              <div id="esp32-msg" class="mono" style="font-size:11.5px; margin-top:8px; color:var(--ink-1);"></div>
+            </div>
+
+            <div class="oled-box" style="margin-bottom:14px;">
+              <div class="oled-bar">
+                <div class="oled-title"><span class="led led-ok" id="oled-led"></span>INA226 + W5500 TELEMETRY</div>
+                <span class="pill pill-dark-ok" id="oled-badge">READY</span>
+              </div>
+              <div class="oled-inner">
+                <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;">
+                  <div class="volt-readout" id="oled-volt">16.000 V</div>
+                  <div class="mono" style="font-size:12px; color:var(--oled-muted);" id="oled-mv">16000 mV · 4S</div>
+                </div>
+                <div class="grid-2" style="gap:8px; margin-bottom:10px;">
+                  <div style="background:var(--oled-card); padding:8px 10px; border-radius:6px; border:1px solid #262C36;">
+                    <div class="engraved" style="color:var(--oled-muted);">PLC D200~D203</div>
+                    <div class="mono" style="font-size:12px; margin-top:4px;" id="oled-dregs">D200=4 · D201=1 · D202=16000 · D203=1</div>
+                  </div>
+                  <div style="background:var(--oled-card); padding:8px 10px; border-radius:6px; border:1px solid #262C36;">
+                    <div class="engraved" style="color:var(--oled-muted);">24V RELAY (X0 / X1)</div>
+                    <div class="mono" style="font-size:12px; margin-top:4px;" id="oled-relays">X0(GOOD)=ON · X1(NG)=OFF</div>
+                  </div>
+                </div>
+                <div class="engraved" style="color:var(--oled-muted); margin-bottom:4px;">HTTP BEARER POST PREVIEW</div>
+                <pre class="term" id="oled-http" style="max-height:140px; overflow:auto;">시뮬레이션 버튼을 눌러 DB 전송 패킷을 확인하세요.</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 03: DB INGEST & HISTORY -->
+        <section id="tab-db" class="tab-panel">
+          <div class="panel-head">
+            <div>
+              <div class="engraved">SECTION 03 · BEARER TOKEN DB RECEIVER</div>
+              <h2>DB 수신기 (<code>POST /api/v1/voltage</code>) &amp; 측정 이력</h2>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <select id="flt-pack" style="width:110px;" onchange="loadMeasurements()">
+                <option value="">전체 구수</option>
+                <option value="4S">4S (4구)</option>
+                <option value="6S">6S (6구)</option>
+              </select>
+              <select id="flt-judge" style="width:110px;" onchange="loadMeasurements()">
+                <option value="">전체 판정</option>
+                <option value="GOOD">GOOD</option>
+                <option value="NG">NG</option>
+              </select>
+              <a class="keycap" href="/api/measurements/export.csv" style="text-decoration:none;">CSV 다운로드</a>
+              <button class="keycap keycap-danger" onclick="clearMeasurements()">이력 초기화</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>시각</th>
+                    <th>시리얼</th>
+                    <th>팩</th>
+                    <th class="num">전압(V)</th>
+                    <th class="num">mV</th>
+                    <th>판정</th>
+                    <th>사유</th>
+                    <th>PLC (D200..203)</th>
+                    <th>소스</th>
+                  </tr>
+                </thead>
+                <tbody id="hist-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 04: PLC INTEGRATION -->
+        <section id="tab-plc" class="tab-panel">
+          <div class="panel-head">
+            <div>
+              <div class="engraved">SECTION 04 · MELSEC-Q MC PROTOCOL 3E BINARY &amp; 24V RELAY</div>
+              <h2>PLC 연동 (Mock PLC TCP 1026 &amp; D200~D203 패킷 검사)</h2>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="keycap keycap-primary" onclick="startMockPlc()">Mock PLC 시작</button>
+              <button class="keycap" onclick="stopMockPlc()">Mock PLC 정지</button>
+              <button class="keycap keycap-signal" onclick="testWritePlc()">D200~D203 쓰기 테스트</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="engraved">LIVE D REGISTERS (D200~D203)</div>
+              <h3>레지스터 매핑 및 현재 값</h3>
+              <table>
+                <thead>
+                  <tr><th>디바이스</th><th>의미</th><th class="num">현재 값</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>D200</code></td><td>공정 모델 (4=4구, 6=6구)</td><td class="num" id="plc-d200">0</td></tr>
+                  <tr><td><code>D201</code></td><td>최종 판정 (1=GOOD, 2=NG)</td><td class="num" id="plc-d201">0</td></tr>
+                  <tr><td><code>D202</code></td><td>실측 전압 (mV 정수)</td><td class="num" id="plc-d202">0</td></tr>
+                  <tr><td><code>D203</code></td><td>DB 기록 성공 (1=성공, 0=실패)</td><td class="num" id="plc-d203">0</td></tr>
+                </tbody>
+              </table>
+              <div id="plc-write-msg" class="mono" style="font-size:11.5px; margin-top:8px; color:var(--ink-1);"></div>
+            </div>
+
+            <div class="oled-box" style="margin-bottom:14px;">
+              <div class="oled-bar">
+                <div class="oled-title"><span class="led led-warn" id="plc-srv-led"></span>MC 3E BINARY PACKET LOG</div>
+                <span class="mono" style="font-size:11px;" id="plc-srv-lbl">STOPPED</span>
+              </div>
+              <div class="oled-inner">
+                <pre class="term" id="plc-hex-log" style="max-height:220px; overflow:auto;">Mock PLC를 시작한 뒤 시뮬레이션이나 쓰기 테스트를 실행하세요.</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 05: FIRMWARE CONFIG & PINOUT -->
+        <section id="tab-fw" class="tab-panel">
+          <div class="panel-head">
+            <div>
+              <div class="engraved">SECTION 05 · ESP32 CONFIG.H GENERATOR</div>
+              <h2>Track B 펌웨어 설정 &amp; <code>config.h</code> 자동 동기화</h2>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="keycap" onclick="saveStationConfig()">설정 저장 (config.json)</button>
+              <button class="keycap keycap-primary" onclick="syncFirmwareHeader()">config.h 동기화</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="engraved">NETWORK · DB · PLC PARAMETERS</div>
+              <h3>Track B 파라미터 편집</h3>
+              <div class="grid-2" style="gap:8px; margin-bottom:8px;">
+                <div><label class="field-lbl">ESP32 고정 IP</label><input type="text" id="cfg-ip" /></div>
+                <div><label class="field-lbl">MAC 주소</label><input type="text" id="cfg-mac" /></div>
+                <div><label class="field-lbl">DB 서버 Host IP</label><input type="text" id="cfg-db-host" /></div>
+                <div><label class="field-lbl">DB 서버 Port</label><input type="number" id="cfg-db-port" /></div>
+                <div><label class="field-lbl">DB API Bearer Token</label><input type="text" id="cfg-db-token" /></div>
+                <div><label class="field-lbl">PLC IP (MC 3E)</label><input type="text" id="cfg-plc-ip" /></div>
+                <div><label class="field-lbl">PLC Port</label><input type="number" id="cfg-plc-port" /></div>
+                <div>
+                  <label class="field-lbl">PLC 연동 모드</label>
+                  <select id="cfg-plc-mode">
+                    <option value="BOTH">BOTH (24V 릴레이 + MC 3E)</option>
+                    <option value="RELAY">RELAY (24V 접점만)</option>
+                    <option value="MC3E">MC3E (이더넷 D레지스터만)</option>
+                  </select>
+                </div>
+              </div>
+              <h3 style="margin-top:10px;">ESP32-DevKitC 고정 핀맵 (3.3V 안전)</h3>
+              <table>
+                <thead><tr><th>모듈</th><th>ESP32 GPIO</th><th>신호 / 비고</th></tr></thead>
+                <tbody>
+                  <tr><td>INA226 (0x40)</td><td><code>GPIO21 / 22</code></td><td>I²C SDA / SCL (VCC 3.3V)</td></tr>
+                  <tr><td>W5500 [RD121]</td><td><code>18 / 19 / 23 / 5</code></td><td>VSPI SCK / MISO / MOSI / CS (RST=4)</td></tr>
+                  <tr><td>24V 릴레이</td><td><code>GPIO25 / 26</code></td><td>X0=GOOD / X1=NG</td></tr>
+                  <tr><td>현장 접점 (옵션)</td><td><code>GPIO32 / 33</code></td><td>TRIG_IN (LOW 트리거) / PACK_SEL (4S/6S)</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="oled-box" style="margin-bottom:14px;">
+              <div class="oled-bar">
+                <div class="oled-title">firmware/esp32_w5500_ina226/config.h</div>
+                <span class="pill pill-dark-ok" id="fw-sync-pill">SYNCED</span>
+              </div>
+              <div class="oled-inner">
+                <pre class="term" id="fw-h-preview" style="max-height:390px; overflow:auto;"></pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let gCells = 4;
+    let gConfig = null;
+
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    function setSimPack(cells) {
+      gCells = cells;
+      document.querySelectorAll("#sim-pack-seg button").forEach(b => {
+        b.classList.toggle("active", Number(b.dataset.cells) === cells);
+      });
+      presetVolt("good", false);
+    }
+
+    function onSimSlider(val) {
+      document.getElementById("sim-v-lbl").textContent = Number(val).toFixed(2) + " V";
+    }
+
+    function presetVolt(kind, autoRun = true) {
+      let v = gCells === 4 ? 16.00 : 24.00;
+      if (kind === "low") v = gCells === 4 ? 13.10 : 20.20;
+      else if (kind === "high") v = gCells === 4 ? 17.50 : 25.90;
+      else if (kind === "zero") v = 0.00;
+      document.getElementById("sim-slider").value = v;
+      onSimSlider(v);
+      if (autoRun) runSim({});
+    }
+
+    async function runSim(opts = {}) {
+      const v = Number(document.getElementById("sim-slider").value);
+      const serial = document.getElementById("sim-serial").value.trim();
+      const body = {
+        cells: gCells,
+        voltage_v: v,
+        serial_no: serial,
+        sensor_ok: opts.sensorOk !== undefined ? opts.sensorOk : true,
+        force_db_fail: Boolean(opts.forceDbFail),
+        send_plc_tcp: true
+      };
+      const res = await fetch("/api/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      renderSimTelemetry(data);
+      await refreshAll();
+    }
+
+    function renderSimTelemetry(data) {
+      if (!data || !data.measurement) return;
+      const m = data.measurement;
+      const p = data.plc;
+      const isGood = m.judge === "GOOD";
+
+      document.getElementById("oled-volt").textContent = Number(m.voltage_v).toFixed(3) + " V";
+      document.getElementById("oled-volt").style.color = isGood ? "#34D399" : "#F43F5E";
+      document.getElementById("oled-mv").textContent = `${m.voltage_mv} mV · ${m.pack_type}`;
+
+      const badge = document.getElementById("oled-badge");
+      badge.textContent = m.ng_label;
+      badge.className = "pill " + (isGood ? "pill-dark-ok" : "pill-dark-ng");
+      document.getElementById("oled-led").className = "led " + (isGood ? "led-ok" : "led-ng");
+
+      const regs = p.registers || {};
+      const keys = Object.keys(regs);
+      document.getElementById("oled-dregs").textContent = keys.map(k => `${k}=${regs[k]}`).join(" · ");
+      document.getElementById("oled-relays").textContent =
+        `X0(GOOD)=${m.relay_x0 ? "ON" : "OFF"} · X1(NG)=${m.relay_x1 ? "ON" : "OFF"}`;
+      document.getElementById("oled-http").textContent = data.http_preview || "";
+    }
+
+    async function pingRealEsp32() {
+      const el = document.getElementById("esp32-msg");
+      el.textContent = "ESP32 연결 확인 중...";
+      const res = await fetch("/api/esp32/ping", { method: "POST" });
+      const data = await res.json();
+      el.textContent = data.ok
+        ? `연결 성공: ${JSON.stringify(data.status)}`
+        : `미연결 (${data.target}): ${data.error}`;
+    }
+
+    async function triggerRealEsp32() {
+      const el = document.getElementById("esp32-msg");
+      const serial = document.getElementById("sim-serial").value.trim();
+      el.textContent = "실물 ESP32 측정 요청 중...";
+      const res = await fetch("/api/esp32/measure", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cells: gCells, serial_no: serial })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        el.textContent = "오류: " + (data.detail || res.status);
+        return;
+      }
+      el.textContent = `ESP32 응답: ${JSON.stringify(data.status)}`;
+      await refreshAll();
+    }
+
+    async function loadMeasurements() {
+      const pack = document.getElementById("flt-pack").value;
+      const judge = document.getElementById("flt-judge").value;
+      const qs = new URLSearchParams({ limit: "80" });
+      if (pack) qs.set("pack_type", pack);
+      if (judge) qs.set("judge", judge);
+      const res = await fetch("/api/measurements?" + qs.toString());
+      const data = await res.json();
+      const tbody = document.getElementById("hist-tbody");
+      tbody.innerHTML = (data.items || []).map(r => {
+        const pill = r.judge === "GOOD"
+          ? `<span class="pill pill-ok">GOOD</span>`
+          : `<span class="pill pill-ng">NG</span>`;
+        return `<tr>
+          <td class="mono">${r.id}</td>
+          <td class="mono">${r.created_at}</td>
+          <td class="mono">${r.serial_no}</td>
+          <td class="mono">${r.pack_type}</td>
+          <td class="num">${Number(r.voltage_v).toFixed(3)}</td>
+          <td class="num">${r.voltage_mv}</td>
+          <td>${pill}</td>
+          <td class="mono">${r.ng_label}</td>
+          <td class="mono">[${r.plc_d200}, ${r.plc_d201}, ${r.plc_d202}, ${r.plc_d203}]</td>
+          <td class="mono">${r.source}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="10" style="text-align:center; color:var(--ink-1);">측정 기록이 없습니다.</td></tr>`;
+    }
+
+    async function clearMeasurements() {
+      await fetch("/api/measurements", { method: "DELETE" });
+      await refreshAll();
+    }
+
+    async function loadPlcStatus() {
+      const res = await fetch("/api/plc/status");
+      const d = await res.json();
+      const running = d.running;
+      document.getElementById("kpi-plc-state").textContent = running ? `RUN :${d.port}` : "STOPPED";
+      document.getElementById("kpi-plc-port").textContent = `Target ${d.target_ip}:${d.target_port}`;
+      document.getElementById("rail-plc-led").className = "led " + (running ? "led-ok" : "led-warn");
+      document.getElementById("rail-plc-txt").textContent = running ? `MOCK :${d.port}` : "STOPPED";
+
+      document.getElementById("plc-srv-led").className = "led " + (running ? "led-ok" : "led-warn");
+      document.getElementById("plc-srv-lbl").textContent = running ? `LISTENING ${d.host}:${d.port}` : "STOPPED";
+
+      const regs = d.registers || {};
+      document.getElementById("plc-d200").textContent = regs.D200 ?? 0;
+      document.getElementById("plc-d201").textContent = regs.D201 ?? 0;
+      document.getElementById("plc-d202").textContent = regs.D202 ?? 0;
+      document.getElementById("plc-d203").textContent = regs.D203 ?? 0;
+
+      if (d.logs && d.logs.length) {
+        document.getElementById("plc-hex-log").textContent = d.logs.map(l =>
+          `[${l.ts}] ${l.op} (${l.peer}) values=${JSON.stringify(l.values)}\n  TX: ${l.req_hex}\n  RX: ${l.resp_hex}`
+        ).join("\n\n");
+      }
+    }
+
+    async function startMockPlc() {
+      const res = await fetch("/api/plc/mock/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ host: "127.0.0.1" })
+      });
+      const d = await res.json();
+      document.getElementById("plc-write-msg").textContent = res.ok
+        ? `Mock PLC 시작됨 (${d.host}:${d.port})`
+        : `오류: ${d.detail}`;
+      await loadPlcStatus();
+    }
+
+    async function stopMockPlc() {
+      await fetch("/api/plc/mock/stop", { method: "POST" });
+      document.getElementById("plc-write-msg").textContent = "Mock PLC 정지됨";
+      await loadPlcStatus();
+    }
+
+    async function testWritePlc() {
+      const res = await fetch("/api/plc/test-write", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cells: gCells, plc_judge: 1, voltage_mv: gCells === 4 ? 16000 : 24000, db_ok: 1 })
+      });
+      const d = await res.json();
+      document.getElementById("plc-write-msg").textContent = res.ok
+        ? `[${d.target_kind} ${d.target}] 쓰기 성공 ${d.head_device}=${JSON.stringify(d.values)}`
+        : `쓰기 실패: ${d.detail}`;
+      await loadPlcStatus();
+    }
+
+    async function loadFirmwarePreview() {
+      const res = await fetch("/api/firmware/config-h");
+      const d = await res.json();
+      document.getElementById("fw-h-preview").textContent = d.rendered || "";
+      const pill = document.getElementById("fw-sync-pill");
+      pill.textContent = d.synced ? "SYNCED" : "OUT OF SYNC";
+      pill.className = "pill " + (d.synced ? "pill-dark-ok" : "pill-dark-ng");
+      document.getElementById("rail-fw-sync").textContent = d.synced ? "SYNCED" : "OUT OF SYNC";
+    }
+
+    async function saveStationConfig() {
+      if (!gConfig) return;
+      gConfig.device.static_ip = document.getElementById("cfg-ip").value.trim();
+      gConfig.device.mac = document.getElementById("cfg-mac").value.trim();
+      gConfig.db.host = document.getElementById("cfg-db-host").value.trim();
+      gConfig.db.port = Number(document.getElementById("cfg-db-port").value);
+      gConfig.db.url = `http://${gConfig.db.host}:${gConfig.db.port}${gConfig.db.path}`;
+      gConfig.db.api_token = document.getElementById("cfg-db-token").value.trim();
+      gConfig.plc.ip = document.getElementById("cfg-plc-ip").value.trim();
+      gConfig.plc.port = Number(document.getElementById("cfg-plc-port").value);
+      gConfig.plc.mode = document.getElementById("cfg-plc-mode").value;
+
+      const res = await fetch("/api/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(gConfig)
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert("저장 오류: " + (err.detail || res.status));
+        return;
+      }
+      await refreshAll();
+    }
+
+    async function syncFirmwareHeader() {
+      await saveStationConfig();
+      await fetch("/api/firmware/sync-config", { method: "POST" });
+      await refreshAll();
+    }
+
+    async function refreshAll() {
+      const res = await fetch("/api/overview");
+      const ov = await res.json();
+      gConfig = ov.config;
+      const s = ov.stats;
+
+      document.getElementById("rail-ip").textContent = ov.config.device.static_ip;
+      document.getElementById("rail-counts").textContent = `${s.total} / ${s.good_count}`;
+      document.getElementById("kpi-total").textContent = s.total;
+      document.getElementById("kpi-split").textContent = `4S: ${s.count_4s} · 6S: ${s.count_6s}`;
+      document.getElementById("kpi-good").textContent = s.good_count;
+      document.getElementById("kpi-ng").textContent = s.ng_count;
+      document.getElementById("kpi-rate").textContent = `합격률: ${s.pass_rate_pct}%`;
+
+      if (s.latest) {
+        document.getElementById("kpi-last-v").textContent = Number(s.latest.voltage_v).toFixed(3) + " V";
+        document.getElementById("kpi-last-judge").textContent = `${s.latest.pack_type} · ${s.latest.ng_label}`;
+      }
+
+      const env = ov.environment;
+      document.getElementById("env-tbody").innerHTML = [
+        ["Python", env.python],
+        ["OS", env.os],
+        ["FastAPI", env.fastapi || "missing"],
+        ["pymcprotocol", env.pymcprotocol || "missing"],
+        ["requests", env.requests || "missing"],
+        ["pyserial", env.pyserial || "missing"],
+        ["config.h 동기화", ov.firmware_synced ? "일치 (SYNCED)" : "동기화 필요"]
+      ].map(([k, v]) => `<tr><td><strong>${k}</strong></td><td class="mono">${v}</td></tr>`).join("");
+
+      document.getElementById("cfg-ip").value = ov.config.device.static_ip;
+      document.getElementById("cfg-mac").value = ov.config.device.mac;
+      document.getElementById("cfg-db-host").value = ov.config.db.host;
+      document.getElementById("cfg-db-port").value = ov.config.db.port;
+      document.getElementById("cfg-db-token").value = ov.config.db.api_token;
+      document.getElementById("cfg-plc-ip").value = ov.config.plc.ip;
+      document.getElementById("cfg-plc-port").value = ov.config.plc.port;
+      document.getElementById("cfg-plc-mode").value = ov.config.plc.mode;
+
+      await Promise.all([loadMeasurements(), loadPlcStatus(), loadFirmwarePreview()]);
+    }
+
+    refreshAll();
+  </script>
+</body>
+</html>
