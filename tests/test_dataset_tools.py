@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.dataset_tools import audit_dataset, import_roboflow_zip, sync_data_yaml
+from src.dataset_tools import audit_dataset, delete_sample, import_roboflow_zip, save_sample_labels, sync_data_yaml
 
 
 def _make_png_bytes(color: tuple[int, int, int]) -> bytes:
@@ -89,3 +89,28 @@ def test_import_roboflow_zip_maps_valid_and_remaps_classes(tmp_path: Path) -> No
     assert res["class_remap"] == {0: 2, 1: 0, 2: 1}
     assert res["audit"]["ready_for_training"] is True
     assert res["audit"]["splits"]["val"]["class_counts"] == {"pos": 2, "neg": 2, "empty": 0}
+
+
+def test_save_sample_labels_and_delete(tmp_path: Path) -> None:
+    ds = tmp_path / "ds_lbl"
+    sync_data_yaml(ds)
+    _write_sample(ds, "train", "s1", _make_png_bytes((5, 5, 5)), None)
+    _write_sample(ds, "val", "v1", _make_png_bytes((9, 9, 9)), VALID_4_BOXES)
+
+    res = save_sample_labels(
+        ds,
+        "train",
+        "s1.png",
+        [
+            {"cls_id": 0, "cx": 0.3, "cy": 0.3, "w": 0.2, "h": 0.2},
+            {"cls_id": 1, "cx": 0.7, "cy": 0.3, "w": 0.2, "h": 0.2},
+            {"cls_id": 0, "cx": 0.7, "cy": 0.7, "w": 0.2, "h": 0.2},
+            {"cls_id": 1, "cx": 0.3, "cy": 0.7, "w": 0.2, "h": 0.2},
+        ],
+    )
+    assert res["box_count"] == 4
+    assert audit_dataset(ds)["ready_for_training"] is True
+
+    delete_sample(ds, "train", "s1.png")
+    assert not (ds / "train" / "images" / "s1.png").exists()
+    assert not (ds / "train" / "labels" / "s1.txt").exists()

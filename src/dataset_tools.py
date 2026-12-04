@@ -331,6 +331,61 @@ def save_uploaded_sample(
     return {"split": split, "filename": safe_name, "label_saved": lbl_saved}
 
 
+def save_sample_labels(
+    dataset_dir: str | Path,
+    split: str,
+    filename: str,
+    boxes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Validate and write YOLO label file for an existing dataset image."""
+    if split not in ("train", "val"):
+        raise ValueError("split은 'train' 또는 'val'이어야 합니다.")
+    ds = Path(dataset_dir).resolve()
+    img_dir = (ds / split / "images").resolve()
+    img_path = (img_dir / Path(filename).name).resolve()
+    if not img_path.is_relative_to(img_dir) or not img_path.is_file():
+        raise FileNotFoundError(f"이미지 파일을 찾을 수 없습니다: {filename}")
+
+    lbl_dir = ds / split / "labels"
+    lbl_dir.mkdir(parents=True, exist_ok=True)
+    lbl_path = lbl_dir / f"{img_path.stem}.txt"
+
+    if not boxes:
+        lbl_path.unlink(missing_ok=True)
+        return {"split": split, "filename": img_path.name, "box_count": 0}
+
+    lines: list[str] = []
+    for idx, b in enumerate(boxes, start=1):
+        cls_id = int(b["cls_id"])
+        if cls_id not in CLASS_NAMES:
+            raise ValueError(f"박스 #{idx}: 지원하지 않는 클래스 ID {cls_id}")
+        cx = float(b["cx"])
+        cy = float(b["cy"])
+        w = float(b["w"])
+        h = float(b["h"])
+        if not (0.0 <= cx <= 1.0 and 0.0 <= cy <= 1.0 and 0.0 < w <= 1.0 and 0.0 < h <= 1.0):
+            raise ValueError(f"박스 #{idx}: 정규화 좌표 범위 오류")
+        lines.append(f"{cls_id} {cx:.6f} {cy:.6f} {w:.6f} {h:.6f}")
+
+    lbl_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"split": split, "filename": img_path.name, "box_count": len(lines)}
+
+
+def delete_sample(dataset_dir: str | Path, split: str, filename: str) -> dict[str, Any]:
+    """Delete an image and its matching label file from train or val."""
+    if split not in ("train", "val"):
+        raise ValueError("split은 'train' 또는 'val'이어야 합니다.")
+    ds = Path(dataset_dir).resolve()
+    img_dir = (ds / split / "images").resolve()
+    img_path = (img_dir / Path(filename).name).resolve()
+    if not img_path.is_relative_to(img_dir) or not img_path.is_file():
+        raise FileNotFoundError(f"이미지 파일을 찾을 수 없습니다: {filename}")
+    lbl_path = ds / split / "labels" / f"{img_path.stem}.txt"
+    img_path.unlink(missing_ok=True)
+    lbl_path.unlink(missing_ok=True)
+    return {"split": split, "deleted": img_path.name}
+
+
 def list_split_samples(dataset_dir: str | Path, split: str, limit: int = 60) -> list[dict[str, Any]]:
     """List image samples in a split along with parsed YOLO boxes for preview."""
     if split not in ("train", "val"):

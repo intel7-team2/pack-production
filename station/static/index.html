@@ -185,7 +185,16 @@
       border-radius: 6px; border: 1px solid #262C36; display: block;
     }
     .calib-canvas-wrap { position: relative; background: #080A0C; border-radius: 8px; border: 1px solid #262C36; overflow: hidden; }
-    #calibCanvas { width: 100%; height: auto; display: block; cursor: crosshair; }
+    #calibCanvas, #lblCanvas { width: 100%; height: auto; display: block; cursor: crosshair; user-select: none; }
+    .lbl-layout { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(240px, 1fr); gap: 14px; align-items: start; }
+    .lbl-box-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; border-radius: 5px; background: #13171D; border: 1px solid #262C36;
+      font-family: var(--font-mono); font-size: 11px; margin-bottom: 6px;
+    }
+    .cls-pill { cursor: pointer; padding: 2px 7px; border-radius: 4px; font-weight: 800; }
+    .thumb-card { cursor: pointer; transition: border-color 120ms ease; }
+    .thumb-card:hover { border-color: var(--accent); }
 
     .toast {
       position: fixed; right: 20px; bottom: 20px; background: var(--oled); color: var(--ok);
@@ -196,7 +205,7 @@
     @media (max-width: 960px) {
       .shell { grid-template-columns: 1fr; }
       .left-rail { position: static; height: auto; }
-      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .grid-2, .grid-3, .grid-4, .lbl-layout { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -276,78 +285,135 @@
       <section class="tab-panel" id="tab-dataset">
         <div class="panel-head">
           <div>
-            <span class="engraved">[ STATION 02 ] V1 DATASET MANAGER (150 TRAIN + 40 VAL RAW)</span>
-            <h2>02. V1 데이터셋 가져오기 및 무결성 점검</h2>
+            <span class="engraved">[ STATION 02 ] V1 DATASET MANAGER &amp; BUILT-IN LABELER</span>
+            <h2>02. V1 사진 올리기 &amp; 내장 마우스 라벨러</h2>
           </div>
           <div style="display:flex;gap:8px;">
-            <button class="keycap keycap-sm" onclick="syncYaml()">data.yaml 경로 동기화</button>
+            <button class="keycap keycap-sm" onclick="syncYaml()">경로 자동 맞춤 (data.yaml)</button>
             <button class="keycap keycap-accent keycap-sm" onclick="loadAudit()">데이터셋 재점검</button>
           </div>
         </div>
 
         <div class="grid-2">
           <div class="card">
-            <span class="engraved">[ROBOFLOW YOLOv8 ZIP IMPORTER]</span>
-            <h3>Roboflow 내보내기 ZIP 가져오기 (Augmentation = 0 권장)</h3>
-            <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:8px;">
-              <input type="checkbox" id="zipClearChk" /> 기존 train/val 파일 비우고 새로 덮어쓰기
-            </label>
-            <div class="dropzone" id="zipDropZone" onclick="document.getElementById('zipInput').click()">
-              <strong>여기에 Roboflow YOLOv8 .zip 파일을 드래그하거나 클릭</strong>
-              <p style="margin:4px 0 0;font-size:11.5px;"><code>valid/</code> → <code>val/</code> 자동 매핑 · 클래스 ID(<code>pos/neg/empty</code>) 자동 정규화</p>
-              <input type="file" id="zipInput" accept=".zip" style="display:none" />
-            </div>
-            <div id="zipImportMsg" style="margin-top:8px;font-size:12px;"></div>
-          </div>
-
-          <div class="card">
-            <span class="engraved">[SINGLE IMAGE + LABEL UPLOAD]</span>
-            <h3>개별 이미지 / 라벨 직접 추가</h3>
+            <span class="engraved">[STEP 1 · 사진 업로드]</span>
+            <h3>실물 사진 한 번에 올리기 (또는 Roboflow ZIP)</h3>
             <div class="field-row">
               <div class="field">
-                <label>Split</label>
-                <select id="upSplit"><option value="train">train (목표 150)</option><option value="val">val (목표 40)</option></select>
+                <label>어디에 넣을까요?</label>
+                <select id="batchSplit">
+                  <option value="train">학습용 train (목표 150장)</option>
+                  <option value="val">시험용 val (별도 촬영 · 목표 40장)</option>
+                </select>
               </div>
               <div class="field">
-                <label>이미지 파일 (.jpg/.png)</label>
-                <input type="file" id="upImgFile" accept="image/*" />
+                <label>사진 여러 장 선택 (.jpg / .png)</label>
+                <input type="file" id="batchImgInput" multiple accept="image/*" />
               </div>
             </div>
-            <div class="field">
-              <label>YOLO 라벨 (.txt 내용 — 선택사항, Roboflow/LabelImg에서 나중에 추가 가능)</label>
-              <textarea id="upLblText" rows="3" placeholder="0 0.35 0.35 0.22 0.22&#10;1 0.65 0.35 0.22 0.22"></textarea>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+              <button class="keycap keycap-accent keycap-sm" onclick="uploadBatchImages()">선택한 사진 모두 올리기</button>
+              <span class="mono" id="batchUploadMsg" style="font-size:11.5px;color:var(--ink-1);"></span>
             </div>
-            <button class="keycap keycap-accent keycap-sm" style="margin-top:8px;" onclick="uploadSingleSample()">샘플 저장</button>
+
+            <div style="border-top:1px solid var(--hairline);padding-top:10px;">
+              <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;margin-bottom:6px;color:var(--ink-1);">
+                <input type="checkbox" id="zipClearChk" /> Roboflow ZIP 업로드 시 기존 사진 비우고 덮어쓰기
+              </label>
+              <div class="dropzone" id="zipDropZone" style="padding:11px;" onclick="document.getElementById('zipInput').click()">
+                <strong style="font-size:12px;">(선택) Roboflow YOLOv8 .zip 파일 드래그/클릭</strong>
+                <p style="margin:2px 0 0;font-size:11px;">Roboflow에서 이미 라벨링했으면 ZIP만 넣으세요 (<code>Augmentation=0</code> 권장)</p>
+                <input type="file" id="zipInput" accept=".zip" style="display:none" />
+              </div>
+              <div id="zipImportMsg" style="margin-top:6px;font-size:12px;"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <span class="engraved">[DATASET STATUS &amp; AUDIT]</span>
+            <h3>현재 수량 및 자동 진단</h3>
+            <div style="margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;">
+                <span>학습용 (train)</span><span id="dsTrainTxt">0 / 150</span>
+              </div>
+              <div class="meter-bar"><div class="meter-fill" id="dsTrainBar" style="width:0%"></div></div>
+              <p id="dsTrainCls" style="margin-top:4px;font-size:11.5px;"></p>
+            </div>
+            <div style="margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;">
+                <span>시험용 (val)</span><span id="dsValTxt">0 / 40</span>
+              </div>
+              <div class="meter-bar"><div class="meter-fill" id="dsValBar" style="width:0%;background:var(--ok)"></div></div>
+              <p id="dsValCls" style="margin-top:4px;font-size:11.5px;"></p>
+            </div>
+            <div id="auditAlerts" style="max-height:110px;overflow-y:auto;"></div>
           </div>
         </div>
 
-        <div class="grid-2">
-          <div class="card">
-            <span class="engraved">TRAIN SPLIT (목표 150장)</span>
-            <h3 id="dsTrainTxt">0 / 150</h3>
-            <div class="meter-bar"><div class="meter-fill" id="dsTrainBar" style="width:0%"></div></div>
-            <p id="dsTrainCls" style="margin-top:8px;"></p>
+        <!-- BUILT-IN MOUSE YOLO LABELER -->
+        <div class="oled-box">
+          <div class="oled-bar">
+            <div class="oled-title"><span class="led led-ok"></span><span>STEP 2 · 내장 마우스 라벨러 (Roboflow 없이 바로 박스 그리기)</span></div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <button class="keycap keycap-oled keycap-xs active" id="lblSplitTrain" onclick="switchLabelerSplit('train')">Train</button>
+              <button class="keycap keycap-oled keycap-xs" id="lblSplitVal" onclick="switchLabelerSplit('val')">Val</button>
+              <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;margin-left:6px;cursor:pointer;">
+                <input type="checkbox" id="lblUnlabelledOnly" onchange="applyLabelerFilter()" /> 미라벨만
+              </label>
+              <button class="keycap keycap-oled keycap-xs" onclick="moveLabeler(-1)">◀ 이전</button>
+              <span class="mono" id="lblPosTxt" style="font-size:11px;min-width:95px;text-align:center;">0 / 0</span>
+              <button class="keycap keycap-oled keycap-xs" onclick="moveLabeler(1)">다음 ▶</button>
+            </div>
           </div>
-          <div class="card">
-            <span class="engraved">VAL SPLIT (별도 세션 · 목표 40장)</span>
-            <h3 id="dsValTxt">0 / 40</h3>
-            <div class="meter-bar"><div class="meter-fill" id="dsValBar" style="width:0%;background:var(--ok)"></div></div>
-            <p id="dsValCls" style="margin-top:8px;"></p>
-          </div>
-        </div>
+          <div class="oled-inner">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="keycap keycap-oled keycap-xs active" id="clsBtn0" onclick="setActiveCls(0)">[1] pos (+극)</button>
+                <button class="keycap keycap-oled keycap-xs" id="clsBtn1" onclick="setActiveCls(1)">[2] neg (-극)</button>
+                <button class="keycap keycap-oled keycap-xs" id="clsBtn2" onclick="setActiveCls(2)">[3] empty (빈칸)</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="keycap keycap-oled keycap-xs" onclick="copyPrevBoxes()" title="단축키 C">이전 박스 복사 [C]</button>
+                <button class="keycap keycap-oled keycap-xs" onclick="autoLabelCurrent()" title="1차 학습 모델로 자동 예측">AI 자동 예측</button>
+                <button class="keycap keycap-oled keycap-xs" onclick="undoLabelBox()" title="단축키 Z">되돌리기 [Z]</button>
+                <button class="keycap keycap-oled keycap-xs" onclick="clearLabelBoxes()">전체 지우기</button>
+                <button class="keycap keycap-oled keycap-xs" style="color:var(--ng);" onclick="deleteCurrentSample()">사진 삭제</button>
+                <button class="keycap keycap-accent keycap-xs" onclick="saveCurrentLabel(true)" title="단축키 S">저장 &amp; 다음 [S]</button>
+              </div>
+            </div>
 
-        <div class="card">
-          <span class="engraved">[INTEGRITY · LEAKAGE · AUGMENTATION DIAGNOSTICS]</span>
-          <h3>자동 진단 결과</h3>
-          <div id="auditAlerts"></div>
+            <div class="lbl-layout">
+              <div>
+                <div class="calib-canvas-wrap">
+                  <canvas id="lblCanvas" width="640" height="480" oncontextmenu="return false;"></canvas>
+                </div>
+                <div class="mono" id="lblFileTxt" style="font-size:11px;color:var(--oled-muted);margin-top:6px;">올린 사진이 없습니다. 위에서 사진을 먼저 올려주세요.</div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <strong class="mono" style="font-size:11.5px;">현재 박스 목록</strong>
+                  <span class="badge b-warn" id="lblCountBadge">0 / 4</span>
+                </div>
+                <div id="lblBoxList" style="max-height:240px;overflow-y:auto;"></div>
+                <div style="background:#13171D;border:1px solid #262C36;border-radius:6px;padding:9px 10px;margin-top:10px;font-size:11.5px;color:var(--oled-muted);line-height:1.6;">
+                  <strong style="color:var(--oled-ink);">빠른 작업 팁</strong><br/>
+                  • <strong>드래그</strong>: 새 박스 그리기<br/>
+                  • <strong>박스 클릭</strong>: <code>pos → neg → empty</code> 전환<br/>
+                  • <strong>우클릭</strong>: 해당 박스 삭제<br/>
+                  • <strong><code>C</code></strong>: 직전 사진 박스 4개 복사 (위치 같을 때 초고속)<br/>
+                  • <strong><code>1/2/3</code></strong>: 극성 선택 · <strong><code>S</code></strong>: 저장 후 다음 사진
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="oled-box">
           <div class="oled-bar">
-            <div class="oled-title"><span class="led led-ok"></span><span>DATASET GALLERY PREVIEW</span></div>
+            <div class="oled-title"><span class="led led-ok"></span><span>업로드된 사진 목록 (클릭하면 위 라벨러로 이동)</span></div>
             <div style="display:flex;gap:6px;">
-              <button class="keycap keycap-oled keycap-xs active" onclick="loadGallery('train', this)">Train 보기</button>
-              <button class="keycap keycap-oled keycap-xs" onclick="loadGallery('val', this)">Val 보기</button>
+              <button class="keycap keycap-oled keycap-xs active" id="galBtnTrain" onclick="loadGallery('train', this)">Train 보기</button>
+              <button class="keycap keycap-oled keycap-xs" id="galBtnVal" onclick="loadGallery('val', this)">Val 보기</button>
             </div>
           </div>
           <div class="oled-inner">
@@ -635,7 +701,7 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     const tab = btn.dataset.tab;
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
-    if (tab === 'dataset') { loadAudit(); loadGallery('train'); }
+    if (tab === 'dataset') { loadAudit(); loadGallery(lblSplit); loadLabelerSplit(lblSplit); }
     if (tab === 'train') { pollTrainStatus(); }
     if (tab === 'test') { loadSamples(); }
     if (tab === 'calib') { initCalibTab(); }
@@ -729,21 +795,29 @@ zdz.addEventListener('dragover', e => { e.preventDefault(); zdz.classList.add('d
 zdz.addEventListener('dragleave', () => zdz.classList.remove('drag'));
 zdz.addEventListener('drop', e => { e.preventDefault(); zdz.classList.remove('drag'); handleZipFile(e.dataTransfer.files[0]); });
 
-async function uploadSingleSample() {
-  const f = document.getElementById('upImgFile').files[0];
-  if (!f) return showToast('이미지 파일을 선택하세요.');
-  const b64 = await fileToBase64(f);
-  await api('/api/dataset/upload', {
-    method: 'POST',
-    body: JSON.stringify({
-      split: document.getElementById('upSplit').value,
-      filename: f.name,
-      image_b64: b64,
-      label_text: document.getElementById('upLblText').value,
-    }),
-  });
-  showToast(`${f.name} 저장 완료`);
-  loadAudit(); loadGallery(document.getElementById('upSplit').value); refreshHealth();
+async function uploadBatchImages() {
+  const input = document.getElementById('batchImgInput');
+  const files = Array.from(input.files || []);
+  if (!files.length) return showToast('사진 파일을 1장 이상 선택하세요.');
+  const split = document.getElementById('batchSplit').value;
+  const msg = document.getElementById('batchUploadMsg');
+  let okCnt = 0;
+  for (let i = 0; i < files.length; i++) {
+    msg.textContent = `업로드 중 (${i + 1}/${files.length})...`;
+    const b64 = await fileToBase64(files[i]);
+    await api('/api/dataset/upload', {
+      method: 'POST',
+      body: JSON.stringify({ split, filename: files[i].name, image_b64: b64 }),
+    });
+    okCnt++;
+  }
+  msg.textContent = `${okCnt}장 업로드 완료!`;
+  input.value = '';
+  showToast(`${split}에 ${okCnt}장 업로드 완료`);
+  await loadAudit();
+  await loadGallery(split);
+  await loadLabelerSplit(split);
+  refreshHealth();
 }
 
 async function loadGallery(split, btnEl) {
@@ -751,20 +825,312 @@ async function loadGallery(split, btnEl) {
     btnEl.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
     btnEl.classList.add('active');
   }
-  const data = await api(`/api/dataset/samples?split=${split}&limit=24`);
+  const data = await api(`/api/dataset/samples?split=${split}&limit=60`);
   const grid = document.getElementById('galleryGrid');
   if (!data.items.length) {
     grid.innerHTML = '<span class="mono" style="color:var(--oled-muted)">등록된 이미지가 없습니다.</span>';
     return;
   }
   grid.innerHTML = data.items.map(it => `
-    <div class="thumb-card">
+    <div class="thumb-card" onclick="jumpLabelerTo('${split}', '${encodeURIComponent(it.filename)}')">
       <img src="/api/dataset/image/${split}/${encodeURIComponent(it.filename)}" loading="lazy" />
       <div style="margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.filename}</div>
-      <div style="color:${it.has_label ? 'var(--ok)' : 'var(--ng)'};">${it.has_label ? `boxes=${it.boxes.length}` : 'NO LABEL'}</div>
+      <div style="color:${it.has_label ? 'var(--ok)' : 'var(--ng)'};">${it.has_label ? `boxes=${it.boxes.length}` : '미라벨 (클릭해 작업)'}</div>
     </div>
   `).join('');
 }
+
+// BUILT-IN YOLO LABELER
+const LBL_COLORS = { 0: '#34D399', 1: '#FBBF24', 2: '#F43F5E' };
+const LBL_NAMES = { 0: 'pos', 1: 'neg', 2: 'empty' };
+let lblSplit = 'train';
+let lblAllItems = [];
+let lblViewItems = [];
+let lblIdx = 0;
+let lblBoxes = [];
+let lblPrevBoxes = [];
+let lblActiveCls = 0;
+let lblImgObj = null;
+let lblDragStart = null;
+
+function setActiveCls(c) {
+  lblActiveCls = c;
+  [0, 1, 2].forEach(i => document.getElementById('clsBtn' + i).classList.toggle('active', i === c));
+}
+
+function switchLabelerSplit(sp) {
+  lblSplit = sp;
+  document.getElementById('lblSplitTrain').classList.toggle('active', sp === 'train');
+  document.getElementById('lblSplitVal').classList.toggle('active', sp === 'val');
+  loadLabelerSplit(sp);
+}
+
+async function loadLabelerSplit(sp, keepFilename = null) {
+  const data = await api(`/api/dataset/samples?split=${sp}&limit=300`);
+  lblAllItems = data.items || [];
+  applyLabelerFilter(keepFilename);
+}
+
+function applyLabelerFilter(keepFilename = null) {
+  const onlyUnlabelled = document.getElementById('lblUnlabelledOnly').checked;
+  lblViewItems = onlyUnlabelled ? lblAllItems.filter(it => !it.has_label || it.boxes.length === 0) : lblAllItems.slice();
+  if (keepFilename) {
+    const found = lblViewItems.findIndex(it => it.filename === keepFilename);
+    lblIdx = found >= 0 ? found : 0;
+  } else if (lblIdx >= lblViewItems.length) {
+    lblIdx = Math.max(0, lblViewItems.length - 1);
+  }
+  loadCurrentLabelerItem();
+}
+
+async function jumpLabelerTo(sp, encFilename) {
+  const fname = decodeURIComponent(encFilename);
+  document.getElementById('lblUnlabelledOnly').checked = false;
+  lblSplit = sp;
+  document.getElementById('lblSplitTrain').classList.toggle('active', sp === 'train');
+  document.getElementById('lblSplitVal').classList.toggle('active', sp === 'val');
+  await loadLabelerSplit(sp, fname);
+  document.getElementById('lblCanvas').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function moveLabeler(delta) {
+  if (!lblViewItems.length) return;
+  lblIdx = (lblIdx + delta + lblViewItems.length) % lblViewItems.length;
+  loadCurrentLabelerItem();
+}
+
+function loadCurrentLabelerItem() {
+  const cvs = document.getElementById('lblCanvas');
+  if (!lblViewItems.length) {
+    lblImgObj = null;
+    lblBoxes = [];
+    document.getElementById('lblPosTxt').textContent = '0 / 0';
+    document.getElementById('lblFileTxt').textContent = '표시할 사진이 없습니다.';
+    cvs.getContext('2d').clearRect(0, 0, cvs.width, cvs.height);
+    renderLabelBoxList();
+    return;
+  }
+  const it = lblViewItems[lblIdx];
+  lblBoxes = (it.boxes || []).map(b => ({ cls_id: b.cls_id, cx: b.cx, cy: b.cy, w: b.w, h: b.h }));
+  document.getElementById('lblPosTxt').textContent = `${lblIdx + 1} / ${lblViewItems.length}`;
+  document.getElementById('lblFileTxt').textContent = `[${lblSplit}] ${it.filename} (${it.has_label ? '라벨 있음' : '미라벨'})`;
+
+  const img = new Image();
+  img.onload = () => {
+    cvs.width = img.naturalWidth || 640;
+    cvs.height = img.naturalHeight || 480;
+    lblImgObj = img;
+    drawLabelCanvas();
+  };
+  img.src = `/api/dataset/image/${lblSplit}/${encodeURIComponent(it.filename)}?t=${Date.now()}`;
+  renderLabelBoxList();
+}
+
+function drawLabelCanvas(previewRect = null) {
+  const cvs = document.getElementById('lblCanvas');
+  const ctx = cvs.getContext('2d');
+  ctx.clearRect(0, 0, cvs.width, cvs.height);
+  if (lblImgObj) ctx.drawImage(lblImgObj, 0, 0, cvs.width, cvs.height);
+
+  lblBoxes.forEach((b, i) => {
+    const x1 = (b.cx - b.w / 2) * cvs.width;
+    const y1 = (b.cy - b.h / 2) * cvs.height;
+    const bw = b.w * cvs.width;
+    const bh = b.h * cvs.height;
+    const col = LBL_COLORS[b.cls_id] || '#FFFFFF';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(2, Math.round(cvs.width / 260));
+    ctx.strokeRect(x1, y1, bw, bh);
+    const lbl = `#${i + 1} ${LBL_NAMES[b.cls_id]}`;
+    ctx.fillStyle = '#0E1012';
+    ctx.fillRect(x1, Math.max(0, y1 - 18), lbl.length * 8 + 10, 18);
+    ctx.fillStyle = col;
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText(lbl, x1 + 4, Math.max(13, y1 - 4));
+  });
+
+  if (previewRect) {
+    ctx.strokeStyle = LBL_COLORS[lblActiveCls] || '#FFFFFF';
+    ctx.setLineDash([5, 3]);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(previewRect[0], previewRect[1], previewRect[2] - previewRect[0], previewRect[3] - previewRect[1]);
+    ctx.setLineDash([]);
+  }
+}
+
+function renderLabelBoxList() {
+  const badge = document.getElementById('lblCountBadge');
+  badge.textContent = `${lblBoxes.length} / 4`;
+  badge.className = 'badge ' + (lblBoxes.length === 4 ? 'b-ok' : 'b-warn');
+
+  const wrap = document.getElementById('lblBoxList');
+  if (!lblBoxes.length) {
+    wrap.innerHTML = '<div class="mono" style="font-size:11px;color:var(--oled-muted);">사진 위에서 마우스로 드래그해 4셀 박스를 그리세요.</div>';
+    return;
+  }
+  wrap.innerHTML = lblBoxes.map((b, i) => `
+    <div class="lbl-box-item">
+      <span>#${i + 1}</span>
+      <span class="cls-pill" style="background:${LBL_COLORS[b.cls_id]}22;color:${LBL_COLORS[b.cls_id]};border:1px solid ${LBL_COLORS[b.cls_id]};" onclick="cycleBoxCls(${i})">${LBL_NAMES[b.cls_id]}</span>
+      <span style="color:var(--oled-muted);">(${(b.cx*100).toFixed(0)}%, ${(b.cy*100).toFixed(0)}%)</span>
+      <button class="keycap keycap-oled keycap-xs" onclick="removeLabelBox(${i})">×</button>
+    </div>
+  `).join('');
+}
+
+function cycleBoxCls(i) {
+  lblBoxes[i].cls_id = (lblBoxes[i].cls_id + 1) % 3;
+  drawLabelCanvas();
+  renderLabelBoxList();
+}
+
+function removeLabelBox(i) {
+  lblBoxes.splice(i, 1);
+  drawLabelCanvas();
+  renderLabelBoxList();
+}
+
+function undoLabelBox() {
+  if (lblBoxes.length) { lblBoxes.pop(); drawLabelCanvas(); renderLabelBoxList(); }
+}
+
+function clearLabelBoxes() {
+  lblBoxes = [];
+  drawLabelCanvas();
+  renderLabelBoxList();
+}
+
+function copyPrevBoxes() {
+  if (!lblPrevBoxes.length) return showToast('복사할 이전 박스가 없습니다. 먼저 1장 저장하세요.');
+  lblBoxes = lblPrevBoxes.map(b => ({ ...b }));
+  drawLabelCanvas();
+  renderLabelBoxList();
+  showToast(`이전 박스 ${lblBoxes.length}개 복사됨`);
+}
+
+async function autoLabelCurrent() {
+  if (!lblViewItems.length) return;
+  const it = lblViewItems[lblIdx];
+  try {
+    const res = await api('/api/dataset/auto-label', {
+      method: 'POST',
+      body: JSON.stringify({ split: lblSplit, filename: it.filename, conf: 0.35 }),
+    });
+    lblBoxes = (res.boxes || []).map(b => ({ cls_id: b.cls_id, cx: b.cx, cy: b.cy, w: b.w, h: b.h }));
+    drawLabelCanvas();
+    renderLabelBoxList();
+    showToast(`AI 자동 예측 ${lblBoxes.length}개 완료 (확인 후 저장하세요)`);
+  } catch (e) {
+    showToast(e.message);
+  }
+}
+
+async function saveCurrentLabel(advance = true) {
+  if (!lblViewItems.length) return;
+  const it = lblViewItems[lblIdx];
+  try {
+    await api('/api/dataset/save-label', {
+      method: 'POST',
+      body: JSON.stringify({ split: lblSplit, filename: it.filename, boxes: lblBoxes }),
+    });
+    if (lblBoxes.length) lblPrevBoxes = lblBoxes.map(b => ({ ...b }));
+    showToast(`${it.filename} 저장 (${lblBoxes.length}박스)`);
+    await loadAudit();
+    await loadGallery(lblSplit);
+    refreshHealth();
+    const prevIdx = lblIdx;
+    await loadLabelerSplit(lblSplit);
+    if (advance && lblViewItems.length) {
+      if (document.getElementById('lblUnlabelledOnly').checked) lblIdx = Math.min(prevIdx, lblViewItems.length - 1);
+      else lblIdx = (prevIdx + 1) % lblViewItems.length;
+      loadCurrentLabelerItem();
+    }
+  } catch (e) {
+    showToast(e.message);
+  }
+}
+
+async function deleteCurrentSample() {
+  if (!lblViewItems.length) return;
+  const it = lblViewItems[lblIdx];
+  await api('/api/dataset/delete', {
+    method: 'POST',
+    body: JSON.stringify({ split: lblSplit, filename: it.filename }),
+  });
+  showToast(`${it.filename} 삭제됨`);
+  await loadAudit();
+  await loadGallery(lblSplit);
+  await loadLabelerSplit(lblSplit);
+  refreshHealth();
+}
+
+const lblCvs = document.getElementById('lblCanvas');
+function lblPt(e) {
+  const r = lblCvs.getBoundingClientRect();
+  return [
+    Math.max(0, Math.min(lblCvs.width, ((e.clientX - r.left) / r.width) * lblCvs.width)),
+    Math.max(0, Math.min(lblCvs.height, ((e.clientY - r.top) / r.height) * lblCvs.height)),
+  ];
+}
+function findBoxAt(px, py) {
+  for (let i = lblBoxes.length - 1; i >= 0; i--) {
+    const b = lblBoxes[i];
+    const x1 = (b.cx - b.w / 2) * lblCvs.width, x2 = (b.cx + b.w / 2) * lblCvs.width;
+    const y1 = (b.cy - b.h / 2) * lblCvs.height, y2 = (b.cy + b.h / 2) * lblCvs.height;
+    if (px >= x1 && px <= x2 && py >= y1 && py <= y2) return i;
+  }
+  return -1;
+}
+lblCvs.addEventListener('mousedown', e => {
+  if (!lblImgObj) return;
+  const p = lblPt(e);
+  if (e.button === 2) {
+    const hit = findBoxAt(p[0], p[1]);
+    if (hit >= 0) removeLabelBox(hit);
+    return;
+  }
+  if (e.button === 0) lblDragStart = p;
+});
+lblCvs.addEventListener('mousemove', e => {
+  if (!lblDragStart) return;
+  const p = lblPt(e);
+  drawLabelCanvas([Math.min(lblDragStart[0], p[0]), Math.min(lblDragStart[1], p[1]), Math.max(lblDragStart[0], p[0]), Math.max(lblDragStart[1], p[1])]);
+});
+lblCvs.addEventListener('mouseup', e => {
+  if (!lblDragStart || e.button !== 0) return;
+  const p = lblPt(e);
+  const dx = Math.abs(p[0] - lblDragStart[0]), dy = Math.abs(p[1] - lblDragStart[1]);
+  if (dx < 6 && dy < 6) {
+    const hit = findBoxAt(p[0], p[1]);
+    if (hit >= 0) cycleBoxCls(hit);
+  } else if (dx >= 10 && dy >= 10) {
+    const x1 = Math.min(lblDragStart[0], p[0]), y1 = Math.min(lblDragStart[1], p[1]);
+    const x2 = Math.max(lblDragStart[0], p[0]), y2 = Math.max(lblDragStart[1], p[1]);
+    lblBoxes.push({
+      cls_id: lblActiveCls,
+      cx: ((x1 + x2) / 2) / lblCvs.width,
+      cy: ((y1 + y2) / 2) / lblCvs.height,
+      w: (x2 - x1) / lblCvs.width,
+      h: (y2 - y1) / lblCvs.height,
+    });
+    renderLabelBoxList();
+  }
+  lblDragStart = null;
+  drawLabelCanvas();
+});
+
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('tab-dataset').classList.contains('active')) return;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target && e.target.tagName) || '')) return;
+  if (e.key === '1') setActiveCls(0);
+  else if (e.key === '2') setActiveCls(1);
+  else if (e.key === '3') setActiveCls(2);
+  else if (e.key === 'c' || e.key === 'C') copyPrevBoxes();
+  else if (e.key === 'z' || e.key === 'Z') undoLabelBox();
+  else if (e.key === 's' || e.key === 'S') { e.preventDefault(); saveCurrentLabel(true); }
+  else if (e.key === 'ArrowLeft') moveLabeler(-1);
+  else if (e.key === 'ArrowRight') moveLabeler(1);
+});
 
 // TAB 3: Training
 async function startTraining() {
@@ -856,10 +1222,27 @@ async function promoteModel(name) {
 }
 
 // TAB 4: Test V1 / V2
+function previewSample(selectId, imgId) {
+  const val = document.getElementById(selectId).value;
+  if (val) document.getElementById(imgId).src = '/api/samples/image/' + val;
+}
+
+async function previewUpload(fileInputId, imgId) {
+  const f = document.getElementById(fileInputId).files[0];
+  if (f) document.getElementById(imgId).src = await fileToBase64(f);
+}
+
+document.getElementById('t1Sample').addEventListener('change', () => previewSample('t1Sample', 't1Img'));
+document.getElementById('t2Sample').addEventListener('change', () => previewSample('t2Sample', 't2Img'));
+document.getElementById('t1File').addEventListener('change', () => previewUpload('t1File', 't1Img'));
+document.getElementById('t2File').addEventListener('change', () => previewUpload('t2File', 't2Img'));
+
 async function loadSamples() {
   const s = await api('/api/samples');
   document.getElementById('t1Sample').innerHTML = s.v1.map(x => `<option value="${x}">${x}</option>`).join('');
   document.getElementById('t2Sample').innerHTML = s.v2.map(x => `<option value="${x}">${x}</option>`).join('');
+  previewSample('t1Sample', 't1Img');
+  previewSample('t2Sample', 't2Img');
 }
 
 async function runV1Test(mode) {

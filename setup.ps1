@@ -67,14 +67,15 @@ Invoke-PipInstall @("-r", (Join-Path $Root "requirements.txt"))
 # 4. Verify runtime packages & CUDA kernel execution
 Write-Host "`n[4/5] 설치 및 CUDA sm_61 커널 동작 검증 중..." -ForegroundColor Yellow
 $ModeFlag = if ($CpuOnly) { "cpu" } else { "gpu" }
-$VerifyScript = @"
+$VerifyScript = @'
 import sys, torch, cv2, ultralytics, pymcprotocol, fastapi
+mode = sys.argv[1] if len(sys.argv) > 1 else "gpu"
 print(f"Python      : {sys.version.split()[0]}")
 print(f"PyTorch     : {torch.__version__}")
 print(f"OpenCV      : {cv2.__version__}")
 print(f"Ultralytics : {ultralytics.__version__}")
 print(f"FastAPI     : {fastapi.__version__}")
-if "$ModeFlag" == "gpu":
+if mode == "gpu":
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA GPU가 감지되지 않았습니다. NVIDIA 드라이버 또는 -CpuOnly 옵션을 확인하세요.")
     name = torch.cuda.get_device_name(0)
@@ -87,15 +88,15 @@ if "$ModeFlag" == "gpu":
         print("VRAM Note   : 3.5GB 미만 GPU 감지 -> train_v1.py가 자동으로 batch=4, workers=2로 조절합니다.")
 else:
     print("Mode        : CPU-only verification passed.")
-"@
+'@
 
-& $VenvPy -c $VerifyScript
+$VerifyScript | & $VenvPy - $ModeFlag
 if ($LASTEXITCODE -ne 0) { throw "런타임 검증 실패" }
 
 # 5. Pre-download YOLOv8n base weights
 if (-not $SkipWeights) {
     Write-Host "`n[5/5] YOLOv8n 기본 사전학습 가중치 준비 중 (models/pretrained/yolov8n.pt)..." -ForegroundColor Yellow
-    $WeightScript = @"
+    $WeightScript = @'
 import shutil
 from pathlib import Path
 from ultralytics import YOLO
@@ -116,8 +117,8 @@ else:
         print(f"[OK] 저장 완료: {dst} ({dst.stat().st_size / (1024*1024):.2f} MB)")
     else:
         raise FileNotFoundError("yolov8n.pt 다운로드 경로를 찾을 수 없습니다.")
-"@
-    & $VenvPy -c $WeightScript
+'@
+    $WeightScript | & $VenvPy -
     if ($LASTEXITCODE -ne 0) { throw "YOLOv8n 사전학습 가중치 준비 실패" }
 } else {
     Write-Host "`n[5/5] -SkipWeights 지정됨: YOLOv8n 다운로드 건너뜀" -ForegroundColor DarkGray

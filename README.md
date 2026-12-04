@@ -55,16 +55,18 @@ cd vision
 
 ---
 
-## 4. 로컬 웹 스테이션 실행 (`.\run_station.ps1`)
+## 4. 로컬 웹 스테이션 실행 (`run_station.bat`)
 
-```powershell
-.\run_station.ps1
+탐색기에서 **`run_station.bat` 더블클릭** (또는 PowerShell에서 `.\run_station.ps1`)으로 실행합니다.
+
+```bat
+run_station.bat
 ```
 
 브라우저에서 `http://127.0.0.1:8500` 이 열리며 6개 탭을 제공합니다.
 
 1. **개요 · 환경 진단**: GPU/CUDA/VRAM, 패키지, `yolov8n.pt`, 학습 모델 및 데이터셋 수량 확인
-2. **V1 데이터셋 관리**: Roboflow YOLOv8 `.zip` 드래그 임포트(`valid/`→`val/` 및 클래스 ID 자동 정규화), Train↔Val SHA-256 중복 누수 탐지, Roboflow 증강(`.rf.`) 경고, 150/40 수량 게이지
+2. **V1 사진 올리기 & 내장 마우스 라벨러**: 다중 이미지 업로드, **Roboflow 없는 브라우저 내장 마우스 라벨러**(`pos`/`neg`/`empty`, 이전 박스 복사 `[C]`, 1차 모델 AI 자동 예측), Roboflow `.zip` 임포트, Train↔Val SHA-256 중복 누수 탐지
 3. **V1 YOLOv8n 학습**: `fliplr=0.0, flipud=0.0` 영구 잠금 학습, 2GB VRAM 자동 배치(`batch=4`), 실시간 Loss/mAP50/Recall 그래프 및 합격 기준(`Recall ≥ 0.99`, `mAP50 ≥ 0.98`, `pos↔neg = 0`) 판정
 4. **V1 / V2 사진 판정 테스트**: 샘플 또는 실물 사진 업로드 후 `D100/D101`, `D105/D106` 결과 확인
 5. **V2 3-ROI 캘리브레이터**: 0° 측면 사진 위에서 마우스 드래그로 `mid_roi`, `top_roi`, `dir_roi` 지정 (`top↔dir ≥ 10px` 자동 검증) 후 `configs/v2_roi_calib.json` 저장

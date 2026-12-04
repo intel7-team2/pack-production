@@ -25,8 +25,10 @@ from src.camera_utils import enumerate_cameras
 from src.dataset_tools import (
     IMAGE_EXTS,
     audit_dataset,
+    delete_sample,
     import_roboflow_zip,
     list_split_samples,
+    save_sample_labels,
     save_uploaded_sample,
     sync_data_yaml,
 )
@@ -278,6 +280,31 @@ class SampleUploadReq(BaseModel):
     label_text: str | None = None
 
 
+class LabelBox(BaseModel):
+    cls_id: int = Field(..., ge=0, le=2)
+    cx: float = Field(..., ge=0.0, le=1.0)
+    cy: float = Field(..., ge=0.0, le=1.0)
+    w: float = Field(..., gt=0.0, le=1.0)
+    h: float = Field(..., gt=0.0, le=1.0)
+
+
+class SaveLabelReq(BaseModel):
+    split: str = Field(..., pattern="^(train|val)$")
+    filename: str
+    boxes: list[LabelBox] = Field(default_factory=list)
+
+
+class DeleteSampleReq(BaseModel):
+    split: str = Field(..., pattern="^(train|val)$")
+    filename: str
+
+
+class AutoLabelReq(BaseModel):
+    split: str = Field(..., pattern="^(train|val)$")
+    filename: str
+    conf: float = Field(0.35, ge=0.1, le=0.95)
+
+
 class TrainStartReq(BaseModel):
     epochs: int = Field(80, ge=1, le=300)
     imgsz: int = Field(640, ge=320, le=1280)
@@ -393,8 +420,74 @@ def api_dataset_upload(req: SampleUploadReq) -> dict[str, Any]:
 
 
 @app.get("/api/dataset/samples")
-def api_dataset_samples(split: str = Query("train", pattern="^(train|val)$"), limit: int = 40) -> dict[str, Any]:
+def api_dataset_samples(split: str = Query("train", pattern="^(train|val)$"), limit: int = 300) -> dict[str, Any]:
     return {"split": split, "items": list_split_samples(DATASET_DIR, split, limit=limit)}
+
+
+@app.post("/api/dataset/save-label")
+def api_dataset_save_label(req: SaveLabelReq) -> dict[str, Any]:
+    try:
+        boxes = [b.model_dump() for b in req.boxes]
+        saved = save_sample_labels(DATASET_DIR, req.split, req.filename, boxes)
+        return {"saved": saved, "audit": audit_dataset(DATASET_DIR)}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/dataset/delete")
+def api_dataset_delete(req: DeleteSampleReq) -> dict[str, Any]:
+    try:
+        deleted = delete_sample(DATASET_DIR, req.split, req.filename)
+        return {"deleted": deleted, "audit": audit_dataset(DATASET_DIR)}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/dataset/auto-label")
+def api_dataset_auto_label(req: AutoLabelReq) -> dict[str, Any]:
+    best_pt = MODELS_DIR / "v1_cell_polarity_best.pt"
+    if not best_pt.is_file():
+        raise HTTPException(
+            status_code=400,
+            detail="1차 학습 모델(models/v1_cell_polarity_best.pt)이 아직 없습니다. 먼저 20~30장 직접 라벨링 후 [03 학습]을 1회 실행하면 AI 자동 예측을 쓸 수 있습니다.",
+        )
+    try:
+        from ultralytics import YOLO
+    except ImportError as exc:
+        raise HTTPException(status_code=400, detail="ultralytics가 설치되지 않았습니다.") from exc
+
+    img_dir = (DATASET_DIR / req.split / "images").resolve()
+    img_path = (img_dir / Path(req.filename).name).resolve()
+    if not img_path.is_relative_to(img_dir) or not img_path.is_file():
+        raise HTTPException(status_code=404, detail="이미지 파일을 찾을 수 없습니다.")
+    frame = imread_unicode(img_path)
+    if frame is None:
+        raise HTTPException(status_code=400, detail="이미지 읽기 실패")
+
+    img_h, img_w = frame.shape[:2]
+    model = YOLO(str(best_pt))
+    res = model.predict(source=frame, conf=req.conf, verbose=False)[0]
+    boxes: list[dict[str, Any]] = []
+    if res.boxes is not None:
+        for b in res.boxes:
+            cx, cy, w, h = b.xywh[0].tolist()
+            cls_id = int(b.cls[0])
+            boxes.append(
+                {
+                    "cls_id": cls_id,
+                    "cls": str(res.names[cls_id]),
+                    "cx": round(float(cx) / img_w, 6),
+                    "cy": round(float(cy) / img_h, 6),
+                    "w": round(float(w) / img_w, 6),
+                    "h": round(float(h) / img_h, 6),
+                    "conf": round(float(b.conf[0]), 3),
+                }
+            )
+    return {"filename": img_path.name, "boxes": boxes}
 
 
 @app.get("/api/dataset/image/{split}/{filename}")

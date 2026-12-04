@@ -62,3 +62,37 @@ def test_station_v2_test_all_samples_and_bad_calib() -> None:
     }
     bad_resp = client.post("/api/v2/calib", json=bad_calib)
     assert bad_resp.status_code == 400
+
+
+def test_station_builtin_labeler_endpoints(tmp_path, monkeypatch) -> None:
+    import base64
+    import io
+    from PIL import Image
+    import station.app as app_mod
+
+    monkeypatch.setattr(app_mod, "DATASET_DIR", tmp_path / "ds")
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (20, 40, 60)).save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    up = client.post("/api/dataset/upload", json={"split": "train", "filename": "test_pack.png", "image_b64": b64})
+    assert up.status_code == 200
+    assert up.json()["saved"]["label_saved"] is False
+
+    sv = client.post(
+        "/api/dataset/save-label",
+        json={
+            "split": "train",
+            "filename": "test_pack.png",
+            "boxes": [{"cls_id": 0, "cx": 0.3, "cy": 0.3, "w": 0.2, "h": 0.2}],
+        },
+    )
+    assert sv.status_code == 200
+    assert sv.json()["saved"]["box_count"] == 1
+
+    al = client.post("/api/dataset/auto-label", json={"split": "train", "filename": "test_pack.png"})
+    assert al.status_code == 400  # best.pt not yet trained
+
+    dl = client.post("/api/dataset/delete", json={"split": "train", "filename": "test_pack.png"})
+    assert dl.status_code == 200
+    assert dl.json()["deleted"]["deleted"] == "test_pack.png"
