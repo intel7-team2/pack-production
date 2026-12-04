@@ -71,5 +71,11 @@
     "port": 8600,
     "db_file": "logs/voltage_measurements.db",
     "max_records": 10000
+  },
+  "arduino": {
+    "port": "COM5",
+    "baudrate": 115200,
+    "timeout_sec": 2.0,
+    "boot_wait_sec": 1.8
   }
 }

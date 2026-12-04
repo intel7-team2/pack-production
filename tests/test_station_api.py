@@ -31,6 +31,7 @@ def test_overview_and_index(tmp_path: Path):
         data = r_ov.json()
         assert data["track"] == "B"
         assert data["firmware_synced"] is True
+        assert data["arduino"]["firmware_exists"] is True
 
 
 def test_bearer_token_ingest_and_history_csv(tmp_path: Path):

@@ -184,7 +184,7 @@
           <span class="ver-badge">TRACK B</span>
         </div>
         <div style="font-size:11.2px; color:var(--ink-1); margin-bottom:9px;">
-          ESP32-DevKitC + W5500 + INA226
+          ESP32(LAN) · Arduino(USB) + INA226
         </div>
         <div class="rail-tele">
           <div class="tele-row"><span>ESP32 IP</span><span class="tele-val" id="rail-ip">192.168.3.85</span></div>
@@ -221,7 +221,7 @@
           <div class="panel-head">
             <div>
               <div class="engraved">SECTION 01 · SYSTEM DIAGNOSTICS</div>
-              <h1>Track B 단독 유선 이더넷 전압측정 스테이션</h1>
+              <h1>배터리 전압측정 스테이션 (ESP32 유선 LAN · 아두이노 USB 겸용)</h1>
             </div>
             <button class="keycap keycap-primary" onclick="refreshAll()">상태 새로고침</button>
           </div>
@@ -251,23 +251,36 @@
 
           <div class="grid-2">
             <div class="card">
-              <div class="engraved">ARCHITECTURE · TRACK B</div>
+              <div class="engraved">MAIN · TRACK B (STANDALONE LAN)</div>
               <h3>ESP32-DevKitC + W5500 + INA226 단독 유선 구성</h3>
               <ul style="padding-left:18px; margin:6px 0 0;">
-                <li><strong>센서 계측</strong>: <code>INA226</code> (0~36V, 1.25mV 단위, I²C <code>0x40</code>, 분압 저항 없음)</li>
+                <li><strong>센서 계측</strong>: <code>INA226</code> (0~36V, 1.25mV 단위, I²C <code>0x40</code>, 분압 없음)</li>
                 <li><strong>유선 이더넷</strong>: <code>W5500 [RD121]</code> (VSPI 6선) → 고정 IP <code>192.168.3.85</code></li>
                 <li><strong>DB 직접 전송</strong>: <code>POST /api/v1/voltage</code> + <code>Authorization: Bearer &lt;Token&gt;</code></li>
                 <li><strong>PLC 라인 인터록</strong>: 24V 릴레이(<code>X0=GOOD</code>, <code>X1=NG</code>) + MC 3E Binary(<code>D200~D203</code>)</li>
+                <li><strong>펌웨어</strong>: <code>firmware/esp32_w5500_ina226/esp32_w5500_ina226.ino</code></li>
               </ul>
             </div>
 
             <div class="card">
-              <div class="engraved">PYTHON RUNTIME &amp; CONFIG SYNC</div>
-              <h3>로컬 스테이션 환경 진단</h3>
-              <table>
-                <tbody id="env-tbody"></tbody>
-              </table>
+              <div class="engraved">FALLBACK · TRACK A (EMERGENCY USB BRIDGE)</div>
+              <h3>아두이노 우노(R3) / 나노(V3) + INA226 USB 브릿지</h3>
+              <ul style="padding-left:18px; margin:6px 0 0;">
+                <li><strong>언제 사용?</strong>: ESP32 미도착·긴급 대체 시 <strong>선 4가닥 + PC USB</strong>로 즉시 가동</li>
+                <li><strong>하드웨어 배선</strong>: <code>5V→VCC</code>, <code>GND→GND</code>, <code>A4→SDA</code>, <code>A5→SCL</code></li>
+                <li><strong>동작 방식</strong>: 보드는 시리얼(<code>115200</code>)로 전압만 전송 → <strong>PC가 DB(HTTPS)·PLC(MC 3E) 대행</strong></li>
+                <li><strong>사용 방법</strong>: <code>[02 실시간 측정]</code> 탭에서 COM 포트 선택 후 측정 버튼 클릭</li>
+                <li><strong>펌웨어</strong>: <code>firmware/arduino_uno_nano_ina226/arduino_uno_nano_ina226.ino</code></li>
+              </ul>
             </div>
+          </div>
+
+          <div class="card">
+            <div class="engraved">PYTHON RUNTIME &amp; HARDWARE DIAGNOSTICS</div>
+            <h3>로컬 스테이션 · 펌웨어 · COM 포트 환경 진단</h3>
+            <table>
+              <tbody id="env-tbody"></tbody>
+            </table>
           </div>
         </section>
 
@@ -276,7 +289,7 @@
           <div class="panel-head">
             <div>
               <div class="engraved">SECTION 02 · LIVE MEASUREMENT &amp; DIGITAL TWIN</div>
-              <h2>4구(4S) · 6구(6S) 실시간 측정 시뮬레이터 &amp; 실물 ESP32 트리거</h2>
+              <h2>4구(4S) · 6구(6S) 실시간 측정 시뮬레이터 · ESP32(LAN) / 아두이노(USB)</h2>
             </div>
             <div class="seg" id="sim-pack-seg">
               <button class="active" data-cells="4" onclick="setSimPack(4)">4구 (4S · 14.4~16.8V)</button>
@@ -312,6 +325,19 @@
                 <button class="keycap" onclick="pingRealEsp32()">ESP32 연결 확인</button>
               </div>
               <div id="esp32-msg" class="mono" style="font-size:11.5px; margin-top:8px; color:var(--ink-1);"></div>
+
+              <hr style="border:none; border-top:1px solid var(--hairline); margin:12px 0;" />
+              <div class="engraved" style="margin-bottom:4px;">EMERGENCY USB BRIDGE · ARDUINO UNO / NANO (4-WIRE INA226)</div>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+                <select id="ard-port" style="width:155px;"></select>
+                <input type="text" id="ard-port-manual" placeholder="직접 입력 (예: COM5)" style="width:140px;" />
+                <button class="keycap keycap-sm" onclick="loadArduinoPorts()">포트 새로고침</button>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button class="keycap keycap-primary" onclick="triggerArduinoMeasure()">실물 아두이노(USB) 측정</button>
+                <button class="keycap" onclick="pingArduino()">아두이노 연결 확인</button>
+              </div>
+              <div id="ard-msg" class="mono" style="font-size:11.5px; margin-top:8px; color:var(--ink-1);"></div>
             </div>
 
             <div class="oled-box" style="margin-bottom:14px;">
@@ -481,6 +507,14 @@
                   <tr><td>현장 접점 (옵션)</td><td><code>GPIO32 / 33</code></td><td>TRIG_IN (LOW 트리거) / PACK_SEL (4S/6S)</td></tr>
                 </tbody>
               </table>
+              <h3 style="margin-top:12px;">아두이노 우노(R3) / 나노(V3) 긴급 USB 핀맵</h3>
+              <table>
+                <thead><tr><th>INA226 핀</th><th>우노 / 나노 핀</th><th>비고</th></tr></thead>
+                <tbody>
+                  <tr><td><code>VCC / GND</code></td><td><code>5V / GND</code></td><td>USB 전원 (4선 연결)</td></tr>
+                  <tr><td><code>SDA / SCL</code></td><td><code>A4 / A5</code></td><td><code>arduino_uno_nano_ina226.ino</code></td></tr>
+                </tbody>
+              </table>
             </div>
 
             <div class="oled-box" style="margin-bottom:14px;">
@@ -603,6 +637,59 @@
         return;
       }
       el.textContent = `ESP32 응답: ${JSON.stringify(data.status)}`;
+      await refreshAll();
+    }
+
+    function getSelectedArduinoPort() {
+      const manual = document.getElementById("ard-port-manual").value.trim();
+      if (manual) return manual;
+      return document.getElementById("ard-port").value.trim();
+    }
+
+    async function loadArduinoPorts() {
+      const res = await fetch("/api/arduino/ports");
+      const d = await res.json();
+      const sel = document.getElementById("ard-port");
+      const ports = d.ports || [];
+      if (!ports.length) {
+        sel.innerHTML = `<option value="${d.default_port || "COM5"}">${d.default_port || "COM5"} (감지된 포트 없음)</option>`;
+      } else {
+        sel.innerHTML = ports.map(p => `<option value="${p.device}">${p.device} · ${p.description}</option>`).join("");
+      }
+    }
+
+    async function pingArduino() {
+      const el = document.getElementById("ard-msg");
+      const port = getSelectedArduinoPort();
+      el.textContent = `아두이노(${port}) 연결 확인 중...`;
+      const res = await fetch("/api/arduino/ping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ port })
+      });
+      const data = await res.json();
+      el.textContent = data.ok
+        ? `연결 성공 (${data.port}) | INA226=${data.sensor_ok ? "OK" : "미감지"} (${data.raw})`
+        : `연결 실패 (${data.port}): ${data.error}`;
+    }
+
+    async function triggerArduinoMeasure() {
+      const el = document.getElementById("ard-msg");
+      const port = getSelectedArduinoPort();
+      const serial = document.getElementById("sim-serial").value.trim();
+      el.textContent = `아두이노(${port}) 측정 요청 중...`;
+      const res = await fetch("/api/arduino/measure", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ port, cells: gCells, serial_no: serial, send_plc_tcp: true })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        el.textContent = "오류: " + (data.detail || res.status);
+        return;
+      }
+      renderSimTelemetry(data);
+      el.textContent = `측정 완료 (${data.arduino.raw}) → ${data.measurement.voltage_v}V (${data.measurement.ng_label})`;
       await refreshAll();
     }
 
@@ -838,14 +925,19 @@
       }
 
       const env = ov.environment;
+      const ard = ov.arduino || {};
+      const portsText = (ard.detected_ports && ard.detected_ports.length)
+        ? ard.detected_ports.join(", ")
+        : `없음 (기본 ${ard.default_port || "COM5"})`;
       document.getElementById("env-tbody").innerHTML = [
         ["Python", env.python],
         ["OS", env.os],
-        ["FastAPI", env.fastapi || "missing"],
-        ["pymcprotocol", env.pymcprotocol || "missing"],
-        ["requests", env.requests || "missing"],
-        ["pyserial", env.pyserial || "missing"],
-        ["config.h 동기화", ov.firmware_synced ? "일치 (SYNCED)" : "동기화 필요"]
+        ["FastAPI / pymcprotocol", `${env.fastapi || "missing"} / ${env.pymcprotocol || "missing"}`],
+        ["requests / pyserial", `${env.requests || "missing"} / ${env.pyserial || "missing"}`],
+        ["ESP32 config.h 동기화", ov.firmware_synced ? "일치 (SYNCED)" : "동기화 필요"],
+        ["아두이노 펌웨어 (.ino)", ard.firmware_exists ? "준비됨 (arduino_uno_nano_ina226.ino)" : "미존재"],
+        ["감지된 USB COM 포트", portsText],
+        ["PLC 대상 / 시작 레지스터", `${ov.config.plc.ip}:${ov.config.plc.port} / ${ov.config.plc.head_device} (${ov.config.plc.mode})`]
       ].map(([k, v]) => `<tr><td><strong>${k}</strong></td><td class="mono">${v}</td></tr>`).join("");
 
       document.getElementById("cfg-ip").value = ov.config.device.static_ip;
@@ -858,7 +950,7 @@
       document.getElementById("cfg-plc-head").value = ov.config.plc.head_device;
       document.getElementById("cfg-plc-mode").value = ov.config.plc.mode;
 
-      await Promise.all([loadMeasurements(), loadPlcStatus(), loadFirmwarePreview()]);
+      await Promise.all([loadMeasurements(), loadPlcStatus(), loadFirmwarePreview(), loadArduinoPorts()]);
     }
 
     refreshAll();

@@ -11,6 +11,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from src.arduino_serial_client import ArduinoBridgeService, ArduinoSerialClient
 from src.config import DEFAULT_CONFIG_PATH, load_config
 from src.db_store import VoltageDatabase
 from src.esp32_client import Esp32LanClient, TrackBSimulator
@@ -24,6 +25,7 @@ def main() -> None:
     parser.add_argument("--plc-host", default="0.0.0.0", help="Bind host for --mock-plc-server")
     parser.add_argument("--sim", action="store_true", help="Run interactive Track B simulator CLI")
     parser.add_argument("--poll-esp32", action="store_true", help="Poll real ESP32+W5500 over wired LAN")
+    parser.add_argument("--arduino-port", default="", help="Run interactive Arduino Uno/Nano USB bridge (e.g. COM5)")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -70,6 +72,43 @@ def main() -> None:
                     f"| D200..D203={list(out['plc']['registers'].values())}",
                     flush=True,
                 )
+        elif args.arduino_port:
+            ard_cfg = cfg.get("arduino", {})
+            cli = ArduinoSerialClient(
+                port=args.arduino_port,
+                baudrate=int(ard_cfg.get("baudrate", 115200)),
+                timeout=float(ard_cfg.get("timeout_sec", 2.0)),
+                boot_wait=float(ard_cfg.get("boot_wait_sec", 1.8)),
+            )
+            svc = ArduinoBridgeService(cfg)
+            print(f"[ARDUINO-USB] {args.arduino_port} | 명령: 4 (4S) | 6 (6S) | ping | q (종료)", flush=True)
+            while True:
+                try:
+                    cmd = input("arduino> ").strip().lower()
+                except EOFError:
+                    break
+                if cmd == "q":
+                    break
+                if cmd == "ping":
+                    print(" ", cli.ping(), flush=True)
+                    continue
+                if cmd in ("4", "6"):
+                    out = svc.inspect_and_dispatch(
+                        client=cli,
+                        cells=int(cmd),
+                        db_callback=db.insert_measurement,
+                        send_plc_tcp=True,
+                        plc_host_override="127.0.0.1" if mock_plc else None,
+                        plc_port_override=mock_plc.bound_port if mock_plc else None,
+                    )
+                    m = out["measurement"]
+                    print(
+                        f"  -> {m['pack_type']} {m['voltage_v']:.3f}V | {m['judge']} ({m['ng_label']}) "
+                        f"| PLC={list(out['plc']['registers'].values())}",
+                        flush=True,
+                    )
+                else:
+                    print("지원 명령: 4 | 6 | ping | q")
         elif args.poll_esp32:
             cli = Esp32LanClient(cfg["device"]["static_ip"], cfg["device"]["http_port"])
             backoffs = [1.0, 2.0, 4.0, 5.0]

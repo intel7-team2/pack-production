@@ -81,7 +81,19 @@ run_station.bat
 
 ---
 
-## 5. 테스트 및 CLI 도구
+## 5. 아두이노 우노(R3) · 나노(V3) 긴급 USB 브릿지 모드 (`firmware/arduino_uno_nano_ina226/`)
+
+ESP32가 없을 때 **Arduino Uno R3 또는 Nano V3 + INA226 (선 4가닥)** 만 연결해 PC USB를 통해 DB 저장 및 PLC(`MC 3E`) 연동을 수행하는 긴급 대체 모드입니다.
+
+- **배선 (4가닥)**: `5V ↔ VCC`, `GND ↔ GND`, `A4 ↔ SDA`, `A5 ↔ SCL`
+- **펌웨어 업로드**:
+  - **Arduino IDE**: `firmware/arduino_uno_nano_ina226/arduino_uno_nano_ina226.ino` 열기 → 라이브러리 `INA226_WE` 설치 → 보드(`Arduino Uno` 또는 `Arduino Nano`) 선택 후 업로드
+  - **PlatformIO**: `cd firmware\arduino_uno_nano_ina226 && pio run -e uno -t upload` (나노는 `-e nanoatmega328` 또는 `-e nanoatmega328new`)
+- **사용**: `run_station.bat` 실행 → `[02 실시간 측정]` 탭 하단에서 COM 포트 선택 → **`아두이노 연결 확인`** / **`실물 아두이노(USB) 측정`** 클릭 (또는 CLI: `.\.venv\Scripts\python.exe src\voltage_plc_bridge.py --arduino-port COM5 --mock-plc-server`)
+
+---
+
+## 6. 테스트 및 CLI 도구
 
 ```powershell
 # 전체 단위·프로토콜·API 테스트 실행

@@ -17,6 +17,11 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from src.arduino_serial_client import (
+    ArduinoBridgeService,
+    ArduinoSerialClient,
+    list_serial_ports,
+)
 from src.config import (
     DEFAULT_CONFIG_PATH,
     DEFAULT_FIRMWARE_CONFIG_H,
@@ -72,6 +77,24 @@ class Esp32MeasurePayload(BaseModel):
 
     cells: int = Field(default=4)
     serial_no: str = ""
+
+
+class ArduinoPingPayload(BaseModel):
+    """Request body for pinging an Arduino Uno/Nano over USB serial."""
+
+    port: str | None = None
+    baudrate: int | None = None
+
+
+class ArduinoMeasurePayload(BaseModel):
+    """Request body for measuring via Arduino Uno/Nano USB serial + PC dispatch."""
+
+    port: str | None = None
+    baudrate: int | None = None
+    cells: int = Field(default=4)
+    serial_no: str = ""
+    send_plc_tcp: bool = True
+    post_external_db: bool = False
 
 
 class MockPlcStartPayload(BaseModel):
@@ -151,9 +174,11 @@ def create_app(
         head_d = parse_head_d_addr(cfg["plc"]["head_device"])
         expected_h = render_firmware_config_h(cfg)
         current_h = fw_h_file.read_text(encoding="utf-8") if fw_h_file.exists() else ""
+        ard_ino = ROOT_DIR / "firmware" / "arduino_uno_nano_ina226" / "arduino_uno_nano_ina226.ino"
+        ard_cfg = cfg.get("arduino", {})
         return {
             "track": "B",
-            "title": "4S·6S 배터리 전압측정 스테이션 (ESP32 + W5500 + INA226)",
+            "title": "4S·6S 배터리 전압측정 스테이션 (ESP32 LAN · Arduino USB 겸용)",
             "environment": {
                 "python": platform.python_version(),
                 "os": f"{platform.system()} {platform.release()}",
@@ -161,6 +186,12 @@ def create_app(
                 "pymcprotocol": _pkg_version("pymcprotocol"),
                 "requests": _pkg_version("requests"),
                 "pyserial": _pkg_version("serial"),
+            },
+            "arduino": {
+                "firmware_exists": ard_ino.exists(),
+                "default_port": ard_cfg.get("port", "COM5"),
+                "baudrate": int(ard_cfg.get("baudrate", 115200)),
+                "detected_ports": [p["device"] for p in list_serial_ports()],
             },
             "config": cfg,
             "stats": stats,
@@ -264,6 +295,66 @@ def create_app(
             return {"ok": True, "status": status}
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"ESP32 통신 실패 ({cli.base_url}): {exc}") from exc
+
+    @app.get("/api/arduino/ports")
+    def api_arduino_ports() -> dict[str, Any]:
+        cfg = _get_cfg()
+        ard = cfg.get("arduino", {})
+        return {
+            "ports": list_serial_ports(),
+            "default_port": ard.get("port", "COM5"),
+            "baudrate": int(ard.get("baudrate", 115200)),
+        }
+
+    @app.post("/api/arduino/ping")
+    def api_arduino_ping(payload: ArduinoPingPayload | None = None) -> dict[str, Any]:
+        cfg = _get_cfg()
+        ard = cfg.get("arduino", {})
+        port = (payload.port if payload and payload.port else ard.get("port", "COM5")).strip()
+        baud = int(payload.baudrate if payload and payload.baudrate else ard.get("baudrate", 115200))
+        cli = ArduinoSerialClient(
+            port=port,
+            baudrate=baud,
+            timeout=float(ard.get("timeout_sec", 2.0)),
+            boot_wait=float(ard.get("boot_wait_sec", 1.8)),
+        )
+        try:
+            return cli.ping()
+        except Exception as exc:
+            return {"ok": False, "port": port, "error": str(exc)}
+
+    @app.post("/api/arduino/measure")
+    def api_arduino_measure(payload: ArduinoMeasurePayload) -> dict[str, Any]:
+        cfg = _get_cfg()
+        ard = cfg.get("arduino", {})
+        port = (payload.port or ard.get("port", "COM5")).strip()
+        baud = int(payload.baudrate or ard.get("baudrate", 115200))
+        cli = ArduinoSerialClient(
+            port=port,
+            baudrate=baud,
+            timeout=float(ard.get("timeout_sec", 2.0)),
+            boot_wait=float(ard.get("boot_wait_sec", 1.8)),
+        )
+        srv: MockPlcTcpServer | None = state["mock_plc"]
+        mock_running = bool(srv and srv.is_running)
+        svc = ArduinoBridgeService(cfg)
+        try:
+            result = svc.inspect_and_dispatch(
+                client=cli,
+                cells=payload.cells,
+                serial_no=payload.serial_no,
+                db_callback=db_store.insert_measurement,
+                post_external_db=payload.post_external_db,
+                send_plc_tcp=payload.send_plc_tcp,
+                plc_host_override="127.0.0.1" if mock_running else None,
+                plc_port_override=srv.bound_port if (srv and mock_running) else None,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Arduino USB 통신 실패 ({port}): {exc}") from exc
+        state["last_sim"] = result
+        return result
 
     @app.get("/api/measurements")
     def api_measurements(
