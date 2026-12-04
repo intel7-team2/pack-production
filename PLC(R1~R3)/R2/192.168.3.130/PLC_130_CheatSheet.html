@@ -1,0 +1,1908 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>192.168.3.130 PLC 작업 치트시트 (실물 핀 · HMI · 5블록 래더)</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111827;
+    --card: #172033;
+    --card2: #1e293b;
+    --line: #293548;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --blue: #38bdf8;
+    --blue-bg: rgba(56, 189, 248, 0.14);
+    --green: #4ade80;
+    --green-bg: rgba(74, 222, 128, 0.14);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.14);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.14);
+    --purple: #c084fc;
+    --purple-bg: rgba(192, 132, 252, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    min-height: 100vh;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(11, 17, 32, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .ip_badge {
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    letter-spacing: 0.3px;
+  }
+  .brand h1 {
+    font-size: 17px;
+    font-weight: 800;
+  }
+  .brand small {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .nav_tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .nav_btn {
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    padding: 8px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .nav_btn:hover { color: #fff; border-color: #475569; }
+  .nav_btn.active {
+    background: var(--blue-bg);
+    color: var(--blue);
+    border-color: var(--blue);
+  }
+
+  .container {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 18px 18px 48px;
+  }
+  .pane { display: none; }
+  .pane.active { display: block; }
+
+  .summary_strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .sum_card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .sum_card .k { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+  .sum_card .v { font-size: 15px; font-weight: 800; margin-top: 3px; }
+  .sum_card.c_blue { border-left: 4px solid var(--blue); }
+  .sum_card.c_green { border-left: 4px solid var(--green); }
+  .sum_card.c_amber { border-left: 4px solid var(--amber); }
+  .sum_card.c_purple { border-left: 4px solid var(--purple); }
+
+  .box {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .box_hdr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .box_hdr h2 {
+    font-size: 15.5px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .box_hdr p {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  /* 2D 컨베이어 흐름 다이어그램 */
+  .sim_bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .btn {
+    border: 1px solid var(--line);
+    background: var(--card2);
+    color: #e2e8f0;
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn:hover { background: #273549; border-color: #64748b; }
+  .btn.primary { background: rgba(56, 189, 248, 0.18); border-color: var(--blue); color: var(--blue); }
+  .btn.green { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+  .btn.amber { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
+  .btn.red { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+  .btn.purple { background: var(--purple-bg); border-color: var(--purple); color: var(--purple); }
+
+  .step_pills {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 900px) {
+    .step_pills { grid-template-columns: repeat(2, 1fr); }
+  }
+  .step_pill {
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    border-radius: 10px;
+    padding: 9px 8px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .step_pill:hover { border-color: #64748b; color: #fff; }
+  .step_pill.active {
+    background: var(--blue-bg);
+    border-color: var(--blue);
+    color: #fff;
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+  }
+  .step_pill .sp_num { font-size: 11px; font-weight: 800; color: var(--blue); }
+  .step_pill .sp_title { font-size: 12.5px; font-weight: 800; margin-top: 2px; }
+  .step_pill .sp_sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .conv_stage {
+    background: #070c17;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 14px;
+  }
+  .conv_svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .live_split {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 880px) {
+    .live_split { grid-template-columns: 1fr; }
+  }
+  .lamp_grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+  }
+  .lamp {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    transition: all 0.15s;
+  }
+  .lamp .addr { font-weight: 800; color: #e2e8f0; }
+  .lamp .desc { display: block; font-size: 10.5px; color: var(--muted); }
+  .lamp .state {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #0f172a;
+    color: #64748b;
+  }
+  .lamp.on_blue { border-color: var(--blue); background: var(--blue-bg); }
+  .lamp.on_blue .state { background: var(--blue); color: #082f49; }
+  .lamp.on_green { border-color: var(--green); background: var(--green-bg); }
+  .lamp.on_green .state { background: var(--green); color: #052e16; }
+  .lamp.on_amber { border-color: var(--amber); background: var(--amber-bg); }
+  .lamp.on_amber .state { background: var(--amber); color: #451a03; }
+  .lamp.on_red { border-color: var(--red); background: var(--red-bg); }
+  .lamp.on_red .state { background: var(--red); color: #450a0a; }
+  .lamp.on_purple { border-color: var(--purple); background: var(--purple-bg); }
+  .lamp.on_purple .state { background: var(--purple); color: #3b0764; }
+
+  .explain_card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    padding: 14px;
+  }
+  .explain_card h3 { font-size: 14.5px; color: var(--blue); margin-bottom: 8px; }
+  .explain_card ul { padding-left: 18px; font-size: 13px; color: #e2e8f0; }
+  .explain_card li { margin-bottom: 6px; }
+  .mini_code {
+    margin-top: 10px;
+    background: #070c17;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    color: #7dd3fc;
+    white-space: pre-wrap;
+  }
+
+  /* 단자대 & 통신 카드 */
+  .pin_grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 14px;
+  }
+  .pin_col {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .pin_col h3 {
+    font-size: 14px;
+    font-weight: 800;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .pin_row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    margin-bottom: 7px;
+  }
+  .pin_code {
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 6px;
+    min-width: 60px;
+    text-align: center;
+  }
+  .pin_x { background: var(--green-bg); color: var(--green); border: 1px solid rgba(74,222,128,0.4); }
+  .pin_y { background: var(--blue-bg); color: var(--blue); border: 1px solid rgba(56,189,248,0.4); }
+  .pin_b_in { background: var(--purple-bg); color: var(--purple); border: 1px solid rgba(192,132,252,0.4); }
+  .pin_b_out { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(251,191,36,0.4); }
+  .pin_info { flex: 1; }
+  .pin_info strong { display: block; font-size: 13px; color: #fff; }
+  .pin_info span { font-size: 11.5px; color: var(--muted); }
+
+  /* HMI 필터 테이블 */
+  .filter_bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .search_box {
+    flex: 1;
+    min-width: 220px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: #fff;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .hmi_table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.8px;
+  }
+  .hmi_table th {
+    text-align: left;
+    padding: 9px 10px;
+    background: var(--card2);
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+    font-weight: 800;
+    font-size: 12px;
+  }
+  .hmi_table td {
+    padding: 9px 10px;
+    border-bottom: 1px solid #1e293b;
+    vertical-align: top;
+  }
+  .hmi_table tr:hover td { background: rgba(56, 189, 248, 0.04); }
+  .hmi_table tr.checked td { opacity: 0.55; }
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+  .t_plc { background: var(--blue-bg); color: var(--blue); }
+  .t_hmi { background: var(--green-bg); color: var(--green); }
+  .t_py { background: var(--purple-bg); color: var(--purple); }
+  .t_vis { background: var(--amber-bg); color: var(--amber); }
+  .t_alm { background: var(--red-bg); color: var(--red); }
+  .mono { font-family: Consolas, "Courier New", monospace; font-weight: 700; color: #7dd3fc; }
+
+  /* 5블록 GX Works2 그래픽 래더 */
+  .block_card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    margin-bottom: 14px;
+    overflow: hidden;
+  }
+  .block_head {
+    background: var(--card);
+    padding: 12px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .block_title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .block_title input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: #22c55e;
+    cursor: pointer;
+  }
+  .block_title h3 { font-size: 14.5px; font-weight: 800; }
+  .block_title small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+  .block_body {
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 960px) {
+    .block_body { grid-template-columns: 1fr; }
+  }
+  .ladder_sheet {
+    background: #070c17;
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    padding: 12px;
+    overflow-x: auto;
+  }
+  .rung_note {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--amber);
+    margin: 8px 0 4px;
+  }
+  .rung_note:first-child { margin-top: 0; }
+  .rung {
+    display: flex;
+    align-items: center;
+    min-height: 46px;
+    margin-bottom: 6px;
+  }
+  .rail {
+    width: 3px;
+    align-self: stretch;
+    background: #475569;
+    flex-shrink: 0;
+  }
+  .wire {
+    height: 2px;
+    width: 12px;
+    background: #475569;
+    flex-shrink: 0;
+  }
+  .wflex {
+    height: 2px;
+    flex: 1;
+    min-width: 14px;
+    background: #475569;
+  }
+  .el {
+    text-align: center;
+    padding: 2px 5px;
+    flex-shrink: 0;
+  }
+  .el .a { font-family: Consolas, monospace; font-size: 11.5px; font-weight: 800; color: #e2e8f0; }
+  .el .s { font-family: Consolas, monospace; font-size: 12.5px; font-weight: 800; color: var(--blue); }
+  .el .c { font-size: 10px; color: var(--muted); }
+  .el.coil .s { color: var(--green); }
+  .el.box .s { color: var(--amber); }
+  .or_stack {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    border-left: 2px solid #475569;
+    border-right: 2px solid #475569;
+    padding: 2px 4px;
+  }
+  .or_row { display: flex; align-items: center; }
+  .out_stack {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    border-left: 2px solid #475569;
+    padding-left: 4px;
+  }
+  .cmd_box {
+    background: #070c17;
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .cmd_box pre {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    color: #cbd5e1;
+    white-space: pre-wrap;
+    margin-bottom: 10px;
+  }
+  .tip_box {
+    background: rgba(251, 191, 36, 0.08);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    border-radius: 11px;
+    padding: 13px 15px;
+    font-size: 13px;
+  }
+  .tip_box strong { color: var(--amber); }
+  .prog_wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .prog_bar {
+    width: 120px;
+    height: 8px;
+    background: #1e293b;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .prog_fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #38bdf8, #4ade80);
+    transition: width 0.2s;
+  }
+
+  /* D 레지스터 지도 카드 */
+  .d_grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    gap: 12px;
+  }
+  .d_card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .d_card.d_self { border-top: 3px solid var(--green); }
+  .d_card.d_out  { border-top: 3px solid var(--blue); }
+  .d_card.d_py   { border-top: 3px solid var(--purple); }
+  .d_card.d_vis  { border-top: 3px solid var(--amber); }
+  .d_top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .d_addr {
+    font-family: Consolas, monospace;
+    font-size: 16px;
+    font-weight: 900;
+    color: #fff;
+    background: #0f172a;
+    border: 1px solid #334155;
+    padding: 3px 10px;
+    border-radius: 7px;
+  }
+  .d_route {
+    background: #0b1324;
+    border: 1px solid #1e293b;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #e2e8f0;
+  }
+  .d_role { font-size: 13.5px; font-weight: 800; color: #fff; }
+  .d_desc { font-size: 12.2px; color: var(--muted); }
+  .val_pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .val_pill {
+    font-family: Consolas, "Malgun Gothic", sans-serif;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: #7dd3fc;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <span class="ip_badge">192.168.3.130 전용</span>
+    <div>
+      <h1>.130 PLC 작업 치트시트 (실물 핀 확정판)</h1>
+      <small>앞쪽 뚜껑결합(X100 · Y121) 먼저 → 뒤쪽 비전2(X101 · Y20) 나중 · HMI 필수 주소 분리</small>
+    </div>
+  </div>
+  <div class="nav_tabs">
+    <button class="nav_btn active" onclick="openTab('t_flow', this)">1. 한눈에 보는 흐름 (클릭 시뮬)</button>
+    <button class="nav_btn" onclick="openTab('t_pins', this)">2. 실물 꽂힌 핀 &amp; B통신</button>
+    <button class="nav_btn" onclick="openTab('t_hmi', this)">3. HMI 연동표 (짤것 / 안짤것)</button>
+    <button class="nav_btn" onclick="openTab('t_ladder', this)">4. GX Works2 5블록 따라짜기</button>
+    <button class="nav_btn" onclick="openTab('t_dmap', this)">5. D 레지스터 지도 (어디로 가나?)</button>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- 상단 4줄 핵심 요약 (어느 탭에 있든 머릿속 기준 고정) -->
+  <div class="summary_strip">
+    <div class="sum_card c_blue">
+      <div class="k">① 먼저 만나는 곳 (앞쪽 · 뚜껑결합)</div>
+      <div class="v">센서 X100 · 앞스토퍼 Y121 (ON=상승)</div>
+    </div>
+    <div class="sum_card c_purple">
+      <div class="k">② 나중에 만나는 곳 (뒤쪽 · 비전 2)</div>
+      <div class="v">센서 X101 · 뒤스토퍼 Y20 (ON=상승)</div>
+    </div>
+    <div class="sum_card c_green">
+      <div class="k">실물 버튼 · 컨베이어 · 경광등</div>
+      <div class="v">시작 X102 · 정지 X103 · 벨트 Y120</div>
+    </div>
+    <div class="sum_card c_amber">
+      <div class="k">r2.py 전담 (PLC에서 건드리지 말기!)</div>
+      <div class="v">D251 · D154 · D252 · D253 · D159</div>
+    </div>
+  </div>
+
+  <!-- ================= TAB 1: 흐름 & 클릭 시뮬레이터 ================= -->
+  <div id="t_flow" class="pane active">
+    <div class="box">
+      <div class="box_hdr">
+        <div>
+          <h2>.130 컨베이어 7스텝(D710 = 0 ~ 6) 클릭 시뮬레이터</h2>
+          <p>아래 단계 버튼을 직접 눌러보거나 자동 재생을 누르면, 그 순간 켜져야 할 스토퍼 · 센서 · HMI 신호가 바로 표시됩니다.</p>
+        </div>
+        <div class="sim_bar" style="margin-bottom:0;">
+          <button class="btn green" onclick="playScenario('PASS')">▶ 정상품 자동 재생</button>
+          <button class="btn amber" onclick="playScenario('V1_NG')">▶ 앞단 비전1 NG 통과 재생</button>
+          <button class="btn red" onclick="playScenario('V2_NG')">▶ 뒤쪽 비전2 NG 배출 재생</button>
+          <button class="btn" onclick="stopAuto()">■ 정지</button>
+        </div>
+      </div>
+
+      <!-- 7단계 클릭 버튼 -->
+      <div class="step_pills" id="step_pills"></div>
+
+      <!-- 2D 평면 다이어그램 SVG -->
+      <div class="conv_stage">
+        <svg class="conv_svg" viewBox="0 0 1000 260">
+          <!-- 배경 구역 -->
+          <rect x="10" y="16" width="115" height="228" rx="10" fill="#0f172a" stroke="#1e293b" id="svg_140_box"/>
+          <text x="67" y="40" text-anchor="middle" fill="#64748b" font-size="12" font-weight="700">앞단 (.140)</text>
+          <text x="67" y="60" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700" id="svg_b130">B130: OFF</text>
+          <text x="67" y="78" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700" id="svg_b132">B132(NG): OFF</text>
+          <rect x="20" y="114" width="95" height="44" rx="7" fill="#1e293b" stroke="#475569" id="svg_140_stop_box"/>
+          <text x="67" y="132" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="800">.140 스토퍼</text>
+          <text x="67" y="149" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="800" id="svg_140_stop_txt">하강 (통과)</text>
+          <text x="67" y="224" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700" id="svg_b209">← B209 허가: ON</text>
+
+          <rect x="875" y="16" width="115" height="228" rx="10" fill="#0f172a" stroke="#1e293b"/>
+          <text x="932" y="42" text-anchor="middle" fill="#64748b" font-size="12" font-weight="700">뒷단 (.120)</text>
+          <text x="932" y="62" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700" id="svg_b131">← B131 허가: ON</text>
+          <text x="932" y="206" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700" id="svg_b201">B201 보냄: OFF →</text>
+          <text x="932" y="224" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700" id="svg_b211">B211 NG: OFF →</text>
+
+          <!-- .130 메인 컨베이어 본체 -->
+          <rect x="140" y="102" width="720" height="82" rx="10" fill="#172033" stroke="#334155" stroke-width="2"/>
+          <rect x="148" y="114" width="704" height="58" rx="6" fill="#0f172a" id="svg_belt"/>
+          <text x="500" y="92" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="800" id="svg_conv_lbl">.130 컨베이어 (Y120: OFF · 물건 흐름 왼쪽 → 오른쪽)</text>
+
+          <!-- 흐름 화살표 -->
+          <path d="M 190 143 L 235 143 M 228 137 L 236 143 L 228 149" stroke="#334155" stroke-width="2.5" fill="none"/>
+          <path d="M 480 143 L 540 143 M 533 137 L 541 143 L 533 149" stroke="#334155" stroke-width="2.5" fill="none"/>
+          <path d="M 780 143 L 825 143 M 818 137 L 826 143 L 818 149" stroke="#334155" stroke-width="2.5" fill="none"/>
+
+          <!-- ① 앞쪽 스테이션: 뚜껑 결합 (X100 + Y121 앞스토퍼 + R2 로봇) -->
+          <rect x="295" y="18" width="150" height="56" rx="9" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" id="svg_r2_box"/>
+          <text x="370" y="41" text-anchor="middle" fill="#38bdf8" font-size="12.5" font-weight="800">Indy7 R2 뚜껑결합</text>
+          <text x="370" y="60" text-anchor="middle" fill="#94a3b8" font-size="11" id="svg_r2_txt">대기 (M421 OFF)</text>
+
+          <!-- X100 앞 센서 -->
+          <line x1="360" y1="102" x2="360" y2="184" stroke="#ef4444" stroke-width="2" stroke-dasharray="4 3" id="svg_x100_beam"/>
+          <rect x="330" y="192" width="60" height="24" rx="5" fill="#1e293b" stroke="#475569" id="svg_x100_box"/>
+          <text x="360" y="208" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="800" id="svg_x100_txt">X100</text>
+          <text x="360" y="232" text-anchor="middle" fill="#94a3b8" font-size="10.5">앞 뚜껑센서</text>
+
+          <!-- Y121 앞 스토퍼 -->
+          <rect x="408" y="108" width="16" height="70" rx="4" fill="#334155" stroke="#64748b" stroke-width="2" id="svg_y121_bar"/>
+          <rect x="394" y="192" width="76" height="24" rx="5" fill="#1e293b" stroke="#475569" id="svg_y121_box"/>
+          <text x="432" y="208" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="800" id="svg_y121_txt">Y121 OFF</text>
+          <text x="432" y="232" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">앞 스토퍼</text>
+
+          <!-- ② 뒤쪽 스테이션: 비전 2 (X101 + Y20 뒤스토퍼 + 카메라) -->
+          <rect x="615" y="18" width="150" height="56" rx="9" fill="#1e293b" stroke="#c084fc" stroke-width="1.5" id="svg_v2_box"/>
+          <text x="690" y="41" text-anchor="middle" fill="#c084fc" font-size="12.5" font-weight="800">비전 2 (뚜껑 검사)</text>
+          <text x="690" y="60" text-anchor="middle" fill="#94a3b8" font-size="11" id="svg_v2_txt">대기 (M462 OFF)</text>
+
+          <!-- X101 뒤 센서 -->
+          <line x1="680" y1="102" x2="680" y2="184" stroke="#ef4444" stroke-width="2" stroke-dasharray="4 3" id="svg_x101_beam"/>
+          <rect x="650" y="192" width="60" height="24" rx="5" fill="#1e293b" stroke="#475569" id="svg_x101_box"/>
+          <text x="680" y="208" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="800" id="svg_x101_txt">X101</text>
+          <text x="680" y="232" text-anchor="middle" fill="#94a3b8" font-size="10.5">뒤 비전센서</text>
+
+          <!-- Y20 뒤 스토퍼 -->
+          <rect x="728" y="108" width="16" height="70" rx="4" fill="#334155" stroke="#64748b" stroke-width="2" id="svg_y20_bar"/>
+          <rect x="714" y="192" width="76" height="24" rx="5" fill="#1e293b" stroke="#475569" id="svg_y20_box"/>
+          <text x="752" y="208" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="800" id="svg_y20_txt">Y20 OFF</text>
+          <text x="752" y="232" text-anchor="middle" fill="#c084fc" font-size="10.5" font-weight="700">뒤 스토퍼</text>
+
+          <!-- 이동하는 배터리 팩 -->
+          <g id="svg_pack" transform="translate(80, 122)" opacity="0">
+            <rect x="0" y="0" width="64" height="42" rx="6" fill="#0284c7" stroke="#e0f2fe" stroke-width="2" id="svg_pack_body"/>
+            <rect x="8" y="8" width="48" height="26" rx="3" fill="#0f172a" opacity="0.5"/>
+            <rect x="4" y="4" width="56" height="34" rx="4" fill="#22c55e" stroke="#bbf7d0" stroke-width="1.5" id="svg_pack_lid" opacity="0"/>
+            <text x="32" y="25" text-anchor="middle" fill="#fff" font-size="11" font-weight="800" id="svg_pack_txt">PACK</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- 실시간 램프 & 이 단계 설명 -->
+      <div class="live_split">
+        <div>
+          <h3 style="font-size:13.5px; margin-bottom:9px; color:#cbd5e1;">이 순간 켜져야 하는 실물 I/O · 통신 · HMI 신호</h3>
+          <div class="lamp_grid" id="lamp_grid"></div>
+        </div>
+        <div class="explain_card" id="explain_card"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TAB 2: 실물 핀 & B통신 ================= -->
+  <div id="t_pins" class="pane">
+    <div class="pin_grid">
+      <div class="pin_col">
+        <h3 style="color:var(--green);">실물 입력 X (보드에 실제 꽂힌 4개)</h3>
+        <div class="pin_row">
+          <span class="pin_code pin_x">X100</span>
+          <div class="pin_info"><strong>앞쪽 뚜껑 포토센서 (먼저 감지!)</strong><span>T4 0.3초 채터링 → M521 (HMI M120 도착 램프)</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_x">X101</span>
+          <div class="pin_info"><strong>뒤쪽 비전 2 포토센서 (나중 감지!)</strong><span>T0 0.2초 채터링 → M522 (끝단 비전 2 정위치)</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_x">X102</span>
+          <div class="pin_info"><strong>운전 시작 버튼</strong><span>HMI 시작 버튼(M106)과 OR 연결 → M101 ON</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_x">X103</span>
+          <div class="pin_info"><strong>정지 및 비상정지 버튼</strong><span>눌리면 M300 ON → 전 출력 즉시 차단</span></div>
+        </div>
+        <div class="tip_box" style="margin-top:10px;">
+          <strong>현장 확인 포인트 1:</strong> 만약 앞쪽 센서(X100)가 앞 스토퍼(Y121)보다 상류에 떨어져 있다면 타이머 <strong>T4 K3</strong>만 <strong>T4 K18</strong>(1.8초)처럼 늘려 주면 물건이 스토퍼에 밀착된 뒤 멈춥니다.
+        </div>
+      </div>
+
+      <div class="pin_col">
+        <h3 style="color:var(--blue);">실물 출력 Y (보드에 실제 꽂힌 6개)</h3>
+        <div class="pin_row">
+          <span class="pin_code pin_y">Y121</span>
+          <div class="pin_info"><strong>앞쪽 스토퍼 (뚜껑 결합용 · ON=상승!)</strong><span>진입(D710=1) 즉시 ON → 뚜껑 결합(D710=2) 끝날 때까지 유지</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_y">Y20</span>
+          <div class="pin_info"><strong>뒤쪽 스토퍼 (비전 2용 · ON=상승!)</strong><span>뒤로 이동(D710=3) 즉시 ON → 비전 2 검사(D710=4) 끝날 때까지 유지</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_y">Y120</span>
+          <div class="pin_info"><strong>.130 컨베이어 정회전</strong><span>진입(M500) · 뒤이동(M503) · 배출(M501) 3개를 OR로 단일 출력</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_y">Y125</span>
+          <div class="pin_info"><strong>적색 경광등</strong><span>정지(!M101) 또는 알람(M102) 시 점등</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_y">Y126</span>
+          <div class="pin_info"><strong>주황 경광등</strong><span>뚜껑 결합(D710=2) 또는 비전 2(D710=4) 작업 중 점등</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_y">Y127</span>
+          <div class="pin_info"><strong>녹색 경광등</strong><span>정상 운전 중이며 주황등 꺼져 있을 때 점등</span></div>
+        </div>
+      </div>
+
+      <div class="pin_col">
+        <h3 style="color:var(--amber);">심플 CPU B 통신 (받는 3개 · 보내는 3개)</h3>
+        <div class="pin_row">
+          <span class="pin_code pin_b_in">B130</span>
+          <div class="pin_info"><strong>수신: 앞단(.140)이 물건 보냄</strong><span>쓰기 금지! ON 들어오면 D710=1 진입 시작</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_b_in">B132</span>
+          <div class="pin_info"><strong>수신: 앞단 비전 1 NG 플래그</strong><span>ON이면 뚜껑 · 비전 2 생략하고 바로 배출 직행</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_b_in">B131</span>
+          <div class="pin_info"><strong>수신: 뒷단(.120) 투입 허가</strong><span>ON일 때만 D710=6 배출 실행</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_b_out">B209</span>
+          <div class="pin_info"><strong>송신: 앞단(.140) 투입 허가 / 차단</strong><span>ON=.140 통과가능 · OFF=.140 스토퍼 상승 차단! (로봇 BUSY → 뒤스토퍼 Y20 → 비전2 완료 → 배출 완료까지 OFF 유지)</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_b_out">B201</span>
+          <div class="pin_info"><strong>송신: 뒷단(.120)으로 물건 보냄</strong><span>D710=6 배출 동안 ON</span></div>
+        </div>
+        <div class="pin_row">
+          <span class="pin_code pin_b_out">B211</span>
+          <div class="pin_info"><strong>송신: 뒷단(.120)에 최종 NG 전달</strong><span>비전 1 NG OR 비전 2 NG(M527) 시 배출과 함께 ON</span></div>
+        </div>
+        <div class="tip_box" style="margin-top:10px;">
+          <strong>절대 규칙:</strong> <span class="mono">B130 ~ B13F</span>는 읽기 전용(OUT 금지), <span class="mono">B200 / B206</span>은 메인 전용이라 절대 쓰면 안 됩니다.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TAB 3: HMI 연동표 ================= -->
+  <div id="t_hmi" class="pane">
+    <div class="box">
+      <div class="box_hdr">
+        <div>
+          <h2>.130 HMI 연동 주소 완전 분류 (체크하면 저장됨)</h2>
+          <p><strong>"내가 래더에서 짤 것"</strong> 필터만 누르면 진짜 내가 코딩해야 할 HMI 신호만 딱 추려집니다.</p>
+        </div>
+        <div class="prog_wrap">
+          <span id="hmi_prog_txt">완료 0/0</span>
+          <div class="prog_bar"><div class="prog_fill" id="hmi_prog_fill"></div></div>
+        </div>
+      </div>
+
+      <div class="filter_bar">
+        <button class="btn primary" onclick="setHmiFilter('all', this)">전체 보기</button>
+        <button class="btn" onclick="setHmiFilter('plc', this)">내가 래더에 짤 것 (필수!)</button>
+        <button class="btn" onclick="setHmiFilter('hmi', this)">HMI가 눌러주는 버튼</button>
+        <button class="btn" onclick="setHmiFilter('skip', this)">안 짜도 됨 (r2.py · 비전 전담)</button>
+        <input class="search_box" id="hmi_q" placeholder="주소나 이름 검색 (예: M106, D150, 알람, 매거진, 비전)" oninput="renderHmi()">
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table class="hmi_table">
+          <thead>
+            <tr>
+              <th style="width:42px;">체크</th>
+              <th style="width:95px;">주소</th>
+              <th style="width:125px;">담당 구분</th>
+              <th style="width:190px;">HMI 표시 / 역할</th>
+              <th>래더 처리 방법 (한 줄 요약)</th>
+            </tr>
+          </thead>
+          <tbody id="hmi_tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TAB 4: GX Works2 5블록 따라짜기 ================= -->
+  <div id="t_ladder" class="pane">
+    <div class="tip_box" style="margin-bottom:14px;">
+      <strong>단독 테스트 팁 (앞단 .140 · 뒷단 .120 · 로봇 r2.py 아직 안 붙었을 때):</strong><br>
+      ① 앞단 없이 혼자 투입해 보려면 <strong>블록 2</strong>의 <span class="mono">B130</span> 자리에 임시 비트 <span class="mono">M504</span>를 OR로 붙여 강제 ON.<br>
+      ② 로봇 없이 혼자 통과해 보려면 <strong>블록 2</strong>의 <span class="mono">M420</span>을 임시 <span class="mono">SM400</span>으로 바꾸고, <strong>블록 3</strong>에서 <span class="mono">M423</span>을 강제 ON.<br>
+      ③ 뒷단 없이 배출해 보려면 <strong>블록 5</strong>의 <span class="mono">B131</span>을 임시 <span class="mono">SM400</span>으로 바꾸면 바로 배출됩니다.
+    </div>
+
+    <div class="box_hdr" style="margin-bottom:10px;">
+      <div>
+        <h2>GX Works2 5블록 래더 (위에서 아래로 순서대로 입력)</h2>
+        <p>각 블록 오른쪽 <strong>[리스트 복사]</strong>를 눌러 메모장이나 GX Works2 리스트 입력 모드 참고용으로 바로 쓸 수 있습니다.</p>
+      </div>
+      <div class="prog_wrap">
+        <span id="blk_prog_txt">블록 완료 0/5</span>
+        <div class="prog_bar"><div class="prog_fill" id="blk_prog_fill"></div></div>
+        <button class="btn primary" onclick="copyAllLadder(this)">전체 5블록 한 번에 복사</button>
+      </div>
+    </div>
+
+    <div id="ladder_blocks_wrap"></div>
+  </div>
+
+  <!-- ================= TAB 5: D 레지스터 지도 (어디로 가나?) ================= -->
+  <div id="t_dmap" class="pane">
+    <div class="box">
+      <div class="box_hdr">
+        <div>
+          <h2>.130의 D 레지스터는 어디로 가고 무슨 역할을 하나?</h2>
+          <p><strong>D 레지스터 = 숫자를 담는 칸(16비트 워드)</strong>입니다. M/B가 켜짐/꺼짐(0 또는 1)만 담는다면, D는 0, 1, 2, 3 같은 상태 번호나 개수를 담아 HMI나 로봇 PC와 주고받습니다.</p>
+        </div>
+      </div>
+
+      <!-- 시각적 데이터 이동 지도 SVG -->
+      <div class="conv_stage" style="padding:14px;">
+        <svg class="conv_svg" viewBox="0 0 1000 250">
+          <!-- 왼쪽: 로봇 PC & 비전 2 PC -->
+          <rect x="16" y="20" width="215" height="96" rx="10" fill="#1e1b4b" stroke="#c084fc" stroke-width="1.8"/>
+          <text x="123" y="45" text-anchor="middle" fill="#e9d5ff" font-size="13.5" font-weight="800">로봇 PC (r2.py)</text>
+          <text x="123" y="65" text-anchor="middle" fill="#c084fc" font-size="11">이더넷 MC 포트 5011</text>
+          <text x="123" y="86" text-anchor="middle" fill="#cbd5e1" font-size="11">직접 씀: D420 · D251 · D253</text>
+          <text x="123" y="103" text-anchor="middle" fill="#cbd5e1" font-size="11">D154 · D252 · D159</text>
+
+          <rect x="16" y="140" width="215" height="86" rx="10" fill="#271b0d" stroke="#fbbf24" stroke-width="1.8"/>
+          <text x="123" y="166" text-anchor="middle" fill="#fef08a" font-size="13.5" font-weight="800">비전 2 PC (카메라)</text>
+          <text x="123" y="187" text-anchor="middle" fill="#fbbf24" font-size="11">검사 결과 직접 기록</text>
+          <text x="123" y="208" text-anchor="middle" fill="#cbd5e1" font-size="11">직접 씀: D256 (1=PASS / 2=NG)</text>
+
+          <!-- 중앙: .130 PLC 메모리 -->
+          <rect x="355" y="16" width="290" height="214" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2"/>
+          <text x="500" y="42" text-anchor="middle" fill="#38bdf8" font-size="14.5" font-weight="900">192.168.3.130 PLC 메모리</text>
+
+          <rect x="374" y="54" width="252" height="44" rx="8" fill="#052e16" stroke="#4ade80"/>
+          <text x="500" y="73" text-anchor="middle" fill="#4ade80" font-size="12" font-weight="800">.130 혼자 내부용 (외부 안 감)</text>
+          <text x="500" y="90" text-anchor="middle" fill="#dcfce7" font-size="11.5" font-weight="700">D710 (현재 스텝 0 ~ 6)</text>
+
+          <rect x="374" y="108" width="252" height="52" rx="8" fill="#082f49" stroke="#38bdf8"/>
+          <text x="500" y="127" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="800">내가 래더에서 MOV로 쓰는 4개</text>
+          <text x="500" y="145" text-anchor="middle" fill="#e0f2fe" font-size="11.5" font-weight="700">D150 · D153 · D155 · D216</text>
+
+          <rect x="374" y="169" width="252" height="48" rx="8" fill="#1e1b4b" stroke="#a855f7"/>
+          <text x="500" y="188" text-anchor="middle" fill="#d8b4fe" font-size="11.5" font-weight="800">외부(r2.py · 비전2)가 써주는 공용 우체통</text>
+          <text x="500" y="206" text-anchor="middle" fill="#e2e8f0" font-size="11">D420 · D251~253 · D154 · D159 · D256</text>
+
+          <!-- 오른쪽: HMI 02 화면 -->
+          <rect x="768" y="20" width="216" height="206" rx="10" fill="#0f2920" stroke="#4ade80" stroke-width="1.8"/>
+          <text x="876" y="48" text-anchor="middle" fill="#4ade80" font-size="14" font-weight="900">HMI 02 화면 (.231)</text>
+          <text x="876" y="70" text-anchor="middle" fill="#94a3b8" font-size="11">.130 메모리에서 계속 읽어 표시</text>
+          <text x="876" y="98" text-anchor="middle" fill="#e0f2fe" font-size="11.5" font-weight="700">상단바: D150</text>
+          <text x="876" y="119" text-anchor="middle" fill="#e0f2fe" font-size="11.5" font-weight="700">라인현황: D153 · D154 · D155</text>
+          <text x="876" y="140" text-anchor="middle" fill="#e0f2fe" font-size="11.5" font-weight="700">매거진잔량: D159</text>
+          <text x="876" y="161" text-anchor="middle" fill="#e9d5ff" font-size="11.5" font-weight="700">R2 상세: D251 · D252 · D253</text>
+          <text x="876" y="182" text-anchor="middle" fill="#fef08a" font-size="11.5" font-weight="700">비전 판정: D216 · D256</text>
+          <text x="876" y="208" text-anchor="middle" fill="#64748b" font-size="10.5">(D710 · D420은 HMI에 안 띄움)</text>
+
+          <!-- 화살표들 -->
+          <!-- r2.py → .130 -->
+          <path d="M 233 60 L 350 60" stroke="#c084fc" stroke-width="2.4" fill="none"/>
+          <polygon points="353,60 344,55 344,65" fill="#c084fc"/>
+          <text x="292" y="52" text-anchor="middle" fill="#d8b4fe" font-size="10.5" font-weight="700">씀 (6개)</text>
+
+          <!-- .130 → r2.py (D216) -->
+          <path d="M 353 96 L 236 96" stroke="#38bdf8" stroke-width="2.4" fill="none"/>
+          <polygon points="233,96 242,91 242,101" fill="#38bdf8"/>
+          <text x="292" y="111" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="700">읽음 (D216!)</text>
+
+          <!-- 비전2 → .130 -->
+          <path d="M 233 185 L 350 185" stroke="#fbbf24" stroke-width="2.4" fill="none"/>
+          <polygon points="353,185 344,180 344,190" fill="#fbbf24"/>
+          <text x="292" y="177" text-anchor="middle" fill="#fde047" font-size="10.5" font-weight="700">씀 (D256)</text>
+
+          <!-- .130 → HMI -->
+          <path d="M 648 125 L 763 125" stroke="#4ade80" stroke-width="2.8" fill="none"/>
+          <polygon points="767,125 757,119 757,131" fill="#4ade80"/>
+          <text x="706" y="115" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="800">HMI가 읽어감</text>
+          <text x="706" y="142" text-anchor="middle" fill="#94a3b8" font-size="10.5">(총 10개 D)</text>
+        </svg>
+      </div>
+
+      <div class="filter_bar">
+        <button class="btn primary" onclick="setDFilter('all', this)">전체 (12개)</button>
+        <button class="btn" onclick="setDFilter('out', this)">내가 MOV로 짤 것 (4개)</button>
+        <button class="btn" onclick="setDFilter('self', this)">.130 혼자 쓰는 것 (1개)</button>
+        <button class="btn" onclick="setDFilter('py', this)">r2.py가 써주는 것 (6개)</button>
+        <button class="btn" onclick="setDFilter('vis', this)">비전2가 써주는 것 (1개)</button>
+        <input class="search_box" id="d_q" placeholder="D 번호나 역할 검색 (예: D216, D710, 매거진, 에러, 비전)" oninput="renderDMap()">
+      </div>
+
+      <div class="d_grid" id="d_grid_wrap"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// =========================================================================
+// 1. 탭 전환 & 로컬 저장 헬퍼
+// =========================================================================
+function sGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function sSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+function openTab(id, btn) {
+  document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".nav_btn").forEach(b => b.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  btn.classList.add("active");
+}
+
+function copyStr(text, btn) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      const orig = btn.textContent;
+      btn.textContent = "복사 완료!";
+      setTimeout(() => { btn.textContent = orig; }, 1300);
+    });
+  }
+}
+
+// =========================================================================
+// 2. TAB 1: .130 7단계 클릭 시뮬레이터 데이터
+// =========================================================================
+const STEPS = [
+  {
+    d710: 0,
+    title: "대기",
+    sub: "B209 허가 ON",
+    packX: 55, packShow: false, hasLid: false, packNg: false,
+    x101: false, x100: false, y121: false, y20: false, y120: false,
+    b130: false, b132: false, b209: true, b131: true, b201: false, b211: false,
+    m421: false, m422: false, m423: false, m462: false, d155: "0 (대기)",
+    r2Txt: "대기 (M420 READY)", v2Txt: "대기 (M462 OFF)",
+    heading: "D710 = 0 · 빈 상태 대기 (앞단 .140 투입 허가)",
+    points: [
+      ".130이 완전히 비어 있고 운전 중(M101 ON)이면 B209를 ON해서 앞단(.140)에게 보내도 된다고 알립니다.",
+      "앞 스토퍼(Y121)와 뒤 스토퍼(Y20)는 둘 다 OFF(하강) 상태입니다.",
+      "앞단에서 B130(제품 보냄)이 ON 되면 즉시 D710 = 1로 넘어갑니다."
+    ],
+    code: "LD= D710 K0\nAND M101\nANI M521\nANI M522\nOUT B209  ; 앞단 투입 허가"
+  },
+  {
+    d710: 1,
+    title: "앞쪽 진입",
+    sub: "Y121 앞스토퍼 먼저 ON!",
+    packX: 255, packShow: true, hasLid: false, packNg: false,
+    x101: false, x100: false, y121: true, y20: false, y120: true,
+    b130: true, b132: false, b209: true, b131: true, b201: false, b211: false,
+    m421: false, m422: false, m423: false, m462: false, d155: "0 (대기)",
+    r2Txt: "진입 대기 (Y121 상승!)", v2Txt: "대기 (M462 OFF)",
+    heading: "D710 = 1 · 진입 시작 즉시 앞 스토퍼(Y121) 먼저 상승!",
+    points: [
+      "핵심 교정 포인트! 물건이 들어오기 시작(D710=1)하자마자 정상품이면 앞 스토퍼(Y121)가 먼저 ON(상승)되어 길을 막고 기다립니다.",
+      "컨베이어(Y120)가 돌면서 물건을 앞쪽 뚜껑 센서(X100)까지 데려옵니다.",
+      "만약 B132(앞단 비전1 NG)가 ON이면 M526을 켜고 앞 스토퍼(Y121)를 올리지 않은 채 통과합니다."
+    ],
+    code: "LD= D710 K1\nOR= D710 K2\nANI M526\nOUT M510  ; → Y121 앞스토퍼 ON!\n\nLD= D710 K1\nAND M521  ; 앞센서 X100 0.3초 확정\nMOV K2 D710"
+  },
+  {
+    d710: 2,
+    title: "뚜껑 결합",
+    sub: "Y121 고정 · R2 실행",
+    packX: 332, packShow: true, hasLid: true, packNg: false,
+    x100: true, x101: false, y121: true, y20: false, y120: false,
+    b130: false, b132: false, b209: false, b131: true, b201: false, b211: false,
+    m421: true, m422: true, m423: false, m462: false, d155: "0 (대기)",
+    r2Txt: "뚜껑 결합 중 (M421/M422 ON)", v2Txt: "대기 (M462 OFF)",
+    heading: "D710 = 2 · 앞 스토퍼(Y121) 막은 채 Indy7 R2 뚜껑 결합!",
+    points: [
+      "앞쪽 X100(M521)에 안착하는 순간 B209=OFF(앞단 차단), 컨베이어(Y120)=OFF 정지, 앞 스토퍼(Y121)=ON 유지!",
+      "PLC가 M421(R2 START)을 ON하면 로봇 PC(r2.py)가 알아서 뚜껑을 덮고 D251/D154/D159를 HMI에 갱신합니다.",
+      "r2.py가 홈으로 복귀해 M423(DONE) ON + M422(BUSY) OFF를 주면 D710 = 3으로 넘어갑니다."
+    ],
+    code: "LD= D710 K2\nANI M526\nAND M521\nANI M423\nOUT M421  ; r2.py 뚜껑결합 시작!\n\nLD= D710 K2\nAND M423\nANI M422\nMOV K3 D710"
+  },
+  {
+    d710: 3,
+    title: "뒤쪽 이동",
+    sub: "Y121 OFF · Y20 ON",
+    packX: 525, packShow: true, hasLid: true, packNg: false,
+    x100: false, x101: false, y121: false, y20: true, y120: true,
+    b130: false, b132: false, b209: false, b131: true, b201: false, b211: false,
+    m421: false, m422: false, m423: false, m462: false, d155: "0 (대기)",
+    r2Txt: "홈 복귀 완료", v2Txt: "진입 대기 (Y20 상승!)",
+    heading: "D710 = 3 · 앞 스토퍼(Y121) 내리고 뒤 스토퍼(Y20) 올려서 이동",
+    points: [
+      "D710 = 3이 되자마자 앞 스토퍼(Y121)는 OFF(하강)되고, 0.3초(T1 K3) 기다린 뒤 컨베이어(Y120)가 돕니다.",
+      "동시에 뒤쪽 비전 2에서 세워야 하므로 뒤 스토퍼(Y20)가 미리 ON(상승)되어 기다립니다.",
+      "물건이 뒤쪽 비전 센서 X101(M522)에 닿으면 D710 = 4로 넘어갑니다."
+    ],
+    code: "LD= D710 K3\nOUT T1 K3  ; Y121 하강 대기 0.3초\nLD= D710 K3\nAND T1\nOUT M503   ; 컨베이어 뒤쪽 이동\n\nLD= D710 K3\nOR= D710 K4\nOUT M511   ; → Y20 뒤스토퍼 ON!"
+  },
+  {
+    d710: 4,
+    title: "비전 2 검사",
+    sub: "Y20 고정 · M462 ON",
+    packX: 652, packShow: true, hasLid: true, packNg: false,
+    x100: false, x101: true, y121: false, y20: true, y120: false,
+    b130: false, b132: false, b209: false, b131: true, b201: false, b211: false,
+    m421: false, m422: false, m423: false, m462: true, d155: "1 (검사중)",
+    r2Txt: "홈 대기", v2Txt: "비전 2 촬영 중 (M462 ON)",
+    heading: "D710 = 4 · 뒤 스토퍼(Y20) 고정 상태에서 비전 2 뚜껑 검사",
+    points: [
+      "뒤쪽 X101(M522) 정지 + 뒤 스토퍼(Y20) ON 고정 상태에서 0.3초(T2 K3) 후 M462(비전 2 트리거)를 켭니다.",
+      "HMI 상태 워드 D155에 1(검사중)을 기록합니다.",
+      "비전 2 완료(M463)가 들어오면 M122 확인: 1(PASS)이면 D155=2, 0(NG)이면 SET M527 + D155=3 기록 후 D710 = 5!"
+    ],
+    code: "LD= D710 K4\nAND T2\nOUT M462  ; 비전 2 촬영 트리거\n\nLD= D710 K4\nAND M463\nANI M122  ; NG 판정 시\nSET M527\nMOV K3 D155\nMOV K5 D710"
+  },
+  {
+    d710: 5,
+    title: "배출 대기",
+    sub: "Y20 OFF · B131 확인",
+    packX: 652, packShow: true, hasLid: true, packNg: false,
+    x100: false, x101: true, y121: false, y20: false, y120: false,
+    b130: false, b132: false, b209: false, b131: true, b201: false, b211: false,
+    m421: false, m422: false, m423: false, m462: false, d155: "2 (PASS)",
+    r2Txt: "홈 대기", v2Txt: "검사 완료 (Y20 하강)",
+    heading: "D710 = 5 · 뒤 스토퍼(Y20) 해제 및 뒷단(.120) 허가 확인",
+    points: [
+      "앞 스토퍼(Y121)와 뒤 스토퍼(Y20)가 모두 OFF(하강)되어 배출 통로가 열립니다.",
+      "뒷단(.120)의 투입 허가(B131)가 ON인지 확인한 뒤 D710 = 6으로 넘어갑니다.",
+      "비전 1 NG로 들어온 물건도 뚜껑 · 비전 2를 건너뛰고 바로 이 단계(D710=5)로 와서 안전하게 배출을 기다립니다."
+    ],
+    code: "LD= D710 K5\nANI M422\nAND B131  ; 뒷단(.120) 비어있음 확인\nANI M300\nMOV K6 D710"
+  },
+  {
+    d710: 6,
+    title: "뒷단 배출",
+    sub: "B201 ON · 복귀",
+    packX: 815, packShow: true, hasLid: true, packNg: false,
+    x101: false, x100: false, y121: false, y20: false, y120: true,
+    b130: false, b132: false, b209: false, b131: false, b201: true, b211: false,
+    m421: false, m422: false, m423: false, m462: false, d155: "2 (PASS)",
+    r2Txt: "홈 대기", v2Txt: "배출 중 (B201 ON)",
+    heading: "D710 = 6 · 뒷단(.120)으로 배출 (NG면 B211도 함께 ON)",
+    points: [
+      "B201(.120 보냄)을 ON하고, 최종 NG(M527=ON)이면 B211도 같이 ON해서 3구역 선별 배출에 알립니다.",
+      "0.3초(T3 K3) 뒤 컨베이어(Y120)를 돌려 밀어내고, B131 OFF(뒷단 받음) 후 0.8초(T5 K8) 더 밀어 완전히 넘깁니다.",
+      "배출이 끝나면 M526 · M527 · D155를 리셋하고 D710 = 0 대기 상태로 복귀합니다."
+    ],
+    code: "LD= D710 K6\nOUT B201  ; 뒷단(.120) 제품 보냄\nLD= D710 K6\nAND M527\nOUT B211  ; 최종 NG 동시 전달\nLD T5     ; 배출 완료\nMOV K0 D710"
+  }
+];
+
+let curStep = 0;
+let curScenario = "PASS";
+let playTimer = null;
+
+function renderStepPills() {
+  document.getElementById("step_pills").innerHTML = STEPS.map((st, idx) => `
+    <button class="step_pill ${idx === curStep ? 'active' : ''}" onclick="selectStep(${idx})">
+      <div class="sp_num">D710 = ${st.d710}</div>
+      <div class="sp_title">${st.title}</div>
+      <div class="sp_sub">${st.sub}</div>
+    </button>
+  `).join("");
+}
+
+function selectStep(idx) {
+  stopAuto();
+  curStep = idx;
+  renderFlowView();
+}
+
+function renderFlowView() {
+  renderStepPills();
+  const base = STEPS[curStep];
+  // 시나리오별 변형 반영
+  const st = Object.assign({}, base);
+  if (curScenario === "V1_NG") {
+    if (curStep === 1) {
+      st.b132 = true; st.y121 = false; st.packNg = true;
+      st.r2Txt = "V1 NG! 앞스토퍼 안 올림";
+      st.heading = "D710 = 1 (비전 1 NG 통과) · 앞 스토퍼(Y121) OFF 통과!";
+      st.points = [
+        "앞단에서 B132(비전 1 NG)가 같이 들어왔으므로 M526을 SET합니다.",
+        "M526이 켜지면 앞 스토퍼(Y121)는 올라가지 않고 OFF 상태를 유지합니다.",
+        "앞쪽 센서(X100) 감지 후 D710=2에서 뚜껑 결합과 비전 2를 전부 건너뛰고 바로 D710=5 배출 대기로 점프합니다!"
+      ];
+    } else if (curStep === 5 || curStep === 6) {
+      st.hasLid = false; st.packNg = true; st.d155 = "4 (생략)";
+      if (curStep === 6) st.b211 = true;
+      st.v2Txt = "비전 2 생략 (D155 = 4)";
+    }
+  } else if (curScenario === "V2_NG") {
+    if (curStep === 4) {
+      st.packNg = true; st.v2Txt = "비전 2 NG 판정! (SET M527)";
+    } else if (curStep === 5 || curStep === 6) {
+      st.packNg = true; st.d155 = "3 (NG)";
+      if (curStep === 6) st.b211 = true;
+      st.v2Txt = "V2 NG → B211 ON 배출";
+    }
+  }
+
+  // SVG 업데이트
+  document.getElementById("svg_b130").textContent = "B130: " + (st.b130 ? "ON" : "OFF");
+  document.getElementById("svg_b130").setAttribute("fill", st.b130 ? "#38bdf8" : "#475569");
+  document.getElementById("svg_b132").textContent = "B132(NG): " + (st.b132 ? "ON!" : "OFF");
+  document.getElementById("svg_b132").setAttribute("fill", st.b132 ? "#fbbf24" : "#475569");
+  document.getElementById("svg_b209").textContent = "← B209 허가: " + (st.b209 ? "ON" : "차단");
+  document.getElementById("svg_b209").setAttribute("fill", st.b209 ? "#4ade80" : "#f87171");
+  document.getElementById("svg_140_stop_box").setAttribute("fill", st.b209 ? "#052e16" : "#450a0a");
+  document.getElementById("svg_140_stop_box").setAttribute("stroke", st.b209 ? "#4ade80" : "#f87171");
+  document.getElementById("svg_140_stop_txt").textContent = st.b209 ? "하강 (통과)" : "상승 차단!";
+  document.getElementById("svg_140_stop_txt").setAttribute("fill", st.b209 ? "#4ade80" : "#fca5a5");
+
+  document.getElementById("svg_b131").textContent = "← B131 허가: " + (st.b131 ? "ON" : "OFF");
+  document.getElementById("svg_b201").textContent = "B201 보냄: " + (st.b201 ? "ON →" : "OFF");
+  document.getElementById("svg_b201").setAttribute("fill", st.b201 ? "#38bdf8" : "#475569");
+  document.getElementById("svg_b211").textContent = "B211 NG: " + (st.b211 ? "ON! →" : "OFF");
+  document.getElementById("svg_b211").setAttribute("fill", st.b211 ? "#f87171" : "#475569");
+
+  document.getElementById("svg_belt").setAttribute("fill", st.y120 ? "#0c2d48" : "#0f172a");
+  document.getElementById("svg_conv_lbl").textContent = `.130 컨베이어 (Y120: ${st.y120 ? "회전 ON ▶" : "정지 OFF"} · D710 = ${st.d710})`;
+  document.getElementById("svg_conv_lbl").setAttribute("fill", st.y120 ? "#4ade80" : "#cbd5e1");
+
+  document.getElementById("svg_r2_txt").textContent = st.r2Txt;
+  document.getElementById("svg_r2_box").setAttribute("stroke", st.m421 ? "#fbbf24" : "#38bdf8");
+  document.getElementById("svg_v2_txt").textContent = st.v2Txt;
+  document.getElementById("svg_v2_box").setAttribute("stroke", st.m462 ? "#e879f9" : "#c084fc");
+
+  document.getElementById("svg_x101_beam").setAttribute("stroke", st.x101 ? "#4ade80" : "#ef4444");
+  document.getElementById("svg_x101_box").setAttribute("stroke", st.x101 ? "#4ade80" : "#475569");
+  document.getElementById("svg_x101_txt").setAttribute("fill", st.x101 ? "#4ade80" : "#94a3b8");
+
+  document.getElementById("svg_x100_beam").setAttribute("stroke", st.x100 ? "#4ade80" : "#ef4444");
+  document.getElementById("svg_x100_box").setAttribute("stroke", st.x100 ? "#4ade80" : "#475569");
+  document.getElementById("svg_x100_txt").setAttribute("fill", st.x100 ? "#4ade80" : "#94a3b8");
+
+  // 앞 스토퍼 Y121
+  document.getElementById("svg_y121_bar").setAttribute("fill", st.y121 ? "#38bdf8" : "#1e293b");
+  document.getElementById("svg_y121_bar").setAttribute("stroke", st.y121 ? "#e0f2fe" : "#475569");
+  document.getElementById("svg_y121_box").setAttribute("stroke", st.y121 ? "#38bdf8" : "#475569");
+  document.getElementById("svg_y121_txt").textContent = st.y121 ? "Y121 상승!" : "Y121 하강";
+  document.getElementById("svg_y121_txt").setAttribute("fill", st.y121 ? "#38bdf8" : "#94a3b8");
+
+  // 뒤 스토퍼 Y20
+  document.getElementById("svg_y20_bar").setAttribute("fill", st.y20 ? "#c084fc" : "#1e293b");
+  document.getElementById("svg_y20_bar").setAttribute("stroke", st.y20 ? "#f3e8ff" : "#475569");
+  document.getElementById("svg_y20_box").setAttribute("stroke", st.y20 ? "#c084fc" : "#475569");
+  document.getElementById("svg_y20_txt").textContent = st.y20 ? "Y20 상승!" : "Y20 하강";
+  document.getElementById("svg_y20_txt").setAttribute("fill", st.y20 ? "#c084fc" : "#94a3b8");
+
+  // 배터리 팩 위치
+  const pk = document.getElementById("svg_pack");
+  pk.setAttribute("opacity", st.packShow ? "1" : "0");
+  pk.setAttribute("transform", `translate(${st.packX}, 122)`);
+  document.getElementById("svg_pack_body").setAttribute("fill", st.packNg ? "#b91c1c" : "#0284c7");
+  document.getElementById("svg_pack_lid").setAttribute("opacity", st.hasLid ? "0.9" : "0");
+  document.getElementById("svg_pack_lid").setAttribute("fill", st.packNg ? "#f59e0b" : "#22c55e");
+  document.getElementById("svg_pack_txt").textContent = st.packNg ? "NG" : st.hasLid ? "뚜껑OK" : "PACK";
+
+  // 램프 목록
+  const lamps = [
+    { a: "Y121", d: "앞 스토퍼 (뚜껑)", on: st.y121, txt: st.y121 ? "ON 상승" : "OFF", cls: "on_blue" },
+    { a: "Y20",  d: "뒤 스토퍼 (비전2)", on: st.y20,  txt: st.y20  ? "ON 상승" : "OFF", cls: "on_purple" },
+    { a: "Y120", d: "컨베이어 벨트", on: st.y120, txt: st.y120 ? "회전 ON" : "정지", cls: "on_green" },
+    { a: "X100", d: "앞 뚜껑 센서", on: st.x100, txt: st.x100 ? "감지 ON" : "OFF", cls: "on_green" },
+    { a: "X101", d: "뒤 비전 센서", on: st.x101, txt: st.x101 ? "감지 ON" : "OFF", cls: "on_green" },
+    { a: "B209", d: "앞단(.140) 허가", on: st.b209, txt: st.b209 ? "허가 ON" : "차단 OFF", cls: "on_green" },
+    { a: "M421", d: "R2 뚜껑 START", on: st.m421, txt: st.m421 ? "ON 지령" : "OFF", cls: "on_amber" },
+    { a: "M462", d: "비전 2 트리거", on: st.m462, txt: st.m462 ? "촬영 ON" : "OFF", cls: "on_purple" },
+    { a: "B201", d: "뒷단(.120) 보냄", on: st.b201, txt: st.b201 ? "배출 ON" : "OFF", cls: "on_blue" },
+    { a: "B211", d: "뒷단 최종 NG", on: st.b211, txt: st.b211 ? "NG ON!" : "OFF", cls: "on_red" },
+    { a: "D155", d: "HMI 비전2 상태", on: st.d155 !== "0 (대기)", txt: st.d155, cls: "on_amber" },
+    { a: "Y126", d: "주황 경광등", on: (st.d710 === 2 || st.d710 === 4), txt: (st.d710 === 2 || st.d710 === 4) ? "작업중" : "OFF", cls: "on_amber" }
+  ];
+  document.getElementById("lamp_grid").innerHTML = lamps.map(l => `
+    <div class="lamp ${l.on ? l.cls : ''}">
+      <div><span class="addr">${l.a}</span><span class="desc">${l.d}</span></div>
+      <span class="state">${l.txt}</span>
+    </div>
+  `).join("");
+
+  document.getElementById("explain_card").innerHTML = `
+    <h3>${st.heading}</h3>
+    <ul>${st.points.map(p => `<li>${p}</li>`).join("")}</ul>
+    <div class="mini_code">${st.code}</div>
+  `;
+}
+
+function stopAuto() {
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+}
+
+function playScenario(sc) {
+  stopAuto();
+  curScenario = sc;
+  const seq = sc === "V1_NG" ? [0, 1, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6, 0];
+  let p = 0;
+  curStep = seq[0];
+  renderFlowView();
+  playTimer = setInterval(() => {
+    p++;
+    if (p >= seq.length) { stopAuto(); return; }
+    curStep = seq[p];
+    renderFlowView();
+  }, 1600);
+}
+
+// =========================================================================
+// 3. TAB 3: HMI 연동 주소 데이터
+// =========================================================================
+const HMI_ROWS = [
+  // HMI가 눌러주는 버튼
+  { id: "h_m106", addr: "M106", cat: "hmi", badge: "HMI → .130", bcls: "t_hmi", role: "라인 운전 시작 버튼", how: "실물 시작 버튼 X102와 OR로 묶어서 SET M101" },
+  { id: "h_m107", addr: "M107 / M257", cat: "hmi", badge: "HMI → .130", bcls: "t_hmi", role: "라인 정지 / R2 공정 정지", how: "실물 정지 X103(M300)과 OR로 묶어서 RST M101" },
+  { id: "h_m141", addr: "M141", cat: "hmi", badge: "HMI → .130", bcls: "t_hmi", role: "알람 리셋 버튼", how: "X103과 OR로 알람 래치(M307/M308/M309/M517/M518) RST" },
+  { id: "h_m254", addr: "M254", cat: "hmi", badge: "HMI → .130", bcls: "t_hmi", role: "현재 하우징 강제 NG (선택)", how: "수동 허용(M244) ON일 때 상승엣지(ANDP M254)로 강제 NG 래치" },
+
+  // 내가 래더에 짤 것 (필수)
+  { id: "p_m101", addr: "M101 / M100", cat: "plc", badge: "내가 짤 것 (필수)", bcls: "t_plc", role: "운전 중(M101) / 자동모드(M100)", how: "시작 시 SET M101, M101 & !M300 → OUT M100" },
+  { id: "p_m102", addr: "M102 / M151", cat: "plc", badge: "내가 짤 것 (필수)", bcls: "t_alm", role: "공통 알람(M102) / R2 요약(M151)", how: "M300 · M307 · M308 · M309 · 타임아웃을 OR로 묶어 OUT M102 / OUT M151" },
+  { id: "p_d150", addr: "D150", cat: "plc", badge: "내가 짤 것 (필수)", bcls: "t_plc", role: "HMI 상단 상태 숫자 (0/2/3)", how: "정지(!M101)→MOV K0, 운전(M101)→MOV K2, 알람(M102)→MOV K3" },
+  { id: "p_m110", addr: "M110 / M120 / M256", cat: "plc", badge: "내가 짤 것 (필수)", bcls: "t_plc", role: "로봇준비 · 하우징도착 · R2완료", how: "M420→OUT M110, 앞센서 M521→OUT M120, 완료 M423→OUT M256" },
+  { id: "p_v1",   addr: "M121 / D216 / D153", cat: "plc", badge: "내가 짤 것 (필수)", bcls: "t_plc", role: "앞단 비전 1 결과 전달", how: "!M526(정상)→M121 ON, D216=1, D153=2 / M526(NG)→M121 OFF, D216=2, D153=3" },
+  { id: "p_d155", addr: "D155", cat: "plc", badge: "내가 짤 것 (필수)", bcls: "t_plc", role: "비전 2 진행 상태 (0~4)", how: "0=대기, D710=4 시 1=검사, PASS→2, NG→3, V1 NG 생략→4" },
+  { id: "p_il",   addr: "M244 / M245", cat: "plc", badge: "내가 짤 것 (필수)", bcls: "t_plc", role: "수동 허용 / 그리퍼 개방 허용", how: "정지+로봇대기+정상→OUT M244 / 수동무보유 OR 자동 5단계→OUT M245" },
+  { id: "p_alm",  addr: "M300 / M307 / M308 / M309", cat: "plc", badge: "내가 짤 것 (필수)", bcls: "t_alm", role: "비상정지 · 매거진 · 파지 · V2 알람", how: "X103→M300, (M424&D420=2)→SET M307, (D420=1)→SET M308, V2타임아웃→SET M309" },
+
+  // 안 짜도 됨 (r2.py / 비전 전담)
+  { id: "s_r2h",  addr: "M420 / M422 / M423 / M424 / D420", cat: "skip", badge: "r2.py 전담 (안짬)", bcls: "t_py", role: "로봇 READY · BUSY · DONE · ERROR", how: "파이썬 r2.py가 포트 5011로 직접 씀 (PLC는 읽기만!)" },
+  { id: "s_r2d",  addr: "D251 / D154 / D252 / D253 / D159", cat: "skip", badge: "r2.py 전담 (안짬)", bcls: "t_py", role: "R2 단계 · 상태 · 자석 · 보유 · 매거진", how: "r2.py가 직접 갱신함! PLC 래더에서 덮어쓰면 충돌하므로 건드리지 말기" },
+  { id: "s_man",  addr: "M250 ~ M255", cat: "skip", badge: "r2.py 전담 (안짬)", bcls: "t_py", role: "HMI R2 수동 버튼 6종", how: "PLC가 M244/M245만 켜주면 r2.py가 직접 버튼 읽고 실행" },
+  { id: "s_vis",  addr: "M463 / M122 / D256 / M246~M249", cat: "skip", badge: "비전2 전담 (안짬)", bcls: "t_vis", role: "비전 2 완료 · PASS/NG · 세부항목", how: "비전 2 PC(또는 센서 I/O 2줄)가 써줌. PLC는 M463 & M122만 읽음" }
+];
+
+let hmiFilter = "all";
+function setHmiFilter(f, btn) {
+  hmiFilter = f;
+  btn.parentElement.querySelectorAll(".btn").forEach(b => b.classList.remove("primary"));
+  btn.classList.add("primary");
+  renderHmi();
+}
+
+function toggleHmiChk(id, checked) {
+  sSet("c130_hmi_" + id, checked ? "1" : "0");
+  renderHmi();
+}
+
+function renderHmi() {
+  const q = (document.getElementById("hmi_q").value || "").trim().toLowerCase();
+  const list = HMI_ROWS.filter(r =>
+    (hmiFilter === "all" || r.cat === hmiFilter) &&
+    (!q || (r.addr + " " + r.role + " " + r.how).toLowerCase().includes(q))
+  );
+  let done = 0;
+  HMI_ROWS.forEach(r => { if (sGet("c130_hmi_" + r.id) === "1") done++; });
+  document.getElementById("hmi_prog_txt").textContent = `체크 ${done}/${HMI_ROWS.length}`;
+  document.getElementById("hmi_prog_fill").style.width = Math.round((done / HMI_ROWS.length) * 100) + "%";
+
+  document.getElementById("hmi_tbody").innerHTML = list.map(r => {
+    const on = sGet("c130_hmi_" + r.id) === "1";
+    return `<tr class="${on ? 'checked' : ''}">
+      <td><input type="checkbox" ${on ? 'checked' : ''} onchange="toggleHmiChk('${r.id}', this.checked)"></td>
+      <td class="mono">${r.addr}</td>
+      <td><span class="tag ${r.bcls}">${r.badge}</span></td>
+      <td><strong>${r.role}</strong></td>
+      <td style="color:#cbd5e1;">${r.how}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="5" style="text-align:center; color:#94a3b8; padding:18px;">검색 결과 없음</td></tr>`;
+}
+
+// =========================================================================
+// 4. TAB 4: GX Works2 5블록 래더 (실물 핀 100% 반영)
+// =========================================================================
+const BLOCKS = [
+  {
+    id: "b1",
+    title: "블록 1 · 초기화 · 운전 시작/정지 · 센서 채터링 · HMI 기본상태",
+    sub: "실물 버튼(X102 시작 / X103 비상정지) · 실물 센서(X100 앞뚜껑 / X101 뒤비전) · HMI M100~M102/D150",
+    rungs: [
+      { note: "초기 1스캔 리셋 (D710=0, D155=0, 내부 래치 리셋)", conds: [{ t: "NO", a: "SM402", c: "초기1스캔" }], outs: [{ t: "BOX", a: "MOV K0 D710", c: "스텝0" }, { t: "BOX", a: "MOV K0 D155", c: "V2대기" }, { t: "COIL", a: "RST M526", c: "V1NG리셋" }, { t: "COIL", a: "RST M527", c: "최종NG리셋" }] },
+      { note: "비상정지 X103 · 앞센서 X100(0.3초) · 뒤센서 X101(0.2초)", conds: [{ t: "NO", a: "X103", c: "정지/비상" }], outs: [{ t: "COIL", a: "M300", c: "비상정지" }] },
+      { conds: [{ t: "NO", a: "X100", c: "앞뚜껑센서" }], outs: [{ t: "BOX", a: "OUT T4 K3", c: "0.3초" }] },
+      { conds: [{ t: "NO", a: "T4", c: "완료" }], outs: [{ t: "COIL", a: "M521", c: "앞안착확정" }, { t: "COIL", a: "M120", c: "HMI도착등" }] },
+      { conds: [{ t: "NO", a: "X101", c: "뒤비전센서" }], outs: [{ t: "BOX", a: "OUT T0 K2", c: "0.2초" }] },
+      { conds: [{ t: "NO", a: "T0", c: "완료" }], outs: [{ t: "COIL", a: "M522", c: "뒤안착확정" }] },
+      { note: "운전 시작(X102 OR HMI M106) / 정지(M107 OR M257 OR M300) · HMI D150", conds: [{ t: "OR", items: [{ t: "NO", a: "X102", c: "현장시작" }, { t: "NO", a: "M106", c: "HMI시작" }] }, { t: "NC", a: "M107", c: "HMI정지" }, { t: "NC", a: "M102", c: "무알람" }], outs: [{ t: "COIL", a: "SET M101", c: "운전ON" }] },
+      { conds: [{ t: "OR", items: [{ t: "NO", a: "M107", c: "HMI정지" }, { t: "NO", a: "M257", c: "R2정지" }, { t: "NO", a: "M300", c: "비상정지" }] }], outs: [{ t: "COIL", a: "RST M101", c: "운전OFF" }] },
+      { conds: [{ t: "NO", a: "M101", c: "운전중" }, { t: "NC", a: "M300", c: "정상" }], outs: [{ t: "COIL", a: "M100", c: "HMI자동" }] },
+      { conds: [{ t: "NO", a: "M420", c: "R2준비" }], outs: [{ t: "COIL", a: "M110", c: "HMI로봇준비" }] },
+      { conds: [{ t: "NO", a: "M423", c: "R2완료" }], outs: [{ t: "COIL", a: "M256", c: "HMI공정완료" }] }
+    ],
+    cmd: `LD SM402
+MOV K0 D710
+MOV K0 D155
+RST M101
+RST M526
+RST M527
+
+LD X103
+OUT M300
+
+LD X100
+OUT T4 K3
+LD T4
+OUT M521
+OUT M120
+
+LD X101
+OUT T0 K2
+LD T0
+OUT M522
+
+LD X102
+OR M106
+ANI M107
+ANI M257
+ANI M102
+SET M101
+
+LD M107
+OR M257
+OR M300
+RST M101
+
+LD M101
+ANI M300
+OUT M100
+
+LD M420
+OUT M110
+LD M423
+OUT M256
+
+LDI M101
+ANI M102
+MOV K0 D150
+LD M101
+ANI M102
+MOV K2 D150
+LD M102
+MOV K3 D150`
+  },
+  {
+    id: "b2",
+    title: "블록 2 · 앞단(.140) 허가 B209 + 진입 즉시 앞 스토퍼(Y121) 작동!",
+    sub: "D710=0 대기(B209 ON) → B130 수신 → D710=1 진입 즉시 앞 스토퍼 Y121 ON! → X100(M521) 안착 시 D710=2",
+    rungs: [
+      { note: "앞 스토퍼 지령 M510 (D710=1 진입 ~ D710=2 뚜껑결합 동안 먼저 ON! · V1 NG면 OFF)", conds: [{ t: "OR", items: [{ t: "CMP", a: "= D710 K1", c: "진입즉시" }, { t: "CMP", a: "= D710 K2", c: "뚜껑결합" }] }, { t: "NC", a: "M526", c: "V1 정상" }, { t: "NC", a: "M300", c: "정상" }], outs: [{ t: "COIL", a: "M510", c: "→ Y121 상승" }] },
+      { note: "앞단(.140) 투입 허가 B209 (로봇 BUSY · 뒤스토퍼 Y20 · 비전2 · 배출 동안 OFF → .140 스토퍼 상승 차단!)", conds: [{ t: "OR", items: [{ t: "CMP", a: "= D710 K0", c: "대기" }, { t: "CMP", a: "= D710 K1", c: "진입" }] }, { t: "NO", a: "M101", c: "운전중" }, { t: "NC", a: "M521", c: "앞비어있음" }, { t: "NC", a: "M522", c: "뒤비어있음" }, { t: "NC", a: "M422", c: "R2대기" }, { t: "NC", a: "Y20", c: "뒤스토퍼OFF" }, { t: "NC", a: "M462", c: "비전2대기" }, { t: "NO", a: "M420", c: "R2준비" }], outs: [{ t: "COIL", a: "B209", c: "→ .140허가" }] },
+      { note: "STEP 0 → 1 : 앞단 보냄(B130) 수신 시 진입 시작 · B132(V1 NG) 래치", conds: [{ t: "CMP", a: "= D710 K0", c: "대기" }, { t: "NO", a: "B209", c: "허가중" }, { t: "NO", a: "B130", c: "← .140보냄" }], outs: [{ t: "COIL", a: "RST M526" }, { t: "COIL", a: "RST M527" }, { t: "BOX", a: "MOV K1 D710", c: "진입·Y121↑" }] },
+      { conds: [{ t: "CMP", a: "= D710 K1", c: "진입" }], outs: [{ t: "COIL", a: "M500", c: "진입컨베이어" }] },
+      { conds: [{ t: "CMP", a: "= D710 K1", c: "진입" }, { t: "NO", a: "B132", c: "← V1 NG" }], outs: [{ t: "COIL", a: "SET M526", c: "V1 NG래치" }] },
+      { conds: [{ t: "CMP", a: "= D710 K1", c: "진입" }, { t: "NO", a: "M521", c: "앞센서안착" }], outs: [{ t: "BOX", a: "MOV K2 D710", c: "뚜껑결합으로" }] }
+    ],
+    cmd: `LD= D710 K0
+OR= D710 K1
+AND M101
+ANI M521
+ANI M522
+ANI M422
+ANI Y20
+ANI M462
+AND M420
+ANI M300
+ANI M102
+OUT B209
+
+LD= D710 K0
+AND B209
+AND B130
+RST M526
+RST M527
+MOV K1 D710
+
+LD= D710 K1
+AND B132
+SET M526
+
+LD= D710 K1
+OR= D710 K2
+ANI M526
+ANI M300
+OUT M510
+
+LD= D710 K1
+OUT M500
+
+LD= D710 K1
+AND M521
+MOV K2 D710
+
+LD= D710 K1
+OUT T10 K120
+LD T10
+SET M517
+MOV K0 D710`
+  },
+  {
+    id: "b3",
+    title: "블록 3 · 앞쪽 R2 뚜껑 결합 (M421 → M423) & V1 NG 통과 분기",
+    sub: "D710=2에서 앞 스토퍼(Y121) 막아둔 채 r2.py 호출! 완료(M423) 시 D710=3 · V1 NG면 D710=5 배출대기 직행",
+    rungs: [
+      { note: "앞단 비전 1 결과 HMI · r2.py 전달 (M121 / D216 / D153)", conds: [{ t: "NC", a: "M526", c: "V1 PASS" }], outs: [{ t: "COIL", a: "M121", c: "HMI V1 PASS" }] },
+      { note: "정상품: 앞 스토퍼(Y121) ON 고정 상태에서 r2.py START(M421) ON!", conds: [{ t: "CMP", a: "= D710 K2", c: "뚜껑단계" }, { t: "NC", a: "M526", c: "V1 PASS" }, { t: "NO", a: "M521", c: "앞정위치" }, { t: "NC", a: "M423", c: "완료전" }, { t: "NC", a: "M424", c: "무에러" }], outs: [{ t: "BOX", a: "MOV K1 D216", c: "PASS" }, { t: "BOX", a: "MOV K2 D153", c: "V1 PASS" }, { t: "COIL", a: "M421", c: "r2.py START" }] },
+      { note: "r2.py 완료(M423 ON & M422 OFF) 확인 → D710=3 (앞스토퍼 내리고 뒤로 이동!)", conds: [{ t: "CMP", a: "= D710 K2", c: "뚜껑단계" }, { t: "NO", a: "M423", c: "R2 DONE" }, { t: "NC", a: "M422", c: "R2 대기" }], outs: [{ t: "BOX", a: "MOV K3 D710", c: "뒤쪽비전2로" }] },
+      { note: "비전 1 NG(M526) 예외 분기: 뚜껑 · 비전 2 생략하고 바로 배출 대기(D710=5)로!", conds: [{ t: "CMP", a: "= D710 K2", c: "뚜껑단계" }, { t: "NO", a: "M526", c: "V1 NG" }], outs: [{ t: "BOX", a: "MOV K2 D216", c: "V1 NG" }, { t: "BOX", a: "MOV K4 D155", c: "V2생략" }, { t: "COIL", a: "SET M527", c: "최종NG" }, { t: "BOX", a: "MOV K5 D710", c: "배출대기직행" }] },
+      { note: "HMI 수동 권한(M244) 및 그리퍼 개방 허용(M245)", conds: [{ t: "NC", a: "M101", c: "정지중" }, { t: "NC", a: "M422", c: "R2정지" }, { t: "NC", a: "M300", c: "정상" }], outs: [{ t: "COIL", a: "M244", c: "HMI수동허용" }] }
+    ],
+    cmd: `LDI M526
+OUT M121
+
+LD= D710 K2
+ANI M526
+AND M521
+ANI M423
+ANI M424
+ANI M300
+MOV K1 D216
+MOV K2 D153
+OUT M421
+
+LD= D710 K2
+AND M423
+ANI M422
+MOV K3 D710
+
+LD= D710 K2
+AND M526
+MOV K2 D216
+MOV K3 D153
+MOV K4 D155
+SET M527
+MOV K5 D710
+
+LDI M101
+ANI M422
+ANI M300
+OUT M244
+
+LD M244
+AND= D253 K0
+LD= D710 K2
+AND M521
+AND= D251 K5
+ANI M300
+ORB
+OUT M245`
+  },
+  {
+    id: "b4",
+    title: "블록 4 · 앞 스토퍼(Y121) 해제 → 뒤 스토퍼(Y20) 상승 + 비전 2 검사",
+    sub: "D710=3(Y121 OFF · Y20 ON · 뒤이동) → 뒤센서 X101(M522) → D710=4(비전2 M462 촬영 · PASS/NG 판정)",
+    rungs: [
+      { note: "뒤 스토퍼 지령 M511 (D710=3 뒤이동 ~ D710=4 비전2 검사 동안 ON!)", conds: [{ t: "OR", items: [{ t: "CMP", a: "= D710 K3", c: "뒤이동" }, { t: "CMP", a: "= D710 K4", c: "비전2검사" }] }, { t: "NC", a: "M300", c: "정상" }], outs: [{ t: "COIL", a: "M511", c: "→ Y20 상승" }] },
+      { note: "STEP 3: 앞 스토퍼(Y121) 내려갈 시간 0.3초(T1) 대기 후 뒤쪽(X101)으로 이동", conds: [{ t: "CMP", a: "= D710 K3", c: "뒤이동" }], outs: [{ t: "BOX", a: "OUT T1 K3", c: "0.3초대기" }] },
+      { conds: [{ t: "CMP", a: "= D710 K3", c: "뒤이동" }, { t: "NO", a: "T1", c: "하강완료" }], outs: [{ t: "COIL", a: "M503", c: "뒤이동컨베이어" }] },
+      { conds: [{ t: "CMP", a: "= D710 K3", c: "뒤이동" }, { t: "NO", a: "M522", c: "뒤센서X101" }], outs: [{ t: "BOX", a: "MOV K4 D710", c: "비전2시작" }] },
+      { note: "STEP 4: 뒤 스토퍼(Y20) 고정 0.3초(T2) 후 비전 2 트리거(M462) ON · 판정(M463/M122)", conds: [{ t: "CMP", a: "= D710 K4", c: "비전2" }, { t: "NO", a: "T2", c: "안정화완료" }], outs: [{ t: "BOX", a: "MOV K1 D155", c: "검사중" }, { t: "COIL", a: "M462", c: "비전2촬영" }] },
+      { conds: [{ t: "CMP", a: "= D710 K4", c: "비전2" }, { t: "NO", a: "M463", c: "V2완료" }, { t: "NO", a: "M122", c: "PASS" }], outs: [{ t: "BOX", a: "MOV K2 D155", c: "PASS" }, { t: "COIL", a: "RST M527" }, { t: "BOX", a: "MOV K5 D710", c: "배출대기" }] },
+      { conds: [{ t: "CMP", a: "= D710 K4", c: "비전2" }, { t: "NO", a: "M463", c: "V2완료" }, { t: "NC", a: "M122", c: "NG" }], outs: [{ t: "BOX", a: "MOV K3 D155", c: "NG" }, { t: "COIL", a: "SET M527", c: "최종NG" }, { t: "BOX", a: "MOV K5 D710", c: "배출대기" }] }
+    ],
+    cmd: `LD= D710 K3
+OR= D710 K4
+ANI M300
+OUT M511
+
+LD= D710 K3
+OUT T1 K3
+LD= D710 K3
+AND T1
+ANI M300
+OUT M503
+
+LD= D710 K3
+AND M522
+MOV K4 D710
+
+LD= D710 K3
+OUT T11 K100
+LD T11
+SET M517
+MOV K0 D710
+
+LD= D710 K4
+OUT T2 K3
+LD= D710 K4
+AND T2
+ANI M300
+MOV K1 D155
+OUT M462
+
+LD= D710 K4
+AND T2
+AND M463
+AND M122
+MOV K2 D155
+RST M527
+MOV K5 D710
+
+LD= D710 K4
+AND T2
+AND M463
+ANI M122
+MOV K3 D155
+SET M527
+MOV K5 D710
+
+LD= D710 K4
+OUT T12 K80
+LD T12
+SET M309
+MOV K0 D710`
+  },
+  {
+    id: "b5",
+    title: "블록 5 · 뒷단(.120) 배출 + 알람 종합 + 실물 출력 Y (단일 코일!)",
+    sub: "D710=5~6 배출(B201 + B211 NG) · 알람(M307/M308/M309 → M102/M151) · 실물 Y120 / Y121 / Y20 / Y125~Y127",
+    rungs: [
+      { note: "STEP 5 → 6 : 양쪽 스토퍼 OFF 확인 후 뒷단 허가(B131)로 배출 시작", conds: [{ t: "CMP", a: "= D710 K5", c: "배출대기" }, { t: "NC", a: "M422", c: "R2대기" }, { t: "NO", a: "B131", c: "← .120허가" }], outs: [{ t: "BOX", a: "MOV K6 D710", c: "배출시작" }] },
+      { conds: [{ t: "CMP", a: "= D710 K6", c: "배출중" }, { t: "NC", a: "M300", c: "정상" }], outs: [{ t: "COIL", a: "B201", c: "→ .120보냄" }, { t: "BOX", a: "OUT T3 K3", c: "0.3초대기" }] },
+      { conds: [{ t: "CMP", a: "= D710 K6", c: "배출중" }, { t: "NO", a: "M527", c: "최종NG" }], outs: [{ t: "COIL", a: "B211", c: "→ B122 NG" }] },
+      { conds: [{ t: "CMP", a: "= D710 K6", c: "배출중" }, { t: "NO", a: "T3", c: "하강완료" }], outs: [{ t: "COIL", a: "M501", c: "배출컨베이어" }] },
+      { conds: [{ t: "CMP", a: "= D710 K6", c: "배출중" }, { t: "NO", a: "T3" }, { t: "NC", a: "B131", c: "뒷단받음" }], outs: [{ t: "BOX", a: "OUT T5 K8", c: "0.8초밀기" }] },
+      { conds: [{ t: "NO", a: "T5", c: "배출완료" }], outs: [{ t: "COIL", a: "RST M526" }, { t: "COIL", a: "RST M527" }, { t: "BOX", a: "MOV K0 D155" }, { t: "BOX", a: "MOV K0 D710", c: "대기복귀" }] },
+      { note: "실물 출력 Y 단자대 (각 Y 주소는 프로그램 전체에서 딱 1번만 OUT!)", conds: [{ t: "OR", items: [{ t: "NO", a: "M500", c: "진입" }, { t: "NO", a: "M503", c: "뒤이동" }, { t: "NO", a: "M501", c: "배출" }] }, { t: "NO", a: "M101", c: "운전중" }, { t: "NC", a: "M300", c: "정상" }], outs: [{ t: "COIL", a: "Y120", c: "컨베이어" }] },
+      { conds: [{ t: "NO", a: "M510", c: "D710=1~2" }, { t: "NC", a: "M300", c: "정상" }], outs: [{ t: "COIL", a: "Y121", c: "앞스토퍼↑" }] },
+      { conds: [{ t: "NO", a: "M511", c: "D710=3~4" }, { t: "NC", a: "M300", c: "정상" }], outs: [{ t: "COIL", a: "Y20", c: "뒤스토퍼↑" }] }
+    ],
+    cmd: `LD= D710 K5
+ANI M422
+AND B131
+ANI M300
+MOV K6 D710
+
+LD= D710 K6
+ANI M300
+OUT B201
+OUT T3 K3
+
+LD= D710 K6
+AND M527
+ANI M300
+OUT B211
+
+LD= D710 K6
+AND T3
+ANI M300
+OUT M501
+
+LD= D710 K6
+AND T3
+ANI B131
+OUT T5 K8
+
+LD T5
+RST M526
+RST M527
+MOV K0 D155
+MOV K0 D710
+
+LD M424
+AND= D420 K1
+SET M308
+LD M424
+AND= D420 K2
+SET M307
+LD M424
+AND= D420 K3
+SET M518
+LD M424
+AND= D420 K9
+SET M518
+
+LD M300
+OR M307
+OR M308
+OR M309
+OR M517
+OR M518
+OUT M102
+OUT M151
+
+LD M300
+MOV K0 D710
+MOV K0 D155
+RST M526
+RST M527
+
+LD M141
+OR X103
+RST M307
+RST M308
+RST M309
+RST M517
+RST M518
+
+LD M500
+OR M503
+OR M501
+AND M101
+ANI M300
+OUT Y120
+
+LD M510
+ANI M300
+OUT Y121
+
+LD M511
+ANI M300
+OUT Y20
+
+LDI M101
+OR M102
+OUT Y125
+
+LD= D710 K2
+OR= D710 K4
+AND M101
+ANI M102
+OUT Y126
+
+LD M101
+ANI M102
+ANI Y126
+OUT Y127
+
+END`
+  }
+];
+
+function renderEl(el) {
+  if (el.t === "OR") {
+    return `<div class="or_stack">${el.items.map(i => `<div class="or_row">${renderEl(i)}</div>`).join("")}</div>`;
+  }
+  if (el.t === "NO") return `<div class="el"><div class="a">${el.a}</div><div class="s">┤ ├</div><div class="c">${el.c || ""}</div></div>`;
+  if (el.t === "NC") return `<div class="el"><div class="a">${el.a}</div><div class="s">┤/├</div><div class="c">${el.c || ""}</div></div>`;
+  if (el.t === "CMP") return `<div class="el"><div class="a">${el.c || ""}</div><div class="s">[${el.a}]</div><div class="c">비교</div></div>`;
+  if (el.t === "COIL") return `<div class="el coil"><div class="a">${el.c || ""}</div><div class="s">( ${el.a} )</div><div class="c">출력</div></div>`;
+  return `<div class="el box"><div class="a">${el.c || ""}</div><div class="s">[ ${el.a} ]</div><div class="c">명령</div></div>`;
+}
+
+function renderRung(r) {
+  const note = r.note ? `<div class="rung_note">${r.note}</div>` : "";
+  const cs = r.conds.map(c => `<div class="wire"></div>${renderEl(c)}`).join("");
+  const os = r.outs.length === 1
+    ? `<div class="wflex"></div>${renderEl(r.outs[0])}<div class="wire"></div>`
+    : `<div class="wflex"></div><div class="out_stack">${r.outs.map(o => `<div class="or_row">${renderEl(o)}<div class="wire"></div></div>`).join("")}</div>`;
+  return `${note}<div class="rung"><div class="rail"></div>${cs}${os}<div class="rail"></div></div>`;
+}
+
+function toggleBlk(id, checked) {
+  sSet("c130_blk_" + id, checked ? "1" : "0");
+  updateBlkProg();
+}
+
+function updateBlkProg() {
+  let d = 0;
+  BLOCKS.forEach(b => { if (sGet("c130_blk_" + b.id) === "1") d++; });
+  document.getElementById("blk_prog_txt").textContent = `블록 완료 ${d}/${BLOCKS.length}`;
+  document.getElementById("blk_prog_fill").style.width = Math.round((d / BLOCKS.length) * 100) + "%";
+}
+
+function renderBlocks() {
+  document.getElementById("ladder_blocks_wrap").innerHTML = BLOCKS.map((b, idx) => {
+    const on = sGet("c130_blk_" + b.id) === "1";
+    return `<div class="block_card">
+      <div class="block_head">
+        <div class="block_title">
+          <input type="checkbox" ${on ? 'checked' : ''} onchange="toggleBlk('${b.id}', this.checked)">
+          <div><h3>${b.title}</h3><small>${b.sub}</small></div>
+        </div>
+        <button class="btn primary" onclick="copyStr(BLOCKS[${idx}].cmd, this)">이 블록 리스트 복사</button>
+      </div>
+      <div class="block_body">
+        <div class="ladder_sheet">${b.rungs.map(renderRung).join("")}</div>
+        <div class="cmd_box">
+          <pre>${b.cmd}</pre>
+          <div style="font-size:11.5px; color:#94a3b8;">GX Works2에서 위 그래픽 접점대로 그리거나, 리스트 입력 시 참고하세요.</div>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+  updateBlkProg();
+}
+
+function copyAllLadder(btn) {
+  const all = BLOCKS.map(b => "; " + b.title + "\n" + b.cmd).join("\n\n");
+  copyStr(all, btn);
+}
+
+// =========================================================================
+// 5. TAB 5: D 레지스터 12개 전체 지도 데이터
+// =========================================================================
+const D_MAP = [
+  {
+    addr: "D710", cat: "self", cls: "d_self",
+    badge: "내부 전용 (내가 MOV)", bcls: "t_hmi",
+    route: ".130 PLC ──▶ .130 PLC 본인 (외부로 안 나감)",
+    role: ".130 컨베이어 현재 스텝 번호",
+    desc: "지금 컨베이어가 7단계 중 어디에 있는지 기억하는 내부 메모장입니다. HMI 이력 표(D500~D609)와 안 겹치게 700번대를 씁니다.",
+    vals: ["0 = 대기", "1 = 앞진입(Y121↑)", "2 = 뚜껑결합", "3 = 뒤이동(Y20↑)", "4 = 비전2검사", "5 = 배출대기", "6 = 뒷단배출"]
+  },
+  {
+    addr: "D150", cat: "out", cls: "d_out",
+    badge: "내가 MOV 필수!", bcls: "t_plc",
+    route: ".130 PLC ──▶ HMI 화면 맨 위 공통 상단바",
+    role: "HMI 라인 운전 상태 표시 숫자",
+    desc: "HMI 화면 상단의 정지 / 운전중 / 알람 배지 글자와 색깔을 바꿔 줍니다. 블록 1에서 M101 · M102 상태에 따라 MOV합니다.",
+    vals: ["0 = 정지", "1 = 대기", "2 = 운전중", "3 = 알람"]
+  },
+  {
+    addr: "D216", cat: "out", cls: "d_out",
+    badge: "내가 MOV 필수! (매우 중요)", bcls: "t_plc",
+    route: ".130 PLC ──▶ HMI 비전1 상세 + 로봇 PC(r2.py) 둘 다!",
+    role: "앞단 Vision 1 종합 판정 전달",
+    desc: "가장 중요한 D 중 하나! r2.py가 2단계에서 이 값을 읽고 1이면 뚜껑을 덮고, 2면 통과합니다. 앞단 B132(V1 NG) 여부에 따라 블록 3에서 MOV합니다.",
+    vals: ["0 = 대기", "1 = PASS (뚜껑 진행)", "2 = NG (뚜껑 생략)"]
+  },
+  {
+    addr: "D153", cat: "out", cls: "d_out",
+    badge: "내가 MOV 필수!", bcls: "t_plc",
+    route: ".130 PLC ──▶ HMI 메인 라인 현황판",
+    role: "HMI Vision 1 구간 상태 박스",
+    desc: "HMI 메인 화면의 Vision 1 공정 칸에 PASS인지 NG인지 색깔로 띄워 줍니다. 블록 3에서 D216과 같이 넣어 줍니다.",
+    vals: ["0 = 대기", "1 = 검사중", "2 = PASS", "3 = NG"]
+  },
+  {
+    addr: "D155", cat: "out", cls: "d_out",
+    badge: "내가 MOV 필수!", bcls: "t_plc",
+    route: ".130 PLC ──▶ HMI 메인 라인 현황판",
+    role: "HMI Vision 2 구간 상태 박스",
+    desc: "뒤쪽 비전 2가 검사 중인지, PASS/NG인지, 앞단 불량으로 생략됐는지 HMI에 띄워 줍니다. 블록 3 · 4 · 5에서 MOV합니다.",
+    vals: ["0 = 대기", "1 = 검사중", "2 = PASS", "3 = NG", "4 = 생략(V1 NG)"]
+  },
+  {
+    addr: "D420", cat: "py", cls: "d_py",
+    badge: "r2.py가 씀 (래더는 읽기만!)", bcls: "t_py",
+    route: "로봇 PC (r2.py) ──▶ .130 PLC 래더 (알람 변환용)",
+    role: "Indy7 R2 로봇 에러 코드",
+    desc: "로봇 에러(M424 ON)가 떴을 때 이유를 숫자로 알려줍니다. 블록 5 래더가 이 숫자를 읽고 HMI 알람(M307/M308/M518)을 켜줍니다.",
+    vals: ["1 = 파지불량(→M308)", "2 = 매거진없음(→M307)", "3 = 타임아웃(→M518)", "9 = 로봇에러(→M518)"]
+  },
+  {
+    addr: "D251", cat: "py", cls: "d_py",
+    badge: "r2.py가 씀 (래더는 읽기만!)", bcls: "t_py",
+    route: "로봇 PC (r2.py) ──▶ .130 PLC(M245) + HMI R2 상세 화면",
+    role: "R2 로봇 세부 공정 단계 (1 ~ 6)",
+    desc: "r2.py가 움직이면서 1~6을 실시간 기록합니다. HMI에 현재 동작을 띄우고, 래더는 D251 = 5일 때만 그리퍼 열기 허용(M245)을 켜줍니다. (덮어쓰기 금지!)",
+    vals: ["1 = 하우징감지", "2 = V1확인", "3 = 뚜껑픽업", "4 = 하우징위이동", "5 = 하강/체결(M245!)", "6 = 홈복귀"]
+  },
+  {
+    addr: "D253", cat: "py", cls: "d_py",
+    badge: "r2.py가 씀 (래더는 읽기만!)", bcls: "t_py",
+    route: "로봇 PC (r2.py) ──▶ .130 PLC(M245) + HMI R2 상세 화면",
+    role: "R2 그리퍼 뚜껑 보유 여부",
+    desc: "수동 모드에서 뚜껑을 들고 있는 상태(1)로 실수로 그리퍼를 열어 떨어뜨리는 사고를 막기 위해 래더가 D253 = 0일 때만 M245를 허용합니다.",
+    vals: ["0 = 없음 (수동개방 OK)", "1 = 뚜껑 보유 중"]
+  },
+  {
+    addr: "D154", cat: "py", cls: "d_py",
+    badge: "r2.py 전담 (건드리지 말기!)", bcls: "t_py",
+    route: "로봇 PC (r2.py) ──▶ .130 메모리 경유 ──▶ HMI 메인 현황판",
+    role: "HMI R2 뚜껑 구간 상태 박스",
+    desc: "r2.py가 직접 써 넣으면 HMI가 .130에서 그대로 읽어 화면에 표시합니다. PLC 래더에서 MOV하면 r2.py와 충돌하므로 건드리지 않습니다.",
+    vals: ["0 = 대기", "1 = 뚜껑덮기", "2 = 통과(NG)", "3 = 완료"]
+  },
+  {
+    addr: "D252", cat: "py", cls: "d_py",
+    badge: "r2.py 전담 (건드리지 말기!)", bcls: "t_py",
+    route: "로봇 PC (r2.py) ──▶ .130 메모리 경유 ──▶ HMI R2 상세 화면",
+    role: "자석 뚜껑 체결 진행 상태",
+    desc: "r2.py가 5단계에서 하강할 때 1, 자석 안착 확인 후 2를 직접 기록해 HMI에 보여줍니다. 래더에서 건드리지 않습니다.",
+    vals: ["0 = 대기", "1 = 체결진행", "2 = 체결완료"]
+  },
+  {
+    addr: "D159", cat: "py", cls: "d_py",
+    badge: "r2.py 전담 (건드리지 말기!)", bcls: "t_py",
+    route: "로봇 PC (r2.py) ──▶ .130 메모리 경유 ──▶ HMI 매거진 잔량",
+    role: "자석 뚜껑 매거진 남은 개수",
+    desc: "r2.py가 뚜껑을 1개 집을 때마다 1씩 차감하여 HMI 숫자 게이지에 띄웁니다. 0이 되면 r2.py가 D420=2 에러를 냅니다.",
+    vals: ["0 ~ 20 개 (남은 뚜껑 수량)", "0 = 매거진 보충 필요"]
+  },
+  {
+    addr: "D256", cat: "vis", cls: "d_vis",
+    badge: "비전 2 PC 전담 (건드리지 말기!)", bcls: "t_vis",
+    route: "비전 2 PC ──▶ .130 메모리 경유 ──▶ HMI 비전2 상세 화면",
+    role: "Vision 2 뚜껑 검사 종합 판정",
+    desc: "비전 2 카메라 PC가 판정 숫자를 써주면 HMI가 표시합니다. (PLC 래더 분기는 비트 M463 · M122로 처리하므로 D256은 건드리지 않아도 됩니다.)",
+    vals: ["0 = 대기", "1 = PASS", "2 = NG"]
+  }
+];
+
+let dFilter = "all";
+function setDFilter(f, btn) {
+  dFilter = f;
+  btn.parentElement.querySelectorAll(".btn").forEach(b => b.classList.remove("primary"));
+  btn.classList.add("primary");
+  renderDMap();
+}
+
+function renderDMap() {
+  const q = (document.getElementById("d_q").value || "").trim().toLowerCase();
+  const list = D_MAP.filter(d =>
+    (dFilter === "all" || d.cat === dFilter) &&
+    (!q || (d.addr + " " + d.route + " " + d.role + " " + d.desc + " " + d.vals.join(" ")).toLowerCase().includes(q))
+  );
+  document.getElementById("d_grid_wrap").innerHTML = list.map(d => `
+    <div class="d_card ${d.cls}">
+      <div class="d_top">
+        <span class="d_addr">${d.addr}</span>
+        <span class="tag ${d.bcls}">${d.badge}</span>
+      </div>
+      <div class="d_route">${d.route}</div>
+      <div class="d_role">${d.role}</div>
+      <div class="d_desc">${d.desc}</div>
+      <div class="val_pills">${d.vals.map(v => `<span class="val_pill">${v}</span>`).join("")}</div>
+    </div>
+  `).join("") || `<div style="color:#94a3b8; padding:16px;">검색 결과 없음</div>`;
+}
+
+// 초기 렌더
+renderFlowView();
+renderHmi();
+renderBlocks();
+renderDMap();
+</script>
+</body>
+</html>
