@@ -87,8 +87,12 @@ def test_config_update_and_firmware_sync(tmp_path: Path):
     with _make_client(tmp_path) as client:
         cfg = client.get("/api/config").json()
         cfg["device"]["static_ip"] = "192.168.3.99"
+        cfg["plc"]["head_device"] = "D350"
         r_put = client.put("/api/config", json=cfg)
         assert r_put.status_code == 200
+
+        r_plc = client.get("/api/plc/status")
+        assert r_plc.json()["head_device"] == "D350"
 
         r_chk = client.get("/api/firmware/config-h")
         assert r_chk.json()["synced"] is False
@@ -100,3 +104,4 @@ def test_config_update_and_firmware_sync(tmp_path: Path):
         r_chk2 = client.get("/api/firmware/config-h")
         assert r_chk2.json()["synced"] is True
         assert "LOCAL_IP(192, 168, 3, 99)" in r_chk2.json()["on_disk"]
+        assert "#define PLC_HEAD_D_ADDR         350" in r_chk2.json()["on_disk"]

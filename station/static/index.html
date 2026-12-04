@@ -392,28 +392,33 @@
           <div class="panel-head">
             <div>
               <div class="engraved">SECTION 04 · MELSEC-Q MC PROTOCOL 3E BINARY &amp; 24V RELAY</div>
-              <h2>PLC 연동 (Mock PLC TCP 1026 &amp; D200~D203 패킷 검사)</h2>
+              <h2>PLC 연동 (Mock PLC TCP <span id="plc-hdr-port">1026</span> &amp; <span id="plc-hdr-range">D200~D203</span> 패킷 검사)</h2>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="keycap keycap-primary" onclick="startMockPlc()">Mock PLC 시작</button>
               <button class="keycap" onclick="stopMockPlc()">Mock PLC 정지</button>
-              <button class="keycap keycap-signal" onclick="testWritePlc()">D200~D203 쓰기 테스트</button>
+              <button class="keycap keycap-signal" onclick="testWritePlc()"><span id="plc-btn-range">D200~D203</span> 쓰기 테스트</button>
             </div>
           </div>
 
           <div class="grid-2">
             <div class="card">
-              <div class="engraved">LIVE D REGISTERS (D200~D203)</div>
+              <div class="engraved">LIVE D REGISTERS (<span id="plc-card-range">D200~D203</span>)</div>
               <h3>레지스터 매핑 및 현재 값</h3>
+              <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+                <span class="mono" style="font-size:11.5px; font-weight:700;">시작 레지스터:</span>
+                <input type="text" id="plc-quick-head" placeholder="예: D200" style="width:110px;" />
+                <button class="keycap keycap-sm keycap-primary" onclick="applyQuickHeadDevice()">주소 적용 &amp; config.h 동기화</button>
+              </div>
               <table>
                 <thead>
                   <tr><th>디바이스</th><th>의미</th><th class="num">현재 값</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td><code>D200</code></td><td>공정 모델 (4=4구, 6=6구)</td><td class="num" id="plc-d200">0</td></tr>
-                  <tr><td><code>D201</code></td><td>최종 판정 (1=GOOD, 2=NG)</td><td class="num" id="plc-d201">0</td></tr>
-                  <tr><td><code>D202</code></td><td>실측 전압 (mV 정수)</td><td class="num" id="plc-d202">0</td></tr>
-                  <tr><td><code>D203</code></td><td>DB 기록 성공 (1=성공, 0=실패)</td><td class="num" id="plc-d203">0</td></tr>
+                  <tr><td><code id="plc-lbl-0">D200</code></td><td>공정 모델 (4=4구, 6=6구)</td><td class="num" id="plc-d200">0</td></tr>
+                  <tr><td><code id="plc-lbl-1">D201</code></td><td>최종 판정 (1=GOOD, 2=NG)</td><td class="num" id="plc-d201">0</td></tr>
+                  <tr><td><code id="plc-lbl-2">D202</code></td><td>실측 전압 (mV 정수)</td><td class="num" id="plc-d202">0</td></tr>
+                  <tr><td><code id="plc-lbl-3">D203</code></td><td>DB 기록 성공 (1=성공, 0=실패)</td><td class="num" id="plc-d203">0</td></tr>
                 </tbody>
               </table>
               <div id="plc-write-msg" class="mono" style="font-size:11.5px; margin-top:8px; color:var(--ink-1);"></div>
@@ -456,6 +461,7 @@
                 <div><label class="field-lbl">DB API Bearer Token</label><input type="text" id="cfg-db-token" /></div>
                 <div><label class="field-lbl">PLC IP (MC 3E)</label><input type="text" id="cfg-plc-ip" /></div>
                 <div><label class="field-lbl">PLC Port</label><input type="number" id="cfg-plc-port" /></div>
+                <div><label class="field-lbl">시작 레지스터 (4워드 사용)</label><input type="text" id="cfg-plc-head" placeholder="예: D200" /></div>
                 <div>
                   <label class="field-lbl">PLC 연동 모드</label>
                   <select id="cfg-plc-mode">
@@ -645,11 +651,22 @@
       document.getElementById("plc-srv-led").className = "led " + (running ? "led-ok" : "led-warn");
       document.getElementById("plc-srv-lbl").textContent = running ? `LISTENING ${d.host}:${d.port}` : "STOPPED";
 
+      const baseD = Number(String(d.head_device || "D200").replace(/[^0-9]/g, "")) || 200;
+      const rangeStr = `D${baseD}~D${baseD + 3}`;
+      document.getElementById("plc-hdr-port").textContent = d.target_port;
+      document.getElementById("plc-hdr-range").textContent = rangeStr;
+      document.getElementById("plc-btn-range").textContent = rangeStr;
+      document.getElementById("plc-card-range").textContent = rangeStr;
+      document.getElementById("plc-quick-head").value = `D${baseD}`;
+      for (let i = 0; i < 4; i++) {
+        document.getElementById(`plc-lbl-${i}`).textContent = `D${baseD + i}`;
+      }
+
       const regs = d.registers || {};
-      document.getElementById("plc-d200").textContent = regs.D200 ?? 0;
-      document.getElementById("plc-d201").textContent = regs.D201 ?? 0;
-      document.getElementById("plc-d202").textContent = regs.D202 ?? 0;
-      document.getElementById("plc-d203").textContent = regs.D203 ?? 0;
+      document.getElementById("plc-d200").textContent = regs[`D${baseD}`] ?? 0;
+      document.getElementById("plc-d201").textContent = regs[`D${baseD + 1}`] ?? 0;
+      document.getElementById("plc-d202").textContent = regs[`D${baseD + 2}`] ?? 0;
+      document.getElementById("plc-d203").textContent = regs[`D${baseD + 3}`] ?? 0;
 
       if (d.logs && d.logs.length) {
         document.getElementById("plc-hex-log").textContent = d.logs.map(l =>
@@ -671,10 +688,56 @@
       await loadPlcStatus();
     }
 
+    async function applyQuickHeadDevice() {
+      if (!gConfig) return;
+      const val = document.getElementById("plc-quick-head").value.trim().toUpperCase();
+      if (!/^D\d+$/.test(val)) {
+        document.getElementById("plc-write-msg").textContent = "형식 오류: D200, D350 형태로 입력하세요.";
+        return;
+      }
+      gConfig.plc.head_device = val;
+      const res = await fetch("/api/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(gConfig)
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        document.getElementById("plc-write-msg").textContent = "오류: " + (err.detail || res.status);
+        return;
+      }
+      await fetch("/api/firmware/sync-config", { method: "POST" });
+      await refreshAll();
+      document.getElementById("plc-write-msg").textContent = `시작 레지스터가 ${val}로 변경되고 config.h에 동기화되었습니다.`;
+    }
+
     async function stopMockPlc() {
       await fetch("/api/plc/mock/stop", { method: "POST" });
       document.getElementById("plc-write-msg").textContent = "Mock PLC 정지됨";
       await loadPlcStatus();
+    }
+
+    async function applyQuickHeadDevice() {
+      if (!gConfig) return;
+      const val = document.getElementById("plc-quick-head").value.trim().toUpperCase();
+      if (!/^D\d+$/.test(val)) {
+        document.getElementById("plc-write-msg").textContent = "형식 오류: D200, D350 형태로 입력하세요.";
+        return;
+      }
+      gConfig.plc.head_device = val;
+      const res = await fetch("/api/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(gConfig)
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        document.getElementById("plc-write-msg").textContent = "오류: " + (err.detail || res.status);
+        return;
+      }
+      await fetch("/api/firmware/sync-config", { method: "POST" });
+      await refreshAll();
+      document.getElementById("plc-write-msg").textContent = `시작 레지스터가 ${val}로 변경되고 config.h에 동기화되었습니다.`;
     }
 
     async function testWritePlc() {
@@ -688,6 +751,29 @@
         ? `[${d.target_kind} ${d.target}] 쓰기 성공 ${d.head_device}=${JSON.stringify(d.values)}`
         : `쓰기 실패: ${d.detail}`;
       await loadPlcStatus();
+    }
+
+    async function applyQuickHeadDevice() {
+      if (!gConfig) return;
+      const val = document.getElementById("plc-quick-head").value.trim().toUpperCase();
+      if (!/^D\d+$/.test(val)) {
+        document.getElementById("plc-write-msg").textContent = "형식 오류: D200, D350 형태로 입력하세요.";
+        return;
+      }
+      gConfig.plc.head_device = val;
+      const res = await fetch("/api/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(gConfig)
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        document.getElementById("plc-write-msg").textContent = "오류: " + (err.detail || res.status);
+        return;
+      }
+      await fetch("/api/firmware/sync-config", { method: "POST" });
+      await refreshAll();
+      document.getElementById("plc-write-msg").textContent = `시작 레지스터가 ${val}로 변경되고 config.h에 동기화되었습니다.`;
     }
 
     async function loadFirmwarePreview() {
@@ -710,6 +796,7 @@
       gConfig.db.api_token = document.getElementById("cfg-db-token").value.trim();
       gConfig.plc.ip = document.getElementById("cfg-plc-ip").value.trim();
       gConfig.plc.port = Number(document.getElementById("cfg-plc-port").value);
+      gConfig.plc.head_device = document.getElementById("cfg-plc-head").value.trim().toUpperCase();
       gConfig.plc.mode = document.getElementById("cfg-plc-mode").value;
 
       const res = await fetch("/api/config", {
@@ -768,6 +855,7 @@
       document.getElementById("cfg-db-token").value = ov.config.db.api_token;
       document.getElementById("cfg-plc-ip").value = ov.config.plc.ip;
       document.getElementById("cfg-plc-port").value = ov.config.plc.port;
+      document.getElementById("cfg-plc-head").value = ov.config.plc.head_device;
       document.getElementById("cfg-plc-mode").value = ov.config.plc.mode;
 
       await Promise.all([loadMeasurements(), loadPlcStatus(), loadFirmwarePreview()]);
