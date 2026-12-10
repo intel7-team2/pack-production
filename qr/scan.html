@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cell QR Scanner</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --text: #1b1f24; --muted: #66707c; --line: #dde1e6;
+    --ok: #1a8f4c; --bad: #c62828; --warn: #b26a00; --accent: #2457c5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --panel: #1a1e24; --text: #e8eaed; --muted: #98a2ad; --line: #2c323a;
+            --ok: #3ccf7a; --bad: #ff6b6b; --warn: #f0b049; --accent: #7aa2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, "Segoe UI", "Malgun Gothic", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  select, button, input { font: inherit; color: var(--text); background: var(--bg);
+                          border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  label.chk { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; padding: 16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .stage { position: relative; background: #000; border-radius: 8px; overflow: hidden; min-height: 240px; }
+  .stage video, .stage canvas { display: block; width: 100%; height: auto; }
+  .stage canvas { position: absolute; inset: 0; height: 100%; }
+  .stage .hint { position: absolute; inset: 0; display: grid; place-items: center; color: #aaa; text-align: center; padding: 16px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 6px; }
+  #now { font: 600 30px/1.2 ui-monospace, Consolas, monospace; word-break: break-all; min-height: 36px; }
+  #now.known { color: var(--ok); } #now.unknown { color: var(--bad); } #now.stale { color: var(--muted); }
+  #nowMeta { color: var(--muted); font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td.id .tag { margin-left: 4px; }
+  th { font-weight: 500; color: var(--muted); font-size: 12px; }
+  td.id { font-family: ui-monospace, Consolas, monospace; }
+  tr.fresh td { background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 10px; border: 1px solid currentColor; }
+  .tag.ok { color: var(--ok); } .tag.bad { color: var(--bad); } .tag.warn { color: var(--warn); }
+  textarea { width: 100%; min-height: 80px; font: 12px ui-monospace, Consolas, monospace; color: var(--text);
+             background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  #err { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>셀 QR 스캐너</h1>
+  <select id="cam" title="카메라"><option value="">카메라…</option></select>
+  <select id="res" title="해상도">
+    <option value="1920x1080" selected>1920×1080</option>
+    <option value="1280x720">1280×720</option>
+    <option value="3840x2160">3840×2160</option>
+    <option value="640x480">640×480</option>
+  </select>
+  <button id="start" class="primary">시작</button>
+  <button id="stop" disabled>정지</button>
+  <label class="chk"><input type="checkbox" id="beep" checked> 소리</label>
+  <label class="chk"><input type="checkbox" id="mirror"> 좌우반전</label>
+  <button id="clear">기록 지우기</button>
+  <span id="err"></span>
+</header>
+
+<main>
+  <section>
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="hint" id="hint">시작을 누르고 브라우저의 카메라 권한을 허용하세요.<br>USB 웹캠이 여러 대면 위에서 고르세요.</div>
+    </div>
+    <div class="stats">
+      <span id="sRes">—</span>
+      <span id="sFps">— fps</span>
+      <span id="sRate">판독률 —</span>
+      <span id="sMod">모듈 — px</span>
+      <span id="sDec">디코더 로딩 중…</span>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>지금 읽힌 ID</h2>
+      <div id="now" class="stale">—</div>
+      <div id="nowMeta">&nbsp;</div>
+    </div>
+    <div class="card">
+      <h2>읽힌 ID 기록</h2>
+      <table>
+        <thead><tr><th>ID</th><th>횟수</th><th>모듈</th><th>방향</th><th>마지막</th></tr></thead>
+        <tbody id="log"></tbody>
+      </table>
+      <div class="muted" id="logEmpty">아직 없음</div>
+    </div>
+    <div class="card">
+      <h2>등록된 ID (초록 = 목록에 있음)</h2>
+      <textarea id="ids" spellcheck="false" placeholder="한 줄에 하나. 비우면 확인 안 함"></textarea>
+      <div class="muted" id="idsSrc"></div>
+    </div>
+    <div class="card muted">
+      모듈 = QR 한 칸이 화면에서 몇 px인지. <b>3 px 이상</b>이면 안정적, 2 px 아래면 거의 안 읽힘.
+      방향은 라벨 위쪽(= + 극)이 화면 위(<b>+ 위</b>)인지 아래(<b>+ 아래</b>)인지.
+    </div>
+  </aside>
+</main>
+
+<script type="module">
+import { readBarcodes, prepareZXingModule } from "https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/es/reader/index.js";
+
+const $ = (id) => document.getElementById(id);
+const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
+const grab = document.createElement("canvas"), gctx = grab.getContext("2d", { willReadFrequently: true });
+const READER = { formats: ["QRCode"], tryHarder: true, tryRotate: true, tryInvert: false, maxNumberOfSymbols: 64 };
+
+let stream = null, running = false, decoderReady = false;
+const seen = new Map();             // text -> {n, mod, pole, last}
+const window60 = [];                // 최근 프레임별 판독 여부
+let frames = 0, t0 = performance.now(), lastText = "", lastAt = 0;
+
+// ---------- 등록 ID 목록
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+async function loadIds() {
+  const saved = store.get("cellqr.ids");
+  if (saved !== null) { $("ids").value = saved; $("idsSrc").textContent = "이 브라우저에 저장된 목록"; return; }
+  try {
+    const r = await fetch("cell_ids.txt", { cache: "no-store" });
+    if (!r.ok) throw 0;
+    $("ids").value = (await r.text()).trim();
+    $("idsSrc").textContent = "cell_ids.txt에서 불러옴";
+  } catch { $("idsSrc").textContent = "cell_ids.txt를 못 읽음 (직접 붙여 넣기)"; }
+}
+$("ids").addEventListener("input", () => { store.set("cellqr.ids", $("ids").value); $("idsSrc").textContent = "직접 수정함"; render(); });
+const known = () => new Set($("ids").value.split(/\s+/).map(s => s.trim()).filter(Boolean));
+
+// ---------- 카메라
+async function listCams() {
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const sel = $("cam"), cur = sel.value || store.get("cellqr.cam") || "";
+  sel.innerHTML = devs.map((d, i) => `<option value="${d.deviceId}">${d.label || "카메라 " + (i + 1)}</option>`).join("")
+                  || '<option value="">카메라 없음</option>';
+  if (devs.some(d => d.deviceId === cur)) sel.value = cur;
+}
+async function start() {
+  stop();
+  $("err").textContent = "";
+  const [w, h] = $("res").value.split("x").map(Number);
+  const id = $("cam").value;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
+      ...(id ? { deviceId: { exact: id } } : {}), width: { ideal: w }, height: { ideal: h } } });
+  } catch (e) { $("err").textContent = "카메라를 열 수 없음: " + e.name; return; }
+  video.srcObject = stream;
+  await video.play();
+  $("hint").style.display = "none";
+  await listCams();                                   // 권한 허용 뒤에야 이름이 보임
+  const tid = stream.getVideoTracks()[0].getSettings().deviceId;
+  if (tid) { $("cam").value = tid; store.set("cellqr.cam", tid); }
+  $("sRes").textContent = `${video.videoWidth}×${video.videoHeight}`;
+  $("start").disabled = true; $("stop").disabled = false;
+  running = true; frames = 0; t0 = performance.now(); window60.length = 0;
+  loop();
+}
+function stop() {
+  running = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  $("start").disabled = false; $("stop").disabled = true;
+  octx.clearRect(0, 0, overlay.width, overlay.height);
+}
+
+// ---------- 판독
+function modulesOf(r) {
+  let v = 1;
+  try { v = JSON.parse(r.extra || "{}").Version || parseInt(r.version) || 1; } catch { v = parseInt(r.version) || 1; }
+  return 4 * Number(v) + 17;
+}
+function poleOf(deg) {
+  const a = ((deg % 360) + 360) % 360;
+  if (a <= 45 || a >= 315) return "+ 위";
+  if (a >= 135 && a <= 225) return "+ 아래";
+  return "+ 옆";
+}
+async function loop() {
+  if (!running) return;
+  const W = video.videoWidth, H = video.videoHeight;
+  if (W && H) {
+    if (grab.width !== W) { grab.width = overlay.width = W; grab.height = overlay.height = H; }
+    gctx.drawImage(video, 0, 0, W, H);
+    let res = [];
+    if (decoderReady) {
+      try { res = (await readBarcodes(gctx.getImageData(0, 0, W, H), READER)).filter(r => r.isValid && r.text); }
+      catch (e) { $("err").textContent = "디코더 오류: " + e.message; }
+    }
+    draw(res);
+    record(res);
+    frames++;
+  }
+  requestAnimationFrame(loop);
+}
+function draw(res, clear = true) {
+  if (clear) octx.clearRect(0, 0, overlay.width, overlay.height);
+  const ids = known(), lw = Math.max(2, overlay.width / 400);
+  octx.lineWidth = lw; octx.font = `600 ${Math.max(14, overlay.width / 60)}px system-ui, sans-serif`;
+  for (const r of res) {
+    const p = r.position, pts = [p.topLeft, p.topRight, p.bottomRight, p.bottomLeft];
+    const ok = !ids.size || ids.has(r.text);
+    const col = ok ? "#2ecc71" : "#ff5252";
+    octx.strokeStyle = col; octx.beginPath();
+    pts.forEach((q, i) => i ? octx.lineTo(q.x, q.y) : octx.moveTo(q.x, q.y)); octx.closePath(); octx.stroke();
+    const x = Math.min(...pts.map(q => q.x)), y = Math.min(...pts.map(q => q.y)) - lw * 3;
+    const label = r.text;
+    const tw = octx.measureText(label).width, th = parseInt(octx.font.match(/\d+/)) * 1.2;
+    octx.fillStyle = "rgba(0,0,0,.65)"; octx.fillRect(x - 2, y - th, tw + 6, th + 4);
+    octx.fillStyle = col; octx.fillText(label, x + 1, y - 2);
+  }
+}
+function sideLen(r) {
+  const p = r.position, d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  return (d(p.topLeft, p.topRight) + d(p.topRight, p.bottomRight) + d(p.bottomRight, p.bottomLeft) + d(p.bottomLeft, p.topLeft)) / 4;
+}
+function record(res) {
+  const now = new Date();
+  window60.push(res.length > 0); if (window60.length > 60) window60.shift();
+  for (const r of res) {
+    const mod = sideLen(r) / modulesOf(r), pole = poleOf(r.orientation ?? 0);
+    const e = seen.get(r.text) || { n: 0 };
+    const isNew = e.n === 0;
+    Object.assign(e, { n: e.n + 1, mod, pole, last: now });
+    seen.set(r.text, e);
+    if (isNew || r.text !== lastText) beep(known().size && !known().has(r.text));
+    lastText = r.text; lastAt = performance.now();
+  }
+  render(res);
+}
+function render(res = []) {
+  const ids = known();
+  const el = $("now");
+  if (lastText) {
+    const e = seen.get(lastText), fresh = performance.now() - lastAt < 700;
+    el.textContent = lastText;
+    el.className = !fresh ? "stale" : (!ids.size || ids.has(lastText)) ? "known" : "unknown";
+    $("nowMeta").textContent = `${e.pole} · 모듈 ${e.mod.toFixed(1)} px · ${e.n}회` +
+      (ids.size && !ids.has(lastText) ? " · 목록에 없음" : "") + (fresh ? "" : " · (지금은 안 보임)");
+  }
+  const rows = [...seen.entries()].sort((a, b) => b[1].last - a[1].last);
+  $("logEmpty").style.display = rows.length ? "none" : "";
+  const nowIds = new Set(res.map(r => r.text));
+  $("log").innerHTML = rows.map(([t, e]) => {
+    const tag = !ids.size ? "" : ids.has(t) ? ' <span class="tag ok">등록</span>' : ' <span class="tag bad">없음</span>';
+    const mcls = e.mod >= 3 ? "ok" : e.mod >= 2 ? "warn" : "bad";
+    return `<tr class="${nowIds.has(t) ? "fresh" : ""}"><td class="id">${t.replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;")}${tag}</td>` +
+           `<td>${e.n}</td><td><span class="tag ${mcls}">${e.mod.toFixed(1)}</span></td><td>${e.pole}</td>` +
+           `<td>${e.last.toLocaleTimeString("en-GB")}</td></tr>`;
+  }).join("");
+  const fps = frames / ((performance.now() - t0) / 1000);
+  $("sFps").textContent = `${isFinite(fps) ? fps.toFixed(0) : "—"} fps`;
+  if (window60.length) $("sRate").textContent = `판독률 ${Math.round(100 * window60.filter(Boolean).length / window60.length)}% (최근 ${window60.length}프레임)`;
+  if (res.length) $("sMod").textContent = `모듈 ${(res.reduce((s, r) => s + sideLen(r) / modulesOf(r), 0) / res.length).toFixed(1)} px`;
+}
+
+// ---------- 소리
+let actx = null;
+function beep(bad) {
+  if (!$("beep").checked) return;
+  try {
+    actx ||= new AudioContext();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = bad ? 300 : 1200; g.gain.value = 0.08;
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + (bad ? 0.25 : 0.07));
+  } catch {}
+}
+
+// ---------- UI
+$("start").onclick = start;
+$("stop").onclick = stop;
+$("cam").onchange = () => { store.set("cellqr.cam", $("cam").value); if (running) start(); };
+$("res").onchange = () => { if (running) start(); };
+$("mirror").onchange = () => { $("stage").style.transform = $("mirror").checked ? "scaleX(-1)" : ""; };
+$("clear").onclick = () => { seen.clear(); lastText = ""; $("now").textContent = "—"; $("now").className = "stale";
+                              $("nowMeta").innerHTML = "&nbsp;"; render(); };
+if (!navigator.mediaDevices?.getUserMedia) $("err").textContent = "이 주소에서는 카메라를 쓸 수 없음 (http://localhost 로 여세요)";
+else listCams().catch(() => {});
+loadIds();
+prepareZXingModule({ fireImmediately: true })
+  .then(() => { decoderReady = true; $("sDec").textContent = "디코더 zxing-cpp 준비됨"; })
+  .catch(e => { $("sDec").textContent = "디코더 로딩 실패: " + e.message; });
+
+// 테스트용: 이미지 파일을 페이지에 끌어다 놓으면 그 이미지에서 판독
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", async e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  const bmp = await createImageBitmap(f);
+  grab.width = overlay.width = bmp.width; grab.height = overlay.height = bmp.height;
+  gctx.drawImage(bmp, 0, 0);
+  $("hint").style.display = "none";
+  video.style.visibility = "hidden";
+  const res = (await readBarcodes(gctx.getImageData(0, 0, bmp.width, bmp.height), READER)).filter(r => r.isValid && r.text);
+  octx.drawImage(bmp, 0, 0);
+  draw(res, false);
+  record(res);
+});
+window.__scanImage = async (url) => {           // 자동 시험용
+  const bmp = await createImageBitmap(await (await fetch(url)).blob());
+  const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext("2d"); x.drawImage(bmp, 0, 0);
+  const res = (await readBarcodes(x.getImageData(0, 0, bmp.width, bmp.height), READER)).filter(r => r.isValid && r.text);
+  record(res);
+  return res.map(r => r.text);
+};
+</script>
+</body>
+</html>
