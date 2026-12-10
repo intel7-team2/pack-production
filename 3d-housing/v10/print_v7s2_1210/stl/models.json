@@ -1,0 +1,176 @@
+{
+ "D_top_v7": {
+  "tris": 23770,
+  "open_edges": 0,
+  "over_edges": 0,
+  "flipped": 0,
+  "volume": 16163.8,
+  "size": [
+   66.0,
+   66.0,
+   6.99
+  ],
+  "zmin": 0.0,
+  "valid": true,
+  "brep_volume": 16163.5,
+  "est_g": 20.8,
+  "est_time": "2시간 24분",
+  "note": "① 위 접점판 · 뒤집어 출력 (겉면이 베드) · v7 과 같음",
+  "v7_volume": 16163.5,
+  "dv": 0.0,
+  "dv_expect": 0.0,
+  "fits_bed": true
+ },
+ "C_lid_v7s2": {
+  "tris": 41834,
+  "open_edges": 0,
+  "over_edges": 0,
+  "flipped": 0,
+  "volume": 59246.7,
+  "size": [
+   66.0,
+   66.0,
+   24.5
+  ],
+  "zmin": 0.0,
+  "valid": true,
+  "brep_volume": 59228.0,
+  "est_g": 43.1,
+  "est_time": "4시간 28분",
+  "note": "② 뚜껑 몸통 · 뒤집어 출력 (윗면이 베드) · 자석 자리 5.9 (출력 보정: 30층 = 6.0 으로 찍힘, 설계 값 6.05)",
+  "v7_volume": 59823.3,
+  "dv": -595.3,
+  "dv_expect": -595.3,
+  "fits_bed": true
+ },
+ "A_body_v7s2": {
+  "tris": 41986,
+  "open_edges": 0,
+  "over_edges": 0,
+  "flipped": 0,
+  "volume": 171883.9,
+  "size": [
+   66.0,
+   66.0,
+   60.31
+  ],
+  "zmin": 0.0,
+  "valid": true,
+  "brep_volume": 171847.0,
+  "est_g": 92.0,
+  "est_time": "8시간 54분",
+  "note": "③ 본체 · 그대로 (밑면이 베드) · 자석 자리 5.9 (출력 보정: 30층 = 6.0 으로 찍힘, 설계 값 6.15)",
+  "v7_volume": 172471.2,
+  "dv": -624.2,
+  "dv_expect": -624.2,
+  "fits_bed": true
+ },
+ "B_bottom_v7": {
+  "tris": 15420,
+  "open_edges": 0,
+  "over_edges": 0,
+  "flipped": 0,
+  "volume": 25349.4,
+  "size": [
+   66.0,
+   66.0,
+   8.99
+  ],
+  "zmin": 0.0,
+  "valid": true,
+  "brep_volume": 25349.5,
+  "est_g": 23.9,
+  "est_time": "2시간 40분",
+  "note": "④ 아래 접점판 · 그대로 (밑면이 베드) · v7 과 같음",
+  "v7_volume": 25349.5,
+  "dv": 0.0,
+  "dv_expect": 0.0,
+  "fits_bed": true
+ },
+ "_measured": {
+  "body_seat": 5.9,
+  "body_pilot": 8.0,
+  "lid_seat": 5.9,
+  "lid_pilot": 5.15,
+  "lid_roof_over_pilot": 9.45,
+  "body_h": 56.31000000000002,
+  "lid_cap": 20.5,
+  "lid_roof_each_corner": [
+   9.45,
+   0.95,
+   0.95,
+   9.45
+  ],
+  "lid_seat_design": 6.05,
+  "lid_seat_print_override": 5.9,
+  "body_seat_design": 6.15,
+  "body_seat_print_override": 5.9,
+  "body_seat_layers": 30,
+  "body_pilot_layers": 40
+ },
+ "DB_plates_v7": {
+  "tris": 39190,
+  "open_edges": 0,
+  "over_edges": 0,
+  "flipped": 0,
+  "volume": 41513.3,
+  "size": [
+   142.0,
+   66.0,
+   8.99
+  ],
+  "zmin": 0.0,
+  "valid": true,
+  "note": "D (왼쪽) + B (오른쪽), 사이 10 mm · v7 과 같음",
+  "parts": [
+   "D_top_v7",
+   "B_bottom_v7"
+  ],
+  "volume_sum_parts": 41513.2,
+  "fits_bed": true
+ },
+ "CA_lid_body_v7s2": {
+  "tris": 83820,
+  "open_edges": 0,
+  "over_edges": 0,
+  "flipped": 0,
+  "volume": 231127.9,
+  "size": [
+   142.0,
+   66.0,
+   60.31
+  ],
+  "zmin": 0.0,
+  "valid": true,
+  "note": "C (왼쪽) + A (오른쪽), 사이 10 mm",
+  "parts": [
+   "C_lid_v7s2",
+   "A_body_v7s2"
+  ],
+  "volume_sum_parts": 231130.6,
+  "fits_bed": true
+ },
+ "ALL4_v7s2": {
+  "tris": 122974,
+  "open_edges": 0,
+  "over_edges": 0,
+  "flipped": 0,
+  "volume": 272641.2,
+  "size": [
+   142.0,
+   142.0,
+   60.31
+  ],
+  "zmin": 0.0,
+  "valid": true,
+  "note": "앞줄 D (왼쪽) · B (오른쪽), 뒷줄 C (왼쪽) · A (오른쪽), 사이 10 mm",
+  "parts": [
+   "D_top_v7",
+   "B_bottom_v7",
+   "C_lid_v7s2",
+   "A_body_v7s2"
+  ],
+  "volume_sum_parts": 272643.8,
+  "fits_bed": true
+ }
+}

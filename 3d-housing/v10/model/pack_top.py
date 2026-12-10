@@ -65,6 +65,7 @@ PROBES = {"P+": SLOTS["C"], "P-": SLOTS["B"]}
 # ───────── 높이 ─────────
 BOT_T = 6.0            # 아래 접점판 = 팩 바닥 한 장
 SQ_DEPTH_BOT = 1.0
+BOT_LIFT5 = 0.4        # PRINT_v5 계열: 아래 접점 자리가 0.6이라 접점이 이만큼 높다 (SQ_DEPTH_BOT − SQ_DEPTH_BOT5)
 FACE_BOT = BOT_T - SQ_DEPTH_BOT + b.CT_T
 FACE_TOP = FACE_BOT + b.CELL_SPAN
 Z_TP = FACE_TOP + b.CT_T - b.SQ_DEPTH_TOP          # 위 접점판 밑면
@@ -98,7 +99,7 @@ NUT5_AF, NUT5_H, NUT5_HOLE = 8.0, 4.0, 5.0  # ★ 본체 철 조각 = M5 육각�
 NUT_POCKET_AF, NUT_POCKET_D = 8.3, NUT5_H + 0.2   # 너트 자리: 맞변 8.3(출력하면 약 8.05) · 깊이 = 너트 높이 + 0.2 → 접착제를 깔고 눌러도 0.2 넘게 못 내려감 (12-04 밤 점검)
 C3_LID_SCREWS = [(0.0, 0.0)]                # 뚜껑 몸통 ↔ 위 접점판 가운데 1개 (변 가운데는 가이드 자리)
 C3_LID_PINS = C2_LID_PINS
-PROBE_FUN = {"c": 0.6, "c2": 0.6, "c3": 2.2, "c3r": 2.2}  # 윗면 측정 구멍 입구 깊이 (C3: Ø9.6 → Ø14.0, 12-04 밤 1.2 → 2.2)
+PROBE_FUN = {"c": 0.6, "c2": 0.6, "c3": 2.2, "c3r": 2.2, "v5": 1.2, "v5m": 1.2}  # 윗면 측정 구멍 입구 깊이 (C3: Ø9.6 → Ø14.0, 12-04 밤 1.2 → 2.2)
 MAGSCREW_L = 8.0                            # C3 뚜껑 자석 고정 M3 접시머리 길이 (자석 3 + 뚜껑 5)
 
 # ───────── C3-R: 산맥형 선 가이드 (12-04 저녁 요청: 로봇이 흔들려도 부드럽게 들어가게) ─────────
@@ -124,6 +125,21 @@ PIN_HOLE3, PIN_SLOT, PIN_CHAMFER = 4.6, 0.8, 0.5    # 핀 구멍 Ø4.6(출력하
 MAG_SEAT_D3 = 8.4                                    # 뚜껑 자석 자리 (출력하면 약 8.15 → Ø8 자석이 끼지 않음)
 LID_ENGAGE3 = 2.5                                    # 가운데 나사가 위 접점판에 물리는 길이 (3.0 → 2.5, 윗면 남는 살 0.5 → 1.0)
 PAD_L, PAD_H = 24.0, 9.0                             # 시험 조각 끝의 맞춤 확인 자리 (너트 · 자석 · 핀 · 핀 구멍)
+
+# ───────── PRINT_v5 (다른 컴퓨터에서 고쳐 출력한 판) : 12-09 G-code 층별 외벽에서 되읽은 치수, ±0.1 ─────────
+V5 = ("v5", "v5m")                 # v5 = 받은 그대로 (본체 철 너트) / v5m = v5 + 본체에도 접시 자석 (자석 위아래, 12-09 제안)
+PILOT5 = 2.8                       # 나사 밑구멍 (내 모델 2.5)
+SQ_DEPTH_BOT5 = 0.6                # 아래 접점 자리 깊이 (내 모델 1.0) → 아래 접점 · − 위 셀이 0.4 높다
+FUN5, LID_FUN5 = (2.5, 5.6), (2.1, 5.0)     # 셀 입구 깔때기 (반지름이 커지는 양 · 높이): 본체 · 뚜껑 모두 입구 Ø24.8
+NUT_AF5, NUT_D5, NUT_CH5 = 8.4, 5.0, 0.4    # v5 너트 자리 맞변 · 깊이 · 입구 모따기
+MAG_SEAT_D5 = 8.5                  # 자석 자리 지름 (뚜껑 쪽 깊이는 내 모델과 같은 3.05)
+PIN_ROOT5 = (0.3, 0.4)             # 핀 뿌리가 굵어지는 양 (반지름) · 높이
+PROBE_FUN5 = 1.2                   # 윗면 측정 구멍 입구 깊이 (Ø9.6 → Ø12). 구멍은 셀 가운데 = 간격 26
+TOP_CSK5 = [(-b.MAG_POS, b.MAG_POS), (b.MAG_POS, -b.MAG_POS)]   # 위 접점판을 위에서 조이는 접시머리 2개 (대각)
+TOP_CSK_SINK5, TOP_CSK_DEPTH5, TOPSCREW5_L = 1.0, 6.0, 8.0     # 머리 묻는 깊이 · 뚜껑 몸통 밑구멍 깊이 · 그림의 나사 길이
+LEDGE_CH5 = 0.5                    # 뚜껑 몸통 맨 위 턱 구멍 입구 모따기 (베드 쪽)
+MARK5 = (2.6, 2.8, 0.8, 0.4)       # 본체 윗면 극성 표시: 가운데에서 ±2.6, 막대 2.8 × 0.8, 깊이 0.4 (+ 위 셀 쪽은 십자)
+MAG_BODY_REC5 = 0.45               # ★ v5m 제안값: 본체 자석 면을 윗면보다 낮추는 양. 뚜껑은 v5 그대로(0.05) → 자석 사이 0.5
 
 # ───────── 셀 구멍 시험 조각 (12-04 저녁): 지름만 바꾼 구멍 3개, 실제 셀 · R1으로 고름 ─────────
 GAUGE_D = (19.4, 19.8, 20.2)               # 19.8 = 지금 설계값
@@ -168,6 +184,13 @@ def csk(x, y, thick, sink):
     return union_all([cyl(b.SCREW_CLEAR, thick + 1, x, y, -0.5),
                       cyl(b.SCREW_HEAD + 0.2, sink + 0.1, x, y, -0.1),
                       cone(b.SCREW_HEAD / 2, b.SCREW_CLEAR / 2, (b.SCREW_HEAD - b.SCREW_CLEAR) / 2, x, y, sink)])
+
+
+def csk5(x, y, thick, sink):
+    """v5 위 접점판의 접시머리 자리: 원뿔이 머리 자리 지름(6.6)에서 바로 시작한다 (G-code 층별 지름 6.4 · 6.0 · … · 3.6으로 확인, 12-09)."""
+    d = b.SCREW_HEAD + 0.2
+    return union_all([cyl(b.SCREW_CLEAR, thick + 1, x, y, -0.5), cyl(d, sink + 0.1, x, y, -0.1),
+                      cone(d / 2, b.SCREW_CLEAR / 2, (d - b.SCREW_CLEAR) / 2, x, y, sink)])
 
 
 def pin(x, y, z0, d=PIN_D, hgt=PIN_H):
@@ -323,9 +346,120 @@ def tab_slot(x, y, ang, z0, depth):
     return block(sx, sy, depth, cx, cy, z0)
 
 
+# ═════════════════════ PRINT_v5 계열 (v5 · v5m) ═════════════════════
+def pin5(x, y, z0):
+    """v5 핀: 끝 모따기 + 뿌리가 조금 굵다."""
+    r, hh = PIN_ROOT5
+    return pin(x, y, z0).union(cone(PIN_D / 2 + r, PIN_D / 2, hh, x, y, z0))
+
+
+def pin_socket5(x, y, face_z, direction):
+    """v5 핀 구멍: Ø4.4 둥근 구멍 + 입구 모따기 (긴 구멍 없음)."""
+    z0 = face_z - 0.1 if direction > 0 else face_z - PIN_HOLE_D
+    return cyl(PIN_HOLE, PIN_HOLE_D + 0.1, x, y, z0).union(funnel(PIN_HOLE, PIN_CHAMFER, PIN_CHAMFER, x, y, face_z, direction))
+
+
+def mag_seats5(face_z, direction, depth):
+    """v5 자석 자리 Ø8.5 + 나사 밑구멍 Ø2.8 (자리 바닥에서 SCREW_DEPTH). direction -1: face_z 면에서 아래로, +1: 위로."""
+    out = []
+    for x, y in b.CORNERS:
+        if direction < 0:
+            out += [cyl(MAG_SEAT_D5, depth + 0.1, x, y, face_z - depth),
+                    cyl(PILOT5, b.SCREW_DEPTH, x, y, face_z - depth - b.SCREW_DEPTH + 0.1)]
+        else:
+            out += [cyl(MAG_SEAT_D5, depth + 0.1, x, y, face_z - 0.1), cyl(PILOT5, b.SCREW_DEPTH, x, y, face_z + depth - 0.1)]
+    return union_all(out)
+
+
+def nut_pocket5(x, y, face_z):
+    """v5 너트 자리: 맞변 8.4 · 깊이 5.0 + 입구 모따기 0.4."""
+    k, c, ang = math.cos(math.pi / 6), NUT_CH5, nut_angle(x, y)
+    mouth = (cq.Workplane("XY").polygon(6, NUT_AF5 / k).workplane(offset=c + 0.1).polygon(6, (NUT_AF5 + 2 * (c + 0.1)) / k).loft(combine=True)
+             .rotate((0, 0, 0), (0, 0, 1), ang).translate((x, y, face_z - c)))
+    return hex_prism(NUT_AF5, NUT_D5 + 0.1, x, y, face_z - NUT_D5, ang).union(mouth)
+
+
+def polarity_marks5():
+    """v5 본체 윗면 가운데 극성 표시 (음각): + 위 셀(A · C) 쪽은 십자, − 위 셀(B · D) 쪽은 막대."""
+    o, ln, w, d = MARK5
+    out = []
+    for s_, (x, y) in SLOTS.items():
+        cx, cy = math.copysign(o, x), math.copysign(o, y)
+        out.append(block(ln, w, d + 0.1, cx, cy, BODY_H - d))
+        if UP_PLUS[s_]:
+            out.append(block(w, ln, d + 0.1, cx, cy, BODY_H - d))
+    return union_all(out)
+
+
+def _bottom5(v):
+    t, dq = BOT_T, SQ_DEPTH_BOT5
+    p = rbox(BODY, BODY, t, EDGE_R).faces("<Z").edges().chamfer(b.FOOT_CHAMFER)
+    zj = t - SQ_DEPTH_BOT - b.JUMP_D                                    # 잇는 선 자리 바닥 높이는 내 모델과 같다 (2.8)
+    c = [block(b.SQ, b.SQ, dq + 0.1, x, y, t - dq) for x, y in SLOTS.values()]
+    for sy in (-1, 1):
+        c.append(block(2 * h, b.PAIR_CH_W, dq + 0.1, 0, sy * h, t - dq))
+        c.append(block(b.JUMP_Y, b.JUMP_X, t - zj + 0.1, 0, sy * h, zj))
+    for x, y in C2_BOT_SCREWS:
+        c.append(csk(x, y, t, BOT_SINK))
+    return p.cut(union_all(c)).union(union_all(pin5(x, y, t - 0.01) for x, y in C2_BOT_PINS))
+
+
+def _body5(v):
+    bd = rbox(BODY, BODY, BODY_H, EDGE_R).faces("<Z").edges().chamfer(b.FOOT_CHAMFER)   # 베드 쪽 모서리 모따기
+    fr, fz = FUN5
+    for x, y in SLOTS.values():
+        bd = bd.cut(cyl(b.HOLE_D, BODY_H + 2, x, y, -1))
+        bd = bd.cut(funnel(b.HOLE_D, fr, fz, x, y, BODY_H, -1))
+        bd = bd.cut(funnel(b.HOLE_D, 0.5, 0.5, x, y, 0, +1))
+    if v == "v5m":                                                      # 본체에도 접시 자석 + 나사 (자석 면이 윗면보다 MAG_BODY_REC5 낮음)
+        bd = bd.cut(mag_seats5(BODY_H, -1, b.MAG_H + MAG_BODY_REC5))
+    else:                                                               # v5 그대로: 철 너트 자리
+        bd = bd.cut(union_all(nut_pocket5(x, y, BODY_H) for x, y in b.CORNERS))
+    bd = bd.cut(union_all(ridge_groove(a, BODY_H, -1) for a in LID_RIDGES))
+    bd = bd.cut(union_all(cyl(PILOT5, b.SCREW_DEPTH + 0.1, x, y, -0.1) for x, y in C2_BOT_SCREWS))
+    bd = bd.cut(union_all(pin_socket5(x, y, 0, +1) for x, y in C2_BOT_PINS))
+    bd = bd.cut(polarity_marks5())
+    return bd.union(union_all(ridge(a, BODY_H) for a in BODY_RIDGES))
+
+
+def _lid5(v):
+    cap = b.LID_CAP
+    l = rbox(BODY, BODY, cap, EDGE_R).faces(">Z").edges().chamfer(b.FOOT_CHAMFER)       # 윗면이 베드 쪽
+    fr, fz = LID_FUN5
+    for x, y in SLOTS.values():
+        l = l.cut(cyl(b.LID_HOLE_D, cap - b.LEDGE_T + 1, x, y, -1))
+        l = l.cut(funnel(b.LID_HOLE_D, fr, fz, x, y, 0, +1))
+        l = l.cut(cyl(b.LEDGE_D, b.LEDGE_T + 2, x, y, cap - b.LEDGE_T - 1))
+        l = l.cut(funnel(b.LEDGE_D, LEDGE_CH5, LEDGE_CH5, x, y, cap, -1))
+    l = l.cut(mag_seats5(0, +1, b.MAG_SEAT))
+    zh = cap - (b.LID_SCREW_L - b.LID_SCREW_ENGAGE)
+    l = l.cut(cyl(b.LID_SCREW_CB, zh + 0.1, 0, 0, -0.1)).cut(cyl(b.SCREW_CLEAR, cap + 1, 0, 0, -0.5))
+    l = l.cut(union_all(pin_socket5(x, y, cap, -1) for x, y in C2_LID_PINS))
+    l = l.cut(union_all(cyl(PILOT5, TOP_CSK_DEPTH5 + 0.1, x, y, cap - TOP_CSK_DEPTH5) for x, y in TOP_CSK5))
+    l = l.cut(union_all(ridge_groove(a, 0, +1) for a in BODY_RIDGES))
+    return l.union(union_all(ridge(a, 0, down=True) for a in LID_RIDGES))
+
+
+def _top5(v):
+    tt = b.TOP_T
+    p = rbox(BODY, BODY, tt, EDGE_R).faces(">Z").edges().chamfer(b.FOOT_CHAMFER)
+    c = [block(b.SQ, b.SQ, b.SQ_DEPTH_TOP + 0.1, x, y, -0.1) for x, y in SLOTS.values()]
+    c.append(block(b.PAIR_CH_W, 2 * h, b.SQ_DEPTH_TOP + 0.1, -h, 0, -0.1))
+    c.append(block(b.JUMP_X, b.JUMP_Y, b.JUMP_D + 0.1, -h, 0, -0.1))
+    for k, s_ in PROBE_SLOT.items():
+        x, y = SLOTS[s_]
+        c.append(tab_slot(x, y, TOP_TAB[s_], -0.1, b.SQ_DEPTH_TOP + 0.1))               # B · C 탭은 +X
+        c.append(cyl(TOP_PROBE_D, tt + 1, x, y, -0.5))                                  # 측정 구멍 = 셀 가운데 (간격 26)
+        c.append(funnel(TOP_PROBE_D, PROBE_FUN5, PROBE_FUN5, x, y, tt, -1))
+    c.append(cyl(PILOT5, b.LID_SCREW_ENGAGE + 0.5, 0, 0, -0.1))
+    for x, y in TOP_CSK5:                                                               # 위에서 조이는 접시머리 자리
+        c.append(csk5(x, y, tt, TOP_CSK_SINK5).mirror("XY").translate((0, 0, tt)))
+    return p.cut(union_all(c)).union(union_all(pin5(x, y, -0.01).mirror("XY") for x, y in C2_LID_PINS))
+
+
 # ═════════════════════ 팩 부품 ═════════════════════
 def lid_screws(v):
-    return {"c": C_LID_SCREWS, "c2": C2_LID_SCREWS, "c3": C3_LID_SCREWS, "c3r": C3_LID_SCREWS}[v]
+    return {"c": C_LID_SCREWS, "c2": C2_LID_SCREWS, "c3": C3_LID_SCREWS, "c3r": C3_LID_SCREWS}.get(v, C3_LID_SCREWS)
 
 
 def lid_engage(v):
@@ -334,6 +468,8 @@ def lid_engage(v):
 
 def make_bottom(v):
     """④ 아래 접점판 = 팩 바닥 한 장. 윗면에 A–B, D–C 짝 자리. v = 'c' 또는 'c2'."""
+    if v in V5:
+        return _bottom5(v)
     t = BOT_T
     p = rbox(BODY, BODY, t, EDGE_R).faces("<Z").edges().chamfer(b.FOOT_CHAMFER)
     c = [block(b.SQ, b.SQ, SQ_DEPTH_BOT + 0.1, x, y, t - SQ_DEPTH_BOT) for x, y in SLOTS.values()]
@@ -350,6 +486,8 @@ def make_bottom(v):
 
 def make_body(v):
     """③ 본체 (v10과 같고, 밑면 나사 · 핀 자리와 윗면 키 핀만 다름). 밑면이 z = 0."""
+    if v in V5:
+        return _body5(v)
     bd = rbox(BODY, BODY, BODY_H, EDGE_R)
     for x, y in SLOTS.values():
         bd = bd.cut(cyl(b.HOLE_D, BODY_H + 2, x, y, -1))
@@ -379,6 +517,8 @@ def make_body(v):
 
 def make_lid(v):
     """② 뚜껑 몸통 (v10과 같고 나사 · 자석 · 핀 · 키 자리만 다름). 밑면이 z = 0."""
+    if v in V5:
+        return _lid5(v)
     l = rbox(BODY, BODY, b.LID_CAP, EDGE_R)
     for x, y in SLOTS.values():
         l = l.cut(cyl(b.LID_HOLE_D, b.LID_CAP - b.LEDGE_T + 1, x, y, -1))
@@ -406,6 +546,8 @@ def make_lid(v):
 
 def make_top(v):
     """① 위 접점판 (뚜껑 윗면). 아랫면에 A–D 짝 자리와 B · C 자리, 측정 구멍 2개. 밑면이 z = 0."""
+    if v in V5:
+        return _top5(v)
     t = rbox(BODY, BODY, b.TOP_T, EDGE_R).faces(">Z").edges().chamfer(b.FOOT_CHAMFER)
     c = [block(b.SQ, b.SQ, b.SQ_DEPTH_TOP + 0.1, x, y, -0.1) for x, y in SLOTS.values()]
     c.append(block(b.PAIR_CH_W, 2 * h, b.SQ_DEPTH_TOP + 0.1, -h, 0, -0.1))            # A–D 탭 자리
@@ -571,7 +713,7 @@ EXPLODE = {"cylinder": 150, "head": 118, "probes": 118, "w_probe": 118, "top": 8
 N_COL, S_COL = (0.80, 0.36, 0.36), (0.36, 0.46, 0.80)
 
 
-VARIANTS = ("c", "c2", "c3", "c3r")
+VARIANTS = ("c", "c2", "c3", "c3r") + V5
 
 
 def placements(variants=VARIANTS):
@@ -600,9 +742,18 @@ def placements(variants=VARIANTS):
         for i, (x, y) in enumerate(lid_screws(v)):
             add(f"m3lid_{v}_{i}", "m3lid", mp, "screws_lid", (x, y, Z_TP - (b.LID_SCREW_L - lid_engage(v))),
                 ex=E["lidscrew"], sc=v)
+        if v in V5:                                                     # 위 접점판을 위에서 조이는 접시머리 2개
+            for i, (x, y) in enumerate(TOP_CSK5):
+                add(f"m3top_{v}_{i}", "m3top", m3_csk_l(TOPSCREW5_L), "screws_lid", (x, y, TOTAL_H - TOP_CSK_SINK5), rx=180,
+                    ex=E["top"] + 14, sc=v)
         for i, (x, y) in enumerate(b.CORNERS):
-            if v in V3:                                                 # 본체 = 철 너트 (윗면에 맞춤), 뚜껑 = 접시 자석 + M3×8
+            if v == "v5m":                                              # 자석 위아래: 본체에도 접시 자석(접시 면이 위) + 나사
+                zb = Z_LID - MAG_BODY_REC5
+                add(f"mag_body_{v}_{i}", "magnet_csk", magc, "magnets", (x, y, zb), rx=180, ex=E["mag_body"], color=N_COL, sc=v)
+                add(f"magscrew_body_{v}_{i}", "magscrew", mscr, "screws_lid", (x, y, zb), rx=180, ex=E["mag_body"] + 6, sc=v)
+            elif v in V3 or v in V5:                                    # 본체 = 철 너트 (윗면에 맞춤), 뚜껑 = 접시 자석 + M3×8
                 add(f"nut5_{v}_{i}", "nut5", nut5, "steel", (x, y, Z_LID - NUT5_H), rz=nut_angle(x, y), ex=E["mag_body"], sc=v)
+            if v in V3 or v in V5:
                 add(f"mag_lid_{v}_{i}", "magnet_csk", magc, "magnets", (x, y, Z_LID + 0.05), ex=E["mag_lid"], color=S_COL, sc=v)
                 add(f"magscrew_{v}_{i}", "magscrew", mscr, "screws_lid", (x, y, Z_LID + 0.05), ex=E["magscrew"], sc=v)
                 continue
@@ -611,30 +762,50 @@ def placements(variants=VARIANTS):
                 color=S_COL, sc=v)
 
     spring, button, cel = contact_real(True), contact_real(False), cell()
+    OLDV = [v for v in variants if v not in V5]                         # 내 모델 계열
+    NEWV = [v for v in variants if v in V5]                             # PRINT_v5 계열
     for s, (x, y) in SLOTS.items():                                     # 두 안에서 같은 부품
         up = UP_PLUS[s]
         if up:
-            add(f"cell_{s}", "cell", cel, "cells", (x, y, FACE_BOT + b.SPRING_WORK), color=(0.82, 0.27, 0.23), ex=E["cell"])
+            add(f"cell_{s}", "cell", cel, "cells", (x, y, FACE_BOT + b.SPRING_WORK), color=(0.82, 0.27, 0.23), ex=E["cell"], sc=OLDV)
         else:
             add(f"cell_{s}", "cell", cel, "cells", (x, y, FACE_BOT + b.BUTTON_H - b.CT_T + b.CELL_L), rx=180,
-                color=(0.18, 0.40, 0.79), ex=E["cell"])
+                color=(0.18, 0.40, 0.79), ex=E["cell"], sc=OLDV)
         add(f"ct_bot_{s}", "ct_spring" if up else "ct_button", spring if up else button, "ct_bot",
-            (x, y, Z_BOT_BACK), rz=BOT_TAB[s], ex=E["ct_bot"])
+            (x, y, Z_BOT_BACK), rz=BOT_TAB[s], ex=E["ct_bot"], sc=OLDV)
         for nm, scs, tabs in ((f"ct_top_{s}_c", ["c", "c2"], TOP_TAB), (f"ct_top_{s}", list(V3), TOP_TAB3)):
-            if TOP_TAB[s] == TOP_TAB3[s]:                                   # A · D는 모든 안에서 같음
-                nm, scs = f"ct_top_{s}", None
+            same = TOP_TAB[s] == TOP_TAB3[s]                                # A · D는 내 모델 계열 모든 안에서 같음
+            if same:
+                nm, scs = f"ct_top_{s}", OLDV
             add(nm, "ct_button" if up else "ct_spring", button if up else spring, "ct_top",
                 (x, y, Z_LID_TAB), rx=180, rz=tabs[s], ex=E["ct_top"], sc=scs)
-            if scs is None:
+            if same:
                 break                                                       # C3 계열만 B · C 탭이 바깥쪽이라 따로 둠
+    if NEWV:                # PRINT_v5 계열: 아래 접점 자리가 0.4 얕다 → 아래 접점과 − 위 셀이 0.4 높고 스프링이 그만큼 더 눌린다
+        dz = BOT_LIFT5
+        spring5 = contact_real(True, spring_len=b.SPRING_WORK - dz)
+        for s, (x, y) in SLOTS.items():
+            up = UP_PLUS[s]
+            if up:
+                add(f"cell_{s}_5", "cell", cel, "cells", (x, y, FACE_BOT + b.SPRING_WORK), color=(0.82, 0.27, 0.23), ex=E["cell"], sc=NEWV)
+            else:
+                add(f"cell_{s}_5", "cell", cel, "cells", (x, y, FACE_BOT + dz + b.BUTTON_H - b.CT_T + b.CELL_L), rx=180,
+                    color=(0.18, 0.40, 0.79), ex=E["cell"], sc=NEWV)
+            add(f"ct_bot_{s}_5", "ct_spring5" if up else "ct_button", spring5 if up else button, "ct_bot",
+                (x, y, Z_BOT_BACK + dz), rz=BOT_TAB[s], ex=E["ct_bot"], sc=NEWV)
+            add(f"ct_top_{s}_5", "ct_button" if up else "ct_spring5", button if up else spring5, "ct_top",
+                (x, y, Z_LID_TAB), rx=180, rz=TOP_TAB[s], ex=E["ct_top"], sc=NEWV)
+        add("w_ad_5", "w_ad", staple(tab_hole("A", TOP_TAB), tab_hole("D", TOP_TAB), Z_LID_TAB), "w_pack", ex=E["w_top"], sc=NEWV)
+        add("w_ab_5", "w_ab", staple_down(tab_hole("A", BOT_TAB), tab_hole("B", BOT_TAB), Z_BOT_BACK), "w_pack", (0, 0, dz), ex=E["w_bot"], sc=NEWV)
+        add("w_dc_5", "w_dc", staple_down(tab_hole("D", BOT_TAB), tab_hole("C", BOT_TAB), Z_BOT_BACK), "w_pack", (0, 0, dz), ex=E["w_bot"], sc=NEWV)
     add("w_ad", "w_ad", staple(tab_hole("A", TOP_TAB), tab_hole("D", TOP_TAB), Z_LID_TAB), "w_pack", ex=E["w_top"], sc=["c", "c2"])
     pb, pe = make_ptc()                                                 # C3 계열: A–D 사이는 연결선 대신 PTC 퓨즈
     add("ptc_ad", "ptc_body", pb, "ptc", (-h, 0, Z_LID_TAB + 0.02), ex=E["w_top"], sc=list(V3))
     add("ptc_ad_end", "ptc_end", pe, "ptc", (-h, 0, Z_LID_TAB + 0.02), color=(0.80, 0.80, 0.82), ex=E["w_top"], sc=list(V3))
-    add("w_ab", "w_ab", staple_down(tab_hole("A", BOT_TAB), tab_hole("B", BOT_TAB), Z_BOT_BACK), "w_pack", ex=E["w_bot"])
-    add("w_dc", "w_dc", staple_down(tab_hole("D", BOT_TAB), tab_hole("C", BOT_TAB), Z_BOT_BACK), "w_pack", ex=E["w_bot"])
+    add("w_ab", "w_ab", staple_down(tab_hole("A", BOT_TAB), tab_hole("B", BOT_TAB), Z_BOT_BACK), "w_pack", ex=E["w_bot"], sc=OLDV)
+    add("w_dc", "w_dc", staple_down(tab_hole("D", BOT_TAB), tab_hole("C", BOT_TAB), Z_BOT_BACK), "w_pack", ex=E["w_bot"], sc=OLDV)
 
-    CC, ALL = ["c", "c2"], list(VARIANTS)
+    CC, ALL, V3X = ["c", "c2"], list(VARIANTS), list(V3) + list(V5)
     add("jig", "jig", make_jig(), "jig", ex=E["jig"], sc=ALL)
     add("guide", "guide", make_guide(), "guide", ex=E["guide"], kind="print", sc=ALL)
     m4, n4 = m4_csk(), hexnut(b.NUT4_AF, b.NUT4_H, 4.0)
@@ -642,7 +813,7 @@ def placements(variants=VARIANTS):
         add(f"m4_{i}", "m4", m4, "jigpins", (x, y, -b.JIG_T), ex=E["m4"], sc=ALL)
         add(f"nut4_{i}", "nut4", n4, "jigpins", (x, y, b.GUIDE_H - b.GUIDE_NUT_DEPTH), ex=E["nut4"], color=(0.62, 0.64, 0.67), sc=ALL)
     add("conveyor", "conveyor", make_conveyor("y"), "conveyor", ex=E["conveyor"], sc=CC)
-    add("conveyor_x", "conveyor_x", make_conveyor("x"), "conveyor", ex=E["conveyor"], sc=V3)
+    add("conveyor_x", "conveyor_x", make_conveyor("x"), "conveyor", ex=E["conveyor"], sc=V3X)
     add("head", "head", make_head(), "head", (0, 0, Z_CEIL), ex=E["head"], kind="print", sc=CC)
     add("cylinder", "cylinder", make_cylinder(), "cylinder", (0, 0, Z_CEIL), ex=E["cylinder"], sc=CC)
     probe = contact(True, spring_len=PROBE_LEN)
@@ -658,12 +829,12 @@ def placements(variants=VARIANTS):
     # C3: 기존 측정 스테이션 그대로 + 폭 맞춤 덧판
     op = make_old_probe()
     for k, (x, y) in OLD_PROBES.items():
-        add(f"oldprobe_{k}", "oldprobe", op, "oldprobe", (x, y, 0), ex=E["oldprobe"], sc=V3)
-    add("oldhead", "oldhead", make_old_bracket(), "oldhead", ex=E["oldhead"], sc=V3)
-    add("oldcyl", "oldcyl", make_old_cylinder(), "oldcyl", ex=E["oldcyl"], sc=V3)
+        add(f"oldprobe_{k}", "oldprobe", op, "oldprobe", (x, y, 0), ex=E["oldprobe"], sc=V3X)
+    add("oldhead", "oldhead", make_old_bracket(), "oldhead", ex=E["oldhead"], sc=V3X)
+    add("oldcyl", "oldcyl", make_old_cylinder(), "oldcyl", ex=E["oldcyl"], sc=V3X)
     ln = make_liner()
-    add("liner_L", "liner", ln, "liner", ex=E["liner"], kind="print", sc=V3)
-    add("liner_R", "liner_r", ln.mirror("XZ"), "liner", ex=E["liner"], kind="print", sc=V3)
+    add("liner_L", "liner", ln, "liner", ex=E["liner"], kind="print", sc=V3X)
+    add("liner_R", "liner_r", ln.mirror("XZ"), "liner", ex=E["liner"], kind="print", sc=V3X)
     add("gauge", "gauge", make_gauge(), "gauge", GAUGE_POS, ex=E["tool"], kind="print", sc=V3)
 
     sx0, sy0, sz0 = SJ_POS
@@ -679,14 +850,14 @@ def placements(variants=VARIANTS):
 
 
 NETS = {
-    "P+ (C 위 · 측정 접점)": ["ct_top_C", "ct_top_C_c", "probe_P+", "w_probe_P+", "oldprobe_P+"],
-    "P− (B 위 · 측정 접점)": ["ct_top_B", "ct_top_B_c", "probe_P-", "w_probe_P-", "oldprobe_P-"],
-    "A–D (뚜껑)": ["ct_top_A", "ct_top_D", "w_ad", "ptc_ad", "ptc_ad_end"],
-    "A–B (아래)": ["ct_bot_A", "ct_bot_B", "w_ab"],
-    "D–C (아래)": ["ct_bot_D", "ct_bot_C", "w_dc"],
+    "P+ (C 위 · 측정 접점)": ["ct_top_C", "ct_top_C_c", "ct_top_C_5", "probe_P+", "w_probe_P+", "oldprobe_P+"],
+    "P− (B 위 · 측정 접점)": ["ct_top_B", "ct_top_B_c", "ct_top_B_5", "probe_P-", "w_probe_P-", "oldprobe_P-"],
+    "A–D (뚜껑)": ["ct_top_A", "ct_top_D", "w_ad", "ct_top_A_5", "ct_top_D_5", "w_ad_5", "ptc_ad", "ptc_ad_end"],
+    "A–B (아래)": ["ct_bot_A", "ct_bot_B", "w_ab", "ct_bot_A_5", "ct_bot_B_5", "w_ab_5"],
+    "D–C (아래)": ["ct_bot_D", "ct_bot_C", "w_dc", "ct_bot_D_5", "ct_bot_C_5", "w_dc_5"],
 }
 FLOATING = {
-    "바닥 · 뚜껑 나사 M3": ["m3_", "m3lid_"], "받침틀 나사 M4 · 너트": ["m4_", "nut4_"],
+    "바닥 · 뚜껑 나사 M3": ["m3_", "m3lid_", "m3top_"], "받침틀 나사 M4 · 너트": ["m4_", "nut4_"],
     "지그 (알루미늄)": ["jig"], "자석 · 자석 나사": ["mag_", "magscrew_"], "실린더 · 너트 · 가이드 봉": ["cylinder"],
     "C3 철 너트 M5": ["nut5_"], "기존 실린더 (금속)": ["oldcyl"],
 }

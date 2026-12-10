@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>측정 스테이션 브래킷 — 우리 팩 기준 (12-10)</title>
+<style>
+:root{--navy:#1c2a4a;--navy2:#2f436e;--yellow:#f2b705;--ink:#1d2330;--sub:#5a6475;--line:#d9dee7;--bg:#f4f6f9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{background:var(--navy);color:#fff;padding:14px 22px 10px}
+header h1{margin:0 0 2px;font-size:20px}
+header p{margin:0;color:#c9d3e6;font-size:13px}
+main{max-width:1280px;margin:0 auto;padding:12px 14px 40px}
+.top{display:grid;grid-template-columns:1fr 380px;gap:12px;align-items:start}
+@media (max-width:980px){.top{grid-template-columns:1fr}}
+.view{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;position:relative}
+#gl{display:block;width:100%;height:560px;cursor:grab;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#labels div{position:absolute;transform:translate(-50%,-100%);background:rgba(28,42,74,.86);color:#fff;font-size:12px;padding:1px 7px;border-radius:5px;white-space:nowrap}
+.bar{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;border-top:1px solid var(--line);align-items:center}
+.bar button{font:inherit;font-size:13.5px;border:1px solid var(--line);background:#fff;padding:5px 11px;border-radius:7px;cursor:pointer;color:var(--ink)}
+.bar button.main{background:var(--yellow);border-color:var(--yellow);font-weight:700}
+.bar button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.bar span{color:var(--sub);font-size:12.5px;margin-left:auto}
+.cards{display:flex;flex-direction:column;gap:8px;max-height:640px;overflow:auto;padding-right:2px}
+.card{background:#fff;border:1px solid var(--line);border-left:5px solid #c9d3e6;border-radius:10px;padding:8px 12px;cursor:pointer}
+.card:hover{border-left-color:var(--navy2)}
+.card.on{border-left-color:var(--yellow);background:#fffbef}
+.card h3{margin:0;font-size:15px;color:var(--navy)}
+.card h3 b{display:inline-block;min-width:22px;color:var(--yellow);background:var(--navy);border-radius:5px;text-align:center;margin-right:6px;font-size:13px}
+.card p{margin:3px 0 0;font-size:13.5px;color:#333a47}
+.card ol{margin:3px 0 0;padding-left:20px;font-size:13.5px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media (max-width:980px){.row2{grid-template-columns:1fr}}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.box h2{margin:0 0 4px;font-size:16px;color:var(--navy)}
+.box ul{margin:4px 0 0;padding-left:20px}
+.box li{margin:3px 0;font-size:14px}
+.ask{border-left:5px solid var(--yellow)}
+.hint{font-size:12.5px;color:var(--sub);margin-top:6px}
+</style></head><body>
+<header><h1>측정 스테이션 브래킷 — 우리 팩 v7 기준 목업</h1>
+<p>실린더 SMC CXSM15-50 끝판 앞면에 M4 볼트 2개로 고정 · 출력 약 __TIME__ · 출력 파일은 PRINT_station_1210 폴더 · 실린더 · 팔레트 · 단자 · 플러그는 카탈로그와 사진으로 어림한 참고 형상</p></header>
+<main>
+<div class="top">
+  <div class="view">
+    <canvas id="gl"></canvas><div id="labels"></div>
+    <div class="bar">
+      <button id="bLift" class="main">▲ 실린더 올리기</button>
+      <button id="bSee">팩 비춰 보기</button>
+      <button data-v="iso">처음 보기</button><button data-v="front">앞</button><button data-v="side">옆</button><button data-v="top">위</button>
+      <span>끌기: 돌리기 · 오른쪽 끌기: 옮기기 · 휠: 확대</span>
+    </div>
+  </div>
+  <div class="cards" id="cards"></div>
+</div>
+
+<div class="row2">
+  <div class="box">
+    <h2>정한 높이와 자리</h2>
+    <ul>
+      <li>실린더가 끝까지 내려가면 끝판 아랫면이 팔레트 윗면에서 109.1 · 110.0 (사진 두 장) → <b>109.5</b>로 씀. 팩 윗면과는 __EPGAP__ mm.</li>
+      <li>끝판: 카탈로그 58 × 18 × 두께 10, 앞면 M4 탭(깊이 6) 2개 간격 45. 버니어로 잰 44.2 ~ 44.3도 들어가게 벽 구멍을 Ø5로 뚫음. 볼트는 <b>M4 × 10 + 와셔</b> (12 이상은 탭 바닥에 닿음).</li>
+      <li>브래킷: 벽 56 × __WALLH__ × 5, 바닥판 56 × 23 × 6, 리브 3개. 벽 윗면 = 끝판 윗면 (넘으면 올라갈 때 실린더 본체에 닿을 수 있음).</li>
+      <li>접점 줄: 끝판 앞면에서 <b>__PX__ mm 앞</b>, 간격 <b>26</b>(팩 측정 구멍). 올라갈 때 위에 꽂은 플러그가 실린더 본체에서 __PLUGGAP__ mm 떨어지는 자리입니다.</li>
+      <li>올라간 상태: 스프링 끝이 팩 윗면보다 __UPGAP__ mm 위 → 팩이 걸리지 않고 지나감.</li>
+    </ul>
+  </div>
+  <div class="box ask">
+    <h2>재 주시면 바로 고칠 것</h2>
+    <ul>
+      <li><b>스프링이 나사 끝보다 얼마나 더 나오는지</b>: 너트로 3 mm 맞출 수 있지만, 이 값으로 기본 높이를 정합니다. 지금은 나사 끝이 접점 2 mm 위.</li>
+      <li><b>실린더 본체 앞면이 끝판 앞면보다 얼마나 앞으로 나와 있는지</b>: 지금 그림은 5 mm로 어림. 올라갈 때 플러그 · 선이 지나가는 자리입니다.</li>
+      <li><b>끝판 두께(위아래)</b>: 카탈로그 값 10으로 그렸습니다. 다르면 벽 높이만 바뀝니다.</li>
+      <li><b>단자에 너트가 딸려 오는지</b>: 판 위 · 아래 M4 너트 두 개로 잡는 것으로 그렸습니다(아래 너트는 판 밑 육각 자리).</li>
+    </ul>
+  </div>
+</div>
+<p class="hint">왼쪽 카드를 누르면 그 부분으로 화면이 옮겨 가고 관련 부품만 진하게 보입니다. 같은 카드를 다시 누르면 전체가 보입니다.</p>
+</main>
+<script>
+const D = __DATA__;
+const CARDS = [
+ {t:"팩은 누르지 않고 스프링만 닿게", h:`실린더가 끝까지 내려가도 바닥판은 팩 윗면에서 __GAP__ mm 떠 있고, 나사 끝은 접점 __TIPGAP__ mm 위에서 멈춥니다. 접점에는 나사 끝의 스프링만 눌려 닿습니다. 실린더 힘이 팩에 실리지 않아서 팩 높이가 조금 달라도 같은 힘으로 잽니다.`,
+  cam:{yaw:-1.5708,pitch:0.06,dist:118,target:[16,-13,96]}, hl:["캡+","나사+","너트+","스프링+","접점판","브래킷","팩"], see:true, lift:0},
+ {t:"높이는 너트 두 개, 좌우는 긴 구멍", h:`단자를 판 위 · 아래 M4 너트 두 개로 잡습니다. 아래 너트는 판 밑 육각 자리에 끼워져 돌지 않습니다. 위 너트를 풀고 아래 너트를 받친 채 단자를 돌리면 한 바퀴에 0.7 mm씩 오르내려(나사 끝 ↔ 접점 __ADJ__ mm) 스프링 눌림을 현장에서 맞추고, 위 너트를 판 쪽으로 조여 고정합니다. 접점 구멍은 좌우 ±2 긴 구멍이고, 판 앞 끝 1 mm 눈금으로 두 접점을 같은 만큼 옮깁니다. 끝판이 10 mm로 얇아서 벽 쪽에는 높이 조절 구멍을 둘 자리가 없습니다.`,
+  cam:{yaw:0.35,pitch:0.18,dist:140,target:[16,-13,101]}, hl:["캡+","나사+","너트+","브래킷"], lift:0},
+ {t:"+ · − 사이 칸막이와 표시", h:`두 접점 사이에 칸막이 벽이 있어 + · − 선이 한 번에 걸치지 않습니다. 바닥판 윗면에 + · − 를 새겨, 팩 윗면의 + · − 표시와 같은 쪽에 오는지 눈으로 확인합니다.`,
+  cam:{yaw:0.55,pitch:0.95,dist:125,target:[16,0,104]}, hl:["브래킷","캡+","캡−"], lift:0},
+ {t:"금속끼리 떨어뜨리고, + 선에 퓨즈", h:`접점 금속은 알루미늄 끝판에서 __EPM__ mm, 볼트에서 __BM__ mm, + 와 − 끼리는 __PM__ mm 떨어져 있고 사이는 전기가 안 통하는 PLA입니다. 팩은 셀 4개 직렬이라 + · − 가 닿으면 큰 전류가 흐르므로, 12-04 검수 항목대로 + 선에 1 A 속단 퓨즈를 넣고, 멀티미터는 전압 단자에만 꽂습니다.`,
+  cam:{yaw:0.9,pitch:0.3,dist:150,target:[8,0,106]}, hl:["나사+","나사−","너트+","너트−","스프링+","스프링−","끝판","볼트"], lift:0},
+ {t:"튼튼하게, 출력은 약 __TIME__", h:`벽 5 · 바닥판 6 두께에 삼각 리브 3개. 설치 모습 그대로(바닥판이 아래) 뽑으면 받침 없이 나오고 접점 구멍이 둥글게 나옵니다. 출력 설정은 벽 1.6 · 채움 25% · 층 0.2 · 라프트로 튼튼하게 잡았고, 3DWOX 1 슬라이서 값으로 __TIME__ · __GRAM__ g입니다. 볼트는 M4 × 10 + 와셔: 끝판 탭 깊이가 6이라 12 이상은 바닥에 닿아 덜 조여집니다.`,
+  cam:{yaw:0.75,pitch:0.45,dist:115,target:[12,0,107]}, hl:["브래킷"], solo:true, lift:0},
+ {t:"올라갈 때 플러그 · 선 자리", h:`실린더가 올라가면 단자 위에 꽂은 플러그와 선이 실린더 본체 앞을 지나갑니다. 지금 그림에서 __PLUGGAP__ mm 떨어져 있지만 본체 앞면 위치는 어림이라 재 봐야 합니다. 닿으면 ㄱ자 플러그로 바꾸거나 접점 줄을 앞으로 옮깁니다.`,
+  cam:{yaw:-1.5708,pitch:0.05,dist:180,target:[2,0,165]}, hl:["실린더 본체","플러그+","플러그−","캡+","캡−","브래킷"], lift:1},
+ {t:"선은 칸막이에 묶기", h:`실린더가 50 mm 오르내릴 때마다 선이 흔들립니다. 가운데 칸막이의 구멍에 케이블 타이로 선을 묶어 단자가 당겨지지 않게 하고, 실린더 쪽으로 여유 고리를 남깁니다.`,
+  cam:{yaw:1.25,pitch:0.2,dist:80,target:[11,0,104]}, hl:["브래킷"], solo:true, lift:0},
+ {t:"멈추는 자리와 좌우 흔들림", h:`팩의 측정 구멍 줄(셀 A · D 쪽)이 실린더 쪽을 보게 놓고, 그 줄이 끝판 앞면에서 __PX__ mm 앞에 오게 스토퍼를 정합니다. 예전 점검에서 가이드 안 팩이 좌우로 ±3.5 mm 움직였는데, 스프링이 구멍(Ø9.6)에 들어가는 여유는 약 ±2.3입니다. 측정 자리 가이드 안쪽에 폭 맞춤 덧판(12-04 안)을 붙이는 것을 권합니다.`,
+  cam:{yaw:-1.5708,pitch:1.45,dist:300,target:[25,0,80]}, hl:["팩","흰 틀","팔레트","캡+","캡−","브래킷"], lift:0},
+ {t:"운전 순서 (PLC)", h:`<ol><li>위 스위치(올라감)가 켜져 있을 때만 컨베이어가 팩을 옮깁니다.</li><li>스토퍼에서 멈추면 내립니다.</li><li>아래 스위치가 켜진 뒤, 전압 값이 몇 번 연속 비슷하게 나오면 그 값을 씁니다(정해진 시간만큼 기다리는 방식 대신).</li><li>정한 시간 안에 아래 스위치가 안 켜지면 알람을 띄우고 올립니다.</li></ol>실린더 양 끝 스위치(D-Z73K)는 이미 달려 있습니다. 팩 뚜껑 자석은 실린더 본체(스위치 자리)에서 9 cm 넘게 떨어져 있어 스위치를 잘못 켤 걱정은 거의 없습니다(12-04 점검 항목).`,
+  cam:{yaw:0.7,pitch:0.32,dist:250,target:[16,0,100]}, hl:[], lift:0},
+];
+
+const cv = document.getElementById("gl");
+const gl = cv.getContext("webgl", { antialias: true });
+const VS = `attribute vec3 p;attribute vec3 n;uniform mat4 M;uniform vec3 off;varying vec3 vn;varying vec3 vp;
+void main(){vec3 w=p+off;vp=w;vn=n;gl_Position=M*vec4(w,1.);}`;
+const FS = `precision mediump float;varying vec3 vn;varying vec3 vp;uniform vec3 col;uniform float a;uniform float dim;uniform vec3 eye;
+void main(){vec3 N=normalize(vn);vec3 V=normalize(eye-vp);if(dot(N,V)<0.)N=-N;
+vec3 L1=normalize(vec3(.55,-.45,.75));vec3 L2=normalize(vec3(-.6,.7,.35));
+float d=.38+.52*max(dot(N,L1),0.)+.22*max(dot(N,L2),0.);
+vec3 c=col*d+vec3(.10)*pow(max(dot(reflect(-L1,N),V),0.),24.);
+c=mix(c,vec3(.93,.94,.96),dim);gl_FragColor=vec4(c,a);}`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+const U = {}; ["M", "off", "col", "a", "dim", "eye"].forEach(k => U[k] = gl.getUniformLocation(prog, k));
+const AP = gl.getAttribLocation(prog, "p"), AN = gl.getAttribLocation(prog, "n");
+gl.enable(gl.DEPTH_TEST); gl.clearColor(0.965, 0.972, 0.984, 1);
+
+const meshes = [];
+async function decode(b64) {
+  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255);
+async function load() {
+  for (const it of D.items) {
+    const buf = await decode(it.b64), n = it.n * 9;
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf, 0, n), gl.STATIC_DRAW);
+    const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Int8Array(buf, n * 4, n), gl.STATIC_DRAW);
+    meshes.push({ name: it.name, group: it.group, col: hex(it.color), vb, nb, cnt: n / 3 });
+  }
+}
+
+// ── 행렬 ──
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
+function persp(f, asp, n, fa) { const t = 1 / Math.tan(f / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0]; }
+function lookAt(e, c, u) { const z = norm(sub(e, c)), x = norm(cross(u, z)), y = cross(z, x);
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]; }
+function mul(a, b) { const r = new Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; r[i * 4 + j] = s; } return r; }
+
+// ── 상태 ──
+const VIEWS = { iso: { yaw: 0.7, pitch: 0.32, dist: 250, target: [16, 0, 100] }, front: { yaw: 0, pitch: 0.12, dist: 300, target: [12, 0, 105] },
+  side: { yaw: -1.5708, pitch: 0.08, dist: 300, target: [12, 0, 100] }, top: { yaw: -1.5708, pitch: 1.45, dist: 330, target: [22, 0, 80] } };
+const st = { cam: JSON.parse(JSON.stringify(VIEWS.iso)), goal: null, lift: 0, liftGoal: 0, see: false, hl: [], solo: false, card: -1, last: 0 };
+function eyeOf(c) { const cp = Math.cos(c.pitch); return [c.target[0] + c.dist * cp * Math.cos(c.yaw), c.target[1] + c.dist * cp * Math.sin(c.yaw), c.target[2] + c.dist * Math.sin(c.pitch)]; }
+function go(c) { st.goal = JSON.parse(JSON.stringify(c)); }
+
+const LB = document.getElementById("labels");
+const labs = D.labels.map(l => { const d = document.createElement("div"); d.textContent = l.t; LB.appendChild(d); return { ...l, el: d }; });
+
+function frame(now) {
+  const dt = Math.min(100, Math.max(0, now - (st.last || now))); st.last = now;
+  const k = 1 - Math.exp(-dt / 140);
+  if (st.goal) { const c = st.cam, g = st.goal; let dy = g.yaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    c.yaw += dy * k; c.pitch += (g.pitch - c.pitch) * k; c.dist += (g.dist - c.dist) * k; c.target = c.target.map((v, i) => v + (g.target[i] - v) * k);
+    if (Math.abs(dy) < 1e-3 && Math.abs(g.pitch - c.pitch) < 1e-3 && Math.abs(g.dist - c.dist) < 0.05) st.goal = null; }
+  st.lift += (st.liftGoal - st.lift) * (1 - Math.exp(-dt / 260)); if (Math.abs(st.liftGoal - st.lift) < 0.02) st.lift = st.liftGoal;
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  gl.viewport(0, 0, cv.width, cv.height); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const eye = eyeOf(st.cam), up = Math.abs(st.cam.pitch) > 1.5 ? [-Math.cos(st.cam.yaw), -Math.sin(st.cam.yaw), 0] : [0, 0, 1];
+  const PV = mul(persp(0.62, w / h, 2, 4000), lookAt(eye, st.cam.target, up));
+  gl.uniformMatrix4fv(U.M, false, PV); gl.uniform3fv(U.eye, eye);
+  const hl = new Set(st.hl);
+  const opaque = [], trans = [];
+  for (const m of meshes) {
+    if (st.solo && !hl.has(m.name)) continue;
+    const tr = st.see && (m.name === "팩" || m.name === "흰 틀");
+    (tr ? trans : opaque).push(m);
+  }
+  const draw = (m, a) => {
+    gl.uniform3fv(U.off, [0, 0, m.group === "mov" ? st.lift : 0]); gl.uniform3fv(U.col, m.col); gl.uniform1f(U.a, a);
+    gl.uniform1f(U.dim, hl.size && !hl.has(m.name) ? 0.62 : 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.vertexAttribPointer(AP, 3, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(AP);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.nb); gl.vertexAttribPointer(AN, 3, gl.BYTE, true, 0, 0); gl.enableVertexAttribArray(AN);
+    gl.drawArrays(gl.TRIANGLES, 0, m.cnt);
+  };
+  gl.disable(gl.BLEND); gl.depthMask(true); opaque.forEach(m => draw(m, 1));
+  if (trans.length) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); trans.forEach(m => draw(m, 0.22)); gl.depthMask(true); }
+  for (const l of labs) {
+    const p = [l.p[0], l.p[1], l.p[2] + (l.g === "mov" ? st.lift : 0)];
+    const x = PV[0] * p[0] + PV[4] * p[1] + PV[8] * p[2] + PV[12], y = PV[1] * p[0] + PV[5] * p[1] + PV[9] * p[2] + PV[13], ww = PV[3] * p[0] + PV[7] * p[1] + PV[11] * p[2] + PV[15];
+    const show = ww > 0 && !st.solo && st.card < 0;
+    l.el.style.display = show ? "" : "none";
+    if (show) { l.el.style.left = ((x / ww) * 0.5 + 0.5) * w + "px"; l.el.style.top = (1 - ((y / ww) * 0.5 + 0.5)) * h + "px"; }
+  }
+  requestAnimationFrame(frame);
+}
+
+// ── 조작 ──
+let drag = null;
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); st.goal = null; drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }; cv.style.cursor = "grabbing"; });
+cv.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; const c = st.cam;
+  if (drag.pan) { const eye = eyeOf(c), f = norm(sub(c.target, eye)), r = norm(cross(f, [0, 0, 1])), u = cross(r, f), s = c.dist * 0.0016;
+    c.target = c.target.map((v, i) => v - r[i] * dx * s + u[i] * dy * s); }
+  else { c.yaw -= dx * 0.008; c.pitch = Math.max(-0.3, Math.min(1.5, c.pitch + dy * 0.008)); } });
+const endDrag = () => { drag = null; cv.style.cursor = "grab"; };
+cv.addEventListener("pointerup", endDrag); cv.addEventListener("pointercancel", endDrag);
+cv.addEventListener("wheel", e => { e.preventDefault(); st.goal = null; st.cam.dist = Math.max(30, Math.min(900, st.cam.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
+
+const bLift = document.getElementById("bLift"), bSee = document.getElementById("bSee");
+function setLift(up) { st.liftGoal = up ? D.stroke : 0; bLift.textContent = up ? "▼ 실린더 내리기" : "▲ 실린더 올리기"; }
+bLift.addEventListener("click", () => setLift(st.liftGoal === 0));
+function setSee(v) { st.see = v; bSee.classList.toggle("on", v); }
+bSee.addEventListener("click", () => setSee(!st.see));
+document.querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", () => { selectCard(-1); go(VIEWS[b.dataset.v]); }));
+
+const CE = document.getElementById("cards");
+CARDS.forEach((c, i) => { const d = document.createElement("div"); d.className = "card";
+  d.innerHTML = `<h3><b>${i + 1}</b>${c.t}</h3><p>${c.h}</p>`; d.addEventListener("click", () => selectCard(st.card === i ? -1 : i)); CE.appendChild(d); });
+function selectCard(i) {
+  st.card = i; document.querySelectorAll(".card").forEach((d, k) => d.classList.toggle("on", k === i));
+  if (i < 0) { st.hl = []; st.solo = false; setSee(false); return; }
+  const c = CARDS[i]; st.hl = c.hl; st.solo = !!c.solo; setSee(!!c.see); setLift(c.lift > 0); go(c.cam);
+}
+load().then(() => requestAnimationFrame(frame));
+</script>
+</body></html>

@@ -210,7 +210,9 @@ async function loadMeshes() {
 
 function eyeOf(c) { const y = c.yaw*Math.PI/180, p = c.pitch*Math.PI/180, cp = Math.cos(p);
   return [c.target[0] + c.dist*cp*Math.sin(y), c.target[1] - c.dist*cp*Math.cos(y), c.target[2] + c.dist*Math.sin(p)]; }
-function camTo(c, ms) { const f = st.cam; st.anim = { t0: performance.now(), dur: ms || 420,
+function camTo(c, ms) { const f = st.cam; if (ms === "follow") { st.followGoal = c; return; } st.follow = false;
+  if (ms !== undefined && ms <= 1) { st.anim = null; f.yaw = c.yaw; f.pitch = c.pitch; f.dist = c.dist; f.target = c.target.slice(); return; }
+  st.anim = { t0: null, dur: ms || 420,
   from: { yaw: f.yaw, pitch: f.pitch, dist: f.dist, target: f.target.slice() }, to: { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: c.target.slice() } }; }
 function bounds() { const t = st.explode / 100; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], any = false;
   for (const i of D.instances) { if (!st.vis[i.g] || !inScene(i.sc)) continue; any = true; const dz = i.ex * t;
@@ -232,7 +234,13 @@ function drawInst(i, alpha, hi) { const m = meshes[i.m]; if (!m) return; const d
   gl.bindBuffer(gl.ARRAY_BUFFER, m.nb); gl.vertexAttribPointer(U.aNrm, 3, gl.BYTE, true, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, m.count); }
 const pinEls = [];
 function frame(now) {
-  if (st.anim) { const a = st.anim, t = Math.min(1, (now - a.t0) / a.dur), e = 1 - Math.pow(1 - t, 3), c = st.cam;
+  const dtE = Math.min(100, Math.max(0, now - (st.lastNow || now))); st.lastNow = now;
+  if (st.exGoal != null) { st.explode += (st.exGoal - st.explode) * (1 - Math.exp(-dtE / 60));
+    if (Math.abs(st.exGoal - st.explode) < 0.05) { st.explode = st.exGoal; st.exGoal = null; } }
+  if (st.follow) { fitCam(true, "follow"); const g = st.followGoal, c = st.cam, k = 1 - Math.exp(-dtE / 80);
+    c.dist += (g.dist - c.dist) * k; c.target = [0, 1, 2].map(j => c.target[j] + (g.target[j] - c.target[j]) * k);
+    if (st.exGoal == null && Math.abs(g.dist - c.dist) < 0.05 && Math.hypot(g.target[0] - c.target[0], g.target[1] - c.target[1], g.target[2] - c.target[2]) < 0.05) st.follow = false; }
+  if (st.anim) { const a = st.anim, t0 = a.t0 === null ? (a.t0 = now) : a.t0, t = Math.max(0, Math.min(1, (now - t0) / a.dur)), e = 1 - Math.pow(1 - t, 3), c = st.cam;
     c.yaw = a.from.yaw + (a.to.yaw - a.from.yaw)*e; c.pitch = a.from.pitch + (a.to.pitch - a.from.pitch)*e; c.dist = a.from.dist + (a.to.dist - a.from.dist)*e;
     c.target = [0, 1, 2].map(k => a.from.target[k] + (a.to.target[k] - a.from.target[k])*e); if (t >= 1) st.anim = null; }
   const rect = $("#view").getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -266,7 +274,7 @@ function frame(now) {
 }
 
 function syncUI() {
-  $("#ex").value = st.explode; $("#exv").textContent = st.explode + "%"; $("#xray").classList.toggle("on", st.xray); $("#pinbtn").classList.toggle("on", st.pins);
+  $("#ex").value = Math.round(st.exGoal ?? st.explode); $("#exv").textContent = Math.round(st.exGoal ?? st.explode) + "%"; $("#xray").classList.toggle("on", st.xray); $("#pinbtn").classList.toggle("on", st.pins);
   const on = st.clip.axis !== "none"; $("#clipax").value = st.clip.axis;
   for (const id of ["#clipv", "#clipt", "#clipf"]) $(id).style.display = on ? "" : "none";
   if (on) { const b = bounds(), k = { x: 0, y: 1, z: 2 }[st.clip.axis]; $("#clipv").min = Math.floor(b.lo[k]); $("#clipv").max = Math.ceil(b.hi[k]);
@@ -278,7 +286,7 @@ function syncUI() {
 }
 function showOnly(ids) { D.groups.forEach(g => { st.vis[g.id] = ids ? ids.includes(g.id) : !g.off; }); }
 function selectPoint(id) { const p = D.points.find(q => q.id === id); if (!p) return; st.sel = id; if (p.scene) st.scene = p.scene;
-  showOnly(p.show || null); st.explode = p.explode || 0; st.xray = !!p.xray; st.clip = p.clip ? { axis: p.clip.axis, val: p.clip.val, flip: !!p.clip.flip } : { axis: "none", val: 0, flip: false };
+  showOnly(p.show || null); st.explode = p.explode || 0; st.exGoal = null; st.follow = false; st.xray = !!p.xray; st.clip = p.clip ? { axis: p.clip.axis, val: p.clip.val, flip: !!p.clip.flip } : { axis: "none", val: 0, flip: false };
   syncUI(); camTo(p.cam, 520); }
 function buildUI() {
   $("#title").textContent = D.title; $("#subtitle").textContent = D.subtitle;
@@ -303,9 +311,9 @@ function buildUI() {
   fillTable("#dims", D.dims); fillTable("#comp", D.comp); fillTable("#reqs", D.reqs); fillTable("#vs", D.vs); fillTable("#asm", D.asm); fillTable("#trace", D.trace); fillList("#removed", D.removed); fillList("#stages", D.stages); fillTable("#checks", D.checks); fillList("#steps", D.steps); fillList("#tools", D.tools); fillList("#tests", D.tests);
   $("#worknote").textContent = D.worknote;
   document.querySelectorAll("[data-scene]").forEach(b => b.addEventListener("click", () => { st.scene = b.dataset.scene; st.sel = null; syncUI(); fitCam(true); }));
-  $("#all").addEventListener("click", () => { showOnly(null); st.sel = null; st.explode = 0; st.xray = false; st.clip = { axis: "none", val: 0, flip: false }; syncUI(); fitCam(false); });
+  $("#all").addEventListener("click", () => { showOnly(null); st.sel = null; st.explode = 0; st.exGoal = null; st.follow = false; st.xray = false; st.clip = { axis: "none", val: 0, flip: false }; syncUI(); fitCam(false); });
 
-  $("#ex").addEventListener("input", e => { st.explode = Number(e.target.value); $("#exv").textContent = st.explode + "%"; fitCam(true, 1); });
+  $("#ex").addEventListener("input", e => { st.exGoal = Number(e.target.value); $("#exv").textContent = st.exGoal + "%"; st.anim = null; st.follow = true; });
   $("#xray").addEventListener("click", () => { st.xray = !st.xray; syncUI(); });
   $("#pinbtn").addEventListener("click", () => { st.pins = !st.pins; syncUI(); });
   $("#clipax").addEventListener("change", e => { st.clip.axis = e.target.value; const b = bounds(), k = { x: 0, y: 1, z: 2 }[st.clip.axis]; st.clip.val = k === undefined ? 0 : Math.round((b.lo[k] + b.hi[k]) / 2); st.clip.flip = false; syncUI(); });
@@ -316,14 +324,14 @@ function buildUI() {
 
   let drag = null;
   canvas.addEventListener("contextmenu", e => e.preventDefault());
-  canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); st.anim = null; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey }; });
+  canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); st.anim = null; st.follow = false; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey }; });
   canvas.addEventListener("pointermove", e => { if (!drag || drag.id !== e.pointerId) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; const c = st.cam;
     if (!drag.pan) { c.yaw -= dx * 0.4; c.pitch = Math.max(-89, Math.min(89, c.pitch + dy * 0.4)); }
     else { const y = c.yaw*Math.PI/180, p = c.pitch*Math.PI/180, k = c.dist * 0.0013;
       c.target[0] += (-dx*Math.cos(y) - dy*Math.sin(p)*Math.sin(y)) * k; c.target[1] += (-dx*Math.sin(y) + dy*Math.sin(p)*Math.cos(y)) * k; c.target[2] += dy*Math.cos(p) * k; } });
   canvas.addEventListener("pointerup", () => { drag = null; });
   canvas.addEventListener("pointercancel", () => { drag = null; });
-  canvas.addEventListener("wheel", e => { e.preventDefault(); st.anim = null; st.cam.dist = Math.max(40, Math.min(2500, st.cam.dist * (1 + e.deltaY * 0.001))); }, { passive: false });
+  canvas.addEventListener("wheel", e => { e.preventDefault(); st.anim = null; st.follow = false; st.cam.dist = Math.max(40, Math.min(2500, st.cam.dist * (1 + e.deltaY * 0.001))); }, { passive: false });
 }
 (async function () {
   buildUI(); syncUI(); if (!gl) return;

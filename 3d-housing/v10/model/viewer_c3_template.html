@@ -107,7 +107,7 @@ svg .lb{fill:var(--muted)}
     <div id="pins"></div>
     <div id="bar">
       <div class="box"><button id="all">전체 보기</button><span id="hid" class="kind"></span></div>
-      <div class="box"><label>보는 안</label><button data-scene="c3r">C3-R: 산맥형 가이드</button><button data-scene="c3">C3: 둥근 돌기 가이드</button></div>
+      <div class="box"><label>보는 안</label><button data-scene="v5m">v5 + 자석 위아래 (제안)</button><button data-scene="v5">v5 그대로 (철 너트)</button><button data-scene="c3r">C3-R (12-04)</button><button data-scene="c3">C3 둥근 돌기 (12-04)</button></div>
       <div class="box"><label for="ex">분해</label><input id="ex" type="range" min="0" max="100" value="0"><span id="exv">0%</span></div>
       <div class="box"><button id="xray">투시</button><button id="pinbtn" class="on">번호</button><button id="dimbtn" class="on">치수</button><button id="dwbtn">치수 도면</button></div>
       <div class="box"><label for="clipax">단면</label>
@@ -181,15 +181,15 @@ svg .lb{fill:var(--muted)}
       </g>
     </svg>
     <p class="sub">측정 쪽: P+ → INA226 입력 쪽 나사 단자(IN+), P− → INA226 GND 핀(ESP32 GND와 공통). 출력 쪽 나사 단자는 비워 둠. P−를 나사 단자 다른 칸에 물리면 분류 저항으로 단락됨</p>
-    <h2>배선 준비물</h2>
+    <h2>준비물 (배선 · 자석 · 나사 · 떼는 도구)</h2>
     <ul id="tools"></ul>
-    <h2>배선 뒤 멀티미터로 확인</h2>
+    <h2>출력 · 조립 뒤 확인</h2>
     <ol id="tests"></ol>
     <h2>간섭 · 거리 확인</h2>
     <table id="checks"></table>
     <h2>주요 치수 (mm)</h2>
     <table id="dims"></table>
-    <h2>조립 순서 (C3-R · C3 같음, 가이드 모양만 다름)</h2>
+    <h2>조립 순서 (자석 위아래 · v5 치수 기준)</h2>
     <ol id="steps"></ol>
   </div>
 </div>
@@ -197,7 +197,7 @@ svg .lb{fill:var(--muted)}
 <script>
 const D = __DATA__;
 const $ = s => document.querySelector(s);
-const st = { scene: "c3r", explode: 0, xray: false, pins: true, dims: true, clip: { axis: "none", val: 0, flip: false }, vis: {}, sel: null,
+const st = { scene: "v5m", explode: 0, xray: false, pins: true, dims: true, clip: { axis: "none", val: 0, flip: false }, vis: {}, sel: null,
   cam: { yaw: -36, pitch: 20, dist: 380, target: [0, 0, 28] }, anim: null };
 const GROUP = {};
 D.groups.forEach(g => { GROUP[g.id] = g; st.vis[g.id] = !g.off; });
@@ -262,7 +262,9 @@ async function loadMeshes() {
 
 function eyeOf(c) { const y = c.yaw*Math.PI/180, p = c.pitch*Math.PI/180, cp = Math.cos(p);
   return [c.target[0] + c.dist*cp*Math.sin(y), c.target[1] - c.dist*cp*Math.cos(y), c.target[2] + c.dist*Math.sin(p)]; }
-function camTo(c, ms) { const f = st.cam; st.anim = { t0: performance.now(), dur: ms || 420,
+function camTo(c, ms) { const f = st.cam; if (ms === "follow") { st.followGoal = c; return; } st.follow = false;
+  if (ms !== undefined && ms <= 1) { st.anim = null; f.yaw = c.yaw; f.pitch = c.pitch; f.dist = c.dist; f.target = c.target.slice(); return; }
+  st.anim = { t0: null, dur: ms || 420,
   from: { yaw: f.yaw, pitch: f.pitch, dist: f.dist, target: f.target.slice() }, to: { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: c.target.slice() } }; }
 function bounds() { const t = st.explode / 100; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], any = false;
   for (const i of D.instances) { if (!st.vis[i.g] || !inScene(i.sc)) continue; any = true; const dz = i.ex * t;
@@ -276,6 +278,7 @@ function setView(name) { const b = bounds(), c = [(b.lo[0]+b.hi[0])/2, (b.lo[1]+
   const r = Math.hypot(b.hi[0]-b.lo[0], b.hi[1]-b.lo[1], b.hi[2]-b.lo[2]) / 2, d = Math.max(120, r / Math.sin(17 * Math.PI / 180) * 1.02);
   const m = { iso: [-36, 20], front: [0, 0], right: [90, 0], top: [0, 89], bottom: [0, -89] }[name]; if (m) camTo({ yaw: m[0], pitch: m[1], dist: d, target: c }); }
 
+const fam = sc => (sc && sc.startsWith("v5")) ? "v5" : "c3";   // 같은 계열 장면의 번호만 보인다
 const inScene = sc => !sc || (Array.isArray(sc) ? sc.includes(st.scene) : sc === st.scene);
 const shown = i => st.vis[i.g] && inScene(i.sc);
 function drawInst(i, alpha, hi) { const m = meshes[i.m]; if (!m) return; const dz = i.ex * st.explode / 100;
@@ -284,7 +287,13 @@ function drawInst(i, alpha, hi) { const m = meshes[i.m]; if (!m) return; const d
   gl.bindBuffer(gl.ARRAY_BUFFER, m.nb); gl.vertexAttribPointer(U.aNrm, 3, gl.BYTE, true, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, m.count); }
 const pinEls = [];
 function frame(now) {
-  if (st.anim) { const a = st.anim, t = Math.min(1, (now - a.t0) / a.dur), e = 1 - Math.pow(1 - t, 3), c = st.cam;
+  const dtE = Math.min(100, Math.max(0, now - (st.lastNow || now))); st.lastNow = now;
+  if (st.exGoal != null) { st.explode += (st.exGoal - st.explode) * (1 - Math.exp(-dtE / 60));
+    if (Math.abs(st.exGoal - st.explode) < 0.05) { st.explode = st.exGoal; st.exGoal = null; } }
+  if (st.follow) { fitCam(true, "follow"); const g = st.followGoal, c = st.cam, k = 1 - Math.exp(-dtE / 80);
+    c.dist += (g.dist - c.dist) * k; c.target = [0, 1, 2].map(j => c.target[j] + (g.target[j] - c.target[j]) * k);
+    if (st.exGoal == null && Math.abs(g.dist - c.dist) < 0.05 && Math.hypot(g.target[0] - c.target[0], g.target[1] - c.target[1], g.target[2] - c.target[2]) < 0.05) st.follow = false; }
+  if (st.anim) { const a = st.anim, t0 = a.t0 === null ? (a.t0 = now) : a.t0, t = Math.max(0, Math.min(1, (now - t0) / a.dur)), e = 1 - Math.pow(1 - t, 3), c = st.cam;
     c.yaw = a.from.yaw + (a.to.yaw - a.from.yaw)*e; c.pitch = a.from.pitch + (a.to.pitch - a.from.pitch)*e; c.dist = a.from.dist + (a.to.dist - a.from.dist)*e;
     c.target = [0, 1, 2].map(k => a.from.target[k] + (a.to.target[k] - a.from.target[k])*e); if (t >= 1) st.anim = null; }
   const rect = $("#view").getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -310,7 +319,7 @@ function frame(now) {
     gl.disable(gl.CULL_FACE); gl.depthMask(true); gl.disable(gl.BLEND); }
 
   const t = st.explode / 100;
-  D.points.forEach((p, k) => { const el = pinEls[k]; if (!st.pins) { el.style.display = "none"; return; }
+  D.points.forEach((p, k) => { const el = pinEls[k]; if (!st.pins || (p.scene && fam(p.scene) !== fam(st.scene))) { el.style.display = "none"; return; }
     const s = project([p.pos[0], p.pos[1], p.pos[2] + p.ex * t], vp, rect.width, rect.height);
     if (!s || s[0] < 0 || s[0] > rect.width || s[1] < 0 || s[1] > rect.height) { el.style.display = "none"; return; }
     el.style.display = "flex"; el.style.left = s[0].toFixed(1) + "px"; el.style.top = s[1].toFixed(1) + "px"; el.classList.toggle("sel", st.sel === p.id); });
@@ -329,7 +338,7 @@ function drawDims(vp, w, h, dpr) {
   dctx.font = '600 12.5px "Pretendard","Malgun Gothic",system-ui,sans-serif'; dctx.textAlign = "center"; dctx.textBaseline = "middle"; dctx.lineJoin = "round";
   const labels = [];
   for (const d of D.dims3d) {
-    if (!d.pt.includes(key) || (d.sc && d.sc !== st.scene) || (d.g && !d.g.every(x => st.vis[x])) || (d.x0 && st.explode > 0)) continue;
+    if (!d.pt.includes(key) || (d.sc && !(Array.isArray(d.sc) ? d.sc.includes(st.scene) : d.sc === st.scene)) || (d.g && !d.g.every(x => st.vis[x])) || (d.x0 && st.explode > 0)) continue;
     const dz = (d.ex || 0) * t, o = d.o || [0, 0, 0];
     const A = [d.a[0], d.a[1], d.a[2] + dz], B = [d.b[0], d.b[1], d.b[2] + dz];
     const pa = project(A, vp, w, h), pb = project(B, vp, w, h), qa = project([A[0] + o[0], A[1] + o[1], A[2] + o[2]], vp, w, h), qb = project([B[0] + o[0], B[1] + o[1], B[2] + o[2]], vp, w, h);
@@ -361,11 +370,11 @@ function renderDrawings() { if (dwScene === st.scene || !D.drawings) return; dwS
 let dwOne = null;
 function openDrawings(k) { dwOne = (k === undefined ? null : k); const g = $("#dwg"); g.textContent = ""; g.classList.toggle("one", dwOne !== null);
   (D.drawings[st.scene] || []).forEach((d, i) => { if (dwOne !== null && i !== dwOne) return; g.appendChild(dwCard(d)); });
-  $("#dwsc").textContent = (st.scene === "c3r" ? "C3-R 산맥형" : "C3 둥근 돌기") + " · 단위 mm"; $("#dwall").style.display = dwOne === null ? "none" : ""; $("#dwo").hidden = false; }
+  $("#dwsc").textContent = ({ c3r: "C3-R 산맥형", c3: "C3 둥근 돌기", v5: "v5 그대로", v5m: "v5 + 자석 위아래" }[st.scene] || st.scene) + " · 단위 mm"; $("#dwall").style.display = dwOne === null ? "none" : ""; $("#dwo").hidden = false; }
 
 function syncUI() {
   renderDrawings();
-  $("#ex").value = st.explode; $("#exv").textContent = st.explode + "%"; $("#xray").classList.toggle("on", st.xray); $("#pinbtn").classList.toggle("on", st.pins); $("#dimbtn").classList.toggle("on", st.dims);
+  $("#ex").value = Math.round(st.exGoal ?? st.explode); $("#exv").textContent = Math.round(st.exGoal ?? st.explode) + "%"; $("#xray").classList.toggle("on", st.xray); $("#pinbtn").classList.toggle("on", st.pins); $("#dimbtn").classList.toggle("on", st.dims);
   const on = st.clip.axis !== "none"; $("#clipax").value = st.clip.axis;
   for (const id of ["#clipv", "#clipt", "#clipf"]) $(id).style.display = on ? "" : "none";
   if (on) { const b = bounds(), k = { x: 0, y: 1, z: 2 }[st.clip.axis]; $("#clipv").min = Math.floor(b.lo[k]); $("#clipv").max = Math.ceil(b.hi[k]);
@@ -377,7 +386,7 @@ function syncUI() {
 }
 function showOnly(ids) { D.groups.forEach(g => { st.vis[g.id] = ids ? ids.includes(g.id) : !g.off; }); }
 function selectPoint(id) { const p = D.points.find(q => q.id === id); if (!p) return; st.sel = id; if (p.scene) st.scene = p.scene;
-  showOnly(p.show || null); st.explode = p.explode || 0; st.xray = !!p.xray; st.clip = p.clip ? { axis: p.clip.axis, val: p.clip.val, flip: !!p.clip.flip } : { axis: "none", val: 0, flip: false };
+  showOnly(p.show || null); st.explode = p.explode || 0; st.exGoal = null; st.follow = false; st.xray = !!p.xray; st.clip = p.clip ? { axis: p.clip.axis, val: p.clip.val, flip: !!p.clip.flip } : { axis: "none", val: 0, flip: false };
   syncUI(); camTo(p.cam, 520); }
 function buildUI() {
   $("#title").textContent = D.title; $("#subtitle").textContent = D.subtitle;
@@ -415,9 +424,9 @@ function buildUI() {
   fillTable("#dims", D.dims); fillTable("#comp", D.comp); fillTable("#reqs", D.reqs); fillTable("#vs", D.vs); fillTable("#asm", D.asm); fillTable("#trace", D.trace); fillList("#removed", D.removed); fillList("#stages", D.stages); fillTable("#checks", D.checks); fillList("#steps", D.steps); fillList("#tools", D.tools); fillList("#tests", D.tests);
   $("#worknote").textContent = D.worknote;
   document.querySelectorAll("[data-scene]").forEach(b => b.addEventListener("click", () => { st.scene = b.dataset.scene; st.sel = null; syncUI(); fitCam(true); }));
-  $("#all").addEventListener("click", () => { showOnly(null); st.sel = null; st.explode = 0; st.xray = false; st.clip = { axis: "none", val: 0, flip: false }; syncUI(); fitCam(false); });
+  $("#all").addEventListener("click", () => { showOnly(null); st.sel = null; st.explode = 0; st.exGoal = null; st.follow = false; st.xray = false; st.clip = { axis: "none", val: 0, flip: false }; syncUI(); fitCam(false); });
 
-  $("#ex").addEventListener("input", e => { st.explode = Number(e.target.value); $("#exv").textContent = st.explode + "%"; fitCam(true, 1); });
+  $("#ex").addEventListener("input", e => { st.exGoal = Number(e.target.value); $("#exv").textContent = st.exGoal + "%"; st.anim = null; st.follow = true; });
   $("#xray").addEventListener("click", () => { st.xray = !st.xray; syncUI(); });
   $("#pinbtn").addEventListener("click", () => { st.pins = !st.pins; syncUI(); });
   $("#dimbtn").addEventListener("click", () => { st.dims = !st.dims; syncUI(); });
@@ -433,14 +442,14 @@ function buildUI() {
 
   let drag = null;
   canvas.addEventListener("contextmenu", e => e.preventDefault());
-  canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); st.anim = null; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey }; });
+  canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); st.anim = null; st.follow = false; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey }; });
   canvas.addEventListener("pointermove", e => { if (!drag || drag.id !== e.pointerId) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; const c = st.cam;
     if (!drag.pan) { c.yaw -= dx * 0.4; c.pitch = Math.max(-89, Math.min(89, c.pitch + dy * 0.4)); }
     else { const y = c.yaw*Math.PI/180, p = c.pitch*Math.PI/180, k = c.dist * 0.0013;
       c.target[0] += (-dx*Math.cos(y) - dy*Math.sin(p)*Math.sin(y)) * k; c.target[1] += (-dx*Math.sin(y) + dy*Math.sin(p)*Math.cos(y)) * k; c.target[2] += dy*Math.cos(p) * k; } });
   canvas.addEventListener("pointerup", () => { drag = null; });
   canvas.addEventListener("pointercancel", () => { drag = null; });
-  canvas.addEventListener("wheel", e => { e.preventDefault(); st.anim = null; st.cam.dist = Math.max(40, Math.min(2500, st.cam.dist * (1 + e.deltaY * 0.001))); }, { passive: false });
+  canvas.addEventListener("wheel", e => { e.preventDefault(); st.anim = null; st.follow = false; st.cam.dist = Math.max(40, Math.min(2500, st.cam.dist * (1 + e.deltaY * 0.001))); }, { passive: false });
 }
 (async function () {
   buildUI(); syncUI(); if (!gl) return;

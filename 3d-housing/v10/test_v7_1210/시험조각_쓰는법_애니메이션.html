@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시험 조각 쓰는 법 — 움직이는 그림 (12-10)</title>
+<style>
+:root{--navy:#1c2a4a;--navy2:#2f436e;--yellow:#f2b705;--ink:#1d2330;--sub:#5a6475;--line:#d9dee7;--bg:#f4f6f9;--ok:#1f8a5b;--bad:#b3372f;--warn:#b76a00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{background:var(--navy);color:#fff;padding:16px 22px 12px}
+header h1{margin:0 0 3px;font-size:20px}
+header p{margin:0;color:#c9d3e6;font-size:13px}
+main{max-width:1000px;margin:0 auto;padding:14px 16px 40px}
+.tabs{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.tabs button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--navy2);padding:7px 14px;border-radius:8px;cursor:pointer}
+.tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.stage{background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px 6px 4px}
+svg{display:block;width:100%;height:auto}
+.cap{margin-top:10px;background:#fff;border:1px solid var(--line);border-left:5px solid var(--yellow);border-radius:10px;padding:9px 14px;min-height:92px}
+.cap .n{color:var(--sub);font-size:13px}
+.cap b{display:block;font-size:17.5px;color:var(--navy);margin:1px 0 3px}
+.cap p{margin:0;font-size:14px}
+.ctrl{display:flex;gap:8px;align-items:center;margin:10px 0 6px;flex-wrap:wrap}
+.ctrl button{font:inherit;border:1px solid var(--line);background:#fff;padding:6px 12px;border-radius:8px;cursor:pointer;color:var(--ink)}
+.ctrl button.main{background:var(--yellow);border-color:var(--yellow);font-weight:700}
+.bar{flex:1;min-width:120px;height:6px;background:#e3e7ee;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--navy2);width:0;transition:width .3s}
+ol.steps{margin:4px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;font-size:13.5px}
+ol.steps li{padding:4px 8px;border-radius:6px;cursor:pointer;color:var(--sub)}
+ol.steps li:hover{background:#eef2f8}
+ol.steps li.on{background:#fffaf0;color:var(--ink);outline:1px solid var(--yellow)}
+ol.steps li span{display:inline-block;min-width:20px;font-weight:700;color:var(--navy)}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--sub);margin:4px 6px 2px}
+.lg i{display:inline-block;width:12px;height:12px;border:1px solid #3b4352;border-radius:2px;vertical-align:-2px;margin-right:4px}
+.note{font-size:12.5px;color:var(--sub);margin-top:10px}
+@media (max-width:640px){ol.steps{grid-template-columns:1fr}}
+svg .ol{stroke:#3b4352;stroke-width:1px;vector-effect:non-scaling-stroke}
+svg .ln{stroke:#3b4352;stroke-width:1px;vector-effect:non-scaling-stroke;fill:none}
+svg .lb{fill:#5a6475}
+svg .tt{fill:#1c2a4a;font-weight:700}
+.turn{fill:none;stroke:#b3372f;stroke-dasharray:.8 .5;animation:dash .45s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-1.3}}
+</style></head><body>
+<header><h1>시험 조각 쓰는 법 — 움직이는 그림</h1>
+<p>T7PR (P + 받침 8개) · 모서리를 옆에서 자른 모습 · 크기는 실제 mm 비율 · 힘 숫자는 어림</p></header>
+<main>
+<div class="tabs"><button data-sc="A" class="on">① 받침 끼우기 (지금 v5 팩)</button><button data-sc="B">② P 조각으로 확인하기</button></div>
+<div class="stage">
+
+<!-- ───────── A: 받침 끼우기 ───────── -->
+<svg id="svgA" viewBox="-34 -31 74 50" font-family="Malgun Gothic, sans-serif">
+<defs><pattern id="thrA" patternUnits="userSpaceOnUse" width="0.8" height="0.8"><rect width="0.8" height="0.8" fill="#aab2c0"/><path d="M0,0.8 L0.8,0" stroke="#7d8696" stroke-width="0.15"/></pattern></defs>
+<g>
+  <rect x="-33" y="-28" width="11" height="11" fill="#d3dbea" class="ol"/>
+  <circle cx="-31.6" cy="-26.6" r="0.9" fill="#4f5664"/><circle cx="-23.4" cy="-26.6" r="0.9" fill="#4f5664"/>
+  <circle cx="-31.6" cy="-18.4" r="0.9" fill="#4f5664"/><circle cx="-23.4" cy="-18.4" r="0.9" fill="#4f5664"/>
+  <text x="-33" y="-29.2" font-size="1.2" class="lb">위에서 본 팩</text>
+  <text x="-33" y="-15.2" font-size="1.2" class="lb">모서리 4곳 모두 같은 작업</text>
+</g>
+<g>
+  <rect x="-16" y="0" width="32" height="14" fill="#e6e9ef" class="ol"/>
+  <rect x="-4.2" y="0" width="8.4" height="5" fill="#fff" class="ol"/>
+  <rect x="-1.2" y="5" width="2.4" height="7" fill="#fff" class="ol"/>
+  <text x="-15" y="12.8" font-size="1.4" class="lb">본체</text>
+  <line x1="4.2" y1="2.6" x2="7.6" y2="4.4" class="ln"/><text x="7.9" y="5" font-size="1.3" class="lb">육각 자리 깊이 5.0</text>
+  <line x1="1.2" y1="9" x2="7.6" y2="9.6" class="ln"/><text x="7.9" y="10.1" font-size="1.3" class="lb">원래 나사 구멍</text>
+</g>
+<g id="p36"><rect x="-3.8" y="-3.6" width="7.6" height="3.6" fill="#e0a500" class="ol"/><rect x="-1.8" y="-3.6" width="3.6" height="3.6" fill="#fff" class="ol"/><text id="p36t" x="0" y="-4.6" font-size="1.4" text-anchor="middle" class="tt">받침 3.6</text></g>
+<g id="p18"><rect x="-3.8" y="-1.8" width="7.6" height="1.8" fill="#f7d46b" class="ol"/><rect x="-1.8" y="-1.8" width="3.6" height="1.8" fill="#fff" class="ol"/><text id="p18t" x="0" y="-2.8" font-size="1.4" text-anchor="middle" class="tt">받침 1.8</text></g>
+<g id="mag"><rect x="-3.85" y="-3" width="7.7" height="3" fill="#4f5664" class="ol"/><polygon points="-2.85,-3 2.85,-3 1.5,-1.6 -1.5,-1.6" fill="#fff"/><rect x="-1.5" y="-1.6" width="3" height="1.6" fill="#fff"/></g>
+<g id="scr"><polygon points="-2.85,0 2.85,0 1.5,1.4 -1.5,1.4" fill="#aab2c0" class="ol"/><rect x="-1.5" y="1.4" width="3" height="8.6" fill="url(#thrA)" class="ol"/>
+  <g id="rotA"><ellipse cx="0" cy="-1.1" rx="3.6" ry="1.1" class="turn" stroke-width="0.3"/><text x="4.2" y="-1.5" font-size="1.2" fill="#b3372f">돌림</text></g></g>
+<g id="lid">
+  <rect x="-16" y="-10.5" width="32" height="10.5" fill="#d3dbea" class="ol"/>
+  <rect x="-4.25" y="-3.05" width="8.5" height="3.05" fill="#fff" class="ol"/>
+  <rect x="-3.85" y="-3.05" width="7.7" height="3" fill="#4f5664" class="ol"/>
+  <rect x="-1.5" y="-10.05" width="3" height="8.6" fill="url(#thrA)" class="ol"/>
+  <polygon points="-2.85,-0.05 2.85,-0.05 1.5,-1.45 -1.5,-1.45" fill="#aab2c0" class="ol"/>
+  <text x="-15" y="-8.4" font-size="1.4" class="lb">뚜껑</text><text x="-15" y="-6.6" font-size="1.2" class="lb">(자석 · 나사)</text>
+  <g id="fUpBig"><line x1="18" y1="-1" x2="18" y2="-11" stroke="#b76a00" stroke-width="0.45"/><polygon points="18,-12.6 16.9,-10.6 19.1,-10.6" fill="#b76a00"/><text x="22" y="-10.4" font-size="1.3" fill="#b76a00" font-weight="700">↑ 스프링 약 23 N</text></g>
+  <g id="fUpMid"><line x1="18" y1="-1" x2="18" y2="-7" stroke="#b76a00" stroke-width="0.45"/><polygon points="18,-8.6 16.9,-6.6 19.1,-6.6" fill="#b76a00"/><text x="22" y="-10.4" font-size="1.3" fill="#b76a00" font-weight="700">↑ 스프링 약 15 N</text></g>
+  <g id="fDnSmall"><line x1="20.3" y1="-12" x2="20.3" y2="-10" stroke="#1c2a4a" stroke-width="0.45"/><polygon points="20.3,-8.4 19.2,-10.4 21.4,-10.4" fill="#1c2a4a"/><text x="22" y="-5" font-size="1.3" fill="#1c2a4a" font-weight="700">↓ 자석 약 7 N</text></g>
+  <g id="fDnBig"><line x1="20.3" y1="-12" x2="20.3" y2="-2.8" stroke="#1c2a4a" stroke-width="0.45"/><polygon points="20.3,-1.2 19.2,-3.2 21.4,-3.2" fill="#1c2a4a"/><text x="22" y="-5" font-size="1.3" fill="#1c2a4a" font-weight="700">↓ 자석 약 32 N</text></g>
+  <g id="fDnTouch"><line x1="20.3" y1="-12" x2="20.3" y2="-2.8" stroke="#1c2a4a" stroke-width="0.45"/><polygon points="20.3,-1.2 19.2,-3.2 21.4,-3.2" fill="#1c2a4a"/><text x="22" y="-5" font-size="1.3" fill="#1c2a4a" font-weight="700">↓ 자석끼리 붙음</text></g>
+</g>
+<g id="bad"><line x1="-13" y1="0" x2="-13" y2="-4.6" stroke="#b3372f" stroke-width="0.35"/><text x="-12.2" y="-1.7" font-size="1.4" fill="#b3372f" font-weight="700">약 4.6 mm 뜸</text></g>
+<text id="ok18" x="-15.5" y="-12.2" font-size="1.6" fill="#1f8a5b" font-weight="700">✓ 손을 떼도 붙어 있으면 OK</text>
+<g id="ok36"><text x="-15.5" y="-17" font-size="1.6" fill="#1f8a5b" font-weight="700">✓ 1.55 mm 뜬 채 붙음</text><line x1="-13" y1="0" x2="-13" y2="-1.55" stroke="#1f8a5b" stroke-width="0.35"/><text x="-12.2" y="-0.25" font-size="1.15" fill="#1f8a5b" font-weight="700">1.55</text></g>
+<g id="mm"><rect x="13" y="-30" width="14" height="9" rx="1" fill="#2b2f36"/><rect x="14.3" y="-28.8" width="11.4" height="4" fill="#cfe3cf"/>
+  <text x="20" y="-25.9" font-size="2" text-anchor="middle" font-family="Consolas,monospace" fill="#1d2330">14~16 V?</text><text x="20" y="-22.1" font-size="1.2" fill="#fff" text-anchor="middle">멀티미터</text>
+  <line x1="15.5" y1="-21" x2="5" y2="-12.1" stroke="#c0392b" stroke-width="0.4"/><line x1="24.5" y1="-21" x2="9.5" y2="-12.1" stroke="#222" stroke-width="0.4"/>
+  <text x="3.4" y="-13.2" font-size="1.15" class="lb" text-anchor="end">위 측정 구멍</text></g>
+</svg>
+
+<!-- ───────── B: P 조각 ───────── -->
+<svg id="svgB" viewBox="-34 -31 74 50" font-family="Malgun Gothic, sans-serif" style="display:none">
+<defs>
+  <pattern id="thrB" patternUnits="userSpaceOnUse" width="0.8" height="0.8"><rect width="0.8" height="0.8" fill="#aab2c0"/><path d="M0,0.8 L0.8,0" stroke="#7d8696" stroke-width="0.15"/></pattern>
+  <pattern id="raftp" patternUnits="userSpaceOnUse" width="2" height="2"><rect width="2" height="2" fill="#f1e7cc"/><path d="M0,0.1 L2,0.1" stroke="#d8c79a" stroke-width="0.3"/></pattern>
+</defs>
+<g transform="translate(3,-7) scale(0.92) translate(15.05,2.15)"><g id="ov">
+  <g id="raft"><rect x="-36.75" y="-23.6" width="43.4" height="42.9" fill="url(#raftp)" class="ol"/><text x="-36.6" y="21.6" font-size="1.6" class="tt">라프트 (점선 무늬)</text></g>
+  <g id="pPlate">
+    <rect x="-20" y="-21.6" width="22.5" height="17.2" fill="#e3e7ee" class="ol"/>
+    <rect x="-18.45" y="-18.75" width="12.3" height="11.5" fill="#c3ccdb" class="ol"/>
+    <rect x="-6.15" y="-14.65" width="5.15" height="3.3" fill="#a9b6ca" class="ol"/>
+    <rect x="-2.1" y="-14.6" width="3.4" height="4" fill="#8297b5" class="ol"/>
+    <circle cx="-3.5" cy="-7.2" r="2" fill="#7d8aa0" class="ol"/><circle cx="-3.5" cy="-18.8" r="2" fill="#7d8aa0" class="ol"/>
+    <circle cx="-26.1" cy="-13" r="6.5" fill="#e3e7ee" class="ol"/><circle cx="-26.1" cy="-13" r="4.25" fill="#f1f3f7" class="ol"/><circle cx="-26.1" cy="-13" r="1.2" fill="#fff" class="ol"/>
+    <text x="-8.75" y="-22.6" font-size="1.6" text-anchor="middle" class="tt">P 판 (접점 자리)</text>
+    <text x="-26.1" y="-20.4" font-size="1.6" text-anchor="middle" class="tt">자석 기둥</text>
+  </g>
+  <g id="pPucks">
+    <g fill="#f7d46b"><circle cx="-30.95" cy="2.9" r="3.8" class="ol"/><circle cx="-20.35" cy="2.9" r="3.8" class="ol"/><circle cx="-9.75" cy="2.9" r="3.8" class="ol"/><circle cx="0.85" cy="2.9" r="3.8" class="ol"/></g>
+    <g fill="#e0a500"><circle cx="-30.95" cy="13.5" r="3.8" class="ol"/><circle cx="-20.35" cy="13.5" r="3.8" class="ol"/><circle cx="-9.75" cy="13.5" r="3.8" class="ol"/><circle cx="0.85" cy="13.5" r="3.8" class="ol"/></g>
+    <g fill="#fff"><circle cx="-30.95" cy="2.9" r="1.8" class="ol"/><circle cx="-20.35" cy="2.9" r="1.8" class="ol"/><circle cx="-9.75" cy="2.9" r="1.8" class="ol"/><circle cx="0.85" cy="2.9" r="1.8" class="ol"/>
+      <circle cx="-30.95" cy="13.5" r="1.8" class="ol"/><circle cx="-20.35" cy="13.5" r="1.8" class="ol"/><circle cx="-9.75" cy="13.5" r="1.8" class="ol"/><circle cx="0.85" cy="13.5" r="1.8" class="ol"/></g>
+    <text x="7.4" y="4" font-size="1.6" class="tt">받침 8개</text><text x="7.4" y="6.2" font-size="1.3" class="lb">위 줄 1.8 · 아래 줄 3.6</text>
+  </g>
+</g></g>
+
+<g transform="translate(1,-4) scale(2.3)"><g id="zP">
+  <g id="zPflip"><g transform="translate(-1,1.1)">
+    <path d="M-10,0 L12,0 L12,-2.2 L11.4,-2.2 L11.4,-0.6 L8,-0.6 L8,-1.6 L-8,-1.6 L-8,-2.2 L-10,-2.2 Z" fill="#e3e7ee" class="ol"/>
+    <g id="wire"><circle cx="9.7" cy="-1.05" r="0.42" fill="#c46a2b" class="ol"/></g>
+    <g id="cnt"><rect x="-7.7" y="-2.0" width="18.7" height="0.4" fill="#c8ccd3" class="ol"/><path d="M-4.45,-2 A2.6,1.1 0 0 1 0.75,-2 Z" fill="#c8ccd3" class="ol"/><rect x="9.2" y="-2.02" width="1" height="0.44" fill="#fff"/></g>
+    <g id="blob"><rect x="9.2" y="-2.0" width="1" height="1.0" fill="#b9bec7"/><ellipse cx="9.7" cy="-1.85" rx="1.4" ry="0.3" fill="#b9bec7" class="ol"/></g>
+  </g></g>
+  <g transform="translate(-1,1.1)">
+    <g id="zRuler"><rect x="3" y="-2.8" width="10" height="0.6" fill="#f0e6c8" class="ol"/><text x="12.6" y="-3.1" font-size="0.65" class="lb" text-anchor="end">자</text></g>
+    <g id="zPlab" font-size="0.72">
+      <line x1="-4" y1="-1.7" x2="-4" y2="1.6" class="ln"/><text x="-4" y="2.5" text-anchor="middle" class="tt">① 접점 자리 (깊이 0.6)</text>
+      <line x1="6.2" y1="-1.7" x2="6.2" y2="1.6" class="ln"/><text x="6.2" y="2.5" text-anchor="middle" class="tt">② 탭 자리</text>
+      <line x1="10.6" y1="-0.8" x2="10.6" y2="2.8" class="ln"/><text x="10.4" y="3.7" text-anchor="middle" class="tt">③ 납땜 홈 (깊이 1.0)</text>
+      <text x="-10.5" y="5.2" class="lb">P 판을 가로로 자른 모습</text>
+    </g>
+    <text id="okP" x="1" y="-4.6" font-size="0.85" text-anchor="middle" fill="#1f8a5b" font-weight="700">✓ 자에 안 닿음 = 납이 판 위로 안 솟음</text>
+  </g>
+</g></g>
+
+<g transform="translate(-2,-4) scale(2.2)"><g id="zC">
+  <path d="M-6.5,0 L-1.2,0 L-1.2,-5 L-4.25,-5 L-4.25,-8.15 L-6.5,-8.15 Z" fill="#e3e7ee" class="ol"/>
+  <path d="M6.5,0 L1.2,0 L1.2,-5 L4.25,-5 L4.25,-8.15 L6.5,-8.15 Z" fill="#e3e7ee" class="ol"/>
+  <g id="cMag"><rect x="-3.85" y="-8" width="7.7" height="3" fill="#4f5664" class="ol"/><polygon points="-2.85,-8 2.85,-8 1.5,-6.6 -1.5,-6.6" fill="#fff"/><rect x="-1.5" y="-6.6" width="3" height="1.6" fill="#fff"/></g>
+  <g id="cScr"><rect x="-1.5" y="-6.6" width="3" height="8.6" fill="url(#thrB)" class="ol"/><polygon points="-2.85,-8 2.85,-8 1.5,-6.6 -1.5,-6.6" fill="#aab2c0" class="ol"/>
+    <g id="rotC"><ellipse cx="0" cy="-9" rx="3.6" ry="1.0" class="turn" stroke-width="0.22"/><text x="4" y="-9.3" font-size="0.65" fill="#b3372f">돌림</text></g></g>
+  <g id="cRuler"><rect x="-9" y="-8.75" width="18" height="0.6" fill="#f0e6c8" class="ol"/><text x="8.8" y="-9.05" font-size="0.65" class="lb" text-anchor="end">자</text></g>
+  <g font-size="0.72">
+    <text x="-14" y="-5" class="tt">자석 기둥</text><text x="-14" y="-4" class="lb">(가운데로 자름)</text>
+    <line x1="4.25" y1="-6.6" x2="8.4" y2="-7.4" class="ln"/><text x="8.6" y="-7.2" class="tt">자석 자리 Ø8.5 × 3.15</text>
+    <line x1="1.2" y1="-2.5" x2="8.4" y2="-3.2" class="ln"/><text x="8.6" y="-3" class="tt">밑구멍 Ø2.4 (끝까지 뚫림)</text>
+  </g>
+  <g id="tipLab"><line x1="1.5" y1="1.6" x2="4" y2="3.2" class="ln"/><text x="-2" y="4.2" font-size="0.7" text-anchor="middle" fill="#b3372f" font-weight="700">나사 끝이 밑으로 약 2 mm 나옴 → 손에 들고 조이기</text></g>
+  <text id="okC" x="0" y="-10.6" font-size="0.85" text-anchor="middle" fill="#1f8a5b" font-weight="700">✓ 자에 안 닿음 = 자석 면이 0.15 낮음</text>
+</g></g>
+</svg>
+
+<div class="lg" id="lgA"><span><i style="background:#e6e9ef"></i>본체</span><span><i style="background:#d3dbea"></i>뚜껑</span><span><i style="background:#4f5664"></i>자석 Ø7.7 × 3.0</span><span><i style="background:#aab2c0"></i>나사 3 × 10</span><span><i style="background:#f7d46b"></i>받침 1.8</span><span><i style="background:#e0a500"></i>받침 3.6</span></div>
+<div class="lg" id="lgB" style="display:none"><span><i style="background:#e3e7ee"></i>출력물</span><span><i style="background:#c8ccd3"></i>버튼 접점 5223</span><span><i style="background:#c46a2b"></i>선</span><span><i style="background:#b9bec7"></i>납</span><span><i style="background:#4f5664"></i>자석</span><span><i style="background:#aab2c0"></i>나사 3 × 10</span><span><i style="background:#f0e6c8"></i>자</span></div>
+</div>
+
+<div class="cap"><div class="n" id="capn"></div><b id="capt"></b><p id="capd"></p></div>
+<div class="ctrl"><button id="bFirst">처음부터</button><button id="bPrev">◀ 이전</button><button id="bPlay" class="main">❚❚ 멈춤</button><button id="bNext">다음 ▶</button><div class="bar"><i id="prog"></i></div></div>
+<ol class="steps" id="steps"></ol>
+<p class="note">키보드: ← → 단계 이동 · 스페이스 멈춤/재생. 결과(잠김/뜸, 전압, 끼움, 나사 물림)는 '시험조각_T7PR_무엇을재나.html' 5절 표대로 알려 주세요.</p>
+</main>
+<script>
+const SC = {
+  A: { svg: "svgA", lg: "lgA",
+    base: { lid:{z:4.6}, mag:{z:-5}, scr:{z:-2}, p18:{x:-25,z:2}, p36:{x:-25,z:-6}, p18t:{}, p36t:{}, rotA:{o:0},
+            fUpBig:{}, fUpMid:{o:0}, fDnSmall:{}, fDnBig:{o:0}, fDnTouch:{o:0}, bad:{}, ok18:{o:0}, ok36:{o:0}, mm:{o:0} },
+    steps: [
+      { t: "지금 상태: 뚜껑이 약 4.6 mm 뜸", d: "본체 자석이 육각 자리(깊이 5.0) 바닥에 나사로 박혀 있어 뚜껑 자석과 약 2 mm 떨어져 있습니다. 잡는 힘(약 7 N)이 스프링이 미는 힘(약 23 N)보다 약해서 뜹니다.", ph: [], hold: 3800 },
+      { t: "뚜껑을 열고 모서리 나사를 풂", d: "드라이버로 3 × 10 나사를 풀어 뺍니다. 모서리 4곳 모두 같은 작업입니다.",
+        ph: [{ lid:{z:26,o:0}, bad:{o:0} }, { rotA:{o:1} }, { scr:{z:8} }, { rotA:{o:0} }, { scr:{x:24,z:19} }] },
+      { t: "자석을 꺼냄", d: "나사를 뺀 자석을 위로 들어냅니다.", ph: [{ mag:{z:4} }, { mag:{x:24,z:3} }] },
+      { t: "얇은 받침(1.8)을 육각 자리 바닥에 넣음", d: "둥근 받침이라 방향은 상관없습니다. 가운데 구멍(Ø3.6)으로 나사가 그냥 지나갑니다.",
+        ph: [{ p18t:{o:0} }, { p18:{x:0,z:4} }, { p18:{z:-5} }] },
+      { t: "자석을 다시 얹음 — 움푹한 접시 쪽이 위", d: "원래 넣었던 방향 그대로 받침 위에 올립니다.", ph: [{ mag:{x:0,z:4} }, { mag:{z:-3.2} }] },
+      { t: "같은 나사로 다시 조임", d: "나사 끝은 원래 구멍으로 들어갑니다(본체에 약 5.2 mm 물림). 4곳 모두 끝나면 셀을 넣습니다.",
+        ph: [{ scr:{x:0,z:8} }, { rotA:{o:1} }, { scr:{z:-0.2} }, { rotA:{o:0} }] },
+      { t: "셀 4개 넣고 뚜껑을 끝까지 눌렀다가 손을 뗌", d: "자석 사이가 약 0.25로 줄어 잡는 힘 약 32 N > 스프링 약 23 N. 손을 떼도 붙어 있으면 '자석이 멀어서 안 잠겼다'가 맞습니다. 결과: 잠김 / 뜸(몇 mm).",
+        ph: [{ lid:{z:9,o:1}, fDnSmall:{o:0}, fDnBig:{o:1} }, { lid:{z:0} }, { ok18:{o:1} }], hold: 3800 },
+      { t: "두꺼운 받침(3.6)으로 바꿈", d: "뚜껑 열기 → 나사 · 자석 · 얇은 받침 빼기 → 두꺼운 받침 넣고 자석 · 나사 다시 조임. 이때 나사는 본체에 약 3.4 mm만 물려서 시험할 때만 씁니다.", ms: 560,
+        ph: [{ ok18:{o:0}, lid:{z:26,o:0} }, { rotA:{o:1} }, { scr:{z:8} }, { rotA:{o:0} }, { scr:{x:24,z:19} }, { mag:{z:4} }, { mag:{x:24,z:3} },
+             { p18:{z:4} }, { p18:{x:-25,z:2}, p18t:{o:1} }, { p36t:{o:0} }, { p36:{z:4} }, { p36:{x:0} }, { p36:{z:-5} },
+             { mag:{x:0,z:5} }, { mag:{z:-1.4} }, { scr:{x:0,z:9} }, { rotA:{o:1} }, { scr:{z:1.6} }, { rotA:{o:0} }] },
+      { t: "뚜껑을 끝까지 눌렀다 놓기 → 약 1.6 mm 뜬 채 붙는지 · 전압 확인", d: "12-10 실측: 얹기만 하면 자석끼리 안 닿고 2.6 ~ 2.9 mm에 떠 있습니다. 손으로 눌러 자석이 닿게 한 뒤 놓아서 붙어 있는지 봅니다. 붙으면 스프링 눌림이 약 2.8 ~ 3.0으로 v7(+1.5)과 같으니, 위 측정 구멍에 멀티미터를 대서 약 14 ~ 16 V가 나오는지, 흔들어도 그대로인지 봅니다.",
+        ph: [{ lid:{z:9,o:1}, fUpBig:{o:0}, fUpMid:{o:1}, fDnBig:{o:0}, fDnTouch:{o:1} }, { lid:{z:1.55} }, { ok36:{o:1} }, { mm:{o:1} }], hold: 4500 },
+    ] },
+  B: { svg: "svgB", lg: "lgB",
+    base: { ov:{}, raft:{}, pPucks:{}, zP:{o:0}, zPflip:{}, cnt:{z:7}, wire:{x:6,o:0}, blob:{o:0}, zRuler:{z:4,o:0}, zPlab:{}, okP:{o:0},
+            zC:{o:0}, cMag:{z:4,o:0}, cScr:{z:4,o:0}, rotC:{o:0}, cRuler:{z:4,o:0}, tipLab:{o:0}, okC:{o:0} },
+    steps: [
+      { t: "출력물: 라프트 한 장 위에 모두 붙어 나옴", d: "위에서 본 모습입니다. 왼쪽 원통 = 자석 기둥, 오른쪽 판 = 아래 접점판 조각(P), 아래 원판 8개 = 받침.", ph: [], hold: 3500 },
+      { t: "라프트를 손으로 떼어 냄", d: "손으로 잘 떨어지는지, 밑면이 처지거나 거칠지 않은지 봅니다. 본체 · 뚜껑 몸통에 쓸 라프트 값과 같아서, 8시간짜리 본체를 뽑기 전에 미리 보는 것입니다.",
+        ph: [{ raft:{z:-8,o:0} }] },
+      { t: "받침 8개는 따로 모아 둠", d: "받침은 '① 받침 끼우기' 탭의 순서대로 지금 v5 팩에 씁니다.", ph: [{ pPucks:{x:30,o:0} }] },
+      { t: "접점 자리에 버튼(5223)을 손가락으로 눌러 넣음", d: "P 판을 가로로 자른 모습입니다. 탭이 탭 자리(폭 3.3)에 걸리지 않고 평평하게 눕는지도 봅니다. 스프링(5201)도 같은 방법으로 해 봅니다.",
+        ph: [{ ov:{o:0} }, { zP:{o:1} }, { cnt:{z:0} }] },
+      { t: "뒤집어 흔들어 봄 → 안 떨어지면 알맞음", d: "안 들어가면 '빡빡', 그냥 떨어지면 '헐거움'으로 알려 주세요. 자리 크기를 0.1 ~ 0.2 고칩니다.", ms: 650,
+        ph: [{ zPlab:{o:0} }, { zPflip:{r:180} }, { zPflip:{x:0.8} }, { zPflip:{x:-0.8} }, { zPflip:{x:0} }, { zPflip:{r:0} }, { zPlab:{o:1} }] },
+      { t: "탭 끝 구멍에 선을 꿰어 납땜 → 자를 대 봄", d: "납땜 홈(깊이 1.0) 덕분에 납이 판 윗면 위로 솟지 않으면 OK입니다(자에 안 닿음). 솟으면 알려 주세요.",
+        ph: [{ wire:{x:0,o:1} }, { blob:{o:1} }, { zRuler:{z:0,o:1} }, { okP:{o:1} }], hold: 3500 },
+      { t: "자석 기둥: 자석을 자리(Ø8.5)에 넣음 — 움푹한 접시 쪽이 위", d: "기둥을 가운데로 자른 모습입니다. v7 본체 모서리와 같은 자리입니다.",
+        ph: [{ zP:{o:0} }, { zC:{o:1}, cMag:{o:1} }, { cMag:{z:0} }] },
+      { t: "3 × 10 나사로 조임 — 손에 들고", d: "밑구멍(Ø2.4)이 끝까지 뚫려 있어 나사 끝이 밑으로 약 2 mm 나옵니다. 끝까지 조였을 때 헛돌지 않으면 OK, 헛돌면 알려 주세요(밑구멍 2.4 → 2.3).",
+        ph: [{ cScr:{o:1} }, { rotC:{o:1} }, { cScr:{z:0} }, { rotC:{o:0} }, { tipLab:{o:1} }] },
+      { t: "자를 기둥 윗면에 대 봄", d: "자석에 안 닿으면 OK입니다. 자석 면이 윗면보다 0.15 낮아서 v7에서 뚜껑 자석과 0.2 떨어지게 하는 값입니다. 닿으면 알려 주세요.",
+        ph: [{ cRuler:{z:0,o:1} }, { okC:{o:1} }], hold: 4500 },
+    ] },
+};
+
+const cur = {}; let scene = "A", idx = 0, playing = true, token = 0;
+const full = s => Object.assign({ x: 0, z: 0, r: 0, o: 1, s: 1 }, s);
+function apply(id) { const e = document.getElementById(id), c = cur[id]; if (!e || !c) return;
+  e.setAttribute("transform", `translate(${c.x.toFixed(3)} ${(-c.z).toFixed(3)}) rotate(${(-c.r).toFixed(2)}) scale(${c.s.toFixed(3)})`);
+  e.style.opacity = Math.max(0, Math.min(1, c.o)).toFixed(3); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function tween(target, ms, my) { const from = {}; for (const id in target) from[id] = Object.assign({}, cur[id]); const t0 = performance.now();
+  return new Promise(res => { function f(now) { if (my !== token) return res();
+      const t = Math.min(1, (now - t0) / ms), e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      for (const id in target) { const a = from[id], b = Object.assign({}, a, target[id]); const c = {};
+        for (const k of ["x", "z", "r", "o", "s"]) c[k] = a[k] + (b[k] - a[k]) * e; cur[id] = c; apply(id); }
+      if (t < 1) requestAnimationFrame(f); else res(); }
+    requestAnimationFrame(f); }); }
+function stateBefore(i) { const S = SC[scene], st = {}; for (const id in S.base) st[id] = full(S.base[id]);
+  for (let k = 0; k < i; k++) for (const ph of S.steps[k].ph) for (const id in ph) st[id] = Object.assign({}, st[id], ph[id]);
+  return st; }
+async function go(i) { const my = ++token, S = SC[scene]; idx = Math.max(0, Math.min(S.steps.length - 1, i)); render();
+  const st = stateBefore(idx); for (const id in st) { cur[id] = st[id]; apply(id); }
+  await sleep(380);
+  for (const ph of S.steps[idx].ph) { if (my !== token) return; await tween(ph, S.steps[idx].ms || 800, my); await sleep(140); }
+  if (my !== token) return;
+  await sleep(S.steps[idx].hold || 2600);
+  if (my !== token || !playing) return;
+  go(idx + 1 < S.steps.length ? idx + 1 : 0); }
+function render() { const S = SC[scene], s = S.steps[idx];
+  document.getElementById("capn").textContent = "단계 " + (idx + 1) + " / " + S.steps.length;
+  document.getElementById("capt").textContent = s.t; document.getElementById("capd").textContent = s.d;
+  document.getElementById("prog").style.width = ((idx + 1) / S.steps.length * 100) + "%";
+  document.getElementById("bPlay").textContent = playing ? "❚❚ 멈춤" : "▶ 자동 재생";
+  document.querySelectorAll("#steps li").forEach((li, k) => li.classList.toggle("on", k === idx)); }
+function buildList() { const ol = document.getElementById("steps"); ol.innerHTML = "";
+  SC[scene].steps.forEach((s, k) => { const li = document.createElement("li"); const sp = document.createElement("span"); sp.textContent = k + 1;
+    li.appendChild(sp); li.appendChild(document.createTextNode(s.t)); li.addEventListener("click", () => go(k)); ol.appendChild(li); }); }
+function setScene(sc) { scene = sc; for (const k in SC) { document.getElementById(SC[k].svg).style.display = k === sc ? "" : "none"; document.getElementById(SC[k].lg).style.display = k === sc ? "" : "none"; }
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.sc === sc)); buildList(); go(0); }
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => setScene(b.dataset.sc)));
+document.getElementById("bFirst").addEventListener("click", () => go(0));
+document.getElementById("bPrev").addEventListener("click", () => go(idx - 1));
+document.getElementById("bNext").addEventListener("click", () => go(idx + 1));
+document.getElementById("bPlay").addEventListener("click", () => { playing = !playing; render(); if (playing) go(idx); });
+document.addEventListener("keydown", e => { if (e.key === "ArrowRight") go(idx + 1); else if (e.key === "ArrowLeft") go(idx - 1);
+  else if (e.key === " ") { e.preventDefault(); document.getElementById("bPlay").click(); } });
+setScene("A");
+</script>
+</body></html>
