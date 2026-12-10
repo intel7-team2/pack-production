@@ -24,8 +24,8 @@
     "v1": {
       "index": 0,
       "device_path": "\\\\?\\usb#v1_top",
-      "width": 640,
-      "height": 480,
+      "width": 1280,
+      "height": 720,
       "fps": 30,
       "fourcc": "MJPG",
       "auto_exposure": 0.25,
@@ -47,7 +47,7 @@
   "v1": {
     "model_path": "models/v1_cell_polarity_best.pt",
     "conf_thresh": 0.85,
-    "expected_cw": ["pos", "neg", "pos", "neg"]
+    "expected_cw": ["neg", "pos", "neg", "pos"]
   },
   "v2": {
     "calib_path": "configs/v2_roi_calib.json",

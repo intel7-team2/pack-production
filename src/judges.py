@@ -23,7 +23,7 @@ NG_SYSTEM_ERR = 999
 NG_LABELS: dict[int, str] = {
     NG_OK: "OK (PASS)",
     NG_V1_CELL_COUNT: "CELL_COUNT (!= 4)",
-    NG_V1_POLARITY_MISMATCH: "POLARITY_MISMATCH (CW [A+,B-,C+,D-])",
+    NG_V1_POLARITY_MISMATCH: "POLARITY_MISMATCH (CW mismatch)",
     NG_V1_LOW_CONF: "LOW_CONFIDENCE (< thresh)",
     NG_V2_LID_MISSING: "LID_MISSING (mid_roi)",
     NG_V2_LID_LIFTED: "LID_LIFTED (top_roi)",
@@ -103,7 +103,7 @@ def flush_and_capture(cap: Any, flush_count: int = 5) -> np.ndarray:
 class Vision1Judge:
     """Vision 1 judge: 4-cell count + confidence + clockwise [A, B, C, D] check."""
 
-    def __init__(self, model: Any, conf_thresh: float = 0.85, expected_cw=("pos", "neg", "pos", "neg")):
+    def __init__(self, model: Any, conf_thresh: float = 0.85, expected_cw=("neg", "pos", "neg", "pos")):
         self.model = model
         self.conf_thresh = float(conf_thresh)
         self.expected_cw = tuple(expected_cw)

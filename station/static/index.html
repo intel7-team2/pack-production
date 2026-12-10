@@ -225,12 +225,12 @@
       </div>
     </div>
     <nav class="rail-nav">
-      <button class="nav-btn active" data-tab="overview"><span class="nav-num">01</span>개요 · 환경 진단</button>
-      <button class="nav-btn" data-tab="dataset"><span class="nav-num">02</span>V1 데이터셋 관리</button>
-      <button class="nav-btn" data-tab="train"><span class="nav-num">03</span>V1 YOLOv8n 학습</button>
-      <button class="nav-btn" data-tab="test"><span class="nav-num">04</span>V1 / V2 사진 판정 테스트</button>
-      <button class="nav-btn" data-tab="calib"><span class="nav-num">05</span>V2 3-ROI 캘리브레이터</button>
-      <button class="nav-btn" data-tab="plc"><span class="nav-num">06</span>설정 · PLC 브리지 · NG 로그</button>
+      <button class="nav-btn active" data-tab="overview"><span class="nav-num">01</span>홈 · PC 상태 확인</button>
+      <button class="nav-btn" data-tab="dataset"><span class="nav-num">02</span>사진 올리기 · 박스 그리기</button>
+      <button class="nav-btn" data-tab="train"><span class="nav-num">03</span>AI 모델 학습시키기</button>
+      <button class="nav-btn" data-tab="test"><span class="nav-num">04</span>사진 판정 테스트</button>
+      <button class="nav-btn" data-tab="calib"><span class="nav-num">05</span>V2 뚜껑 영역 잡기</button>
+      <button class="nav-btn" data-tab="plc"><span class="nav-num">06</span>카메라 · PLC · 불량 로그</button>
     </nav>
     <div class="rail-foot">
       <button class="keycap keycap-accent" style="width:100%;" onclick="refreshHealth()">전체 상태 새로고침</button>
@@ -250,8 +250,35 @@
           <span class="badge b-ok" id="healthVenvBadge">환경 점검 중...</span>
         </div>
 
+        <div class="card" style="border-left:5px solid var(--accent);">
+          <span class="engraved">[QUICK START · 따라하기]</span>
+          <h3>실물 사진 가져왔을 때 딱 4단계 순서</h3>
+          <div class="grid-4" style="margin:10px 0 0;">
+            <button class="keycap" style="flex-direction:column;align-items:flex-start;padding:10px 12px;" onclick="goTab('dataset')">
+              <span class="mono" style="font-size:10px;color:var(--accent);">STEP 1</span>
+              <strong>사진 올리기 · 박스 그리기</strong>
+              <span style="font-size:11px;color:var(--ink-1);font-weight:500;">셀 4개에 pos/neg/empty 표시</span>
+            </button>
+            <button class="keycap" style="flex-direction:column;align-items:flex-start;padding:10px 12px;" onclick="goTab('train')">
+              <span class="mono" style="font-size:10px;color:var(--accent);">STEP 2</span>
+              <strong>AI 모델 학습시키기</strong>
+              <span style="font-size:11px;color:var(--ink-1);font-weight:500;">버튼 1번으로 모델 파일 생성</span>
+            </button>
+            <button class="keycap" style="flex-direction:column;align-items:flex-start;padding:10px 12px;" onclick="goTab('calib')">
+              <span class="mono" style="font-size:10px;color:var(--accent);">STEP 3</span>
+              <strong>V2 뚜껑 영역 잡기</strong>
+              <span style="font-size:11px;color:var(--ink-1);font-weight:500;">측면 사진에 박스 3개 지정</span>
+            </button>
+            <button class="keycap" style="flex-direction:column;align-items:flex-start;padding:10px 12px;" onclick="goTab('test')">
+              <span class="mono" style="font-size:10px;color:var(--accent);">STEP 4</span>
+              <strong>사진 판정 테스트</strong>
+              <span style="font-size:11px;color:var(--ink-1);font-weight:500;">PASS / NG 잘 잡는지 확인</span>
+            </button>
+          </div>
+        </div>
+
         <div class="caution">
-          <strong>[실물 도착 전/후 동작 안내]</strong> 아직 실물 사진과 <code>.venv</code> 설치 전이라도 <strong>V2 OpenCV 3-ROI 판정/캘리브레이터</strong>와 <strong>데이터셋 점검기</strong>는 바로 동작합니다. 실물 학습/추론 전에 프로젝트 루트에서 <code>.\setup.ps1</code>을 1회 실행해 GTX 1050(<code>sm_61</code>) 호환 CUDA PyTorch와 <code>yolov8n.pt</code>를 준비하세요.
+          <strong>[PC 환경 요약]</strong> V2(측면 뚜껑 검사)는 AI 학습 없이 바로 작동하며, V1(상단 셀 극성)은 <code>STEP 1 → STEP 2</code>로 학습하면 모델이 만들어집니다.
         </div>
 
         <div class="grid-4" id="healthCards">
@@ -285,63 +312,66 @@
       <section class="tab-panel" id="tab-dataset">
         <div class="panel-head">
           <div>
-            <span class="engraved">[ STATION 02 ] V1 DATASET MANAGER &amp; BUILT-IN LABELER</span>
-            <h2>02. V1 사진 올리기 &amp; 내장 마우스 라벨러</h2>
+            <span class="engraved">[ STEP 1 ] 사진 올리기 &amp; 셀 4개 위치 표시하기</span>
+            <h2>02. 사진 올리기 · 마우스 박스 그리기</h2>
           </div>
           <div style="display:flex;gap:8px;">
-            <button class="keycap keycap-sm" onclick="syncYaml()">경로 자동 맞춤 (data.yaml)</button>
-            <button class="keycap keycap-accent keycap-sm" onclick="loadAudit()">데이터셋 재점검</button>
+            <button class="keycap keycap-sm" onclick="syncYaml()">경로 자동 맞춤</button>
+            <button class="keycap keycap-accent keycap-sm" onclick="loadAudit()">상태 재확인</button>
           </div>
+        </div>
+
+        <div class="caution">
+          <strong>사용 방법:</strong> ① 아래 왼쪽에서 사진 여러 장을 한꺼번에 올립니다 (<code>학습용 train</code> = AI가 공부할 사진, <code>시험용 val</code> = 따로 찍은 채점용 사진) → ② 아래 검은 화면에서 마우스로 셀 4개에 네모를 그리고 <strong><code>저장 &amp; 다음 [S]</code></strong>를 누릅니다 → ③ 다 끝나면 왼쪽 메뉴 <strong><code>03. AI 모델 학습시키기</code></strong>로 이동하세요!
         </div>
 
         <div class="grid-2">
           <div class="card">
-            <span class="engraved">[STEP 1 · 사진 업로드]</span>
-            <h3>실물 사진 한 번에 올리기 (또는 Roboflow ZIP)</h3>
-            <div class="field-row">
-              <div class="field">
-                <label>어디에 넣을까요?</label>
-                <select id="batchSplit">
-                  <option value="train">학습용 train (목표 150장)</option>
-                  <option value="val">시험용 val (별도 촬영 · 목표 40장)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label>사진 여러 장 선택 (.jpg / .png)</label>
-                <input type="file" id="batchImgInput" multiple accept="image/*" />
-              </div>
+            <span class="engraved">[1-1 · 사진 올리기]</span>
+            <h3>카메라로 찍은 사진 올리기</h3>
+            <div class="field" style="margin-bottom:8px;">
+              <label>용도 선택</label>
+              <select id="batchSplit">
+                <option value="train">공부용 사진 train (권장 150장)</option>
+                <option value="val">채점용 사진 val (따로 찍은 40장)</option>
+              </select>
             </div>
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-              <button class="keycap keycap-accent keycap-sm" onclick="uploadBatchImages()">선택한 사진 모두 올리기</button>
-              <span class="mono" id="batchUploadMsg" style="font-size:11.5px;color:var(--ink-1);"></span>
+            <div class="dropzone" id="batchDropZone" style="margin-bottom:8px;" onclick="document.getElementById('batchImgInput').click()">
+              <strong>여기에 사진 뭉탱이를 드래그해서 놓으세요 (또는 클릭)</strong>
+              <p style="margin:4px 0 0;font-size:11.5px;"><code>.jpg</code> / <code>.png</code> 파일 수십~수백 장 한 번에 드롭하면 바로 올라갑니다</p>
+              <input type="file" id="batchImgInput" multiple accept="image/*" style="display:none" />
             </div>
+            <div class="mono" id="batchUploadMsg" style="font-size:11.5px;color:var(--ink-1);margin-bottom:8px;min-height:16px;"></div>
 
-            <div style="border-top:1px solid var(--hairline);padding-top:10px;">
-              <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;margin-bottom:6px;color:var(--ink-1);">
-                <input type="checkbox" id="zipClearChk" /> Roboflow ZIP 업로드 시 기존 사진 비우고 덮어쓰기
-              </label>
-              <div class="dropzone" id="zipDropZone" style="padding:11px;" onclick="document.getElementById('zipInput').click()">
-                <strong style="font-size:12px;">(선택) Roboflow YOLOv8 .zip 파일 드래그/클릭</strong>
-                <p style="margin:2px 0 0;font-size:11px;">Roboflow에서 이미 라벨링했으면 ZIP만 넣으세요 (<code>Augmentation=0</code> 권장)</p>
-                <input type="file" id="zipInput" accept=".zip" style="display:none" />
+            <details style="border-top:1px solid var(--hairline);padding-top:8px;font-size:12px;">
+              <summary style="cursor:pointer;font-weight:700;color:var(--ink-1);">이미 Roboflow에서 작업한 .zip 파일이 있나요? (클릭)</summary>
+              <div style="margin-top:8px;">
+                <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;margin-bottom:6px;color:var(--ink-1);">
+                  <input type="checkbox" id="zipClearChk" /> 기존 사진 다 지우고 이 ZIP으로 덮어쓰기
+                </label>
+                <div class="dropzone" id="zipDropZone" style="padding:11px;" onclick="document.getElementById('zipInput').click()">
+                  <strong style="font-size:12px;">Roboflow YOLOv8 .zip 파일 드래그 또는 클릭</strong>
+                  <p style="margin:2px 0 0;font-size:11px;">내보낼 때 Augmentation=0(원본) 권장</p>
+                  <input type="file" id="zipInput" accept=".zip" style="display:none" />
+                </div>
+                <div id="zipImportMsg" style="margin-top:6px;font-size:12px;"></div>
               </div>
-              <div id="zipImportMsg" style="margin-top:6px;font-size:12px;"></div>
-            </div>
+            </details>
           </div>
 
           <div class="card">
-            <span class="engraved">[DATASET STATUS &amp; AUDIT]</span>
-            <h3>현재 수량 및 자동 진단</h3>
+            <span class="engraved">[1-2 · 준비 현황]</span>
+            <h3>올린 사진 개수 &amp; 이상 여부</h3>
             <div style="margin-bottom:10px;">
               <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;">
-                <span>학습용 (train)</span><span id="dsTrainTxt">0 / 150</span>
+                <span>공부용 (train)</span><span id="dsTrainTxt">0 / 150</span>
               </div>
               <div class="meter-bar"><div class="meter-fill" id="dsTrainBar" style="width:0%"></div></div>
               <p id="dsTrainCls" style="margin-top:4px;font-size:11.5px;"></p>
             </div>
             <div style="margin-bottom:10px;">
               <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;">
-                <span>시험용 (val)</span><span id="dsValTxt">0 / 40</span>
+                <span>채점용 (val)</span><span id="dsValTxt">0 / 40</span>
               </div>
               <div class="meter-bar"><div class="meter-fill" id="dsValBar" style="width:0%;background:var(--ok)"></div></div>
               <p id="dsValCls" style="margin-top:4px;font-size:11.5px;"></p>
@@ -353,12 +383,12 @@
         <!-- BUILT-IN MOUSE YOLO LABELER -->
         <div class="oled-box">
           <div class="oled-bar">
-            <div class="oled-title"><span class="led led-ok"></span><span>STEP 2 · 내장 마우스 라벨러 (Roboflow 없이 바로 박스 그리기)</span></div>
+            <div class="oled-title"><span class="led led-ok"></span><span>1-3 · 마우스로 셀 4개 네모 박스 그리기</span></div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <button class="keycap keycap-oled keycap-xs active" id="lblSplitTrain" onclick="switchLabelerSplit('train')">Train</button>
-              <button class="keycap keycap-oled keycap-xs" id="lblSplitVal" onclick="switchLabelerSplit('val')">Val</button>
+              <button class="keycap keycap-oled keycap-xs active" id="lblSplitTrain" onclick="switchLabelerSplit('train')">공부용(Train)</button>
+              <button class="keycap keycap-oled keycap-xs" id="lblSplitVal" onclick="switchLabelerSplit('val')">채점용(Val)</button>
               <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;margin-left:6px;cursor:pointer;">
-                <input type="checkbox" id="lblUnlabelledOnly" onchange="applyLabelerFilter()" /> 미라벨만
+                <input type="checkbox" id="lblUnlabelledOnly" onchange="applyLabelerFilter()" /> 안 그린 사진만
               </label>
               <button class="keycap keycap-oled keycap-xs" onclick="moveLabeler(-1)">◀ 이전</button>
               <span class="mono" id="lblPosTxt" style="font-size:11px;min-width:95px;text-align:center;">0 / 0</span>
@@ -426,30 +456,38 @@
       <section class="tab-panel" id="tab-train">
         <div class="panel-head">
           <div>
-            <span class="engraved">[ STATION 03 ] YOLOv8n CUDA FINE-TUNING</span>
-            <h2>03. V1 모델 파인튜닝 (Flip 영구 비활성화)</h2>
+            <span class="engraved">[ STEP 2 ] AI 모델 학습시키기 (YOLOv8n)</span>
+            <h2>03. AI 모델 학습시키기</h2>
           </div>
-          <span class="badge b-ok">LOCKED: fliplr=0.0 · flipud=0.0</span>
+          <span class="badge b-ok">좌우/상하 반전 자동 차단됨 (안전)</span>
         </div>
 
         <div class="card">
-          <div class="field-row">
-            <div class="field"><label>Epochs</label><input type="number" id="trEpochs" value="80" /></div>
-            <div class="field"><label>Image Size</label><input type="number" id="trImgsz" value="640" /></div>
-            <div class="field"><label>Batch (0=VRAM 자동)</label><input type="number" id="trBatch" value="0" /></div>
-            <div class="field"><label>Patience</label><input type="number" id="trPatience" value="20" /></div>
-            <div class="field"><label>hsv_v</label><input type="number" step="0.05" id="trHsv" value="0.25" /></div>
-            <div class="field"><label>degrees</label><input type="number" step="1" id="trDeg" value="5" /></div>
-          </div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-            <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
-              <input type="checkbox" id="trAllowCpu" /> CUDA 미감지 시 CPU 테스트 학습 허용 (<code>--allow-cpu</code>)
-            </label>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0 0 4px;">버튼만 누르면 GTX 1050 GPU에 맞춰 자동 학습합니다</h3>
+              <p style="margin:0;">학습이 끝나면 <code>models/v1_cell_polarity_best.pt</code> 모델 파일이 자동 생성됩니다. (기본 설정 그대로 시작하시면 됩니다)</p>
+            </div>
             <div style="display:flex;gap:8px;">
-              <button class="keycap keycap-accent" id="btnTrainStart" onclick="startTraining()">학습 시작</button>
-              <button class="keycap" id="btnTrainStop" onclick="stopTraining()">학습 중지</button>
+              <button class="keycap keycap-accent" id="btnTrainStart" onclick="startTraining()">AI 학습 시작</button>
+              <button class="keycap" id="btnTrainStop" onclick="stopTraining()">중지</button>
             </div>
           </div>
+
+          <details style="border-top:1px solid var(--hairline);padding-top:8px;">
+            <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--ink-1);">고급 학습 설정 열기 (기본값 그대로 쓰면 됩니다)</summary>
+            <div class="field-row" style="margin-top:10px;">
+              <div class="field"><label>반복 횟수 (Epochs)</label><input type="number" id="trEpochs" value="80" /></div>
+              <div class="field"><label>입력 크기 (imgsz)</label><input type="number" id="trImgsz" value="640" /></div>
+              <div class="field"><label>배치 (0=자동)</label><input type="number" id="trBatch" value="0" /></div>
+              <div class="field"><label>조기종료 (Patience)</label><input type="number" id="trPatience" value="20" /></div>
+              <div class="field"><label>밝기 변화 (hsv_v)</label><input type="number" step="0.05" id="trHsv" value="0.25" /></div>
+              <div class="field"><label>기울기 (degrees)</label><input type="number" step="1" id="trDeg" value="5" /></div>
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+              <input type="checkbox" id="trAllowCpu" /> GPU 없을 때 CPU로 테스트 학습 허용 (<code>--allow-cpu</code>)
+            </label>
+          </details>
         </div>
 
         <div class="oled-box">
@@ -487,7 +525,7 @@
               <!-- V1 Pane -->
               <div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                  <strong class="mono" style="color:var(--ok);">V1 · 상단 90° YOLOv8n ([A+,B-,C+,D-])</strong>
+                  <strong class="mono" style="color:var(--ok);">V1 · 상단 90° YOLOv8n (CW [A−,B+,C−,D+])</strong>
                 </div>
                 <div class="field-row">
                   <div class="field"><label>샘플 선택</label><select id="t1Sample"></select></div>
@@ -696,17 +734,18 @@ function fileToBase64(file) {
 }
 
 // Navigation tabs
+function goTab(tab) {
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+  if (tab === 'dataset') { loadAudit(); loadGallery(lblSplit); loadLabelerSplit(lblSplit); }
+  if (tab === 'train') { pollTrainStatus(); }
+  if (tab === 'test') { loadSamples(); }
+  if (tab === 'calib') { initCalibTab(); }
+  if (tab === 'plc') { loadConfig(); pollBridgeStatus(); loadNgLogs(); }
+}
+
 document.querySelectorAll('.nav-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const tab = btn.dataset.tab;
-    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
-    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
-    if (tab === 'dataset') { loadAudit(); loadGallery(lblSplit); loadLabelerSplit(lblSplit); }
-    if (tab === 'train') { pollTrainStatus(); }
-    if (tab === 'test') { loadSamples(); }
-    if (tab === 'calib') { initCalibTab(); }
-    if (tab === 'plc') { loadConfig(); pollBridgeStatus(); loadNgLogs(); }
-  });
+  btn.addEventListener('click', () => goTab(btn.dataset.tab));
 });
 
 async function refreshHealth() {
@@ -795,30 +834,53 @@ zdz.addEventListener('dragover', e => { e.preventDefault(); zdz.classList.add('d
 zdz.addEventListener('dragleave', () => zdz.classList.remove('drag'));
 zdz.addEventListener('drop', e => { e.preventDefault(); zdz.classList.remove('drag'); handleZipFile(e.dataTransfer.files[0]); });
 
-async function uploadBatchImages() {
+async function uploadBatchImages(fileList = null) {
   const input = document.getElementById('batchImgInput');
-  const files = Array.from(input.files || []);
-  if (!files.length) return showToast('사진 파일을 1장 이상 선택하세요.');
+  const rawFiles = Array.from(fileList || input.files || []);
+  const files = rawFiles.filter(f => /\.(jpe?g|png|bmp|webp)$/i.test(f.name) || (f.type && f.type.startsWith('image/')));
+  if (!files.length) return showToast('이미지 파일(.jpg/.png)을 1장 이상 선택하거나 드래그하세요.');
   const split = document.getElementById('batchSplit').value;
   const msg = document.getElementById('batchUploadMsg');
   let okCnt = 0;
+  let failCnt = 0;
   for (let i = 0; i < files.length; i++) {
     msg.textContent = `업로드 중 (${i + 1}/${files.length})...`;
-    const b64 = await fileToBase64(files[i]);
-    await api('/api/dataset/upload', {
-      method: 'POST',
-      body: JSON.stringify({ split, filename: files[i].name, image_b64: b64 }),
-    });
-    okCnt++;
+    try {
+      const b64 = await fileToBase64(files[i]);
+      await api('/api/dataset/upload', {
+        method: 'POST',
+        body: JSON.stringify({ split, filename: files[i].name, image_b64: b64 }),
+      });
+      okCnt++;
+    } catch (err) {
+      failCnt++;
+    }
   }
-  msg.textContent = `${okCnt}장 업로드 완료!`;
+  msg.textContent = failCnt ? `${okCnt}장 업로드 완료 (${failCnt}건 실패)` : `${okCnt}장 업로드 완료!`;
   input.value = '';
   showToast(`${split}에 ${okCnt}장 업로드 완료`);
+  lblSplit = split;
+  document.getElementById('lblSplitTrain').classList.toggle('active', split === 'train');
+  document.getElementById('lblSplitVal').classList.toggle('active', split === 'val');
   await loadAudit();
   await loadGallery(split);
   await loadLabelerSplit(split);
   refreshHealth();
 }
+
+document.getElementById('batchImgInput').addEventListener('change', e => {
+  if (e.target.files && e.target.files.length) uploadBatchImages(e.target.files);
+});
+const bdz = document.getElementById('batchDropZone');
+bdz.addEventListener('dragover', e => { e.preventDefault(); bdz.classList.add('drag'); });
+bdz.addEventListener('dragleave', () => bdz.classList.remove('drag'));
+bdz.addEventListener('drop', e => {
+  e.preventDefault();
+  bdz.classList.remove('drag');
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+    uploadBatchImages(e.dataTransfer.files);
+  }
+});
 
 async function loadGallery(split, btnEl) {
   if (btnEl) {

@@ -40,6 +40,14 @@ def test_v1_clockwise_pass() -> None:
     assert dbg["cw"] == ["pos", "neg", "pos", "neg"]
 
 
+def test_v1_clockwise_standard_neg_pos_pass() -> None:
+    judge = Vision1Judge(model=None, conf_thresh=0.85)  # default: [neg, pos, neg, pos]
+    dets = [_det(100, 100, "neg"), _det(300, 100, "pos"), _det(300, 300, "neg"), _det(100, 300, "pos")]
+    res, ng, dbg = judge.evaluate(dets)
+    assert (res, ng) == (RES_PASS, NG_OK)
+    assert dbg["cw"] == ["neg", "pos", "neg", "pos"]
+
+
 def test_v1_rejects_row_major_trap() -> None:
     """Row-major [A,B,D,C] = [pos,neg,pos,neg] has CW [pos,neg,neg,pos] -> MUST be NG 102."""
     judge = Vision1Judge(model=None, conf_thresh=0.85, expected_cw=("pos", "neg", "pos", "neg"))
