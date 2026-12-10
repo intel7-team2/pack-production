@@ -402,14 +402,67 @@ class ConfigTest(unittest.TestCase):
             cfg = tomllib.load(f)
         with tempfile.TemporaryDirectory() as tmp:
             cfg["collector"]["outbox_path"] = f"{tmp}/o.sqlite3"
-            cfg["live"]["enabled"] = False
+            cfg["live"]["port"] = 0  # any free port: never collide with a bridge running on 8770
             b = Bridge(cfg, driver_factory=lambda pc: MemoryDriver())
+            self.addCleanup(b.live.server.server_close)
             self.assertEqual(list(b.line.plcs), ["entry", "r1", "v1", "r2", "vt", "main"])
             self.assertEqual(len(b.tracker.zones), 7)
+            ov = b.live.overview()  # what the page polls; built without starting the server
+            self.assertIn("r1.robot_busy", ov["values"])
+            self.assertEqual(ov["units"]["vt.voltage"], "0.01 V")
+            self.assertEqual(len(ov["diagram"]["segment"]), 7)
             on = {r.name for r in b.collector.rules if r.enabled}
             self.assertIn("pack.lidded", on)
             self.assertNotIn("pack.cell_placed", on)  # .150 handshake not in the ladder yet
             b.collector.outbox.db.close()
+
+    def test_diagram_names_are_checked(self):
+        from bridge.live import check_diagram
+        with open(CONFIG, "rb") as f:
+            cfg = tomllib.load(f)
+        line = Line(cfg, lambda pc: MemoryDriver())
+        d = check_diagram(cfg["diagram"], line, cfg["tracker"])  # shipped config is clean
+        self.assertEqual(len(d["segment"]), 7)
+        cfg["diagram"]["segment"][1]["station"]["busy"] = "r1.robot_bsy"
+        cfg["diagram"]["segment"][2]["zones"][0]["name"] = "nope"
+        with self.assertRaises(ValueError) as e:
+            check_diagram(cfg["diagram"], line, cfg["tracker"])
+        self.assertIn("r1.robot_bsy", str(e.exception))
+        self.assertIn("nope", str(e.exception))
+
+    def test_station_watch_keeps_a_one_scan_done_and_its_result(self):
+        from bridge.live import StationWatch
+        cfg = small_cfg()
+        ml = MemLine(cfg)
+        diagram = {"segment": [{"key": "a", "plc": "a", "station": {
+            "kind": "robot", "busy": "a.in", "done": "a.done", "result": "a.res"}},
+            {"key": "b", "plc": "b", "station": {"kind": "camera", "done": "b.vdone", "result": "b.ok"}}]}
+        w = StationWatch(diagram, ml.line)
+        w.observe(ml.scan())
+        ml.poke("a.M403", 1)            # DONE for one scan, result not written yet in that scan
+        ml.poke("b.M461", 1)
+        ml.poke("b.M121", 1)
+        w.observe(ml.scan())
+        ml.poke("a.M403", 0)
+        ml.poke("a.D401", 2)
+        ml.poke("b.M461", 0)
+        w.observe(ml.scan())
+        ml.poke("b.M121", 0)            # pass bit drops at rest; the latched value must stay 1
+        w.observe(ml.scan())
+        st = w.status()
+        self.assertEqual(st["a"]["result"], 2)
+        self.assertLess(st["a"]["done_ago_s"], 1.0)
+        self.assertEqual((st["b"]["result"], st["b"]["result_bit"]), (1, True))
+        self.assertFalse(st["a"]["result_bit"])
+
+    def test_diagram_rejects_bad_kind_and_duplicate_keys(self):
+        from bridge.live import check_diagram
+        ml = MemLine(small_cfg())
+        seg = {"key": "a", "plc": "a", "station": {"kind": "robt"}}
+        with self.assertRaises(ValueError) as e:
+            check_diagram({"segment": [seg, dict(seg)]}, ml.line, {})
+        self.assertIn("robt", str(e.exception))
+        self.assertIn("used twice", str(e.exception))
 
 
 class FakeLineTest(unittest.TestCase):

@@ -627,6 +627,91 @@ plc = "vt"
 station = "PACK-VT"
 bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" } }
 
+# ---- 라인 그림 (화면 맨 위) -------------------------------------------------------------------
+# 12/10 스케치 기준 개략도. 축척 아님. 구간은 PLC 단위로 나눴다 (컨베이어 실제 개수·길이와 다를 수 있음).
+# 번지가 아니라 위 [[tag]] 이름(<plc>.<tag>)만 쓴다. 없는 이름이면 브리지가 시작하지 않는다.
+#   width   구간 너비 (상대값)
+#   at      구간 안 위치 0~1 (왼쪽 → 오른쪽)
+#   station kind: robot (busy·done·error·result) / camera (busy = 촬영, done, result) / meter (busy = 실린더, done, value)
+#   result  결과 워드·비트, result_map 으로 글자·색 (NG가 들어간 글자는 빨강)
+#   zones   팔레트 추적 구역 ([tracker]) 을 그 위치에 그림
+
+[[diagram.segment]]
+key = "entry"
+label = "입구"
+plc = "entry"
+width = 0.9
+conveyor = "entry.conveyor"
+hmi = "R0"
+sensors = [{ tag = "entry.start", at = 0.35 }]
+
+[[diagram.segment]]
+key = "r1"
+label = "R1 셀 삽입"
+plc = "r1"
+width = 1.4
+conveyor = "r1.conveyor"
+hmi = "R1"
+sensors = [{ tag = "r1.housing", at = 0.55 }]
+stoppers = [{ tag = "r1.stopper", at = 0.66 }]
+zones = [{ name = "r1", at = 0.55 }]
+fixtures = [{ label = "셀 +", at = 0.25 }, { label = "셀 −", at = 0.85 }]
+station = { kind = "robot", label = "R1", at = 0.55, busy = "r1.robot_busy", done = "r1.robot_done", error = "r1.robot_error", result = "r1.result", result_map = { 1 = "완료", 2 = "NG" } }
+
+[[diagram.segment]]
+key = "v1"
+label = "비전 1"
+plc = "v1"
+width = 1.1
+conveyor = "v1.conveyor"
+sensors = [{ tag = "v1.arrive", at = 0.72 }]
+stoppers = [{ tag = "v1.stopper", at = 0.84 }]
+zones = [{ name = "v1", at = 0.72 }]
+station = { kind = "camera", label = "비전1", at = 0.72, busy = "v1.trigger", done = "v1.done", result = "v1.pass", result_map = { 1 = "PASS", 0 = "NG" } }
+
+[[diagram.segment]]
+key = "r2"
+label = "R2 뚜껑"
+plc = "r2"
+width = 1.2
+conveyor = "r2.conveyor"
+hmi = "R2"
+sensors = [{ tag = "r2.front", at = 0.5 }]
+zones = [{ name = "r2", at = 0.5 }]
+station = { kind = "robot", label = "R2", at = 0.5, busy = "r2.robot_busy", done = "r2.robot_done", result = "r2.result", result_map = { 1 = "덮음", 2 = "NG" } }
+
+[[diagram.segment]]
+key = "v2"
+label = "비전 2"
+plc = "r2"
+width = 1.0
+conveyor = "r2.conveyor"
+sensors = [{ tag = "r2.rear", at = 0.6 }]
+zones = [{ name = "v2", at = 0.6 }]
+station = { kind = "camera", label = "비전2", at = 0.6, busy = "r2.v2_trigger", done = "r2.v2_done", result = "r2.v2_result" }
+
+[[diagram.segment]]
+key = "vt"
+label = "전압 검사"
+plc = "vt"
+width = 1.3
+conveyor = "vt.conveyor"
+sensors = [{ tag = "vt.rear", at = 0.55 }, { tag = "vt.end_stop", at = 0.94 }]
+zones = [{ name = "vt", at = 0.55 }]
+station = { kind = "meter", label = "전압", at = 0.55, busy = "vt.cylinder", done = "vt.measured", value = "vt.voltage" }
+
+[[diagram.segment]]
+key = "main"
+label = "R3 분류 · 배출"
+plc = "main"
+width = 1.4
+conveyor = "main.conveyor"
+hmi = "R3"
+sensors = [{ tag = "main.front", at = 0.35 }, { tag = "main.exit", at = 0.9 }]
+zones = [{ name = "r3", at = 0.35 }, { name = "out", at = 0.9 }]
+station = { kind = "robot", label = "R3", at = 0.35, busy = "main.robot_busy", done = "main.robot_done", result = "main.r3_result", result_map = { 1 = "OK", 2 = "NG" } }
+counters = [{ tag = "main.rack_count", label = "랙", at = 0.9 }]
+
 # ---- 라인 화면 · API ------------------------------------------------------------------------
 [live]
 host = "127.0.0.1"         # 라인 LAN에 열려면 "0.0.0.0"

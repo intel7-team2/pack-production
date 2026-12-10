@@ -51,6 +51,44 @@ button { font:inherit; font-size:12px; padding:3px 10px; border-radius:6px; bord
 button:hover { border-color:var(--mute); background:var(--bg); }
 .head-r { margin-left:auto; display:flex; align-items:center; gap:10px; }
 .scroll { overflow-x:auto; border-radius:10px; }
+/* line diagram */
+main > section { min-width:0; }
+.dia { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow-x:auto; }
+.dia svg { display:block; width:100%; min-width:1000px; height:auto; aspect-ratio:1200/250; }
+.dia text { fill:var(--ink); font-size:12px; }
+.dia .small { font-size:10.5px; fill:var(--mute); }
+.dia .seg { cursor:pointer; }
+.dia .seg .bg { fill:transparent; stroke:none; }
+.dia .seg:hover .bg { fill:var(--bg); }
+.dia .seg.off { opacity:.35; }
+.dia .belt { fill:var(--bg); stroke:var(--mute); stroke-width:1; }
+.dia .flow { stroke:var(--line); stroke-width:2; stroke-dasharray:6 8; fill:none; }
+.dia .flow.on { stroke:var(--ok); animation:belt 0.6s linear infinite; }
+@keyframes belt { to { stroke-dashoffset:-14; } }
+.dia .sensor { fill:var(--card); stroke:var(--mute); }
+.dia .sensor.on { fill:var(--ok); stroke:var(--ok); }
+.dia .stop { fill:var(--card); stroke:var(--mute); }
+.dia .stop.on { fill:var(--ink); stroke:var(--ink); }
+.dia .st { fill:var(--card); stroke:var(--mute); stroke-width:1.5; }
+.dia .st.busy { fill:var(--warn-bg); stroke:var(--warn); }
+.dia .st.done { fill:var(--ok-bg); stroke:var(--ok); }
+.dia .st.err { fill:var(--bad-bg); stroke:var(--bad); }
+.dia .state.err { fill:var(--bad); font-weight:600; }
+.dia .cone { fill:var(--line); opacity:.5; }
+.dia .cone.busy { fill:var(--warn); opacity:.35; }
+.dia .probe { stroke:var(--mute); stroke-width:3; }
+.dia .probe.busy { stroke:var(--warn); }
+.dia .res { font-size:11px; font-weight:600; }
+.dia .res.ok { fill:var(--ok); } .dia .res.ng { fill:var(--bad); } .dia .res.na { fill:var(--mute); }
+.dia .fix, .dia .hmi { fill:none; stroke:var(--mute); stroke-dasharray:3 3; }
+.dia .hmi { stroke-dasharray:none; fill:var(--acc-bg); stroke:var(--acc); }
+.dia .pal rect { fill:var(--acc-bg); stroke:var(--acc); }
+.dia .pal text { fill:var(--acc); font-weight:600; font-size:11px; }
+.dia .pal { transition: transform .6s ease; }
+.dia .pal.gone rect { stroke-dasharray:3 2; fill:var(--card); }
+.legend { display:flex; flex-wrap:wrap; gap:4px 14px; color:var(--mute); font-size:12px; margin-top:6px; }
+.card.flash { outline:2px solid var(--acc); }
+@media (prefers-reduced-motion: reduce) { .dia .flow.on { animation:none; } .dia .pal { transition:none; } }
 @media (max-width: 760px) {
   .plcs { grid-template-columns: 1fr; }
   .track { grid-template-columns: repeat(2, 1fr); }
@@ -68,6 +106,10 @@ button:hover { border-color:var(--mute); background:var(--bg); }
   <div class="head-r"><span id="clock" class="mono mute"></span></div>
 </header>
 <main>
+  <section id="dsec"><h2>라인</h2>
+    <div class="dia"><svg id="dia" viewBox="0 0 1200 250" role="img" aria-label="라인 그림"></svg></div>
+    <div class="legend"><span>● 센서 켜짐</span><span>▮ 스토퍼 ON</span><span>노랑 = 동작 중 (BUSY · 촬영 · 측정)</span><span>초록 = 완료</span><span>#n = 팔레트 (점선 = 배출됨)</span></div>
+  </section>
   <section><h2>PLC</h2><div id="plcs" class="plcs"></div></section>
   <section>
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
@@ -97,6 +139,7 @@ function fmt(tag) {
   return esc(v);
 }
 function render(d) {
+  updateDiagram(d);
   $("mode").hidden = !d.fake;
   const up = d.plcs.filter(p => p.link === "ONLINE").length;
   const o = $("online");
@@ -104,7 +147,7 @@ function render(d) {
   o.className = "pill " + (up === d.plcs.length ? "on" : up === 0 ? "bad" : "warn");
   $("clock").textContent = hms(new Date(d.now * 1000));
   $("plcs").innerHTML = d.plcs.map(p => `
-    <div class="card">
+    <div class="card${flash.plc === p.name && Date.now() < flash.until ? " flash" : ""}" id="plc-${esc(p.name)}">
       <div class="top"><span class="name">${esc(p.label)}</span><span class="pill ${p.link}">${p.link}</span></div>
       <div class="sub"><span class="mono">${esc(p.address)}</span><span>${p.link === "ONLINE" ? p.scan_ms + " ms" : ""}</span></div>
       ${p.tags.map(tg => `<div class="row" title="${esc(tg.device)} · ${esc(tg.note)}"><span>${esc(tg.label)}</span><span class="val">${fmt(tg)}</span></div>`).join("")}
@@ -133,6 +176,165 @@ function render(d) {
         <td class="mono">${esc(ent(e.entity))}</td><td class="mono hide-sm">${esc(p)}</td>
         <td>${e.sent === 1 ? '<span class="pill on">OK</span>' : e.sent === -1 ? '<span class="pill bad" title="' + esc(e.error) + '">거절</span>' : '<span class="pill warn">대기</span>'}</td></tr>`;
     }).join("");
+  }
+}
+
+// ---- line diagram ---------------------------------------------------------------------
+const NS = "http://www.w3.org/2000/svg";
+const DW = 1200, BELT_Y = 118, BELT_H = 24, ST_Y = 70;
+let dia = null, diaJson = "";  // diagram built from d.diagram; rebuilt only when the config changes
+let flash = {plc: null, until: 0};  // card picked from the diagram; survives the 500 ms redraw  // built once from d.diagram, then only updated
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function tip(e, s) { el("title", {}, e, s); return e; }
+function buildDiagram(d) {
+  const segs = d.diagram.segment || [];
+  const svg = $("dia");
+  svg.textContent = "";
+  const total = segs.reduce((a, s) => a + (s.width || 1), 0);
+  const plcLabel = Object.fromEntries(d.plcs.map(p => [p.name, p]));
+  const parts = { segs: [], items: [], zones: {}, pal: el("g", {}, null) };
+  let x = 8;
+  const span = DW - 16;
+  for (const s of segs) {
+    const w = span * (s.width || 1) / total, x0 = x, x1 = x + w;
+    const X = (at) => x0 + 6 + (w - 12) * at;
+    const g = el("g", {class: "seg"}, svg);
+    g.onclick = () => { const c = $("plc-" + s.plc); if (c) { c.scrollIntoView({behavior: "smooth", block: "center"});
+      flash = {plc: s.plc, until: Date.now() + 1500}; c.classList.add("flash"); } };
+    const p = plcLabel[s.plc] || {};
+    tip(el("rect", {class: "bg", x: x0 + 1, y: 4, width: w - 2, height: 242, rx: 8}, g), `${s.label} · ${p.address || ""} · 누르면 PLC 카드로`);
+    el("text", {x: x0 + 8, y: 22}, g, s.label);
+    const linkT = el("text", {x: x0 + 8, y: 37, class: "small"}, g, s.plc);
+    el("rect", {class: "belt", x: x0 + 4, y: BELT_Y, width: w - 8, height: BELT_H, rx: 4}, g);
+    const flow = el("line", {class: "flow", x1: x0 + 8, x2: x1 - 8, y1: BELT_Y + BELT_H / 2, y2: BELT_Y + BELT_H / 2}, g);
+    if (x0 > 8) el("line", {x1: x0, x2: x0, y1: BELT_Y - 8, y2: BELT_Y + BELT_H + 8, stroke: "var(--line)"}, g);
+    parts.segs.push({s, g, flow, linkT});
+    for (const f of s.fixtures || [])
+      el("text", {x: X(f.at), y: 214, "text-anchor": "middle", class: "small"}, g, f.label),
+      el("rect", {class: "fix", x: X(f.at) - 20, y: 199, width: 40, height: 22, rx: 3}, g);
+    if (s.hmi) {
+      el("rect", {class: "hmi", x: x0 + 8, y: 226, width: 52, height: 16, rx: 3}, g);
+      el("text", {x: x0 + 34, y: 238, "text-anchor": "middle", class: "small"}, g, "HMI " + s.hmi);
+    }
+    for (const se of s.sensors || []) {
+      const c = tip(el("circle", {class: "sensor", cx: X(se.at), cy: BELT_Y + BELT_H + 12, r: 5}, g), se.tag);
+      el("text", {x: X(se.at), y: BELT_Y + BELT_H + 30, "text-anchor": "middle", class: "small"}, g, se.tag.split(".")[1]);
+      parts.items.push({kind: "bit", e: c, tag: se.tag});
+    }
+    for (const sp of s.stoppers || []) {
+      const r = tip(el("rect", {class: "stop", x: X(sp.at) - 3, y: BELT_Y - 6, width: 6, height: BELT_H + 12, rx: 2}, g), sp.tag + " (스토퍼)");
+      parts.items.push({kind: "bit", e: r, tag: sp.tag});
+    }
+    for (const ct of s.counters || []) {
+      const t2 = el("text", {x: X(ct.at), y: 214, "text-anchor": "middle"}, g, "");
+      parts.items.push({kind: "count", e: t2, tag: ct.tag, label: ct.label});
+    }
+    for (const z of s.zones || []) parts.zones[z.name] = X(z.at);
+    const st = s.station;
+    if (st) {
+      const cx = X(st.at), key = s.key;
+      let body, extra = null;
+      if (st.kind === "robot") {
+        body = el("circle", {class: "st", cx, cy: ST_Y, r: 18}, g);
+        el("line", {x1: cx, x2: cx, y1: ST_Y + 18, y2: BELT_Y - 2, stroke: "var(--mute)", "stroke-width": 2}, g);
+      } else if (st.kind === "camera") {
+        extra = el("polygon", {class: "cone", points: `${cx - 8},${ST_Y + 10} ${cx + 8},${ST_Y + 10} ${cx + 22},${BELT_Y} ${cx - 22},${BELT_Y}`}, g);
+        body = el("rect", {class: "st", x: cx - 18, y: ST_Y - 12, width: 36, height: 22, rx: 4}, g);
+      } else {
+        extra = el("line", {class: "probe", x1: cx, x2: cx, y1: ST_Y + 12, y2: ST_Y + 26}, g);
+        body = el("rect", {class: "st", x: cx - 26, y: ST_Y - 16, width: 52, height: 28, rx: 4}, g);
+      }
+      tip(body, [st.busy, st.done, st.result, st.value].filter(Boolean).join(" · "));
+      el("text", {x: cx, y: ST_Y + 4, "text-anchor": "middle"}, g, st.kind === "meter" ? "" : st.label);
+      const valT = st.kind === "meter" ? el("text", {x: cx, y: ST_Y + 3, "text-anchor": "middle"}, g, "") : null;
+      if (st.kind === "meter") el("text", {x: cx, y: ST_Y - 22, "text-anchor": "middle", class: "small"}, g, st.label);
+      const state = el("text", {x: cx + 30, y: ST_Y - 4, class: "small state"}, g, "");
+      const res = el("text", {x: cx + 30, y: ST_Y + 10, class: "res"}, g, "");
+      parts.items.push({kind: "station", st, key, body, extra, state, res, valT});
+    }
+    x = x1;
+  }
+  svg.appendChild(parts.pal);
+  parts.palEls = new Map();
+  return parts;
+}
+// -> {text, cls}: mapped values are green, or red when they say NG; anything unmapped stays grey
+function resultText(st, v, isBit) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "boolean") v = v ? 1 : 0;  // bit results come back as true/false
+  if (v === 0 && !isBit) return null;         // robots clear the result word at cycle start
+  const t = st.result_map ? st.result_map[String(v)] : undefined;
+  if (t === undefined) return {text: String(v), cls: "na"};
+  return {text: t, cls: /NG/.test(t) ? "ng" : "ok"};
+}
+function updateDiagram(d) {
+  if (!d.diagram || !d.diagram.segment) { $("dsec").hidden = true; return; }
+  const j = JSON.stringify(d.diagram);
+  if (j !== diaJson) { dia = buildDiagram(d); diaJson = j; }
+  const V = (n) => n ? (d.values[n] ?? null) : null;
+  const link = Object.fromEntries(d.plcs.map(p => [p.name, p.link]));
+  for (const {s, g, flow, linkT} of dia.segs) {
+    const on = link[s.plc] === "ONLINE";
+    g.classList.toggle("off", !on);
+    linkT.textContent = on ? s.plc : `${s.plc} · ${link[s.plc] || "?"}`;
+    flow.classList.toggle("on", !!V(s.conveyor));
+  }
+  for (const it of dia.items) {
+    if (it.kind === "bit") it.e.classList.toggle("on", !!V(it.tag));
+    else if (it.kind === "count") { const v = V(it.tag); it.e.textContent = v === null ? "" : `${it.label} ${v}`; }
+    else {
+      const {st, key} = it;
+      const w = (d.stations || {})[key] || {};
+      // DONE lasts about one ladder scan; show it for 1.5 s after the bridge saw it rise
+      const busy = !!V(st.busy), err = !!V(st.error);
+      const done = !!V(st.done) || (w.done_ago_s !== null && w.done_ago_s !== undefined && w.done_ago_s < 1.5);
+      it.body.classList.toggle("busy", busy && !done && !err);
+      it.body.classList.toggle("done", done && !err);
+      it.body.classList.toggle("err", err);
+      if (it.extra) it.extra.classList.toggle("busy", busy);
+      if (it.extra && st.kind === "meter") it.extra.setAttribute("y2", busy ? BELT_Y - 2 : ST_Y + 26);
+      const known = V(st.busy) !== null || V(st.done) !== null;
+      it.state.textContent = !known ? "" : err ? "ERROR" : done ? "DONE" : busy ? (st.kind === "camera" ? "촬영" : st.kind === "meter" ? "측정" : "BUSY") : "대기";
+      it.state.classList.toggle("err", err);
+      // result words hold the last result until the next cycle clears them; a result bit is
+      // meaningless at rest, so use the value the bridge latched one scan after DONE rose
+      const r = !st.result ? null : w.result_bit ? (known ? resultText(st, w.result, true) : null)
+                                                  : resultText(st, V(st.result), false);
+      it.res.textContent = r ? r.text : "";
+      it.res.setAttribute("class", "res " + (r ? r.cls : ""));
+      if (it.valT) {
+        const v = V(st.value), u = d.units[st.value];
+        it.valT.textContent = v === null ? "–" : u === "0.01 V" ? (v / 100).toFixed(2) + " V" : `${v}${u ? " " + u : ""}`;
+      }
+    }
+  }
+  // pallets: oldest in a zone sits at the zone, the rest queue behind it
+  const want = new Map();
+  const tr = d.tracker;
+  if (tr && tr.zones) for (const z of tr.zones) {
+    const zx = dia.zones[z.name];
+    if (zx === undefined) continue;
+    const list = z.release ? tr.done.slice(-1).map(x => x.no) : z.pallets;
+    list.forEach((no, i) => want.set(no, {x: zx - 46 * i, gone: !!z.release}));
+  }
+  for (const [no, g] of dia.palEls) if (!want.has(no)) { g.remove(); dia.palEls.delete(no); }
+  for (const [no, w] of want) {
+    let g = dia.palEls.get(no);
+    if (!g) {
+      g = el("g", {class: "pal"}, dia.pal);
+      el("rect", {x: -20, y: -11, width: 40, height: 22, rx: 4}, g);
+      el("text", {x: 0, y: 4, "text-anchor": "middle"}, g, "#" + no);
+      g.style.transform = `translate(${w.x}px, ${BELT_Y + BELT_H / 2}px)`;
+      dia.palEls.set(no, g);
+    }
+    g.style.transform = `translate(${w.x}px, ${BELT_Y + BELT_H / 2}px)`;
+    g.classList.toggle("gone", w.gone);
   }
 }
 async function tick() {
