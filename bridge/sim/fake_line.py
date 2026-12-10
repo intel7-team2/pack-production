@@ -1,0 +1,215 @@
+"""A fake pack line: one MC 3E server per PLC on this PC, and pallets moving through them.
+
+    python -m bridge --config bridge/config/pack_line.toml --fake
+
+The bridge then talks to 127.0.0.1:<fake_port_base + i> instead of the real PLCs, over the same MC
+protocol, so the driver, tracker, collector and overview page all run as they will in the lab.
+
+What the fake does is a guess at the line, made from the team's notes (12/3 ~ 12/10). It drives tags by
+name; a name the config does not have is skipped. It is for testing the bridge, not a model of the ladders.
+"""
+from __future__ import annotations
+
+import logging
+import random
+import threading
+import time
+
+from ..devices import Device
+from ..line import Line
+from ..mc_proto import McServer
+
+log = logging.getLogger("bridge.fake")
+
+
+class MemModel:
+    """What a PLC looks like to MC clients: a dict of devices."""
+
+    def __init__(self):
+        self.mem: dict[Device, int] = {}
+        self.lock = threading.Lock()
+
+    def read(self, device: Device, count: int, bit_units: bool) -> list[int]:
+        with self.lock:
+            if bit_units or not device.is_bit:
+                return [self.mem.get(device.offset(i), 0) for i in range(count)]
+            # word units on a bit device: 16 bits per word, low bit first
+            out = []
+            for w in range(count):
+                v = 0
+                for b in range(16):
+                    if self.mem.get(device.offset(w * 16 + b), 0):
+                        v |= 1 << b
+                out.append(v)
+            return out
+
+    def write(self, device: Device, values: list[int], bit_units: bool) -> None:
+        with self.lock:
+            for i, v in enumerate(values):
+                self.mem[device.offset(i)] = int(v)
+
+
+class FakeLine:
+    def __init__(self, cfg: dict, line: Line):
+        fake = cfg.get("fake", {})
+        self.host = "127.0.0.1"
+        self.base = int(fake.get("port_base", 15010))
+        self.spawn_s = float(fake.get("spawn_s", 9))
+        self.speed = float(fake.get("speed", 1.0))
+        self.ng_rate = float(fake.get("ng_rate", 0.1))
+        self.max_pallets = int(fake.get("max_pallets", 0))  # 0 = forever
+        self.line = line
+        self.models: dict[str, MemModel] = {}
+        self.servers: list[McServer] = []
+        for i, name in enumerate(line.plcs):
+            m = MemModel()
+            self.models[name] = m
+            self.servers.append(McServer(self.host, self.base + i, m))
+        self._stop = threading.Event()
+        self.rng = random.Random(fake.get("seed", 7))
+        self.tray_next = {"+": 1, "-": 1}
+        self.spawned = 0
+
+    def port_of(self, name: str) -> int:
+        return self.base + list(self.line.plcs).index(name)
+
+    # ---- the "ladders" --------------------------------------------------------
+    def set(self, qualified: str, value) -> None:
+        if not self.line.has(qualified):
+            return
+        plc, tag = self.line.resolve(qualified)
+        for i, v in enumerate(tag.encode(value)):
+            self.models[plc.name].write(tag.device.offset(i), [v], tag.device.is_bit)
+
+    def pulse(self, qualified: str, s: float = 0.4) -> None:
+        self.set(qualified, 1)
+        self.sleep(s)
+        self.set(qualified, 0)
+
+    def sleep(self, s: float) -> None:
+        self._stop.wait(s / self.speed)
+
+    def _cells(self) -> list[int]:
+        """Tray positions for slots A~D: A, C from the + tray, B, D from the - tray (12 per tray)."""
+        out = []
+        for sign in "+-+-":
+            pos = self.tray_next[sign]
+            self.tray_next[sign] = pos % 12 + 1
+            out.append(pos)
+        return out
+
+    def pallet(self, n: int) -> None:
+        ng = self.rng.random() < self.ng_rate
+        stage = self.rng.choice(["v1", "v2", "vt"]) if ng else None
+        # R1: cell insert
+        self.set("r1.housing", 1)
+        self.sleep(0.6)
+        self.set("r1.robot_busy", 1)
+        self.sleep(2.0)
+        for slot, pos in zip("abcd", self._cells()):
+            self.set(f"r1.tray_{slot}", pos)
+        self.set("r1.result", 1)
+        self.pulse("r1.robot_done")
+        self.set("r1.robot_busy", 0)
+        self.set("r1.housing", 0)
+        self.sleep(1.5)
+        # vision 1 at the end of the .140 conveyor
+        self.set("v1.arrive", 1)
+        self.sleep(0.5)
+        self.set("v1.trigger", 1)
+        self.sleep(0.8)
+        self.set("v1.pass", 0 if stage == "v1" else 1)
+        self.pulse("v1.done")
+        self.set("v1.trigger", 0)
+        self.sleep(0.4)
+        self.set("v1.arrive", 0)
+        self.sleep(1.5)
+        # R2: lid, then vision 2 (both on .130)
+        self.set("r2.front", 1)
+        self.sleep(0.5)
+        self.set("r2.robot_busy", 1)
+        self.sleep(2.0)
+        self.set("r2.result", 2 if stage == "v1" else 1)
+        self.pulse("r2.robot_done")
+        self.set("r2.robot_busy", 0)
+        self.set("r2.front", 0)
+        self.sleep(1.0)
+        self.set("r2.rear", 1)
+        self.sleep(0.8)
+        self.set("r2.v2_result", 2 if stage == "v2" else 1)
+        self.pulse("r2.v2_done")
+        self.set("r2.rear", 0)
+        self.sleep(1.5)
+        # voltage at the .120 end stopper
+        self.set("vt.rear", 1)
+        self.sleep(0.4)
+        self.set("vt.rear", 0)
+        self.sleep(0.6)
+        self.set("vt.end_stop", 1)
+        self.sleep(1.5)
+        volts = self.rng.randint(1380, 1420) if stage == "vt" else self.rng.randint(1480, 1520)  # 0.01 V
+        self.set("vt.voltage", volts)
+        self.set("vt.judge", 2 if stage == "vt" else 1)
+        self.pulse("vt.measured")
+        self.set("vt.end_stop", 0)
+        self.sleep(1.5)
+        # R3 at the .110 front stopper, then the pallet leaves to the rack
+        self.set("main.front", 1)
+        self.sleep(0.5)
+        self.set("main.robot_busy", 1)
+        self.sleep(2.0)
+        self.set("main.r3_result", 2 if ng else 1)
+        self.pulse("main.robot_done")
+        self.set("main.robot_busy", 0)
+        self.set("main.front", 0)
+        self.sleep(1.2)
+        self.pulse("main.exit", 0.5)
+
+    def _run(self) -> None:
+        for name in self.line.plcs:
+            self.set(f"{name}.running", 1)
+            self.set(f"{name}.conveyor", 1)
+        self.pulse("main.tray_plus_ok")
+        self.pulse("main.tray_minus_ok")
+        while not self._stop.is_set():
+            if self.max_pallets and self.spawned >= self.max_pallets:
+                self.sleep(1)
+                continue
+            self.spawned += 1
+            n = self.spawned
+            threading.Thread(target=self._safe, args=(n,), name=f"fake-pallet-{n}", daemon=True).start()
+            if n % 6 == 0:  # 6 packs use 12 + cells and 12 - cells: both trays changed
+                threading.Thread(target=self._trays, daemon=True).start()
+            if n % 7 == 0:
+                threading.Thread(target=self._alarm, daemon=True).start()
+            self.sleep(self.spawn_s)
+
+    def _safe(self, n: int) -> None:
+        try:
+            self.pallet(n)
+        except Exception:
+            log.exception("fake pallet %d", n)
+
+    def _trays(self) -> None:
+        self.sleep(3)
+        self.pulse("main.tray_plus_ok")
+        self.pulse("main.tray_minus_ok")
+
+    def _alarm(self) -> None:
+        self.set("v1.alarm_timeout", 1)
+        self.set("v1.alarm", 1)
+        self.sleep(4)
+        self.set("v1.alarm_timeout", 0)
+        self.set("v1.alarm", 0)
+
+    def start(self) -> None:
+        for s in self.servers:
+            s.start()
+        threading.Thread(target=self._run, name="fake-line", daemon=True).start()
+        log.info("fake line: %d PLCs on %s:%d..%d, a pallet every %.0f s",
+                 len(self.servers), self.host, self.base, self.base + len(self.servers) - 1, self.spawn_s / self.speed)
+
+    def stop(self) -> None:
+        self._stop.set()
+        for s in self.servers:
+            s.stop()

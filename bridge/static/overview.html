@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>팩 라인 · 브리지</title>
+<style>
+:root { --bg:#f6f6f4; --card:#fff; --ink:#1d1d1b; --mute:#6b6a66; --line:#e2e0da; --ok:#1d7a4f; --ok-bg:#e3f3ea;
+        --bad:#b3261e; --bad-bg:#fbe7e5; --warn:#8a5a00; --warn-bg:#fdf1d8; --acc:#3c3489; --acc-bg:#eeedfe; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#161615; --card:#21211f; --ink:#ecebe6; --mute:#a3a29c; --line:#34332f; --ok:#7fd3a6; --ok-bg:#16392a;
+          --bad:#f3a29b; --bad-bg:#45201d; --warn:#f2c46b; --warn-bg:#3d2f12; --acc:#cecbf6; --acc-bg:#2c2860; }
+}
+* { box-sizing: border-box; }
+body { margin:0; font:14px/1.45 system-ui, "Malgun Gothic", sans-serif; background:var(--bg); color:var(--ink); }
+header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--card); flex-wrap:wrap; }
+h1 { font-size:17px; font-weight:600; margin:0; }
+h2 { font-size:14px; font-weight:600; margin:0 0 8px; color:var(--mute); }
+main { padding:16px; display:grid; gap:20px; max-width:1400px; margin:0 auto; }
+.pill { display:inline-block; min-width:64px; text-align:center; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+.ONLINE, .on { background:var(--ok-bg); color:var(--ok); }
+.OFFLINE, .bad { background:var(--bad-bg); color:var(--bad); }
+.CONNECTING, .warn { background:var(--warn-bg); color:var(--warn); }
+.fake { background:var(--acc-bg); color:var(--acc); }
+.mute { color:var(--mute); }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size:12px; }
+.plcs { display:grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap:12px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+.card .top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.card .name { font-weight:600; }
+.card .sub { display:flex; justify-content:space-between; color:var(--mute); font-size:12px; margin:2px 0 8px; }
+.row { display:grid; grid-template-columns: 1fr auto; gap:8px; padding:3px 0; border-top:1px solid var(--line); cursor:default; }
+.row:hover { background:var(--bg); }
+.val { font-variant-numeric: tabular-nums; min-width:44px; text-align:right; }
+.dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--line); vertical-align:middle; }
+.dot.on { background:var(--ok); }
+.err { color:var(--bad); font-size:12px; margin-top:6px; overflow-wrap:anywhere; min-height:0; }
+.track { display:grid; grid-template-columns: repeat(7, minmax(80px, 1fr)); gap:8px; }
+.zone { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; min-height:88px; }
+.zone .zn { font-weight:600; font-size:13px; }
+.zone .ze { color:var(--mute); font-size:11px; }
+.chip { display:inline-block; margin:4px 4px 0 0; padding:1px 7px; border-radius:6px; background:var(--acc-bg); color:var(--acc); font-size:12px; font-weight:600; }
+.stats { display:flex; flex-wrap:wrap; gap:6px 16px; color:var(--mute); font-size:12px; margin-top:8px; }
+.two { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap:16px; }
+table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+td.t { white-space:nowrap; }
+th, td { text-align:left; padding:5px 8px; border-top:1px solid var(--line); font-size:12px; vertical-align:top; }
+th { color:var(--mute); font-weight:600; border-top:none; white-space:nowrap; }
+tbody tr:hover { background:var(--bg); }
+button { font:inherit; font-size:12px; padding:3px 10px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; height:26px; }
+button:hover { border-color:var(--mute); background:var(--bg); }
+.head-r { margin-left:auto; display:flex; align-items:center; gap:10px; }
+.scroll { overflow-x:auto; border-radius:10px; }
+@media (max-width: 760px) {
+  .plcs { grid-template-columns: 1fr; }
+  .track { grid-template-columns: repeat(2, 1fr); }
+  .hide-sm { display:none; }
+  .two { grid-template-columns: 1fr; }
+  main { padding:10px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>팩 라인</h1>
+  <span id="mode" class="pill fake" hidden>가짜 PLC</span>
+  <span id="online" class="pill warn">–</span>
+  <div class="head-r"><span id="clock" class="mono mute"></span></div>
+</header>
+<main>
+  <section><h2>PLC</h2><div id="plcs" class="plcs"></div></section>
+  <section>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+      <h2 style="margin:0">팔레트</h2>
+      <button id="reset" title="라인이 비었을 때만: 모든 구역의 팔레트 번호를 지운다">구역 비우기</button>
+    </div>
+    <div id="track" class="track"></div>
+    <div id="tstats" class="stats"></div>
+  </section>
+  <section class="two">
+    <div><h2>수집 규칙</h2><div class="scroll"><table><thead><tr><th>이벤트</th><th class="hide-sm">신호</th><th>횟수</th><th>상태</th></tr></thead><tbody id="rules"></tbody></table></div>
+      <div id="cstats" class="stats"></div></div>
+    <div><h2>최근 이벤트</h2><div class="scroll"><table><thead><tr><th class="hide-sm">#</th><th>시각</th><th>이벤트</th><th>대상</th><th class="hide-sm">값</th><th>DB</th></tr></thead><tbody id="events"></tbody></table></div></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ent = (x) => !x ? "" : x[0] === "%" ? x.slice(1).replace(":", " #") : x.startsWith("plc:") ? x.slice(4) : x;
+const hms = (d) => d.toLocaleTimeString("en-GB", {hour12:false});
+const t = (iso) => iso ? hms(new Date(iso)) : "";
+function fmt(tag) {
+  const v = tag.value;
+  if (v === null || v === undefined) return '<span class="mute">–</span>';
+  if (tag.kind === "bit") return `<span class="dot ${v ? "on" : ""}"></span>`;
+  if (tag.unit === "0.01 V") return (v / 100).toFixed(2) + " V";
+  return esc(v);
+}
+function render(d) {
+  $("mode").hidden = !d.fake;
+  const up = d.plcs.filter(p => p.link === "ONLINE").length;
+  const o = $("online");
+  o.textContent = `PLC ${up}/${d.plcs.length}`;
+  o.className = "pill " + (up === d.plcs.length ? "on" : up === 0 ? "bad" : "warn");
+  $("clock").textContent = hms(new Date(d.now * 1000));
+  $("plcs").innerHTML = d.plcs.map(p => `
+    <div class="card">
+      <div class="top"><span class="name">${esc(p.label)}</span><span class="pill ${p.link}">${p.link}</span></div>
+      <div class="sub"><span class="mono">${esc(p.address)}</span><span>${p.link === "ONLINE" ? p.scan_ms + " ms" : ""}</span></div>
+      ${p.tags.map(tg => `<div class="row" title="${esc(tg.device)} · ${esc(tg.note)}"><span>${esc(tg.label)}</span><span class="val">${fmt(tg)}</span></div>`).join("")}
+      ${p.link !== "ONLINE" && p.error ? `<div class="err">${esc(p.error)}</div>` : ""}
+    </div>`).join("");
+  const tr = d.tracker;
+  if (tr && tr.zones) {
+    $("track").innerHTML = tr.zones.map(z => `
+      <div class="zone" title="${esc(z.enter)}"><div class="zn">${esc(z.name)}</div><div class="ze mono">${esc(z.enter)}</div>
+        ${(z.release ? tr.done.slice(-3).map(x => x.no) : z.pallets).map(n => `<span class="chip">#${n}</span>`).join("")}</div>`).join("");
+    $("tstats").innerHTML = `<span>다음 번호 #${tr.next_no}</span><span>생성 ${tr.created}</span><span>배출 ${tr.released}</span>
+      <span title="다음 구역 센서가 못 본 팔레트">놓침 ${tr.lost}</span><span title="앞 구역이 비었는데 센서가 켜짐">유령 ${tr.phantom}</span>`;
+  }
+  const c = d.collector;
+  if (c && c.rules) {
+    $("rules").innerHTML = c.rules.map(r => `<tr title="${esc(r.note)}"><td>${esc(r.name)}<div class="mute">${esc(r.station)}</div></td>
+      <td class="mono hide-sm">${esc(r.when)}</td><td>${r.fired}</td>
+      <td><span class="pill ${!r.enabled ? "warn" : r.configured ? "on" : "fake"}" title="${r.configured ? "" : "설정에서는 꺼짐. 가짜 라인에서만 켜짐"}">${!r.enabled ? "꺼짐" : r.configured ? "켜짐" : "가짜만"}</span></td></tr>`).join("");
+    const ob = c.outbox;
+    $("cstats").innerHTML = `<span>run ${c.run_id ?? "–"}</span><span>대기 ${ob.pending}</span><span>보냄 ${ob.sent}</span><span>거절 ${ob.dead}</span>
+      <span>${c.sending ? (c.key_set ? "DB 전송 중" : "키 없음 · 아웃박스에만") : "DB 전송 꺼짐"}</span>${c.last_error ? `<span style="color:var(--bad)">${esc(c.last_error)}</span>` : ""}`;
+    $("events").innerHTML = (c.recent || []).map(e => {
+      const p = Object.entries(e.payload || {}).filter(([k]) => !["kind", "pack_id_source", "zone"].includes(k))
+        .slice(0, 4).map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join(" ");
+      return `<tr title="${esc(p)}"><td class="hide-sm">${e.seq}</td><td class="mono t">${t(e.occurred_at)}</td><td>${esc(e.event_type)}<div class="mute">${esc(e.station_code)}</div></td>
+        <td class="mono">${esc(ent(e.entity))}</td><td class="mono hide-sm">${esc(p)}</td>
+        <td>${e.sent === 1 ? '<span class="pill on">OK</span>' : e.sent === -1 ? '<span class="pill bad" title="' + esc(e.error) + '">거절</span>' : '<span class="pill warn">대기</span>'}</td></tr>`;
+    }).join("");
+  }
+}
+async function tick() {
+  try {
+    const r = await fetch("overview.json", {cache: "no-store"});
+    render(await r.json());
+  } catch (e) {
+    const o = $("online"); o.textContent = "브리지 응답 없음"; o.className = "pill bad";
+  }
+}
+$("reset").onclick = async () => {
+  if (!confirm("라인이 비었나요? 모든 구역의 팔레트 번호를 지웁니다.")) return;
+  await fetch("tracker/reset", {method: "POST"});
+  tick();
+};
+tick();
+setInterval(tick, 500);
+</script>
+</body>
+</html>
