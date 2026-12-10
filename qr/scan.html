@@ -21,16 +21,20 @@
   header h1 { font-size: 16px; margin: 0 12px 0 0; }
   select, button, input { font: inherit; color: var(--text); background: var(--bg);
                           border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+  input[type=range] { padding: 0; width: 140px; }
   button { cursor: pointer; }
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   label.chk { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
   main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; padding: 16px; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
   .stage { position: relative; background: #000; border-radius: 8px; overflow: hidden; min-height: 240px; }
-  .stage video, .stage canvas { display: block; width: 100%; height: auto; }
-  .stage canvas { position: absolute; inset: 0; height: 100%; }
+  .stage video { display: block; width: 100%; height: auto; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .stage .hint { position: absolute; inset: 0; display: grid; place-items: center; color: #aaa; text-align: center; padding: 16px; }
-  .stats { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #advice { margin-top: 6px; font-weight: 600; color: var(--warn); min-height: 1.4em; }
+  .ctrls { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; }
+  .ctrls label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
   .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 6px; }
   #now { font: 600 30px/1.2 ui-monospace, Consolas, monospace; word-break: break-all; min-height: 36px; }
@@ -38,9 +42,9 @@
   #nowMeta { color: var(--muted); font-variant-numeric: tabular-nums; }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td.id .tag { margin-left: 4px; }
   th { font-weight: 500; color: var(--muted); font-size: 12px; }
   td.id { font-family: ui-monospace, Consolas, monospace; }
+  td.id .tag { margin-left: 4px; }
   tr.fresh td { background: color-mix(in srgb, var(--ok) 14%, transparent); }
   .tag { font-size: 11px; padding: 1px 6px; border-radius: 10px; border: 1px solid currentColor; }
   .tag.ok { color: var(--ok); } .tag.bad { color: var(--bad); } .tag.warn { color: var(--warn); }
@@ -76,12 +80,16 @@
       <div class="hint" id="hint">시작을 누르고 브라우저의 카메라 권한을 허용하세요.<br>USB 웹캠이 여러 대면 위에서 고르세요.</div>
     </div>
     <div class="stats">
-      <span id="sRes">—</span>
-      <span id="sFps">— fps</span>
-      <span id="sRate">판독률 —</span>
-      <span id="sMod">모듈 — px</span>
       <span id="sDec">디코더 로딩 중…</span>
+      <span id="sRes">—</span>
+      <span id="sFps">판독 — 회/초</span>
+      <span id="sMs">— ms</span>
+      <span id="sRate">잡힌 비율 —</span>
+      <span id="sMod">모듈 — px</span>
+      <span id="sPass"></span>
     </div>
+    <div id="advice"></div>
+    <div class="ctrls" id="camCtrls"></div>
   </section>
 
   <aside>
@@ -105,27 +113,51 @@
     </div>
     <div class="card muted">
       모듈 = QR 한 칸이 화면에서 몇 px인지. <b>3 px 이상</b>이면 안정적, 2 px 아래면 거의 안 읽힘.
+      한 번 잡힌 QR은 그 주변을 확대해서 계속 따라간다 (점선 = 잠깐 놓침).
       방향은 라벨 위쪽(= + 극)이 화면 위(<b>+ 위</b>)인지 아래(<b>+ 아래</b>)인지.
     </div>
   </aside>
 </main>
 
-<script type="module">
-import { readBarcodes, prepareZXingModule } from "https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/es/reader/index.js";
-
+<!-- 디코더: zxing-cpp (R1 권장과 같은 엔진)의 브라우저판. 인터넷 없이 되도록 저장소에 같이 둔다 (vendor/, MIT) -->
+<script src="vendor/zxing-wasm-reader-3.1.8.js"></script>
+<script>
+"use strict";
+const Z = window.ZXingWASM;
 const $ = (id) => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
 const grab = document.createElement("canvas"), gctx = grab.getContext("2d", { willReadFrequently: true });
-const READER = { formats: ["QRCode"], tryHarder: true, tryRotate: true, tryInvert: false, maxNumberOfSymbols: 64 };
+const roi = document.createElement("canvas"), rctx = roi.getContext("2d", { willReadFrequently: true });
+const OPTS = { formats: ["QRCode"], tryHarder: true, tryRotate: true, tryInvert: false, tryDownscale: true, maxNumberOfSymbols: 32 };
+const TRACK_KEEP_MS = 1500;      // 이 시간 동안 안 보이면 추적 끝
+const TARGET_MOD_PX = 5;         // 확대 판독할 때 맞출 모듈 크기
 
-let stream = null, running = false, decoderReady = false;
-const seen = new Map();             // text -> {n, mod, pole, last}
-const window60 = [];                // 최근 프레임별 판독 여부
-let frames = 0, t0 = performance.now(), lastText = "", lastAt = 0;
+let stream = null, running = false, decoderReady = false, busy = false;
+let tracks = [];                 // {text, pts[4], mod, pole, lastSeen, hits}
+const seen = new Map();          // text -> {n, mod, pole, last}
+const hitWin = [];               // 최근 판독 회차별 잡힘 여부
+let decodes = 0, decT0 = performance.now(), lastMs = 0, lastText = "", lastAt = 0, scanTick = 0;
+let passHits = { full: 0, track: 0, zoom: 0 };
 
-// ---------- 등록 ID 목록
+// ---------- 저장소 (실패해도 동작)
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
                 set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+// ---------- 디코더
+if (location.protocol === "file:") {
+  $("sDec").textContent = "file:// 로 열면 디코더가 안 뜸 → qr 폴더에서 py -m http.server 8765 후 http://localhost:8765/scan.html";
+  $("sDec").style.color = "var(--bad)";
+} else if (!Z) {
+  $("sDec").textContent = "vendor/zxing-wasm-reader-3.1.8.js 를 못 읽음"; $("sDec").style.color = "var(--bad)";
+} else {
+  Z.prepareZXingModule({
+    overrides: { locateFile: (p, prefix) => p.endsWith(".wasm") ? new URL("vendor/zxing_reader.wasm", location.href).href : prefix + p },
+    fireImmediately: true,
+  }).then(() => { decoderReady = true; $("sDec").textContent = "디코더 준비됨"; })
+    .catch(e => { $("sDec").textContent = "디코더 로딩 실패: " + e.message; $("sDec").style.color = "var(--bad)"; });
+}
+
+// ---------- 등록 ID 목록
 async function loadIds() {
   const saved = store.get("cellqr.ids");
   if (saved !== null) { $("ids").value = saved; $("idsSrc").textContent = "이 브라우저에 저장된 목록"; return; }
@@ -136,8 +168,10 @@ async function loadIds() {
     $("idsSrc").textContent = "cell_ids.txt에서 불러옴";
   } catch { $("idsSrc").textContent = "cell_ids.txt를 못 읽음 (직접 붙여 넣기)"; }
 }
-$("ids").addEventListener("input", () => { store.set("cellqr.ids", $("ids").value); $("idsSrc").textContent = "직접 수정함"; render(); });
-const known = () => new Set($("ids").value.split(/\s+/).map(s => s.trim()).filter(Boolean));
+$("ids").addEventListener("input", () => { store.set("cellqr.ids", $("ids").value); $("idsSrc").textContent = "직접 수정함"; renderPanel(); });
+let knownCache = null;
+$("ids").addEventListener("input", () => knownCache = null);
+const known = () => knownCache ||= new Set($("ids").value.split(/\s+/).map(s => s.trim()).filter(Boolean));
 
 // ---------- 카메라
 async function listCams() {
@@ -155,24 +189,56 @@ async function start() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
       ...(id ? { deviceId: { exact: id } } : {}), width: { ideal: w }, height: { ideal: h } } });
-  } catch (e) { $("err").textContent = "카메라를 열 수 없음: " + e.name; return; }
+  } catch (e) { $("err").textContent = "카메라를 열 수 없음: " + e.name + " " + (e.message || ""); return; }
   video.srcObject = stream;
   await video.play();
   $("hint").style.display = "none";
-  await listCams();                                   // 권한 허용 뒤에야 이름이 보임
-  const tid = stream.getVideoTracks()[0].getSettings().deviceId;
+  await listCams();
+  const track = stream.getVideoTracks()[0];
+  const tid = track.getSettings().deviceId;
   if (tid) { $("cam").value = tid; store.set("cellqr.cam", tid); }
-  $("sRes").textContent = `${video.videoWidth}×${video.videoHeight}`;
+  buildCamControls(track);
   $("start").disabled = true; $("stop").disabled = false;
-  running = true; frames = 0; t0 = performance.now(); window60.length = 0;
-  loop();
+  running = true; tracks = []; hitWin.length = 0; decodes = 0; decT0 = performance.now();
+  requestAnimationFrame(drawLoop);
+  decodeLoop();
 }
 function stop() {
   running = false;
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null;
   $("start").disabled = false; $("stop").disabled = true;
+  $("camCtrls").innerHTML = "";
   octx.clearRect(0, 0, overlay.width, overlay.height);
+}
+
+// 웹캠이 지원하면 초점·줌·노출 슬라이더 (지원 안 하면 안 보임)
+function buildCamControls(track) {
+  const box = $("camCtrls"); box.innerHTML = "";
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  const set = (c) => track.applyConstraints({ advanced: [c] }).catch(e => $("err").textContent = "설정 실패: " + e.message);
+  if (caps.focusMode?.includes("manual") && caps.focusDistance) {
+    const lab = document.createElement("label");
+    lab.innerHTML = `<input type="checkbox" checked> 자동초점`;
+    const cb = lab.querySelector("input");
+    box.append(lab);
+    const sl = slider("초점", caps.focusDistance, track.getSettings().focusDistance, v => set({ focusMode: "manual", focusDistance: v }));
+    sl.querySelector("input").disabled = true;
+    cb.onchange = () => { sl.querySelector("input").disabled = cb.checked;
+                          set(cb.checked ? { focusMode: "continuous" } : { focusMode: "manual", focusDistance: +sl.querySelector("input").value }); };
+  }
+  for (const [k, name] of [["zoom", "줌"], ["exposureCompensation", "노출"], ["sharpness", "선명도"], ["contrast", "대비"]]) {
+    if (caps[k] && caps[k].max > caps[k].min) slider(name, caps[k], track.getSettings()[k], v => set({ [k]: v }));
+  }
+  function slider(name, cap, cur, onInput) {
+    const lab = document.createElement("label");
+    lab.innerHTML = `${name} <input type="range" min="${cap.min}" max="${cap.max}" step="${cap.step || (cap.max - cap.min) / 100}" value="${cur ?? cap.min}"> <span></span>`;
+    const inp = lab.querySelector("input"), out = lab.querySelector("span");
+    out.textContent = (+inp.value).toFixed(1);
+    inp.oninput = () => { out.textContent = (+inp.value).toFixed(1); onInput(+inp.value); };
+    box.append(lab);
+    return lab;
+  }
 }
 
 // ---------- 판독
@@ -187,63 +253,139 @@ function poleOf(deg) {
   if (a >= 135 && a <= 225) return "+ 아래";
   return "+ 옆";
 }
-async function loop() {
+const ptsOf = (p) => [p.topLeft, p.topRight, p.bottomRight, p.bottomLeft].map(q => ({ x: q.x, y: q.y }));
+const sideOf = (pts) => pts.reduce((s, q, i) => s + Math.hypot(q.x - pts[(i + 1) % 4].x, q.y - pts[(i + 1) % 4].y), 0) / 4;
+const center = (pts) => ({ x: pts.reduce((s, q) => s + q.x, 0) / 4, y: pts.reduce((s, q) => s + q.y, 0) / 4 });
+
+// 프레임의 한 영역을 scale배로 확대해 판독, 좌표는 원래 프레임 기준으로 돌려줌
+async function decodeRegion(x, y, w, h, scale) {
+  x = Math.max(0, Math.floor(x)); y = Math.max(0, Math.floor(y));
+  w = Math.min(grab.width - x, Math.ceil(w)); h = Math.min(grab.height - y, Math.ceil(h));
+  if (w < 16 || h < 16) return [];
+  const W = Math.min(2400, Math.round(w * scale)), H = Math.min(2400, Math.round(h * scale));
+  const sx = W / w, sy = H / h;
+  roi.width = W; roi.height = H;
+  rctx.imageSmoothingEnabled = true; rctx.imageSmoothingQuality = "high";
+  rctx.drawImage(grab, x, y, w, h, 0, 0, W, H);
+  const res = await Z.readBarcodes(rctx.getImageData(0, 0, W, H), OPTS);
+  return res.filter(r => r.isValid && r.text).map(r => ({
+    text: r.text, orientation: r.orientation ?? 0, modules: modulesOf(r),
+    pts: ptsOf(r.position).map(q => ({ x: x + q.x / sx, y: y + q.y / sy })) }));
+}
+async function decodeFull() {
+  const res = await Z.readBarcodes(gctx.getImageData(0, 0, grab.width, grab.height), OPTS);
+  return res.filter(r => r.isValid && r.text).map(r => ({
+    text: r.text, orientation: r.orientation ?? 0, modules: modulesOf(r), pts: ptsOf(r.position) }));
+}
+
+async function decodeLoop() {
+  while (running) {
+    if (!decoderReady || !video.videoWidth) { await new Promise(r => setTimeout(r, 100)); continue; }
+    const W = video.videoWidth, H = video.videoHeight;
+    if (grab.width !== W || grab.height !== H) { grab.width = W; grab.height = H; }
+    gctx.drawImage(video, 0, 0, W, H);
+    const t = performance.now();
+    let found = [];
+    try {
+      // 1) 전체 화면
+      const full = await decodeFull();
+      passHits.full += full.length > 0;
+      found.push(...full);
+      // 2) 추적 중인 QR 주변을 확대해서 (전체에서 놓친 것만)
+      const now = performance.now();
+      for (const tr of tracks) {
+        if (now - tr.lastSeen > TRACK_KEEP_MS || found.some(f => f.text === tr.text)) continue;
+        // 작은 QR은 영역 크기·배율에 따라 될 때와 안 될 때가 갈려서 두 가지로 시도
+        const c = center(tr.pts), side = sideOf(tr.pts);
+        const scale = Math.min(4, Math.max(1.5, TARGET_MOD_PX / Math.max(0.5, tr.mod)));
+        let r = [];
+        for (const [k, sc] of [[6, scale], [3, scale * 1.4]]) {
+          const s = side * k;
+          r = await decodeRegion(c.x - s / 2, c.y - s / 2, s, s, Math.min(5, sc));
+          if (r.length) break;
+        }
+        passHits.track += r.length > 0;
+        found.push(...r);
+      }
+      // 3) 아무것도 없으면 화면 일부를 확대해서 (작은 QR 찾기). 매번 다른 칸: 가운데 → 3x3 칸 돌아가며
+      if (!found.length) {
+        const cells = [[0.25, 0.25, 0.5]];
+        for (let gy = 0; gy < 3; gy++) for (let gx = 0; gx < 3; gx++) cells.push([gx / 3 - 0.05, gy / 3 - 0.05, 0.43]);
+        const pick = scanTick % 2 === 0 ? cells[0] : cells[1 + (scanTick >> 1) % 9];
+        scanTick++;
+        const [fx, fy, fs] = pick;
+        const r = await decodeRegion(fx * W, fy * H, fs * W, fs * H, 2.5);
+        passHits.zoom += r.length > 0;
+        found.push(...r);
+      }
+    } catch (e) { $("err").textContent = "판독 오류: " + e.message; }
+    lastMs = performance.now() - t;
+    decodes++;
+    updateTracks(dedupe(found));
+    hitWin.push(found.length > 0); if (hitWin.length > 30) hitWin.shift();
+    renderPanel(found);
+    await new Promise(r => setTimeout(r, 0));   // 화면 그리기에 양보
+  }
+}
+function dedupe(list) {
+  const out = [];
+  for (const f of list) {
+    const c = center(f.pts), s = sideOf(f.pts);
+    if (!out.some(o => o.text === f.text && Math.hypot(center(o.pts).x - c.x, center(o.pts).y - c.y) < s * 0.6)) out.push(f);
+  }
+  return out;
+}
+function updateTracks(found) {
+  const now = performance.now();
+  for (const f of found) {
+    const c = center(f.pts), side = sideOf(f.pts);
+    let tr = tracks.find(t => t.text === f.text && Math.hypot(center(t.pts).x - c.x, center(t.pts).y - c.y) < side * 3);
+    if (!tr) { tr = { text: f.text, pts: f.pts, hits: 0 }; tracks.push(tr); }
+    tr.pts = f.pts; tr.mod = side / f.modules; tr.pole = poleOf(f.orientation);
+    tr.lastSeen = now; tr.hits++;
+    const e = seen.get(f.text) || { n: 0 };
+    const changed = f.text !== lastText || now - lastAt > TRACK_KEEP_MS;
+    Object.assign(e, { n: e.n + 1, mod: tr.mod, pole: tr.pole, last: new Date() });
+    seen.set(f.text, e);
+    if (changed) beep(known().size && !known().has(f.text));
+    lastText = f.text; lastAt = now;
+  }
+  tracks = tracks.filter(t => now - t.lastSeen <= TRACK_KEEP_MS);
+}
+
+// ---------- 그리기 (카메라 프레임마다, 판독과 따로)
+function drawLoop() {
   if (!running) return;
   const W = video.videoWidth, H = video.videoHeight;
-  if (W && H) {
-    if (grab.width !== W) { grab.width = overlay.width = W; grab.height = overlay.height = H; }
-    gctx.drawImage(video, 0, 0, W, H);
-    let res = [];
-    if (decoderReady) {
-      try { res = (await readBarcodes(gctx.getImageData(0, 0, W, H), READER)).filter(r => r.isValid && r.text); }
-      catch (e) { $("err").textContent = "디코더 오류: " + e.message; }
-    }
-    draw(res);
-    record(res);
-    frames++;
+  if (W && (overlay.width !== W || overlay.height !== H)) { overlay.width = W; overlay.height = H; }
+  octx.clearRect(0, 0, W, H);
+  const now = performance.now(), ids = known(), lw = Math.max(2, W / 400);
+  const fs = Math.max(14, W / 55);
+  octx.font = `600 ${fs}px system-ui, sans-serif`;
+  for (const t of tracks) {
+    const age = now - t.lastSeen, fresh = age < 300;
+    const ok = !ids.size || ids.has(t.text);
+    const col = ok ? "46,204,113" : "255,82,82";
+    const alpha = fresh ? 1 : Math.max(0.25, 1 - age / TRACK_KEEP_MS);
+    octx.strokeStyle = `rgba(${col},${alpha})`; octx.lineWidth = lw * (fresh ? 1.5 : 1);
+    octx.setLineDash(fresh ? [] : [lw * 3, lw * 3]);
+    octx.beginPath(); t.pts.forEach((q, i) => i ? octx.lineTo(q.x, q.y) : octx.moveTo(q.x, q.y)); octx.closePath(); octx.stroke();
+    octx.setLineDash([]);
+    const label = `${t.text}  ${t.pole}  ${t.mod.toFixed(1)}px`;
+    const x = Math.min(...t.pts.map(q => q.x)), y = Math.min(...t.pts.map(q => q.y)) - lw * 3;
+    const tw = octx.measureText(label).width;
+    octx.fillStyle = `rgba(0,0,0,${0.65 * alpha})`; octx.fillRect(x - 3, y - fs * 1.15, tw + 8, fs * 1.35);
+    octx.fillStyle = `rgba(${col},${alpha})`; octx.fillText(label, x + 1, y - fs * 0.15);
   }
-  requestAnimationFrame(loop);
+  requestAnimationFrame(drawLoop);
 }
-function draw(res, clear = true) {
-  if (clear) octx.clearRect(0, 0, overlay.width, overlay.height);
-  const ids = known(), lw = Math.max(2, overlay.width / 400);
-  octx.lineWidth = lw; octx.font = `600 ${Math.max(14, overlay.width / 60)}px system-ui, sans-serif`;
-  for (const r of res) {
-    const p = r.position, pts = [p.topLeft, p.topRight, p.bottomRight, p.bottomLeft];
-    const ok = !ids.size || ids.has(r.text);
-    const col = ok ? "#2ecc71" : "#ff5252";
-    octx.strokeStyle = col; octx.beginPath();
-    pts.forEach((q, i) => i ? octx.lineTo(q.x, q.y) : octx.moveTo(q.x, q.y)); octx.closePath(); octx.stroke();
-    const x = Math.min(...pts.map(q => q.x)), y = Math.min(...pts.map(q => q.y)) - lw * 3;
-    const label = r.text;
-    const tw = octx.measureText(label).width, th = parseInt(octx.font.match(/\d+/)) * 1.2;
-    octx.fillStyle = "rgba(0,0,0,.65)"; octx.fillRect(x - 2, y - th, tw + 6, th + 4);
-    octx.fillStyle = col; octx.fillText(label, x + 1, y - 2);
-  }
-}
-function sideLen(r) {
-  const p = r.position, d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  return (d(p.topLeft, p.topRight) + d(p.topRight, p.bottomRight) + d(p.bottomRight, p.bottomLeft) + d(p.bottomLeft, p.topLeft)) / 4;
-}
-function record(res) {
-  const now = new Date();
-  window60.push(res.length > 0); if (window60.length > 60) window60.shift();
-  for (const r of res) {
-    const mod = sideLen(r) / modulesOf(r), pole = poleOf(r.orientation ?? 0);
-    const e = seen.get(r.text) || { n: 0 };
-    const isNew = e.n === 0;
-    Object.assign(e, { n: e.n + 1, mod, pole, last: now });
-    seen.set(r.text, e);
-    if (isNew || r.text !== lastText) beep(known().size && !known().has(r.text));
-    lastText = r.text; lastAt = performance.now();
-  }
-  render(res);
-}
-function render(res = []) {
-  const ids = known();
+
+// ---------- 오른쪽 패널·상태
+function renderPanel(found = []) {
+  const ids = known(), now = performance.now();
   const el = $("now");
   if (lastText) {
-    const e = seen.get(lastText), fresh = performance.now() - lastAt < 700;
+    const e = seen.get(lastText), fresh = now - lastAt < 700;
     el.textContent = lastText;
     el.className = !fresh ? "stale" : (!ids.size || ids.has(lastText)) ? "known" : "unknown";
     $("nowMeta").textContent = `${e.pole} · 모듈 ${e.mod.toFixed(1)} px · ${e.n}회` +
@@ -251,7 +393,7 @@ function render(res = []) {
   }
   const rows = [...seen.entries()].sort((a, b) => b[1].last - a[1].last);
   $("logEmpty").style.display = rows.length ? "none" : "";
-  const nowIds = new Set(res.map(r => r.text));
+  const nowIds = new Set(found.map(f => f.text));
   $("log").innerHTML = rows.map(([t, e]) => {
     const tag = !ids.size ? "" : ids.has(t) ? ' <span class="tag ok">등록</span>' : ' <span class="tag bad">없음</span>';
     const mcls = e.mod >= 3 ? "ok" : e.mod >= 2 ? "warn" : "bad";
@@ -259,10 +401,20 @@ function render(res = []) {
            `<td>${e.n}</td><td><span class="tag ${mcls}">${e.mod.toFixed(1)}</span></td><td>${e.pole}</td>` +
            `<td>${e.last.toLocaleTimeString("en-GB")}</td></tr>`;
   }).join("");
-  const fps = frames / ((performance.now() - t0) / 1000);
-  $("sFps").textContent = `${isFinite(fps) ? fps.toFixed(0) : "—"} fps`;
-  if (window60.length) $("sRate").textContent = `판독률 ${Math.round(100 * window60.filter(Boolean).length / window60.length)}% (최근 ${window60.length}프레임)`;
-  if (res.length) $("sMod").textContent = `모듈 ${(res.reduce((s, r) => s + sideLen(r) / modulesOf(r), 0) / res.length).toFixed(1)} px`;
+  const sec = (now - decT0) / 1000;
+  $("sRes").textContent = video.videoWidth ? `${video.videoWidth}×${video.videoHeight}` : "—";
+  $("sFps").textContent = `판독 ${(decodes / Math.max(sec, 0.001)).toFixed(1)} 회/초`;
+  $("sMs").textContent = `${lastMs.toFixed(0)} ms`;
+  if (hitWin.length) $("sRate").textContent = `잡힌 비율 ${Math.round(100 * hitWin.filter(Boolean).length / hitWin.length)}%`;
+  if (found.length) $("sMod").textContent = `모듈 ${(found.reduce((s, f) => s + sideOf(f.pts) / f.modules, 0) / found.length).toFixed(1)} px`;
+  $("sPass").textContent = `전체 ${passHits.full} · 추적 ${passHits.track} · 확대 ${passHits.zoom}`;
+  // 안내
+  let adv = "";
+  if (running && decoderReady && decodes > 20 && !seen.size)
+    adv = "아직 한 번도 못 읽음: QR을 화면 가운데로, 초점이 맞는 거리까지 가까이. 반사(번들거림)가 있으면 각도를 조금 틀기.";
+  else if (found.length && found.every(f => sideOf(f.pts) / f.modules < 2.5))
+    adv = "모듈이 작음 (2.5 px 미만): 조금 더 가까이 대거나 줌.";
+  $("advice").textContent = adv;
 }
 
 // ---------- 소리
@@ -283,36 +435,22 @@ $("stop").onclick = stop;
 $("cam").onchange = () => { store.set("cellqr.cam", $("cam").value); if (running) start(); };
 $("res").onchange = () => { if (running) start(); };
 $("mirror").onchange = () => { $("stage").style.transform = $("mirror").checked ? "scaleX(-1)" : ""; };
-$("clear").onclick = () => { seen.clear(); lastText = ""; $("now").textContent = "—"; $("now").className = "stale";
-                              $("nowMeta").innerHTML = "&nbsp;"; render(); };
+$("clear").onclick = () => { seen.clear(); tracks = []; lastText = ""; $("now").textContent = "—"; $("now").className = "stale";
+                              $("nowMeta").innerHTML = "&nbsp;"; passHits = { full: 0, track: 0, zoom: 0 }; renderPanel(); };
 if (!navigator.mediaDevices?.getUserMedia) $("err").textContent = "이 주소에서는 카메라를 쓸 수 없음 (http://localhost 로 여세요)";
 else listCams().catch(() => {});
 loadIds();
-prepareZXingModule({ fireImmediately: true })
-  .then(() => { decoderReady = true; $("sDec").textContent = "디코더 zxing-cpp 준비됨"; })
-  .catch(e => { $("sDec").textContent = "디코더 로딩 실패: " + e.message; });
 
-// 테스트용: 이미지 파일을 페이지에 끌어다 놓으면 그 이미지에서 판독
-document.addEventListener("dragover", e => e.preventDefault());
-document.addEventListener("drop", async e => {
-  e.preventDefault();
-  const f = e.dataTransfer.files[0]; if (!f) return;
-  const bmp = await createImageBitmap(f);
-  grab.width = overlay.width = bmp.width; grab.height = overlay.height = bmp.height;
-  gctx.drawImage(bmp, 0, 0);
-  $("hint").style.display = "none";
-  video.style.visibility = "hidden";
-  const res = (await readBarcodes(gctx.getImageData(0, 0, bmp.width, bmp.height), READER)).filter(r => r.isValid && r.text);
-  octx.drawImage(bmp, 0, 0);
-  draw(res, false);
-  record(res);
-});
-window.__scanImage = async (url) => {           // 자동 시험용
+// 자동 시험용: 이미지 URL을 웹캠 프레임처럼 한 번 판독 (전체 + 확대 칸 전부)
+window.__scanImage = async (url) => {
   const bmp = await createImageBitmap(await (await fetch(url)).blob());
-  const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext("2d"); x.drawImage(bmp, 0, 0);
-  const res = (await readBarcodes(x.getImageData(0, 0, bmp.width, bmp.height), READER)).filter(r => r.isValid && r.text);
-  record(res);
-  return res.map(r => r.text);
+  grab.width = bmp.width; grab.height = bmp.height; gctx.drawImage(bmp, 0, 0);
+  const W = bmp.width, H = bmp.height;
+  const full = await decodeFull();
+  const zoom = full.length ? [] : await decodeRegion(0.25 * W, 0.25 * H, 0.5 * W, 0.5 * H, 2.5);
+  const all = dedupe([...full, ...zoom]);
+  updateTracks(all); renderPanel(all);
+  return { full: full.map(f => f.text), zoom: zoom.map(f => f.text), mods: all.map(f => +(sideOf(f.pts) / f.modules).toFixed(2)) };
 };
 </script>
 </body>
