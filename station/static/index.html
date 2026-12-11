@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>배터리 비전 V2 스테이션 (측면 뚜껑)</title>
+  <style>
+    :root {
+      --chassis: #E6E4DF;
+      --panel: #F3F2EE;
+      --recess: #D7D4CC;
+      --oled: #0E1012;
+      --oled-card: #15191F;
+      --ink-0: #141413;
+      --ink-1: #5A5954;
+      --hairline: rgba(20, 20, 19, 0.14);
+      --hairline-strong: rgba(20, 20, 19, 0.25);
+      --accent: #FF4D00;
+      --accent-dark: #CC3D00;
+      --ok: #34D399;
+      --warn: #FBBF24;
+      --ng: #F43F5E;
+      --oled-ink: #E8ECEF;
+      --oled-muted: #8E97A4;
+      --font-sans: 'Pretendard', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; background: var(--chassis); color: var(--ink-0);
+      font-family: var(--font-sans); font-size: 14px; line-height: 1.55;
+    }
+    code, pre, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    code { background: rgba(20,20,19,0.08); padding: 1px 5px; border-radius: 4px; font-size: 0.86em; }
+
+    .shell { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; }
+    .left-rail {
+      position: sticky; top: 0; height: 100vh; background: var(--panel);
+      border-right: 1px solid var(--hairline-strong); display: flex; flex-direction: column; overflow-y: auto;
+    }
+    .rail-head { padding: 15px 14px 12px; border-bottom: 1px solid var(--hairline); }
+    .brand-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .brand-title { font-family: var(--font-mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; }
+    .ver-badge {
+      font-family: var(--font-mono); font-size: 9.5px; font-weight: 800; color: #FFF;
+      background: var(--accent); padding: 2px 6px; border-radius: 4px;
+    }
+    .rail-tele {
+      background: var(--oled); border: 1.5px solid #262C36; border-radius: 6px; padding: 8px 10px;
+      font-family: var(--font-mono); font-size: 9.8px; line-height: 1.65; color: var(--oled-muted);
+    }
+    .tele-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .tele-val { display: inline-flex; align-items: center; gap: 5px; color: var(--oled-ink); font-weight: 700; }
+
+    .led { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .led-ok { background: var(--ok); box-shadow: 0 0 6px rgba(52,211,153,0.85); }
+    .led-warn { background: var(--warn); box-shadow: 0 0 6px rgba(251,191,36,0.85); }
+    .led-ng { background: var(--ng); box-shadow: 0 0 7px rgba(244,63,94,0.9); }
+    .led-accent { background: var(--accent); box-shadow: 0 0 6px rgba(255,77,0,0.85); }
+
+    .rail-nav { padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+    .nav-btn {
+      display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 6px;
+      background: transparent; border: 1px solid transparent; text-align: left; cursor: pointer;
+      color: var(--ink-1); font-size: 12.2px; font-weight: 600; font-family: var(--font-sans);
+    }
+    .nav-btn:hover { background: rgba(20,20,19,0.05); color: var(--ink-0); }
+    .nav-btn.active {
+      background: var(--chassis); color: var(--ink-0); font-weight: 700;
+      border-color: var(--hairline-strong); box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .nav-num { font-family: var(--font-mono); font-size: 10.2px; font-weight: 800; color: var(--ink-1); }
+    .nav-btn.active .nav-num { color: var(--accent); }
+    .nav-sep { margin: 14px 10px 4px; padding-top: 10px; border-top: 1px dashed var(--hairline); font-family: var(--font-mono); font-size: 9.8px; font-weight: 800; letter-spacing: 0.04em; color: var(--ink-1); }
+    .nav-later:not(.active) { opacity: 0.6; }
+    .rail-foot { margin-top: auto; padding: 12px 14px; border-top: 1px solid var(--hairline); background: var(--recess); }
+
+    .canvas-outer { padding: 22px 28px 64px; min-width: 0; }
+    .canvas { max-width: 1180px; margin: 0 auto; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .panel-head {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+      padding-bottom: 10px; border-bottom: 2px solid var(--ink-0); margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .engraved {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 800;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-1);
+    }
+    .panel-head h1, .panel-head h2 { margin: 2px 0 0; font-size: 1.32rem; font-weight: 800; letter-spacing: -0.02em; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--hairline-strong); border-radius: 8px;
+      padding: 14px 16px; box-shadow: 0 1px 0 rgba(0,0,0,0.05), inset 0 1px 0 rgba(255,255,255,0.8);
+      margin-bottom: 14px;
+    }
+    .card h3 { margin: 4px 0 8px; font-size: 13.8px; font-weight: 800; }
+    .card p, .card li { font-size: 12.6px; color: var(--ink-1); margin: 0 0 5px; }
+
+    .oled-box {
+      background: var(--oled); color: var(--oled-ink); border: 2px solid #262C36; border-radius: 10px;
+      overflow: hidden; margin-bottom: 16px; box-shadow: inset 0 2px 10px rgba(0,0,0,0.8);
+    }
+    .oled-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 14px; background: var(--oled-card); border-bottom: 1px solid rgba(255,255,255,0.09); flex-wrap: wrap;
+    }
+    .oled-title {
+      display: flex; align-items: center; gap: 8px; font-family: var(--font-mono);
+      font-size: 10.2px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    .oled-inner { padding: 14px 16px; }
+
+    .keycap {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 12px; border-radius: 6px; background: var(--panel); color: var(--ink-0);
+      font-family: var(--font-sans); font-size: 12px; font-weight: 700; cursor: pointer;
+      border: 1px solid rgba(20,20,19,0.22); box-shadow: 0 2px 0 rgba(0,0,0,0.16);
+    }
+    .keycap:hover { background: #FAF9F6; }
+    .keycap:disabled { opacity: 0.5; cursor: not-allowed; }
+    .keycap-accent { background: var(--accent); color: #FFF; border-color: var(--accent-dark); }
+    .keycap-accent:hover { background: #FF5D14; }
+    .keycap-oled { background: #1B2027; color: var(--oled-ink); border-color: rgba(255,255,255,0.16); }
+    .keycap-oled:hover { background: #262D37; }
+    .keycap-oled.active { background: var(--accent); color: #FFF; border-color: var(--accent-dark); }
+    .keycap-sm { padding: 5px 9px; font-size: 11.2px; }
+
+    .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .field label { display: block; font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--ink-1); margin-bottom: 3px; }
+    .oled-box .field label { color: var(--oled-muted); }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%; padding: 6px 8px; border-radius: 5px; border: 1px solid var(--hairline-strong);
+      background: #FFF; color: var(--ink-0); font-family: var(--font-mono); font-size: 12px;
+    }
+    .oled-box input, .oled-box select, .oled-box textarea {
+      background: #13171D; color: var(--oled-ink); border-color: rgba(255,255,255,0.16);
+    }
+
+    .dropzone {
+      border: 2px dashed var(--hairline-strong); border-radius: 8px; padding: 18px; text-align: center;
+      background: rgba(255,255,255,0.45); cursor: pointer; transition: border-color 140ms ease, background 140ms ease;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(255,77,0,0.06); }
+
+    .log-pre {
+      background: #080A0C; color: #CBD5E1; font-family: var(--font-mono); font-size: 11px; line-height: 1.5;
+      padding: 10px 12px; border-radius: 6px; border: 1px solid #262C36; height: 240px; overflow-y: auto;
+      white-space: pre-wrap; margin: 0;
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 4px;
+      font-family: var(--font-mono); font-size: 10px; font-weight: 800;
+    }
+    .b-ok { background: rgba(52,211,153,0.16); color: #065F46; border: 1px solid rgba(16,185,129,0.4); }
+    .b-warn { background: rgba(251,191,36,0.18); color: #92400E; border: 1px solid rgba(245,158,11,0.45); }
+    .b-ng { background: rgba(244,63,94,0.15); color: #9F1239; border: 1px solid rgba(244,63,94,0.45); }
+    .oled-box .b-ok { color: var(--ok); }
+    .oled-box .b-warn { color: var(--warn); }
+    .oled-box .b-ng { color: var(--ng); }
+
+    .caution {
+      background: rgba(251,191,36,0.14); border: 1.5px solid rgba(204,102,0,0.45);
+      border-left: 5px solid var(--accent); border-radius: 7px; padding: 10px 14px; margin-bottom: 14px; font-size: 12.5px;
+    }
+    .meter-bar { height: 10px; background: #D7D4CC; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .meter-fill { height: 100%; background: var(--accent); transition: width 200ms ease; }
+    .thumb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .thumb-card {
+      background: #13171D; color: var(--oled-ink); border: 1px solid #2A313C; border-radius: 6px;
+      padding: 6px; font-family: var(--font-mono); font-size: 10px;
+    }
+    .thumb-card img { width: 100%; height: 105px; object-fit: cover; border-radius: 4px; display: block; background: #080A0C; }
+
+    .verdict-box {
+      background: #080A0C; border: 1.5px solid #2A313C; border-left: 4px solid var(--ok);
+      border-radius: 6px; padding: 10px 12px; font-family: var(--font-mono); font-size: 11.5px; margin-top: 10px;
+    }
+    .verdict-box.ng { border-left-color: var(--ng); background: rgba(244,63,94,0.09); }
+    .preview-img {
+      width: 100%; max-height: 360px; object-fit: contain; background: #080A0C;
+      border-radius: 6px; border: 1px solid #262C36; display: block;
+    }
+    .calib-canvas-wrap { position: relative; background: #080A0C; border-radius: 8px; border: 1px solid #262C36; overflow: hidden; }
+    #calibCanvas, #lblCanvas { width: 100%; height: auto; display: block; cursor: crosshair; user-select: none; }
+    .lbl-layout { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(240px, 1fr); gap: 14px; align-items: start; }
+    .lbl-box-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; border-radius: 5px; background: #13171D; border: 1px solid #262C36;
+      font-family: var(--font-mono); font-size: 11px; margin-bottom: 6px;
+    }
+    .cls-pill { cursor: pointer; padding: 2px 7px; border-radius: 4px; font-weight: 800; }
+    .thumb-card { cursor: pointer; transition: border-color 120ms ease; }
+    .thumb-card:hover { border-color: var(--accent); }
+
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; background: var(--oled); color: var(--ok);
+      border: 1.5px solid var(--ok); border-radius: 7px; padding: 10px 14px; font-family: var(--font-mono);
+      font-size: 11.5px; font-weight: 700; z-index: 90; opacity: 0; pointer-events: none; transition: opacity 180ms ease;
+    }
+    .toast.show { opacity: 1; }
+    @media (max-width: 960px) {
+      .shell { grid-template-columns: 1fr; }
+      .left-rail { position: static; height: auto; }
+      .grid-2, .grid-3, .grid-4, .lbl-layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <aside class="left-rail">
+    <div class="rail-head">
+      <div class="brand-row">
+        <span class="brand-title">BATTERY VISION STATION · V2</span>
+        <span class="ver-badge">v8.0 / v9</span>
+      </div>
+      <div class="rail-tele" id="railTele">
+        <div class="tele-row"><span>ENV</span><span class="tele-val" id="teleEnv"><span class="led led-warn"></span>확인 중</span></div>
+        <div class="tele-row"><span>V2 CALIB</span><span class="tele-val" id="teleCalib"><span class="led led-warn"></span>기본값</span></div>
+        <div class="tele-row"><span>PLC BRIDGE</span><span class="tele-val" id="teleBridge"><span class="led led-warn"></span>대기</span></div>
+      </div>
+    </div>
+    <nav class="rail-nav">
+      <button class="nav-btn active" data-tab="overview"><span class="nav-num">01</span>홈 · PC 상태 확인</button>
+      <button class="nav-btn" data-tab="calib"><span class="nav-num">02</span>뚜껑 영역 잡기 · 카메라</button>
+      <button class="nav-btn" data-tab="test"><span class="nav-num">03</span>사진 판정 테스트</button>
+      <div class="nav-sep">라인 투입 단계 (나중에)</div>
+      <button class="nav-btn nav-later" data-tab="plc"><span class="nav-num">04</span>라인 시운전 · PLC</button>
+    </nav>
+    <div class="rail-foot">
+      <button class="keycap keycap-accent" style="width:100%;" onclick="refreshHealth()">전체 상태 새로고침</button>
+    </div>
+  </aside>
+
+  <main class="canvas-outer">
+    <div class="canvas">
+
+      <!-- TAB 1: OVERVIEW -->
+      <section class="tab-panel active" id="tab-overview">
+        <div class="panel-head">
+          <div>
+            <span class="engraved">[ STATION 01 ] V2 SIDE LID · ENVIRONMENT</span>
+            <h1>배터리 팩 측면 뚜껑 비전 스테이션 (V2)</h1>
+          </div>
+          <span class="badge b-ok" id="healthVenvBadge">환경 점검 중...</span>
+        </div>
+
+        <div class="card" style="border-left:5px solid var(--accent);">
+          <span class="engraved">[QUICK START · 따라하기]</span>
+          <h3>V2 PC 준비 순서</h3>
+          <div class="grid-4" style="margin:10px 0 0;">
+            <button class="keycap" style="flex-direction:column;align-items:flex-start;padding:10px 12px;" onclick="goTab('calib')">
+              <span class="mono" style="font-size:10px;color:var(--accent);">STEP 1</span>
+              <strong>카메라 번호 지정</strong>
+              <span style="font-size:11px;color:var(--ink-1);font-weight:500;">측면 카메라 찾아서 V2로 지정</span>
+            </button>
+            <button class="keycap" style="flex-direction:column;align-items:flex-start;padding:10px 12px;" onclick="goTab('calib')">
+              <span class="mono" style="font-size:10px;color:var(--accent);">STEP 2</span>
+              <strong>뚜껑 영역 잡기</strong>
+              <span style="font-size:11px;color:var(--ink-1);font-weight:500;">측면 사진에 박스 3개 지정</span>
+            </button>
+            <button class="keycap" style="flex-direction:column;align-items:flex-start;padding:10px 12px;" onclick="goTab('test')">
+              <span class="mono" style="font-size:10px;color:var(--accent);">STEP 3</span>
+              <strong>사진 판정 테스트</strong>
+              <span style="font-size:11px;color:var(--ink-1);font-weight:500;">PASS / NG 잘 잡는지 확인</span>
+            </button>
+            <button class="keycap" style="flex-direction:column;align-items:flex-start;padding:10px 12px;" onclick="goTab('plc')">
+              <span class="mono" style="font-size:10px;color:var(--accent);">STEP 4</span>
+              <strong>라인 시운전 · PLC</strong>
+              <span style="font-size:11px;color:var(--ink-1);font-weight:500;">Mock 트리거 → 실제 PLC</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="caution">
+          <strong>[이 PC는 V2 전용]</strong> 측면 뚜껑 검사(V2)는 AI 학습 없이 OpenCV 3-ROI로 바로 작동합니다. GPU·YOLO가 필요 없습니다. 상단 셀 극성 검사(V1)는 V1 PC의 <code>pack-production-vision-ai</code>에서 돌립니다.
+        </div>
+
+        <div class="grid-2">
+          <div class="card"><span class="engraved">PYTHON</span><h3 id="hcPy">-</h3><p id="hcPySub">-</p></div>
+          <div class="card"><span class="engraved">V2 3-ROI CALIB</span><h3 id="hcV2">-</h3><p id="hcV2Sub">-</p></div>
+        </div>
+
+        <div class="card">
+          <span class="engraved">[PACKAGE STATUS]</span>
+          <h3>라이브러리 설치 상태</h3>
+          <div id="pkgBadges" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: TEST -->
+      <section class="tab-panel" id="tab-test">
+        <div class="panel-head">
+          <div>
+            <span class="engraved">[ STATION 04 ] SINGLE-SHOT V2 INFERENCE TESTER</span>
+            <h2>03. V2 사진 판정 테스트</h2>
+          </div>
+        </div>
+
+        <div class="oled-box">
+          <div class="oled-inner">
+            <div style="max-width:760px;">
+              <!-- V2 Pane -->
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <strong class="mono" style="color:var(--ok);">V2 · 측면 0° OpenCV 3-ROI (즉시 동작)</strong>
+                </div>
+                <div class="field">
+                  <label>샘플 선택 (0° PASS / 180° NG 203 / 들뜸 NG 202 / 누락 NG 201)</label>
+                  <select id="t2Sample"></select>
+                </div>
+                <div class="field" style="margin-top:8px;">
+                  <label>또는 실사 측면 사진 업로드</label>
+                  <input type="file" id="t2File" accept="image/*" />
+                </div>
+                <div style="display:flex;gap:8px;margin:10px 0;">
+                  <button class="keycap keycap-accent keycap-sm" onclick="runV2Test('sample')">샘플로 V2 판정</button>
+                  <button class="keycap keycap-oled keycap-sm" onclick="runV2Test('file')">업로드 사진 V2 판정</button>
+                  <button class="keycap keycap-oled keycap-sm" onclick="runV2Test('camera')">카메라로 찍어 V2 판정</button>
+                </div>
+                <img id="t2Img" class="preview-img" alt="V2 Preview" />
+                <div class="verdict-box" id="t2Verdict">V2 결과 대기 중...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: V2 CALIBRATOR -->
+      <section class="tab-panel" id="tab-calib">
+        <div class="panel-head">
+          <div>
+            <span class="engraved">[ STATION 05 ] INTERACTIVE WEB 3-ROI CALIBRATOR</span>
+            <h2>02. V2 측면 0° 3-ROI 캘리브레이터 · 카메라</h2>
+          </div>
+          <button class="keycap keycap-accent keycap-sm" onclick="saveCalib()">configs/v2_roi_calib.json 저장</button>
+        </div>
+
+        <div class="oled-box">
+          <div class="oled-bar">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="keycap keycap-oled keycap-xs active" data-roi="mid_roi" onclick="selectRoi('mid_roi', this)">1. mid_roi (뚜껑 유무)</button>
+              <button class="keycap keycap-oled keycap-xs" data-roi="top_roi" onclick="selectRoi('top_roi', this)">2. top_roi (+1.5mm 들뜸)</button>
+              <button class="keycap keycap-oled keycap-xs" data-roi="dir_roi" onclick="selectRoi('dir_roi', this)">3. dir_roi (정면 검정 표식)</button>
+            </div>
+            <span class="mono" id="calGapBadge" style="font-size:10.5px;">top↔dir 간격 확인 중...</span>
+          </div>
+          <div class="oled-inner">
+            <div class="grid-2" style="margin-bottom:0;">
+              <div>
+                <div class="field-row">
+                  <div class="field"><label>기준 0° 샘플 불러오기</label><select id="calSampleSel" onchange="loadCalibImage('sample')"></select></div>
+                  <div class="field"><label>또는 실사 0° 사진 선택</label><input type="file" id="calFile" accept="image/*" onchange="loadCalibImage('file')" /></div>
+                </div>
+                <button class="keycap keycap-oled keycap-sm" style="margin-bottom:8px;" onclick="loadCalibImage('camera')">V2 측면 카메라로 지금 찍기</button>
+                <div class="calib-canvas-wrap">
+                  <canvas id="calibCanvas" width="640" height="480"></canvas>
+                </div>
+                <p class="mono" style="font-size:11px;color:var(--oled-muted);margin:6px 0 0;">* 위에서 ROI 버튼을 고른 뒤 캔버스 위를 마우스로 드래그해 박스를 지정하세요.</p>
+              </div>
+              <div>
+                <div class="field-row">
+                  <div class="field"><label>backdrop_luma</label><input type="number" id="cBackdrop" value="225" onchange="syncCalibInputs()" /></div>
+                  <div class="field"><label>diff_thresh</label><input type="number" id="cDiff" value="45" onchange="syncCalibInputs()" /></div>
+                </div>
+                <div class="field-row">
+                  <div class="field"><label>mid_min_fill_pct (≥)</label><input type="number" step="0.5" id="cMidMin" value="60" onchange="syncCalibInputs()" /></div>
+                  <div class="field"><label>top_max_intrusion_pct (≤)</label><input type="number" step="0.5" id="cTopMax" value="5" onchange="syncCalibInputs()" /></div>
+                  <div class="field"><label>dir_max_luma (≤)</label><input type="number" step="1" id="cDirMax" value="65" onchange="syncCalibInputs()" /></div>
+                </div>
+                <div class="field">
+                  <label>현재 3-ROI JSON 좌표</label>
+                  <textarea id="cCoordsJson" rows="6" readonly></textarea>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:10px;">
+                  <button class="keycap keycap-oled keycap-sm" onclick="testCalibLive()">현재 이미지로 즉시 판정</button>
+                  <button class="keycap keycap-accent keycap-sm" onclick="saveCalib()">캘리브레이션 저장</button>
+                </div>
+                <div class="verdict-box" id="calVerdict">캔버스에서 ROI를 조정하거나 [즉시 판정]을 누르세요.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="oled-box">
+          <div class="oled-bar">
+            <div class="oled-title"><span class="led led-warn" id="camLed"></span><span>V2 측면 카메라 번호 · 노출 설정 (화면이 안 나오면 여기부터)</span></div>
+          </div>
+          <div class="oled-inner" style="font-size:12px;">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+              <div class="field" style="margin:0;"><label>V2 측면 카메라 번호</label><input type="number" id="cfgCam2Idx" style="width:110px;" /></div>
+              <div class="field" style="margin:0;"><label>노출 (Exposure)</label><input type="number" id="cfgExp" style="width:110px;" /></div>
+              <button class="keycap keycap-accent keycap-xs" onclick="saveCamConfig()">카메라 설정 저장</button>
+              <button class="keycap keycap-oled keycap-xs" onclick="scanCameras()">연결된 카메라 찾기</button>
+            </div>
+            <div id="camScanOut" class="mono" style="margin-top:10px;font-size:11.5px;color:var(--oled-muted);line-height:1.8;">[연결된 카메라 찾기]를 누르면 이 PC에서 열리는 카메라 번호를 보여줍니다. 카메라를 새로 열면 색이 안정될 때까지 첫 촬영이 6~7초 걸립니다.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: PLC BRIDGE & CONFIG & NG LOGS -->
+      <section class="tab-panel" id="tab-plc">
+        <div class="panel-head">
+          <div>
+            <span class="engraved">[ 라인 투입 단계 ] PLC BRIDGE · NG LOGS</span>
+            <h2>06. 라인 시운전 · PLC 연동 · 불량 기록</h2>
+          </div>
+        </div>
+
+        <div class="caution" style="background:rgba(20,20,19,0.04);">
+          <strong>지금은 안 써도 되는 화면입니다.</strong> 영역 잡기 · 판정 테스트(02~03)가 끝나고 <strong>실제 라인에 PLC를 연결할 때</strong> 사용합니다.
+        </div>
+
+        <div class="caution">
+          <strong>[임시 배정 주소 주의]</strong> PLC IP(<code>192.168.3.70</code>), 포트(<code>5000</code>), 디바이스(<code>M105~M107</code>, 하트비트·준비 <code>M112~M113</code>, <code>D105~D106</code>)는 임시값입니다. V1 PC와 포트·하트비트 비트가 겹치면 안 됩니다. 기존 전압 측정 모듈(<code>1026</code> / <code>D200~D203</code>)과 분리된 확정값으로 교체 후 실라인에 투입하세요.
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <span class="engraved">[CONFIGS/CONFIG.JSON]</span>
+            <h3>PLC 접속</h3>
+            <div class="field-row">
+              <div class="field"><label>PLC IP</label><input type="text" id="cfgIp" /></div>
+              <div class="field"><label>PLC Port</label><input type="number" id="cfgPort" /></div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:8px;">
+              <button class="keycap keycap-accent keycap-sm" onclick="saveConfig()">config.json 저장</button>
+            </div>
+          </div>
+
+          <div class="oled-box" style="margin-bottom:14px;">
+            <div class="oled-bar">
+              <div class="oled-title"><span class="led led-warn" id="brLed"></span><span>PLC BRIDGE CONTROLLER</span></div>
+              <div style="display:flex;gap:6px;">
+                <button class="keycap keycap-accent keycap-xs" onclick="startBridge()">시작</button>
+                <button class="keycap keycap-oled keycap-xs" onclick="stopBridge()">중지</button>
+              </div>
+            </div>
+            <div class="oled-inner">
+              <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;">
+                <label><input type="checkbox" id="brMockCam" checked /> --mock-cam</label>
+                <label><input type="checkbox" id="brMockPlc" checked /> --mock-plc</label>
+                <button class="keycap keycap-oled keycap-sm" onclick="triggerBridge()">Mock V2_TRIG (M105)</button>
+              </div>
+              <pre class="log-pre" id="brLogBox" style="height:190px;">브리지 중지 상태</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <span class="engraved">[LOGS/NG_EVIDENCE · 2,000-FILE ROTATION]</span>
+              <h3 style="margin-bottom:0;">최근 NG 증거 로그</h3>
+            </div>
+            <button class="keycap keycap-sm" onclick="loadNgLogs()">NG 로그 새로고침</button>
+          </div>
+          <div class="thumb-grid" id="ngLogGrid" style="margin-top:10px;"></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast">완료</div>
+
+<script>
+'use strict';
+
+let currentConfig = null;
+let currentCalib = null;
+let activeRoiKey = 'mid_roi';
+let calibImgObj = null;
+let calibImgB64 = null;
+let dragStart = null;
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    ...opts,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+  return data;
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+// Navigation tabs
+function goTab(tab) {
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+  if (tab === 'test') { loadSamples(); }
+  if (tab === 'calib') { initCalibTab(); loadCamConfig(); }
+  if (tab === 'plc') { loadConfig(); pollBridgeStatus(); loadNgLogs(); }
+}
+
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => goTab(btn.dataset.tab));
+});
+
+async function refreshHealth() {
+  try {
+    const h = await api('/api/health');
+    const rt = h.runtime || {};
+    document.getElementById('healthVenvBadge').textContent = h.venv_exists ? '.venv 활성' : '전역 Python (setup.ps1 전)';
+    document.getElementById('healthVenvBadge').className = 'badge ' + (h.venv_exists ? 'b-ok' : 'b-warn');
+    document.getElementById('hcPy').textContent = `Python ${rt.python_version || '-'}`;
+    document.getElementById('hcPySub').textContent = h.venv_exists ? '.venv' : 'global';
+    const envOk = rt.cv2 && rt.pymcprotocol;
+    document.getElementById('teleEnv').innerHTML = `<span class="led ${envOk ? 'led-ok' : 'led-warn'}"></span>${envOk ? 'OK' : '설치 필요'}`;
+    document.getElementById('hcV2').textContent = h.v2_calib_exists ? '설정됨' : '기본값';
+    document.getElementById('hcV2Sub').textContent = 'configs/v2_roi_calib.json';
+    document.getElementById('teleCalib').innerHTML = `<span class="led ${h.v2_calib_exists ? 'led-ok' : 'led-warn'}"></span>${h.v2_calib_exists ? '설정됨' : '기본값'}`;
+    document.getElementById('teleBridge').innerHTML = `<span class="led ${h.bridge_running ? 'led-ok' : 'led-warn'}"></span>${h.bridge_running ? '실행 중' : '대기'}`;
+    const pkgs = [['opencv', rt.cv2], ['pymcprotocol', rt.pymcprotocol], ['fastapi', rt.fastapi]];
+    document.getElementById('pkgBadges').innerHTML = pkgs.map(([n, ok]) =>
+      `<span class="badge ${ok ? 'b-ok' : 'b-warn'}">${n}: ${ok ? 'OK' : '미설치'}</span>`
+    ).join('');
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+async function snapshotB64(cam) {
+  const r = await api(`/api/camera/${cam}/snapshot`, { method: 'POST' });
+  return r.image_b64;
+}
+
+// TAB 3: Test V2
+function previewSample(selectId, imgId) {
+  const val = document.getElementById(selectId).value;
+  if (val) document.getElementById(imgId).src = '/api/samples/image/' + val;
+}
+
+async function previewUpload(fileInputId, imgId) {
+  const f = document.getElementById(fileInputId).files[0];
+  if (f) document.getElementById(imgId).src = await fileToBase64(f);
+}
+
+document.getElementById('t2Sample').addEventListener('change', () => previewSample('t2Sample', 't2Img'));
+document.getElementById('t2File').addEventListener('change', () => previewUpload('t2File', 't2Img'));
+
+async function loadSamples() {
+  const s = await api('/api/samples');
+  document.getElementById('t2Sample').innerHTML = s.v2.map(x => `<option value="${x}">${x}</option>`).join('');
+  previewSample('t2Sample', 't2Img');
+}
+
+async function runV2Test(mode) {
+  const vbox = document.getElementById('t2Verdict');
+  try {
+    const payload = {};
+    if (mode === 'sample') payload.sample_path = document.getElementById('t2Sample').value;
+    else if (mode === 'camera') {
+      vbox.className = 'verdict-box'; vbox.textContent = 'V2 카메라 촬영 중...';
+      payload.image_b64 = await snapshotB64('v2');
+      document.getElementById('t2Img').src = payload.image_b64;
+    } else {
+      const f = document.getElementById('t2File').files[0];
+      if (!f) return showToast('V2 테스트 이미지를 선택하세요.');
+      payload.image_b64 = await fileToBase64(f);
+    }
+    const r = await api('/api/v2/test', { method: 'POST', body: JSON.stringify(payload) });
+    document.getElementById('t2Img').src = r.overlay_b64;
+    vbox.className = 'verdict-box' + (r.res === 1 ? '' : ' ng');
+    vbox.textContent = `D105=${r.res} (${r.res === 1 ? 'PASS' : 'NG'}) · D106=${r.ng} (${r.ng_label}) | mid=${r.dbg.mid_fill_pct}% top=${r.dbg.top_intrusion_pct}% luma=${r.dbg.dir_mean_luma}`;
+  } catch (e) {
+    vbox.className = 'verdict-box ng';
+    vbox.textContent = e.message;
+  }
+}
+
+// TAB 5: V2 3-ROI Calibrator
+async function initCalibTab() {
+  if (!currentCalib) currentCalib = await api('/api/v2/calib');
+  const s = await api('/api/samples');
+  const sel = document.getElementById('calSampleSel');
+  if (!sel.options.length) {
+    sel.innerHTML = s.v2.map(x => `<option value="${x}">${x}</option>`).join('');
+  }
+  document.getElementById('cBackdrop').value = currentCalib.backdrop_luma;
+  document.getElementById('cDiff').value = currentCalib.diff_thresh;
+  document.getElementById('cMidMin').value = currentCalib.mid_min_fill_pct;
+  document.getElementById('cTopMax').value = currentCalib.top_max_intrusion_pct;
+  document.getElementById('cDirMax').value = currentCalib.dir_max_luma;
+  updateCalibReadout();
+  if (!calibImgObj && sel.value) loadCalibImage('sample');
+  else drawCalibCanvas();
+}
+
+function selectRoi(key, btn) {
+  activeRoiKey = key;
+  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  drawCalibCanvas();
+}
+
+async function loadCalibImage(mode) {
+  const img = new Image();
+  img.onload = () => { calibImgObj = img; drawCalibCanvas(); };
+  if (mode === 'sample') {
+    calibImgB64 = null;
+    img.src = '/api/samples/image/' + document.getElementById('calSampleSel').value;
+  } else if (mode === 'camera') {
+    try {
+      calibImgB64 = await snapshotB64('v2');
+      img.src = calibImgB64;
+    } catch (e) {
+      showToast(e.message);
+    }
+  } else {
+    const f = document.getElementById('calFile').files[0];
+    if (!f) return;
+    calibImgB64 = await fileToBase64(f);
+    img.src = calibImgB64;
+  }
+}
+
+function syncCalibInputs() {
+  if (!currentCalib) return;
+  currentCalib.backdrop_luma = parseInt(document.getElementById('cBackdrop').value, 10);
+  currentCalib.diff_thresh = parseInt(document.getElementById('cDiff').value, 10);
+  currentCalib.mid_min_fill_pct = parseFloat(document.getElementById('cMidMin').value);
+  currentCalib.top_max_intrusion_pct = parseFloat(document.getElementById('cTopMax').value);
+  currentCalib.dir_max_luma = parseFloat(document.getElementById('cDirMax').value);
+  updateCalibReadout();
+}
+
+function updateCalibReadout() {
+  const gap = currentCalib.dir_roi[1] - currentCalib.top_roi[3];
+  const badge = document.getElementById('calGapBadge');
+  badge.textContent = `top↔dir 간격: ${gap}px (${gap >= 10 ? 'OK ≥10px' : 'NG <10px!'})`;
+  badge.style.color = gap >= 10 ? 'var(--ok)' : 'var(--ng)';
+  document.getElementById('cCoordsJson').value = JSON.stringify({
+    mid_roi: currentCalib.mid_roi,
+    top_roi: currentCalib.top_roi,
+    dir_roi: currentCalib.dir_roi,
+  }, null, 2);
+}
+
+function drawCalibCanvas(previewRect) {
+  const cvs = document.getElementById('calibCanvas');
+  const ctx = cvs.getContext('2d');
+  ctx.clearRect(0, 0, cvs.width, cvs.height);
+  if (calibImgObj) ctx.drawImage(calibImgObj, 0, 0, cvs.width, cvs.height);
+  if (!currentCalib) return;
+
+  const styles = {
+    mid_roi: ['#FBBF24', 'mid_roi'],
+    top_roi: ['#34D399', 'top_roi'],
+    dir_roi: ['#FF4D00', 'dir_roi'],
+  };
+  for (const [k, [col, lbl]] of Object.entries(styles)) {
+    const [x1, y1, x2, y2] = currentCalib[k];
+    ctx.strokeStyle = col;
+    ctx.lineWidth = k === activeRoiKey ? 3 : 2;
+    ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    ctx.fillStyle = '#0E1012';
+    ctx.fillRect(x1, Math.max(0, y1 - 16), 72, 16);
+    ctx.fillStyle = col;
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(lbl, x1 + 4, Math.max(12, y1 - 4));
+  }
+  if (previewRect) {
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(previewRect[0], previewRect[1], previewRect[2] - previewRect[0], previewRect[3] - previewRect[1]);
+    ctx.setLineDash([]);
+  }
+}
+
+const calCanvas = document.getElementById('calibCanvas');
+function canvasPt(e) {
+  const r = calCanvas.getBoundingClientRect();
+  return [
+    Math.round(((e.clientX - r.left) / r.width) * calCanvas.width),
+    Math.round(((e.clientY - r.top) / r.height) * calCanvas.height),
+  ];
+}
+calCanvas.addEventListener('mousedown', e => { dragStart = canvasPt(e); });
+calCanvas.addEventListener('mousemove', e => {
+  if (!dragStart) return;
+  const p = canvasPt(e);
+  drawCalibCanvas([Math.min(dragStart[0], p[0]), Math.min(dragStart[1], p[1]), Math.max(dragStart[0], p[0]), Math.max(dragStart[1], p[1])]);
+});
+calCanvas.addEventListener('mouseup', e => {
+  if (!dragStart) return;
+  const p = canvasPt(e);
+  const x1 = Math.min(dragStart[0], p[0]), y1 = Math.min(dragStart[1], p[1]);
+  const x2 = Math.max(dragStart[0], p[0]), y2 = Math.max(dragStart[1], p[1]);
+  dragStart = null;
+  if (x2 - x1 >= 8 && y2 - y1 >= 8) {
+    currentCalib[activeRoiKey] = [x1, y1, x2, y2];
+    updateCalibReadout();
+  }
+  drawCalibCanvas();
+});
+
+async function testCalibLive() {
+  syncCalibInputs();
+  const vbox = document.getElementById('calVerdict');
+  try {
+    const payload = { calib: currentCalib };
+    if (calibImgB64) payload.image_b64 = calibImgB64;
+    else payload.sample_path = document.getElementById('calSampleSel').value;
+    const r = await api('/api/v2/test', { method: 'POST', body: JSON.stringify(payload) });
+    vbox.className = 'verdict-box' + (r.res === 1 ? '' : ' ng');
+    vbox.textContent = `D105=${r.res} (${r.res === 1 ? 'PASS' : 'NG'}) · D106=${r.ng} | mid=${r.dbg.mid_fill_pct}% · top=${r.dbg.top_intrusion_pct}% · dir_luma=${r.dbg.dir_mean_luma}`;
+  } catch (e) {
+    vbox.className = 'verdict-box ng';
+    vbox.textContent = e.message;
+  }
+}
+
+async function saveCalib() {
+  syncCalibInputs();
+  try {
+    await api('/api/v2/calib', { method: 'POST', body: JSON.stringify(currentCalib) });
+    showToast('v2_roi_calib.json 저장 완료!');
+    refreshHealth();
+  } catch (e) {
+    showToast(e.message);
+  }
+}
+
+// TAB 4: Config, Cameras, PLC Bridge, NG Logs
+async function loadConfig() {
+  currentConfig = await api('/api/config');
+  document.getElementById('cfgIp').value = currentConfig.plc.ip;
+  document.getElementById('cfgPort').value = currentConfig.plc.port;
+}
+
+async function saveConfig() {
+  // Re-read first so camera settings saved from tab 02 are not overwritten.
+  const cfg = await api('/api/config');
+  cfg.plc.ip = document.getElementById('cfgIp').value.trim();
+  cfg.plc.port = parseInt(document.getElementById('cfgPort').value, 10);
+  currentConfig = await api('/api/config', { method: 'POST', body: JSON.stringify(cfg) }).then(r => r.config);
+  showToast('config.json 저장 완료');
+}
+
+async function loadCamConfig() {
+  const cfg = await api('/api/config');
+  document.getElementById('cfgCam2Idx').value = cfg.cameras.v2.index;
+  document.getElementById('cfgExp').value = cfg.cameras.v2.exposure;
+}
+
+async function saveCamConfig() {
+  const cfg = await api('/api/config');
+  cfg.cameras.v2.index = parseInt(document.getElementById('cfgCam2Idx').value, 10);
+  cfg.cameras.v2.exposure = parseFloat(document.getElementById('cfgExp').value);
+  currentConfig = await api('/api/config', { method: 'POST', body: JSON.stringify(cfg) }).then(r => r.config);
+  showToast('카메라 설정 저장 완료');
+}
+
+function assignCamIndex(idx) {
+  document.getElementById('cfgCam2Idx').value = idx;
+  saveCamConfig();
+}
+
+async function scanCameras() {
+  const out = document.getElementById('camScanOut');
+  out.textContent = '카메라 찾는 중... (몇 초 걸립니다)';
+  try {
+    const res = await api('/api/cameras');
+    const names = (res.pnp_devices || []).map(d => d.friendly_name).filter(Boolean);
+    const rows = (res.opencv_indices || []).map(p => `
+      <div>번호 <strong>${p.index}</strong> · ${p.width}×${p.height}${p.readable === false ? ' <span style="color:var(--ng);">(화면 안 나옴: 깊이 센서이거나 다른 프로그램이 사용 중)</span>' : ''}
+        <button class="keycap keycap-oled keycap-xs" onclick="assignCamIndex(${p.index})">V2로 지정</button>
+      </div>`);
+    out.innerHTML = (rows.length ? rows.join('') : '<div style="color:var(--ng);">열 수 있는 카메라가 없습니다. USB 연결을 확인하세요.</div>')
+      + (names.length ? `<div style="margin-top:6px;">윈도우에 잡힌 장치: ${names.map(n => n.replace(/</g, '&lt;')).join(', ')}</div>` : '');
+  } catch (e) {
+    out.textContent = e.message;
+  }
+}
+
+async function startBridge() {
+  try {
+    await api('/api/bridge/start', {
+      method: 'POST',
+      body: JSON.stringify({
+        mock_cam: document.getElementById('brMockCam').checked,
+        mock_plc: document.getElementById('brMockPlc').checked,
+      }),
+    });
+    showToast('PLC 브리지 시작');
+    pollBridgeStatus();
+  } catch (e) {
+    showToast(e.message);
+  }
+}
+
+async function stopBridge() {
+  await api('/api/bridge/stop', { method: 'POST' });
+  showToast('PLC 브리지 중지');
+  pollBridgeStatus();
+}
+
+async function triggerBridge() {
+  try {
+    await api('/api/bridge/trigger', { method: 'POST' });
+    setTimeout(pollBridgeStatus, 350);
+  } catch (e) {
+    showToast(e.message);
+  }
+}
+
+async function pollBridgeStatus() {
+  const st = await api('/api/bridge/status');
+  document.getElementById('brLed').className = 'led ' + (st.running ? 'led-ok' : 'led-warn');
+  document.getElementById('brLogBox').textContent = st.logs.length ? st.logs.join('\n') : '브리지 중지 상태';
+  const box = document.getElementById('brLogBox');
+  box.scrollTop = box.scrollHeight;
+  if (st.running) setTimeout(pollBridgeStatus, 1800);
+}
+
+async function loadNgLogs() {
+  const data = await api('/api/logs/ng?limit=24');
+  const grid = document.getElementById('ngLogGrid');
+  if (!data.items.length) {
+    grid.innerHTML = '<span class="mono" style="color:var(--ink-1)">저장된 NG 증거 로그가 없습니다.</span>';
+    return;
+  }
+  grid.innerHTML = data.items.map(it => `
+    <div class="thumb-card">
+      <img src="/api/logs/ng/image/${encodeURIComponent(it.relpath)}" loading="lazy" />
+      <div style="margin-top:4px;color:var(--ng);">${it.meta.st || ''} ng=${it.meta.ng || ''}</div>
+      <div>${it.meta.ts || it.relpath}</div>
+    </div>
+  `).join('');
+}
+
+refreshHealth();
+</script>
+</body>
+</html>
