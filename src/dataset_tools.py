@@ -58,7 +58,7 @@ def _parse_label_file(lbl_path: Path) -> tuple[list[dict[str, Any]], list[str]]:
     text = lbl_path.read_text(encoding="utf-8", errors="replace")
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     if not lines:
-        return boxes, [f"{lbl_path.name}: 빈 라벨 파일 (0줄)"]
+        return boxes, []  # background image (empty rail etc.): YOLO trains on it as "nothing here"
 
     for idx, line in enumerate(lines, start=1):
         parts = line.split()
@@ -115,6 +115,7 @@ def audit_dataset(dataset_dir: str | Path) -> dict[str, Any]:
         class_counts: Counter[str] = Counter()
         box_count_hist: Counter[int] = Counter()
         non_four_imgs: list[str] = []
+        background_imgs = 0
         label_errors: list[str] = []
         rf_bases: dict[str, list[str]] = defaultdict(list)
 
@@ -132,7 +133,9 @@ def audit_dataset(dataset_dir: str | Path) -> dict[str, Any]:
                 if l_errs:
                     label_errors.extend(l_errs)
                 box_count_hist[len(boxes)] += 1
-                if len(boxes) != 4:
+                if not boxes and not l_errs:
+                    background_imgs += 1
+                elif len(boxes) != 4:
                     non_four_imgs.append(f"{img_path.name}({len(boxes)})")
                 for b in boxes:
                     class_counts[b["cls"]] += 1
@@ -152,6 +155,10 @@ def audit_dataset(dataset_dir: str | Path) -> dict[str, Any]:
                 f"[{split}] Roboflow 증강(.rf.*) 파생 중복 {len(aug_groups)}개 원판 감지 — Augmentation=0 Raw 원칙 확인 필요"
             )
 
+        if background_imgs:
+            warnings.append(
+                f"[{split}] 배경 사진(빈 라벨) {background_imgs}장 - 빈 레일 등 '아무것도 없음' 학습용 (정상)"
+            )
         if non_four_imgs:
             warnings.append(
                 f"[{split}] 박스 개수 != 4인 이미지 {len(non_four_imgs)}장 (예: {', '.join(non_four_imgs[:4])})"
@@ -172,6 +179,7 @@ def audit_dataset(dataset_dir: str | Path) -> dict[str, Any]:
             "class_counts": {name: int(class_counts.get(name, 0)) for name in CLASS_NAMES.values()},
             "box_count_hist": {str(k): int(v) for k, v in sorted(box_count_hist.items())},
             "non_four_count": len(non_four_imgs),
+            "background_images": background_imgs,
             "roboflow_aug_groups": len(aug_groups),
         }
 

@@ -1,4 +1,4 @@
-path: E:/intel/battery/vision/datasets/v1_cell_polarity
+path: D:/se4nchoi/pack-production-vision-ai/datasets/v1_cell_polarity
 train: train/images
 val: val/images
 names:

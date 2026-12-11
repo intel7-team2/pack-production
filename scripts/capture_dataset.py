@@ -1,4 +1,4 @@
-"""scripts/capture_dataset.py — Live OpenCV raw photo capture tool for V1 (190 Raw) & V2."""
+"""scripts/capture_dataset.py — Live OpenCV raw photo capture tool for V1 (190 Raw)."""
 
 from __future__ import annotations
 
@@ -28,7 +28,6 @@ CATEGORIES = {
 def main() -> None:
     ap = argparse.ArgumentParser(description="Live USB Camera Dataset Capture Tool")
     ap.add_argument("--config", default="configs/config.json")
-    ap.add_argument("--cam", choices=["v1", "v2"], default="v1")
     ap.add_argument("--split", choices=["train", "val"], default="train")
     ap.add_argument("--category", choices=list(CATEGORIES.values()), default="normal")
     ap.add_argument("--out-dir", default=None)
@@ -41,17 +40,15 @@ def main() -> None:
 
     if args.out_dir:
         out_dir = Path(args.out_dir).resolve()
-    elif args.cam == "v1":
-        out_dir = ROOT_DIR / "datasets" / "v1_cell_polarity" / args.split / "images"
     else:
-        out_dir = ROOT_DIR / "samples" / "v2_captured"
+        out_dir = ROOT_DIR / "datasets" / "v1_cell_polarity" / args.split / "images"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    cap = open_camera(cfg["cameras"][args.cam])
+    cap = open_camera(cfg["cameras"]["v1"])
     cat = args.category
     saved_count = 0
 
-    print(f"[CAPTURE] cam={args.cam} split={args.split} out={out_dir}")
+    print(f"[CAPTURE] cam=v1 split={args.split} out={out_dir}")
     print("  SPACE: 현재 정지 프레임 저장 | 1:normal 2:reversed 3:missing 4:glare | Q:종료")
 
     try:
@@ -61,18 +58,14 @@ def main() -> None:
                 continue
             vis = live.copy()
             h, w = vis.shape[:2]
-            if args.cam == "v1":
-                cv2.line(vis, (w // 2, 20), (w // 2, h - 20), (0, 255, 180), 1)
-                cv2.line(vis, (20, h // 2), (w - 20, h // 2), (0, 255, 180), 1)
-                cv2.putText(vis, "A(+)", (w // 4 - 20, h // 4), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (52, 211, 153), 2)
-                cv2.putText(vis, "B(-)", (3 * w // 4 - 20, h // 4), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 200, 255), 2)
-                cv2.putText(vis, "C(+)", (3 * w // 4 - 20, 3 * h // 4), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (52, 211, 153), 2)
-                cv2.putText(vis, "D(-)", (w // 4 - 20, 3 * h // 4), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 200, 255), 2)
-            else:
-                cv2.line(vis, (20, h // 2 - 40), (w - 20, h // 2 - 40), (0, 100, 255), 2)
-                cv2.putText(vis, "z=94.81mm guide", (24, h // 2 - 48), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 100, 255), 2)
+            cv2.line(vis, (w // 2, 20), (w // 2, h - 20), (0, 255, 180), 1)
+            cv2.line(vis, (20, h // 2), (w - 20, h // 2), (0, 255, 180), 1)
+            cv2.putText(vis, "A(+)", (w // 4 - 20, h // 4), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (52, 211, 153), 2)
+            cv2.putText(vis, "B(-)", (3 * w // 4 - 20, h // 4), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 200, 255), 2)
+            cv2.putText(vis, "C(+)", (3 * w // 4 - 20, 3 * h // 4), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (52, 211, 153), 2)
+            cv2.putText(vis, "D(-)", (w // 4 - 20, 3 * h // 4), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 200, 255), 2)
 
-            hud = f"[{args.cam.upper()}/{args.split}] cat={cat} saved={saved_count} | SPACE=Save 1-4=Cat Q=Quit"
+            hud = f"[V1/{args.split}] cat={cat} saved={saved_count} | SPACE=Save 1-4=Cat Q=Quit"
             cv2.rectangle(vis, (0, 0), (w, 28), (14, 16, 18), -1)
             cv2.putText(vis, hud, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (232, 236, 239), 1)
             cv2.imshow("Battery Vision Capture", vis)

@@ -1,4 +1,4 @@
-"""scripts/list_cameras.py — Enumerate connected Windows USB cameras and DirectShow paths."""
+"""scripts/list_cameras.py — Enumerate connected Windows cameras (Media Foundation by default; --dshow for DirectShow)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from src.camera_utils import enumerate_cameras
 
 
 def main() -> None:
-    info = enumerate_cameras()
+    info = enumerate_cameras(backend="dshow" if "--dshow" in sys.argv else "msmf")
     print(json.dumps(info, indent=2, ensure_ascii=False))
 
 

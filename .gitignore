@@ -18,3 +18,4 @@ logs/ng_evidence/**/*
 !logs/ng_evidence/.gitkeep
 !models/pretrained/.gitkeep
 !models/archive/.gitkeep
+_backup*/

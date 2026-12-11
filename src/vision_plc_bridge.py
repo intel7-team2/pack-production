@@ -1,4 +1,8 @@
-"""MC 3E Binary PLC bridge with exponential backoff, 1Hz main-loop HB, and NG log rotation."""
+"""V1 (top cell polarity) MC 3E Binary PLC bridge: backoff reconnect, 1Hz heartbeat, NG log rotation.
+
+This PC only runs V1. V2 (side lid) runs on its own PC (pack-production-vision-v2) with its own
+bridge, port and heartbeat / sys_ready bits.
+"""
 
 from __future__ import annotations
 
@@ -26,13 +30,12 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.camera_utils import open_camera
+from src.camera_utils import open_camera, warm_up
 from src.judges import (
     NG_SYSTEM_ERR,
     RES_NG,
     RES_PASS,
     Vision1Judge,
-    Vision2Judge,
     flush_and_capture,
     imread_unicode,
     imwrite_unicode,
@@ -70,7 +73,7 @@ class MockPLC:
         threading.Thread(target=self._cli, daemon=True).start()
 
     def _cli(self) -> None:
-        print("[MOCK-PLC] 입력: 1 (V1_TRIG) | 2 (V2_TRIG) | q (종료)", flush=True)
+        print(f"[MOCK-PLC] 입력: 1 (V1_TRIG {self.devs['v1_trig']}) | q (종료)", flush=True)
         while True:
             try:
                 cmd = input().strip().lower()
@@ -78,10 +81,7 @@ class MockPLC:
                 break
             if cmd == "1":
                 self.bits[self.devs["v1_trig"]] = 1
-                print("[MOCK-PLC] V1_TRIG (M100) = 1", flush=True)
-            elif cmd == "2":
-                self.bits[self.devs["v2_trig"]] = 1
-                print("[MOCK-PLC] V2_TRIG (M105) = 1", flush=True)
+                print(f"[MOCK-PLC] V1_TRIG ({self.devs['v1_trig']}) = 1", flush=True)
             elif cmd == "q":
                 if self.stop_event is not None:
                     self.stop_event.set()
@@ -104,20 +104,15 @@ class MockPLC:
                 flush=True,
             )
             self.bits[self.devs["v1_trig"]] = 0
-        elif headdevice == self.devs["v2_done"] and values[0] == 1:
-            print(
-                f"[MOCK] V2 DONE -> {self.devs['v2_result']}={self.words.get(self.devs['v2_result'])}, "
-                f"{self.devs['v2_ng_code']}={self.words.get(self.devs['v2_ng_code'])}",
-                flush=True,
-            )
-            self.bits[self.devs["v2_trig"]] = 0
 
     def close(self) -> None:
         pass
 
 
 def open_cam(c: dict[str, Any]) -> Any:
-    return open_camera(c)
+    cap = open_camera(c)
+    warm_up(cap)  # let auto white balance settle so the first trigger is not blue-tinted
+    return cap
 
 
 def log_ng(lcfg: dict[str, Any], st: str, frame: np.ndarray, res: int, ng: int, dbg: dict[str, Any]) -> None:
@@ -140,18 +135,15 @@ def log_ng(lcfg: dict[str, Any], st: str, frame: np.ndarray, res: int, ng: int, 
         old.with_suffix(".json").unlink(missing_ok=True)
 
 
-def write_result_then_done(plc: Any, devs: dict[str, str], st: str, res: int, ng: int) -> None:
+def write_result_then_done(plc: Any, devs: dict[str, str], res: int, ng: int) -> None:
     """Write RESULT/NG_CODE words BEFORE clearing BUSY and setting DONE (race-free)."""
-    r_dev = devs["v1_result"] if st == "V1" else devs["v2_result"]
-    b_dev = devs["v1_busy"] if st == "V1" else devs["v2_busy"]
-    d_dev = devs["v1_done"] if st == "V1" else devs["v2_done"]
-    plc.batchwrite_wordunits(headdevice=r_dev, values=[res, ng])
-    plc.batchwrite_bitunits(headdevice=b_dev, values=[0])
-    plc.batchwrite_bitunits(headdevice=d_dev, values=[1])
+    plc.batchwrite_wordunits(headdevice=devs["v1_result"], values=[res, ng])
+    plc.batchwrite_bitunits(headdevice=devs["v1_busy"], values=[0])
+    plc.batchwrite_bitunits(headdevice=devs["v1_done"], values=[1])
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Vision-PLC MC 3E Binary Bridge")
+    ap = argparse.ArgumentParser(description="V1 Vision-PLC MC 3E Binary Bridge")
     ap.add_argument("--config", default="configs/config.json")
     ap.add_argument("--mock-cam", action="store_true")
     ap.add_argument("--mock-plc", action="store_true")
@@ -171,12 +163,8 @@ def main() -> None:
         v1_m = YOLO(str(model_path))
 
     v1_j = Vision1Judge(v1_m, cfg["v1"]["conf_thresh"], tuple(cfg["v1"]["expected_cw"]))
-    calib_path = Path(cfg["v2"]["calib_path"])
-    cal = json.loads(calib_path.read_text(encoding="utf-8")) if calib_path.exists() else cfg["v2"]["default_calib"]
-    v2_j = Vision2Judge(cal)
 
     c1 = MockCamera("samples/v1") if args.mock_cam else open_cam(cfg["cameras"]["v1"])
-    c2 = MockCamera("samples/v2") if args.mock_cam else open_cam(cfg["cameras"]["v2"])
 
     pq: queue.Queue[tuple[str, np.ndarray]] = queue.Queue(maxsize=2)
     if args.preview and cv2 is not None:
@@ -190,10 +178,10 @@ def main() -> None:
 
     stop_event = threading.Event()
     plc = MockPLC(devs, stop_event=stop_event) if args.mock_plc else None
-    backoffs, retry, p1, p2, hb, lhb = [1.0, 2.0, 4.0, 5.0], 0, 0, 0, 0, 0.0
+    backoffs, retry, p1, hb, lhb = [1.0, 2.0, 4.0, 5.0], 0, 0, 0, 0.0
 
     print(
-        f"[BRIDGE] 시작 | mock_cam={args.mock_cam} | mock_plc={args.mock_plc} | "
+        f"[BRIDGE-V1] 시작 | mock_cam={args.mock_cam} | mock_plc={args.mock_plc} | "
         f"PLC={cfg['plc']['ip']}:{cfg['plc']['port']}",
         flush=True,
     )
@@ -216,7 +204,6 @@ def main() -> None:
                 lhb = now
 
             t1 = plc.batchread_bitunits(headdevice=devs["v1_trig"], readsize=1)[0]
-            t2 = plc.batchread_bitunits(headdevice=devs["v2_trig"], readsize=1)[0]
 
             if p1 == 0 and t1 == 1:
                 plc.batchwrite_bitunits(headdevice=devs["v1_busy"], values=[1])
@@ -229,26 +216,11 @@ def main() -> None:
                 except Exception as exc:
                     r, ng = RES_NG, NG_SYSTEM_ERR
                     print(f"[V1-ERR] {exc}", flush=True)
-                write_result_then_done(plc, devs, "V1", r, ng)
+                write_result_then_done(plc, devs, r, ng)
             elif p1 == 1 and t1 == 0:
                 plc.batchwrite_bitunits(headdevice=devs["v1_done"], values=[0])
 
-            if p2 == 0 and t2 == 1:
-                plc.batchwrite_bitunits(headdevice=devs["v2_busy"], values=[1])
-                try:
-                    fr = flush_and_capture(c2, cfg["cameras"]["v2"]["flush_grabs"])
-                    r, ng, dbg = v2_j.judge(fr)
-                    log_ng(cfg["logging"], "V2", fr, r, ng, dbg)
-                    if args.preview and not pq.full():
-                        pq.put_nowait(("V2", fr))
-                except Exception as exc:
-                    r, ng = RES_NG, NG_SYSTEM_ERR
-                    print(f"[V2-ERR] {exc}", flush=True)
-                write_result_then_done(plc, devs, "V2", r, ng)
-            elif p2 == 1 and t2 == 0:
-                plc.batchwrite_bitunits(headdevice=devs["v2_done"], values=[0])
-
-            p1, p2 = t1, t2
+            p1 = t1
             time.sleep(0.02)
         except KeyboardInterrupt:
             break
@@ -262,7 +234,7 @@ def main() -> None:
                 except Exception:
                     pass
                 plc = None
-            p1, p2 = 0, 0
+            p1 = 0
             time.sleep(w)
 
 

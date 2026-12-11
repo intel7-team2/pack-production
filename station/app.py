@@ -1,4 +1,7 @@
-"""FastAPI backend for the Battery Vision AI Training & Commissioning Station."""
+"""FastAPI backend for the V1 (top cell polarity) AI Training & Commissioning Station.
+
+V2 (side lid) runs on its own PC in the separate pack-production-vision-v2 project.
+"""
 
 from __future__ import annotations
 
@@ -13,15 +16,19 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
+import asyncio
+from datetime import datetime
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.camera_utils import enumerate_cameras
+from src.camera_live import CameraHub
+from src.camera_utils import backend_name, enumerate_cameras
 from src.dataset_tools import (
     IMAGE_EXTS,
     audit_dataset,
@@ -35,15 +42,12 @@ from src.dataset_tools import (
 from src.judges import (
     NG_LABELS,
     Vision1Judge,
-    Vision2Judge,
     imdecode_bytes,
     imread_unicode,
     render_v1_overlay,
-    render_v2_overlay,
 )
 
 CONFIG_PATH = ROOT_DIR / "configs" / "config.json"
-CALIB_PATH = ROOT_DIR / "configs" / "v2_roi_calib.json"
 DATASET_DIR = ROOT_DIR / "datasets" / "v1_cell_polarity"
 MODELS_DIR = ROOT_DIR / "models"
 SAMPLES_DIR = ROOT_DIR / "samples"
@@ -209,10 +213,7 @@ def _load_config() -> dict[str, Any]:
     return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
 
 
-def _load_calib() -> dict[str, Any]:
-    if CALIB_PATH.is_file():
-        return json.loads(CALIB_PATH.read_text(encoding="utf-8"))
-    return _load_config()["v2"]["default_calib"]
+CAMERAS = CameraHub(_load_config)
 
 
 def _decode_b64_bytes(raw_b64: str) -> bytes:
@@ -325,10 +326,8 @@ class V1TestReq(BaseModel):
     conf_thresh: float = Field(0.85, ge=0.1, le=0.99)
 
 
-class V2TestReq(BaseModel):
-    image_b64: str | None = None
-    sample_path: str | None = None
-    calib: dict[str, Any] | None = None
+class CameraCaptureReq(BaseModel):
+    split: str = Field(..., pattern="^(train|val)$")
 
 
 class BridgeStartReq(BaseModel):
@@ -337,15 +336,12 @@ class BridgeStartReq(BaseModel):
     preview: bool = False
 
 
-class BridgeTriggerReq(BaseModel):
-    station: str = Field(..., pattern="^(v1|v2)$")
-
-
 # ---------------- Routes ----------------
 
 @app.get("/", response_class=HTMLResponse)
 def index_page() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+    # no-cache: without it browsers heuristically reuse an old index.html after updates.
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/health")
@@ -378,7 +374,6 @@ def api_health() -> dict[str, Any]:
             "mtime": int(best_pt.stat().st_mtime) if best_pt.is_file() else None,
         },
         "v1_training_report": v1_report,
-        "v2_calib_exists": CALIB_PATH.is_file(),
         "dataset_counts": {
             "train": audit["splits"]["train"]["images"],
             "val": audit["splits"]["val"]["images"],
@@ -602,46 +597,10 @@ def api_v1_test(req: V1TestReq) -> dict[str, Any]:
     }
 
 
-@app.get("/api/v2/calib")
-def api_v2_calib_get() -> dict[str, Any]:
-    return _load_calib()
-
-
-@app.post("/api/v2/calib")
-def api_v2_calib_save(calib: dict[str, Any]) -> dict[str, Any]:
-    try:
-        validated = Vision2Judge.validate_calib(calib)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    CALIB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CALIB_PATH.write_text(json.dumps(validated, indent=2, ensure_ascii=False), encoding="utf-8")
-    return {"saved": CALIB_PATH.as_posix(), "calib": validated}
-
-
-@app.post("/api/v2/test")
-def api_v2_test(req: V2TestReq) -> dict[str, Any]:
-    calib = req.calib if req.calib is not None else _load_calib()
-    try:
-        judge = Vision2Judge(calib)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    frame = _resolve_sample_or_b64(req.image_b64, req.sample_path)
-    res, ng, dbg = judge.judge(frame)
-    overlay_png = render_v2_overlay(frame, calib, res, ng, dbg)
-    return {
-        "res": res,
-        "ng": ng,
-        "ng_label": NG_LABELS.get(ng, str(ng)),
-        "plc_words": {"D105": res, "D106": ng},
-        "dbg": dbg,
-        "overlay_b64": "data:image/png;base64," + base64.b64encode(overlay_png).decode("ascii"),
-    }
-
-
 @app.get("/api/samples")
 def api_samples() -> dict[str, list[str]]:
-    res: dict[str, list[str]] = {"v1": [], "v2": []}
-    for key in ("v1", "v2"):
+    res: dict[str, list[str]] = {"v1": []}
+    for key in ("v1",):
         d = SAMPLES_DIR / key
         if d.is_dir():
             res[key] = sorted(
@@ -665,20 +624,107 @@ def api_config_get() -> dict[str, Any]:
 
 @app.post("/api/config")
 def api_config_save(cfg: dict[str, Any]) -> dict[str, Any]:
-    for section in ("plc", "cameras", "v1", "v2", "logging"):
+    for section in ("plc", "cameras", "v1", "logging"):
         if section not in cfg:
             raise HTTPException(status_code=400, detail=f"config.json에 필수 섹션 '{section}'이 없습니다.")
     CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    CAMERAS.release_all()  # reopen with the new index/exposure on next use
     return {"saved": CONFIG_PATH.as_posix(), "config": cfg}
 
 
 @app.get("/api/cameras")
 def api_cameras() -> dict[str, Any]:
-    return enumerate_cameras()
+    CAMERAS.release_all()  # probing needs the devices free
+    return enumerate_cameras(backend=backend_name(_load_config()["cameras"].get("v1")))
+
+
+# ---------------- Live camera (preview + capture) ----------------
+
+def _live_cam(cam: str):
+    if cam != "v1":
+        raise HTTPException(status_code=400, detail="이 PC는 V1 전용입니다. cam은 'v1'이어야 합니다. (V2는 V2 PC의 pack-production-vision-v2)")
+    if BRIDGE.is_running() and "--mock-cam" not in BRIDGE.command:
+        raise HTTPException(status_code=409, detail="PLC 브리지가 실물 카메라를 사용 중입니다. 브리지를 먼저 중지하세요.")
+    try:
+        return CAMERAS.get(cam)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _grab_still(cam: str) -> Any:
+    try:
+        return _live_cam(cam).latest(wait_new=True)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/camera/{cam}/stream")
+async def api_camera_stream(cam: str, request: Request) -> StreamingResponse:
+    live = _live_cam(cam)
+    try:
+        await asyncio.to_thread(live.latest)  # open the device now so errors surface as HTTP errors
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    async def gen():
+        while not await request.is_disconnected():
+            try:
+                jpg = await asyncio.to_thread(live.jpeg, 75)
+            except RuntimeError:
+                break
+            yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n"
+            await asyncio.sleep(1 / 15)
+
+    return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame")
+
+
+@app.post("/api/camera/{cam}/snapshot")
+def api_camera_snapshot(cam: str) -> dict[str, Any]:
+    """Grab one fresh still and return it as a JPEG data URL (for judge tests)."""
+    frame = _grab_still(cam)
+    import cv2
+
+    ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 96])
+    if not ok:
+        raise HTTPException(status_code=500, detail="JPEG 인코딩 실패")
+    return {
+        "cam": cam,
+        "width": int(frame.shape[1]),
+        "height": int(frame.shape[0]),
+        "image_b64": "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii"),
+    }
+
+
+@app.post("/api/camera/{cam}/capture")
+def api_camera_capture(cam: str, req: CameraCaptureReq) -> dict[str, Any]:
+    """Grab one fresh still and save it straight into the V1 dataset split."""
+    frame = _grab_still(cam)
+    import cv2
+
+    ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 96])
+    if not ok:
+        raise HTTPException(status_code=500, detail="JPEG 인코딩 실패")
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+    fname = f"{cam}_{req.split}_{ts}.jpg"
+    saved = save_uploaded_sample(DATASET_DIR, req.split, fname, buf.tobytes())
+    return {"saved": saved, "filename": fname, "audit": audit_dataset(DATASET_DIR)}
+
+
+@app.get("/api/camera/status")
+def api_camera_status() -> dict[str, Any]:
+    return CAMERAS.status()
+
+
+@app.post("/api/camera/release")
+def api_camera_release() -> dict[str, Any]:
+    CAMERAS.release_all()
+    return {"released": True}
 
 
 @app.post("/api/bridge/start")
 def api_bridge_start(req: BridgeStartReq) -> dict[str, Any]:
+    if not req.mock_cam:
+        CAMERAS.release_all()  # hand the USB devices over to the bridge process
     py_exe, _ = _active_python()
     cmd = [py_exe, "-u", "src/vision_plc_bridge.py"]
     if req.mock_cam:
@@ -698,10 +744,9 @@ def api_bridge_stop() -> dict[str, Any]:
 
 
 @app.post("/api/bridge/trigger")
-def api_bridge_trigger(req: BridgeTriggerReq) -> dict[str, Any]:
-    code = "1\n" if req.station == "v1" else "2\n"
-    BRIDGE.send_stdin(code)
-    return {"triggered": req.station}
+def api_bridge_trigger() -> dict[str, Any]:
+    BRIDGE.send_stdin("1\n")
+    return {"triggered": "v1"}
 
 
 @app.get("/api/bridge/status")

@@ -27,41 +27,14 @@ def test_station_core_endpoints() -> None:
     assert r_audit.status_code == 200
     assert "splits" in r_audit.json()
 
-    r_cal = client.get("/api/v2/calib")
-    assert r_cal.status_code == 200
-    assert "mid_roi" in r_cal.json()
-
     r_smp = client.get("/api/samples")
     assert r_smp.status_code == 200
-    assert "v2/01_0deg_pass.png" in r_smp.json()["v2"]
+    assert "v1/01_normal_cw.png" in r_smp.json()["v1"]
+    assert "v2" not in r_smp.json()
 
 
-def test_station_v2_test_all_samples_and_bad_calib() -> None:
-    expected = [
-        ("v2/01_0deg_pass.png", 1, 0),
-        ("v2/02_180deg_ng203.png", 2, 203),
-        ("v2/03_lifted_ng202.png", 2, 202),
-        ("v2/04_missing_ng201.png", 2, 201),
-    ]
-    for sample_path, exp_res, exp_ng in expected:
-        resp = client.post("/api/v2/test", json={"sample_path": sample_path})
-        assert resp.status_code == 200
-        body = resp.json()
-        assert (body["res"], body["ng"]) == (exp_res, exp_ng)
-        assert body["overlay_b64"].startswith("data:image/png;base64,")
-
-    bad_calib = {
-        "mid_roi": [160, 250, 240, 290],
-        "top_roi": [150, 195, 490, 250],
-        "dir_roi": [280, 255, 360, 285],
-        "backdrop_luma": 225,
-        "diff_thresh": 45,
-        "mid_min_fill_pct": 60.0,
-        "top_max_intrusion_pct": 5.0,
-        "dir_max_luma": 65.0,
-    }
-    bad_resp = client.post("/api/v2/calib", json=bad_calib)
-    assert bad_resp.status_code == 400
+def test_station_rejects_v2_camera() -> None:
+    assert client.post("/api/camera/v2/snapshot").status_code == 400
 
 
 def test_station_builtin_labeler_endpoints(tmp_path, monkeypatch) -> None:
@@ -71,6 +44,7 @@ def test_station_builtin_labeler_endpoints(tmp_path, monkeypatch) -> None:
     import station.app as app_mod
 
     monkeypatch.setattr(app_mod, "DATASET_DIR", tmp_path / "ds")
+    monkeypatch.setattr(app_mod, "MODELS_DIR", tmp_path / "models")  # no best.pt, whatever is trained locally
     buf = io.BytesIO()
     Image.new("RGB", (64, 64), (20, 40, 60)).save(buf, format="PNG")
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")

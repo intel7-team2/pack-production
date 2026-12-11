@@ -1,12 +1,8 @@
-"""Unit tests for Vision1Judge and Vision2Judge."""
+"""Unit tests for Vision1Judge."""
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import numpy as np
-import pytest
 
 from src.judges import (
     NG_OK,
@@ -14,17 +10,10 @@ from src.judges import (
     NG_V1_CELL_COUNT,
     NG_V1_LOW_CONF,
     NG_V1_POLARITY_MISMATCH,
-    NG_V2_LID_LIFTED,
-    NG_V2_LID_MISSING,
-    NG_V2_WRONG_DIR_NOT_0DEG,
     RES_NG,
     RES_PASS,
     Vision1Judge,
-    Vision2Judge,
-    imread_unicode,
 )
-
-ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
 def _det(cx: float, cy: float, cls: str, conf: float = 0.95) -> dict:
@@ -40,12 +29,15 @@ def test_v1_clockwise_pass() -> None:
     assert dbg["cw"] == ["pos", "neg", "pos", "neg"]
 
 
-def test_v1_clockwise_standard_neg_pos_pass() -> None:
-    judge = Vision1Judge(model=None, conf_thresh=0.85)  # default: [neg, pos, neg, pos]
-    dets = [_det(100, 100, "neg"), _det(300, 100, "pos"), _det(300, 300, "neg"), _det(100, 300, "pos")]
+def test_v1_clockwise_default_pos_neg_pass() -> None:
+    judge = Vision1Judge(model=None, conf_thresh=0.85)  # default: [pos, neg, pos, neg]
+    dets = [_det(100, 100, "pos"), _det(300, 100, "neg"), _det(300, 300, "pos"), _det(100, 300, "neg")]
     res, ng, dbg = judge.evaluate(dets)
     assert (res, ng) == (RES_PASS, NG_OK)
-    assert dbg["cw"] == ["neg", "pos", "neg", "pos"]
+    assert dbg["cw"] == ["pos", "neg", "pos", "neg"]
+    # the mirrored arrangement (top-left = neg) is reversed polarity
+    flipped = [dict(d, cls="neg" if d["cls"] == "pos" else "pos") for d in dets]
+    assert judge.evaluate(flipped)[:2] == (RES_NG, NG_V1_POLARITY_MISMATCH)
 
 
 def test_v1_rejects_row_major_trap() -> None:
@@ -88,35 +80,3 @@ def test_v1_count_low_conf_empty_and_exception() -> None:
     res, ng, dbg = Vision1Judge(BrokenModel()).judge(np.zeros((480, 640, 3), dtype=np.uint8))
     assert (res, ng) == (RES_NG, NG_SYSTEM_ERR)
     assert "GPU boom" in dbg["error"]
-
-
-def test_v2_samples_all_four_cases() -> None:
-    calib = json.loads((ROOT_DIR / "configs" / "v2_roi_calib.json").read_text(encoding="utf-8"))
-    judge = Vision2Judge(calib)
-
-    cases = [
-        ("01_0deg_pass.png", RES_PASS, NG_OK),
-        ("02_180deg_ng203.png", RES_NG, NG_V2_WRONG_DIR_NOT_0DEG),
-        ("03_lifted_ng202.png", RES_NG, NG_V2_LID_LIFTED),
-        ("04_missing_ng201.png", RES_NG, NG_V2_LID_MISSING),
-    ]
-    for fname, exp_res, exp_ng in cases:
-        img = imread_unicode(ROOT_DIR / "samples" / "v2" / fname)
-        assert img is not None, f"Missing sample: {fname}"
-        res, ng, _ = judge.judge(img)
-        assert (res, ng) == (exp_res, exp_ng), f"Failed for {fname}"
-
-
-def test_v2_validate_calib_rejects_small_gap() -> None:
-    bad_calib = {
-        "mid_roi": [160, 250, 240, 290],
-        "top_roi": [150, 195, 490, 250],
-        "dir_roi": [280, 255, 360, 285],  # gap = 255 - 250 = 5 < 10
-        "backdrop_luma": 225,
-        "diff_thresh": 45,
-        "mid_min_fill_pct": 60.0,
-        "top_max_intrusion_pct": 5.0,
-        "dir_max_luma": 65.0,
-    }
-    with pytest.raises(ValueError, match="10px"):
-        Vision2Judge.validate_calib(bad_calib)
