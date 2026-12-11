@@ -5,7 +5,9 @@
 1. [docs/README.md](docs/README.md) — 저장소 규칙, 관련 저장소, PLC 디바이스 대역 (로봇 프로젝트 0~1999)
 2. [docs/process.md](docs/process.md) — 공정 흐름과 판정 규칙
 3. [docs/robot-control.md](docs/robot-control.md) — 로봇 동작 단계, PLC 신호, 핸드셰이크 번지
-4. 작업하는 폴더의 README (`PLC(R1~R3)/R1`, `R2`, `R3`, `ROBOT`, `hmi`, `3d-housing`)
+4. 작업하는 폴더의 README (`PLC(R1~R3)/R1`, `R2`, `R3`, `ROBOT`, `hmi`, `3d-housing`, `bridge`)
+
+PLC 번지를 바꾸면 `bridge/config/pack_line.toml`의 태그도 같이 고친다 (브리지는 PLC 6대를 읽기만 한다).
 
 ## 열린 통합 작업 (12/9 기준)
 

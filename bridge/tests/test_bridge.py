@@ -1,0 +1,503 @@
+"""python -m unittest discover -s bridge/tests -t . -v   (no PLC, no network, no DB needed)"""
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import time
+import tomllib
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from bridge.app import Bridge
+from bridge.collect import Collector, alarm_devices
+from bridge.core import Link
+from bridge.devices import Device
+from bridge.drivers.mc import McDriver
+from bridge.drivers.mem import MemoryDriver
+from bridge.line import Line
+from bridge.mc_proto import McServer
+from bridge.sim.fake_line import MemModel
+from bridge.tracker import PalletTracker
+
+CONFIG = Path(__file__).resolve().parents[1] / "config" / "pack_line.toml"
+
+
+def wait(cond, timeout=3.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+class MemLine:
+    """A Line on memory drivers: `poke("a.M10", 1)` is what that PLC's ladder would do."""
+
+    def __init__(self, cfg: dict, extra=None):
+        self.drivers: dict[str, MemoryDriver] = {}
+
+        def make(pc):
+            d = self.drivers.setdefault(pc["name"], MemoryDriver())
+            return d
+        self.line = Line(cfg, make, extra_devices=extra)
+        for p in self.line.plcs.values():
+            make(p.cfg)
+
+    def scan(self):
+        for p in self.line.plcs.values():
+            p.engine.scan_once()
+        return self.line.snapshots()
+
+    def poke(self, where: str, value: int):
+        plc, dev = where.split(".")
+        self.drivers[plc].poke(dev, value)
+
+
+def small_cfg() -> dict:
+    return {
+        "line": "PACK",
+        "plc": [{"name": "a", "backend": "mem"}, {"name": "b", "backend": "mem"}],
+        "tag": [
+            {"plc": "a", "name": "in", "device": "X100"},
+            {"plc": "a", "name": "done", "device": "M403"},
+            {"plc": "a", "name": "res", "device": "D401", "kind": "word"},
+            {"plc": "a", "name": "pa", "device": "D410", "kind": "word"},
+            {"plc": "a", "name": "pb", "device": "D411", "kind": "word"},
+            {"plc": "b", "name": "in", "device": "X100"},
+            {"plc": "b", "name": "ok", "device": "M121"},
+            {"plc": "b", "name": "vdone", "device": "M461"},
+            {"plc": "b", "name": "volt", "device": "D158", "kind": "word"},
+            {"plc": "b", "name": "out", "device": "X102"},
+        ],
+        "tracker": {"zone": [
+            {"name": "za", "enter": "a.in", "create": True, "min_gap_ms": 0},
+            {"name": "zb", "enter": "b.in", "min_gap_ms": 0},
+            {"name": "out", "enter": "b.out", "release": True, "min_gap_ms": 0},
+        ]},
+    }
+
+
+class McDriverTest(unittest.TestCase):
+    def test_reads_bits_words_and_hex_devices_over_tcp(self):
+        m = MemModel()
+        srv = McServer("127.0.0.1", 0, m)
+        srv.start()
+        try:
+            port = srv.server_address[1]
+            m.write(Device.parse("X1000"), [1], True)
+            m.write(Device.parse("M403"), [1], True)
+            m.write(Device.parse("D410"), [3, 4, 0, 12], False)
+            d = McDriver("127.0.0.1", port)
+            self.assertEqual(d.read("X", 0x1000, 1), [1])
+            self.assertEqual(d.read("M", 400, 5), [0, 0, 0, 1, 0])
+            self.assertEqual(d.read("D", 410, 4), [3, 4, 0, 12])
+            big = d.read("D", 0, 1200)  # split into several requests
+            self.assertEqual(len(big), 1200)
+            self.assertEqual(big[410:414], [3, 4, 0, 12])
+            with self.assertRaises(Exception):
+                d.write("D", 410, [1])  # read-only by default
+            d.close()
+        finally:
+            srv.stop()
+
+    def test_plc_closing_the_socket_is_a_driver_error_and_reconnects(self):
+        import socket
+        from bridge.drivers.base import DriverError
+        ls = socket.socket()
+        ls.bind(("127.0.0.1", 0))
+        ls.listen()
+
+        def hang_up():  # accept, then close without answering (PLC reset / open setting change)
+            c, _ = ls.accept()
+            c.recv(64)
+            c.close()
+        threading.Thread(target=hang_up, daemon=True).start()
+        d = McDriver("127.0.0.1", ls.getsockname()[1], timeout_s=1)
+        with self.assertRaises(DriverError):
+            d.read("M", 0, 8)
+        ls.close()
+        self.assertIsNone(d._client)  # next scan opens a new connection
+
+    def test_engine_survives_an_unexpected_driver_exception(self):
+        ml = MemLine(small_cfg())
+        ml.drivers["a"].read = lambda *a: (_ for _ in ()).throw(RuntimeError("driver bug"))
+        snaps = ml.scan()
+        self.assertIs(snaps["a"].link, Link.OFFLINE)
+        self.assertIs(snaps["b"].link, Link.ONLINE)
+
+    def test_unreachable_plc_is_a_driver_error(self):
+        from bridge.drivers.base import DriverError
+        d = McDriver("127.0.0.1", 1, timeout_s=0.3)
+        with self.assertRaises(DriverError):
+            d.read("M", 0, 1)
+
+
+class LineTest(unittest.TestCase):
+    def test_one_plc_down_leaves_the_others_online(self):
+        ml = MemLine(small_cfg())
+        ml.poke("b.M121", 1)
+        ml.drivers["a"].fail = True
+        snaps = ml.scan()
+        self.assertIs(snaps["a"].link, Link.OFFLINE)
+        self.assertIs(snaps["b"].link, Link.ONLINE)
+        self.assertIsNone(ml.line.value("a.in"))
+        self.assertTrue(ml.line.value("b.ok"))
+
+    def test_same_device_on_two_plcs_is_two_tags(self):
+        ml = MemLine(small_cfg())
+        ml.poke("a.X100", 1)
+        ml.scan()
+        self.assertTrue(ml.line.value("a.in"))
+        self.assertFalse(ml.line.value("b.in"))
+
+    def test_unknown_names_fail_early(self):
+        cfg = small_cfg()
+        cfg["tag"].append({"plc": "zz", "name": "x", "device": "M1"})
+        with self.assertRaises(ValueError):
+            Line(cfg, lambda pc: MemoryDriver())
+        ml = MemLine(small_cfg())
+        with self.assertRaises(KeyError):
+            ml.line.resolve("a.nope")
+
+
+class TrackerTest(unittest.TestCase):
+    def setUp(self):
+        self.ml = MemLine(small_cfg())
+        self.t = PalletTracker(self.ml.line, small_cfg()["tracker"])
+        self.t.observe(self.ml.scan())
+
+    def edge(self, where):
+        self.ml.poke(where, 1)
+        self.t.observe(self.ml.scan())
+        self.ml.poke(where, 0)
+        self.t.observe(self.ml.scan())
+
+    def test_pallets_move_first_in_first_out(self):
+        self.edge("a.X100")
+        self.edge("a.X100")
+        self.assertEqual(self.t.status()["zones"][0]["pallets"], [1, 2])
+        self.assertEqual(self.t.at("za"), 1)
+        self.edge("b.X100")
+        self.assertEqual(self.t.at("za"), 2)
+        self.assertEqual(self.t.at("zb"), 1)
+        self.edge("b.X102")
+        self.assertIsNone(self.t.at("zb"))
+        self.assertEqual(self.t.stats["released"], 1)
+
+    def test_edge_with_nothing_upstream_is_a_phantom_not_a_guess(self):
+        self.edge("b.X100")
+        self.assertEqual(self.t.stats["phantom"], 1)
+        self.assertIsNone(self.t.at("zb"))
+
+    def test_too_many_in_one_zone_counts_a_lost_pallet(self):
+        for _ in range(4):
+            self.edge("a.X100")
+        self.assertEqual(self.t.stats["lost"], 1)
+        self.assertEqual(self.t.status()["zones"][0]["pallets"], [2, 3, 4])
+
+    def test_min_gap_ignores_chatter(self):
+        cfg = small_cfg()["tracker"]
+        cfg["zone"][0]["min_gap_ms"] = 5000
+        t = PalletTracker(self.ml.line, cfg)
+        t.observe(self.ml.scan())
+        for _ in range(3):
+            self.ml.poke("a.X100", 1)
+            t.observe(self.ml.scan())
+            self.ml.poke("a.X100", 0)
+            t.observe(self.ml.scan())
+        self.assertEqual(t.stats["created"], 1)
+
+    def test_link_loss_does_not_make_an_edge(self):
+        self.ml.poke("a.X100", 1)
+        self.ml.drivers["a"].fail = True
+        self.t.observe(self.ml.scan())
+        self.ml.drivers["a"].fail = False
+        self.t.observe(self.ml.scan())  # comes back already on: no rising edge seen
+        self.assertEqual(self.t.stats["created"], 0)
+
+
+class CollectorTest(unittest.TestCase):
+    def make(self, rules, alarms=()):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.ml = MemLine(small_cfg(), alarm_devices({"collector": {"alarms": list(alarms)}}))
+        self.t = PalletTracker(self.ml.line, small_cfg()["tracker"])
+        cfg = {"rule": rules, "alarms": list(alarms), "outbox_path": f"{self.tmp.name}/o.sqlite3", "send": False}
+        self.c = Collector(self.ml.line, cfg, self.t)
+        self.addCleanup(self.c.outbox.db.close)
+        self.c.observe(self.ml.scan())
+
+    def step(self, where, value):
+        self.ml.poke(where, value)
+        self.c.observe(self.ml.scan())
+        self.c.observe(self.ml.scan())  # rule events read their values one scan after the edge
+
+    def events(self):
+        return [e for e in reversed(self.c.outbox.recent(100))]
+
+    def test_new_pallet_sends_pack_identified_first(self):
+        self.make([])
+        self.step("a.X100", 1)
+        ev = self.events()
+        self.assertEqual([e["event_type"] for e in ev], ["pack.identified"])
+        self.assertEqual(ev[0]["entity"], "#1")
+
+    def test_each_fans_out_and_skips_empty_slots(self):
+        self.make([{"event": "pack.cell_placed", "when": "a.done", "station": "PACK-R1", "entity": "zone:za",
+                    "values": {"result": "a.res"}, "skip_zero": "tray_pos",
+                    "each": [{"slot": 1, "orientation": 1, "tray_pos": "a.pa"},
+                             {"slot": 2, "orientation": 2, "tray_pos": "a.pb"}]}])
+        self.step("a.X100", 1)
+        self.ml.poke("a.D410", 5)
+        self.ml.poke("a.D401", 1)
+        self.step("a.M403", 1)
+        placed = [e for e in self.events() if e["event_type"] == "pack.cell_placed"]
+        self.assertEqual(len(placed), 1)  # slot 2 had tray_pos 0
+        self.assertEqual(placed[0]["payload"], {"result": 1, "slot": 1, "orientation": 1, "tray_pos": 5, "pallet_no": 1})
+        self.assertEqual(placed[0]["entity"], "#1")
+        self.step("a.M403", 1)  # still on: no second event
+        self.assertEqual(len([e for e in self.events() if e["event_type"] == "pack.cell_placed"]), 1)
+
+    def test_map_scale_and_missing_pallet(self):
+        self.make([{"event": "pack.inspected", "when": "b.vdone", "station": "PACK-VIS1", "entity": "zone:zb",
+                    "values": {"result": "b.ok", "mv": "b.volt*10"}, "map": {"result": {"1": "OK", "0": "NG"}}}])
+        self.ml.poke("b.D158", 1486)
+        self.step("b.M461", 1)
+        e = self.events()[-1]
+        self.assertEqual(e["payload"]["result"], "NG")
+        self.assertEqual(e["payload"]["mv"], 14860)
+        self.assertIsNone(e["entity"])
+        self.assertIn("pack_missing", e["payload"])
+
+    def test_disabled_rule_does_not_fire(self):
+        self.make([{"event": "pack.sorted", "when": "b.vdone", "station": "PACK-R3", "enabled": False}])
+        self.step("b.M461", 1)
+        self.assertEqual(self.events(), [])
+
+    def test_alarm_raise_and_clear_with_plc_as_entity(self):
+        self.make([], [{"plc": "b", "station": "PACK-VIS1", "bits": {"M300": {"code": "A-SYS-01", "priority": "EMERGENCY"}}}])
+        self.step("b.M300", 1)
+        self.step("b.M300", 0)
+        ev = self.events()
+        self.assertEqual([e["event_type"] for e in ev], ["alarm.raised", "alarm.cleared"])
+        self.assertEqual(ev[0]["entity"], "plc:b")
+        self.assertEqual(ev[0]["payload"]["code"], "A-SYS-01")
+
+    def test_result_written_just_after_done_is_the_one_sent(self):
+        # robot writes D421 (result) then M423 (DONE); the bridge may read D before M in one scan
+        self.make([{"event": "pack.lidded", "when": "a.done", "station": "PACK-R2", "values": {"result": "a.res"}}])
+        self.ml.poke("a.M403", 1)               # this scan: DONE on, result still 0
+        self.c.observe(self.ml.scan())
+        self.assertEqual(self.events(), [])     # waits one scan
+        self.ml.poke("a.D401", 2)
+        self.c.observe(self.ml.scan())
+        self.assertEqual([e["payload"]["result"] for e in self.events()], [2])
+
+    def test_alarm_cleared_while_link_was_down_is_cleared_on_reconnect(self):
+        self.make([], [{"plc": "b", "station": "PACK-VIS1", "bits": {"M300": {"code": "A-SYS-01", "priority": "EMERGENCY"}}}])
+        self.step("b.M300", 1)
+        self.ml.drivers["b"].fail = True
+        self.step("b.M300", 0)
+        self.ml.drivers["b"].fail = False
+        self.c.observe(self.ml.scan())
+        self.assertEqual([e["event_type"] for e in self.events()], ["alarm.raised", "alarm.cleared"])
+        self.assertEqual(self.c.status()["alarms_active"], [])
+
+    def test_alarm_bits_must_be_polled(self):
+        ml = MemLine(small_cfg())
+        with self.assertRaises(ValueError):
+            Collector(ml.line, {"send": False, "outbox_path": ":memory:",
+                                "alarms": [{"plc": "b", "station": "PACK-VIS1", "bits": {"M300": "A"}}]})
+
+    def test_offline_plc_makes_no_events(self):
+        self.make([{"event": "pack.lidded", "when": "a.done", "station": "PACK-R2"}])
+        self.ml.drivers["a"].fail = True
+        self.step("a.M403", 1)
+        self.ml.drivers["a"].fail = False
+        self.c.observe(self.ml.scan())
+        self.assertEqual(self.events(), [])
+
+    def test_entity_ids_when_sent(self):
+        self.make([])
+        self.c.run_id = 17
+        self.assertEqual(self.c._entity_id("#3"), "R0017-PK0003")
+        self.assertEqual(self.c._entity_id("%TRAY+:2"), "R0017-TRAY+-002")
+        self.assertEqual(self.c._entity_id("plc:b"), "plc:b")
+
+
+class FakeApi:
+    """POST /runs, /events, /collector/health like battery-db, in memory."""
+
+    def __init__(self, refuse_type: str | None = None):
+        self.events, self.runs = [], 0
+        api = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.headers.get("Authorization") != "Bearer k":
+                    return self.reply(401, {})
+                if self.path == "/runs":
+                    api.runs += 1
+                    return self.reply(201, {"run_id": 40 + api.runs})
+                if self.path == "/events":
+                    evs = body["events"]
+                    if refuse_type and any(e["event_type"] == refuse_type for e in evs):
+                        return self.reply(422, {"detail": "refused"})
+                    new = [e for e in evs if e["event_id"] not in {x["event_id"] for x in api.events}]
+                    api.events += new
+                    return self.reply(200, {"inserted": len(new), "duplicates": len(evs) - len(new)})
+                return self.reply(201, {})
+
+            def reply(self, code, body):
+                data = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+
+
+class SendTest(unittest.TestCase):
+    def test_outbox_to_api_with_run_and_pack_ids(self):
+        import os
+        api = FakeApi(refuse_type="pack.bad")
+        self.addCleanup(api.srv.shutdown)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        os.environ["BATTERY_API_URL"], os.environ["BATTERY_API_KEY"] = api.url, "k"
+        self.addCleanup(os.environ.pop, "BATTERY_API_URL")
+        self.addCleanup(os.environ.pop, "BATTERY_API_KEY")
+        ml = MemLine(small_cfg())
+        t = PalletTracker(ml.line, small_cfg()["tracker"])
+        c = Collector(ml.line, {"outbox_path": f"{tmp.name}/o.sqlite3",
+                                "rule": [{"event": "pack.bad", "when": "b.vdone", "station": "PACK-VIS1"}]}, t)
+        self.addCleanup(c.outbox.db.close)
+        c.observe(ml.scan())
+        ml.poke("a.X100", 1)
+        c.observe(ml.scan())
+        ml.poke("b.M461", 1)
+        c.observe(ml.scan())
+        c.observe(ml.scan())
+        c.send()
+        self.assertEqual(c.run_id, 41)
+        self.assertEqual([e["entity_id"] for e in api.events], ["R0041-PK0001"])
+        self.assertEqual(c.outbox.counts(), {"pending": 0, "sent": 1, "dead": 1})
+        c.send()  # nothing left: no duplicate posts
+        self.assertEqual(len(api.events), 1)
+
+
+class ConfigTest(unittest.TestCase):
+    def test_shipped_config_builds(self):
+        with open(CONFIG, "rb") as f:
+            cfg = tomllib.load(f)
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg["collector"]["outbox_path"] = f"{tmp}/o.sqlite3"
+            cfg["live"]["port"] = 0  # any free port: never collide with a bridge running on 8770
+            b = Bridge(cfg, driver_factory=lambda pc: MemoryDriver())
+            self.addCleanup(b.live.server.server_close)
+            self.assertEqual(list(b.line.plcs), ["entry", "r1", "v1", "r2", "vt", "main"])
+            self.assertEqual(len(b.tracker.zones), 7)
+            ov = b.live.overview()  # what the page polls; built without starting the server
+            self.assertIn("r1.robot_busy", ov["values"])
+            self.assertEqual(ov["units"]["vt.voltage"], "0.01 V")
+            self.assertEqual(len(ov["diagram"]["segment"]), 7)
+            on = {r.name for r in b.collector.rules if r.enabled}
+            self.assertIn("pack.lidded", on)
+            self.assertNotIn("pack.cell_placed", on)  # .150 handshake not in the ladder yet
+            b.collector.outbox.db.close()
+
+    def test_diagram_names_are_checked(self):
+        from bridge.live import check_diagram
+        with open(CONFIG, "rb") as f:
+            cfg = tomllib.load(f)
+        line = Line(cfg, lambda pc: MemoryDriver())
+        d = check_diagram(cfg["diagram"], line, cfg["tracker"])  # shipped config is clean
+        self.assertEqual(len(d["segment"]), 7)
+        cfg["diagram"]["segment"][1]["station"]["busy"] = "r1.robot_bsy"
+        cfg["diagram"]["segment"][2]["zones"][0]["name"] = "nope"
+        with self.assertRaises(ValueError) as e:
+            check_diagram(cfg["diagram"], line, cfg["tracker"])
+        self.assertIn("r1.robot_bsy", str(e.exception))
+        self.assertIn("nope", str(e.exception))
+
+    def test_station_watch_keeps_a_one_scan_done_and_its_result(self):
+        from bridge.live import StationWatch
+        cfg = small_cfg()
+        ml = MemLine(cfg)
+        diagram = {"segment": [{"key": "a", "plc": "a", "station": {
+            "kind": "robot", "busy": "a.in", "done": "a.done", "result": "a.res"}},
+            {"key": "b", "plc": "b", "station": {"kind": "camera", "done": "b.vdone", "result": "b.ok"}}]}
+        w = StationWatch(diagram, ml.line)
+        w.observe(ml.scan())
+        ml.poke("a.M403", 1)            # DONE for one scan, result not written yet in that scan
+        ml.poke("b.M461", 1)
+        ml.poke("b.M121", 1)
+        w.observe(ml.scan())
+        ml.poke("a.M403", 0)
+        ml.poke("a.D401", 2)
+        ml.poke("b.M461", 0)
+        w.observe(ml.scan())
+        ml.poke("b.M121", 0)            # pass bit drops at rest; the latched value must stay 1
+        w.observe(ml.scan())
+        st = w.status()
+        self.assertEqual(st["a"]["result"], 2)
+        self.assertLess(st["a"]["done_ago_s"], 1.0)
+        self.assertEqual((st["b"]["result"], st["b"]["result_bit"]), (1, True))
+        self.assertFalse(st["a"]["result_bit"])
+
+    def test_diagram_rejects_bad_kind_and_duplicate_keys(self):
+        from bridge.live import check_diagram
+        ml = MemLine(small_cfg())
+        seg = {"key": "a", "plc": "a", "station": {"kind": "robt"}}
+        with self.assertRaises(ValueError) as e:
+            check_diagram({"segment": [seg, dict(seg)]}, ml.line, {})
+        self.assertIn("robt", str(e.exception))
+        self.assertIn("used twice", str(e.exception))
+
+
+class FakeLineTest(unittest.TestCase):
+    def test_pallets_flow_through_the_fake_line_into_the_outbox(self):
+        with open(CONFIG, "rb") as f:
+            cfg = tomllib.load(f)
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg["collector"]["outbox_path"] = f"{tmp}/o.sqlite3"
+            cfg["live"]["enabled"] = False
+            cfg["fake"].update(port_base=16110, speed=8.0, spawn_s=9, max_pallets=2)
+            for p in cfg["plc"]:
+                p["scan_ms"] = 20
+            for z in cfg["tracker"]["zone"]:
+                z["min_gap_ms"] = 100  # the gap is wall time; the fake runs 8x
+            b = Bridge(cfg, fake=True)
+            b.start()
+            try:
+                self.assertTrue(wait(lambda: b.tracker.stats["released"] >= 2, timeout=15), b.tracker.status())
+                ev = list(reversed(b.collector.outbox.recent(200)))
+            finally:
+                b.stop()
+                b.collector.outbox.db.close()
+        by_pallet = {}
+        for e in ev:
+            if e["entity"] and e["entity"].startswith("#"):
+                by_pallet.setdefault(e["entity"], []).append(e["event_type"])
+        self.assertEqual(sorted(by_pallet), ["#1", "#2"])
+        for kinds in by_pallet.values():
+            self.assertEqual(kinds[0], "pack.identified")
+            self.assertEqual(kinds.count("pack.cell_placed"), 4)
+            for k in ("pack.lidded", "pack.voltage", "pack.sorted"):
+                self.assertIn(k, kinds)
+        self.assertTrue(any(e["event_type"] == "tray.loaded" for e in ev))
+        self.assertEqual(b.tracker.stats["lost"] + b.tracker.stats["phantom"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

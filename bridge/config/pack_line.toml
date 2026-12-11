@@ -1,0 +1,724 @@
+# 팩 라인 브리지 설정 (12/10 초안, se4nchoi)
+#
+# 번지는 저장소의 PLC 작업 기록에서 옮겼다 (12/3 ~ 12/10). note = 출처와 상태.
+# R1 · R3 · 전압은 아직 래더에 없는 번지가 있다 → 그 규칙은 enabled = false. 담당자가 확정하면 켠다.
+# 이 브리지는 PLC를 읽기만 한다 (read_only). 래더·로봇·비전 번지에 쓰지 않는다.
+#
+#   python -m bridge --config bridge/config/pack_line.toml          # 실물 PLC
+#   python -m bridge --config bridge/config/pack_line.toml --fake   # 가짜 라인 (집에서 시험, DB로 안 보냄)
+#   → http://127.0.0.1:8770/  라인 화면
+
+line = "PACK"
+
+[defaults]                 # 모든 [[plc]]에 적용
+backend = "mc"
+port = 5020                # ★ 수집기용 MC 포트: 아직 없음. PLC마다 이더넷 설정에 "MC 프로토콜, 바이너리, TCP" 포트를
+                           #   하나 더 열어야 한다 (로봇 5010~5012, 비전·전압 포트와 따로). 정해지면 PLC별로 고친다
+scan_ms = 100
+timeout_s = 2.0
+read_only = true
+
+# ---- PLC 6대 (왼쪽 → 오른쪽, 12/10 스케치) ------------------------------------------------
+[[plc]]
+name = "entry"
+host = "192.168.3.160"
+label = "입구 컨베이어"
+station = "PACK-R1"
+
+[[plc]]
+name = "r1"
+host = "192.168.3.150"
+label = "R1 셀 삽입"
+station = "PACK-R1"
+
+[[plc]]
+name = "v1"
+host = "192.168.3.140"
+label = "비전 1"
+station = "PACK-VIS1"
+
+[[plc]]
+name = "r2"
+host = "192.168.3.130"
+label = "R2 뚜껑 · 비전 2"
+station = "PACK-R2"
+
+[[plc]]
+name = "vt"
+host = "192.168.3.120"
+label = "전압 검사"
+station = "PACK-VT"
+
+[[plc]]
+name = "main"
+host = "192.168.3.110"
+label = "메인 · R3 분류 · 배출"
+station = "PACK-R3"
+
+# ---- 태그 (label이 있는 것만 라인 화면 카드에 나온다) ----------------------------------------
+# .160 입구 (R1 README 12/3)
+[[tag]]
+plc = "entry"
+name = "conveyor"
+device = "Y120"
+label = "컨베이어"
+note = "12/3 실물 확인"
+
+[[tag]]
+plc = "entry"
+name = "start"
+device = "X100"
+label = "시작 입력"
+note = "12/3"
+
+# .150 R1 (R1 README 12/3~12/4, ROBOT/r1.py)
+[[tag]]
+plc = "r1"
+name = "running"
+device = "M0"
+label = "R1 운전 유지"
+note = "12/4 (B20D로 메인에 보냄)"
+
+[[tag]]
+plc = "r1"
+name = "housing"
+device = "X101"
+label = "하우징 감지"
+note = "12/3 실물 확인"
+
+[[tag]]
+plc = "r1"
+name = "stopper"
+device = "Y20"
+label = "스토퍼"
+note = "12/3"
+
+[[tag]]
+plc = "r1"
+name = "conveyor"
+device = "Y120"
+label = "컨베이어"
+note = "12/3"
+
+[[tag]]
+plc = "r1"
+name = "cells_done"
+device = "X1000"
+label = "4셀 완료 입력"
+note = "12/4 지금 재이송 조건 (핸드셰이크 대신)"
+
+[[tag]]
+plc = "r1"
+name = "robot_ready"
+device = "M400"
+writer = "robot"
+note = "r1.py 제안, .150 래더 미반영"
+
+[[tag]]
+plc = "r1"
+name = "robot_busy"
+device = "M402"
+writer = "robot"
+label = "R1 BUSY"
+note = "r1.py 제안, .150 래더 미반영"
+
+[[tag]]
+plc = "r1"
+name = "robot_done"
+device = "M403"
+writer = "robot"
+label = "R1 DONE"
+note = "r1.py 제안, .150 래더 미반영"
+
+[[tag]]
+plc = "r1"
+name = "robot_error"
+device = "M404"
+writer = "robot"
+note = "r1.py 제안"
+
+[[tag]]
+plc = "r1"
+name = "result"
+device = "D401"
+kind = "word"
+writer = "robot"
+note = "r1.py: 1 완료, 2 NG"
+
+[[tag]]
+plc = "r1"
+name = "tray_a"
+device = "D410"
+kind = "word"
+writer = "robot"
+note = "r1.py: 슬롯 A 트레이 칸 (0 = 안 넣음)"
+
+[[tag]]
+plc = "r1"
+name = "tray_b"
+device = "D411"
+kind = "word"
+writer = "robot"
+note = "r1.py"
+
+[[tag]]
+plc = "r1"
+name = "tray_c"
+device = "D412"
+kind = "word"
+writer = "robot"
+note = "r1.py"
+
+[[tag]]
+plc = "r1"
+name = "tray_d"
+device = "D413"
+kind = "word"
+writer = "robot"
+note = "r1.py"
+
+# .140 비전 1 (PLC140_IO_HMI_1209.md, 12/9 확정표)
+[[tag]]
+plc = "v1"
+name = "running"
+device = "M101"
+label = "운전 중"
+note = "12/9"
+
+[[tag]]
+plc = "v1"
+name = "alarm"
+device = "M102"
+label = "알람"
+note = "12/9"
+
+[[tag]]
+plc = "v1"
+name = "arrive"
+device = "X102"
+label = "비전 앞 센서"
+note = "12/9"
+
+[[tag]]
+plc = "v1"
+name = "stopper"
+device = "Y20"
+label = "스토퍼"
+note = "12/9"
+
+[[tag]]
+plc = "v1"
+name = "conveyor"
+device = "Y120"
+label = "컨베이어"
+note = "12/9"
+
+[[tag]]
+plc = "v1"
+name = "trigger"
+device = "M460"
+label = "비전1 촬영"
+note = "12/9 PLC → 비전"
+
+[[tag]]
+plc = "v1"
+name = "done"
+device = "M461"
+writer = "vision"
+label = "비전1 완료"
+note = "12/9 비전 → PLC"
+
+[[tag]]
+plc = "v1"
+name = "pass"
+device = "M121"
+writer = "vision"
+label = "비전1 PASS"
+note = "12/9 1 = PASS, 0 = NG"
+
+[[tag]]
+plc = "v1"
+name = "alarm_timeout"
+device = "M306"
+note = "12/9 비전1 응답 타임아웃"
+
+[[tag]]
+plc = "v1"
+name = "step"
+device = "D700"
+kind = "word"
+label = "단계"
+note = "12/9"
+
+# .130 R2 · 비전 2 (PLC130_IO_HMI_1209.md, 12/9 현장 검증)
+[[tag]]
+plc = "r2"
+name = "running"
+device = "M101"
+label = "운전 중"
+note = "12/9"
+
+[[tag]]
+plc = "r2"
+name = "alarm"
+device = "M102"
+label = "알람"
+note = "12/9"
+
+[[tag]]
+plc = "r2"
+name = "front"
+device = "X100"
+label = "뚜껑 위치 센서"
+note = "12/9"
+
+[[tag]]
+plc = "r2"
+name = "rear"
+device = "X101"
+label = "비전2 센서"
+note = "12/9"
+
+[[tag]]
+plc = "r2"
+name = "conveyor"
+device = "Y120"
+label = "컨베이어"
+note = "12/9"
+
+[[tag]]
+plc = "r2"
+name = "step"
+device = "D710"
+kind = "word"
+label = "단계"
+note = "12/9 0~8"
+
+[[tag]]
+plc = "r2"
+name = "robot_ready"
+device = "M420"
+writer = "robot"
+note = "12/9 래더에 있음"
+
+[[tag]]
+plc = "r2"
+name = "robot_busy"
+device = "M422"
+writer = "robot"
+label = "R2 BUSY"
+note = "12/9"
+
+[[tag]]
+plc = "r2"
+name = "robot_done"
+device = "M423"
+writer = "robot"
+label = "R2 DONE"
+note = "12/9"
+
+[[tag]]
+plc = "r2"
+name = "result"
+device = "D421"
+kind = "word"
+writer = "robot"
+note = "r2.py: 1 덮음, 2 NG"
+
+[[tag]]
+plc = "r2"
+name = "v2_trigger"
+device = "M462"
+label = "비전2 촬영"
+note = "12/9 (B209 조건에 나옴)"
+
+[[tag]]
+plc = "r2"
+name = "v2_done"
+device = "M463"
+writer = "vision"
+note = "pack-collection 초안 번지, 미확인"
+
+[[tag]]
+plc = "r2"
+name = "v2_result"
+device = "D256"
+kind = "word"
+writer = "vision"
+note = "HMI 비전2 종합 판정, 쓰는 곳 미확인"
+
+# .120 전압 (PLC120_번지표_1210.md)
+[[tag]]
+plc = "vt"
+name = "running"
+device = "M101"
+label = "운전 중"
+note = "12/10"
+
+[[tag]]
+plc = "vt"
+name = "rear"
+device = "X101"
+label = "뒤 센서"
+note = "12/10"
+
+[[tag]]
+plc = "vt"
+name = "end_stop"
+device = "X0"
+label = "끝단 스토퍼 닿음"
+note = "12/10"
+
+[[tag]]
+plc = "vt"
+name = "conveyor"
+device = "Y123"
+label = "컨베이어"
+note = "12/10"
+
+[[tag]]
+plc = "vt"
+name = "cylinder"
+device = "Y120"
+label = "측정 실린더"
+note = "12/10 ON = 하강"
+
+[[tag]]
+plc = "vt"
+name = "measured"
+device = "M134"
+label = "측정 완료"
+note = "12/10 지금은 T2 5초 가상 측정"
+
+[[tag]]
+plc = "vt"
+name = "voltage"
+device = "D158"
+kind = "word"
+unit = "0.01 V"
+label = "팩 전압"
+note = "HMI 번지, 아두이노 연결 전 (보드 미도착)"
+
+[[tag]]
+plc = "vt"
+name = "judge"
+device = "D306"
+kind = "word"
+note = "HMI 팩 전압 판정, 연결 전"
+
+# .110 메인 · R3 · 배출 (PLC110_서보회수_정리_1210.md: 설계만, 래더 입력 전)
+[[tag]]
+plc = "main"
+name = "running"
+device = "M101"
+label = "운전 중"
+note = "12/10 설계 (r3.py가 읽음)"
+
+[[tag]]
+plc = "main"
+name = "front"
+device = "X100"
+label = "앞 센서"
+note = "12/10"
+
+[[tag]]
+plc = "main"
+name = "exit"
+device = "X102"
+label = "끝 센서 (회수 입구)"
+note = "12/10"
+
+[[tag]]
+plc = "main"
+name = "conveyor"
+device = "Y123"
+label = "컨베이어"
+note = "12/10"
+
+[[tag]]
+plc = "main"
+name = "robot_busy"
+device = "M442"
+writer = "robot"
+label = "R3 BUSY"
+note = "r3.py, .110 래더에 넣을 예정"
+
+[[tag]]
+plc = "main"
+name = "robot_done"
+device = "M443"
+writer = "robot"
+label = "R3 DONE"
+note = "r3.py, .110 래더에 넣을 예정"
+
+[[tag]]
+plc = "main"
+name = "r3_result"
+device = "D441"
+kind = "word"
+writer = "robot"
+note = "r3.py: 1 OK, 2 NG"
+
+[[tag]]
+plc = "main"
+name = "rack_count"
+device = "D720"
+kind = "word"
+label = "랙 적재 수"
+note = "12/10 설계"
+
+[[tag]]
+plc = "main"
+name = "tray_plus_ok"
+device = "M220"
+writer = "hmi"
+label = "+ 트레이 교체 확인"
+note = "HMI R1 (.110에 연결, R1 README 12/4)"
+
+[[tag]]
+plc = "main"
+name = "tray_minus_ok"
+device = "M221"
+writer = "hmi"
+label = "- 트레이 교체 확인"
+note = "HMI R1"
+
+# ---- 팔레트 추적 (bridge/tracker.py) --------------------------------------------------------
+# 팩 번호를 쓰는 PLC가 없어서 브리지가 팔레트에 번호를 매기고 센서 순서로 따라간다.
+[tracker]
+enabled = true
+max_in_zone = 3
+
+[[tracker.zone]]
+name = "r1"
+enter = "r1.housing"
+create = true
+min_gap_ms = 2000
+
+[[tracker.zone]]
+name = "v1"
+enter = "v1.arrive"
+
+[[tracker.zone]]
+name = "r2"
+enter = "r2.front"
+
+[[tracker.zone]]
+name = "v2"
+enter = "r2.rear"
+
+[[tracker.zone]]
+name = "vt"
+enter = "vt.rear"
+
+[[tracker.zone]]
+name = "r3"
+enter = "main.front"
+
+[[tracker.zone]]
+name = "out"
+enter = "main.exit"
+release = true
+
+# ---- 수집 (bridge/collect.py → battery-db API) ----------------------------------------------
+# 키는 환경 변수로만: $env:BATTERY_API_URL, $env:BATTERY_API_KEY (write:pack). 없으면 아웃박스에만 쌓인다.
+[collector]
+enabled = true
+purpose = "test"                         # sim_run.purpose
+outbox_path = "bridge/logs/outbox.sqlite3"
+pack_station = "PACK-R1"                 # pack.identified (트래커가 새 팔레트를 볼 때)
+pack_id_format = "R{run:04d}-PK{no:04d}" # 팩 ID 형식 미정 (pack-collection Q2). 바꿔도 된다
+flush_ms = 1000
+
+[[collector.rule]]
+event = "pack.cell_placed"
+when = "r1.robot_done"
+station = "PACK-R1"
+entity = "zone:r1"
+values = { result = "r1.result" }
+each = [
+  { slot = 1, orientation = 1, tray_pos = "r1.tray_a" },
+  { slot = 2, orientation = 2, tray_pos = "r1.tray_b" },
+  { slot = 3, orientation = 1, tray_pos = "r1.tray_c" },
+  { slot = 4, orientation = 2, tray_pos = "r1.tray_d" },
+]
+skip_zero = "tray_pos"
+enabled = false
+note = ".150 핸드셰이크(M400~) 래더 미반영"
+
+[[collector.rule]]
+event = "pack.inspected"
+when = "v1.done"
+station = "PACK-VIS1"
+entity = "zone:v1"
+values = { result = "v1.pass" }
+map = { result = { "1" = "OK", "0" = "NG" } }
+payload = { kind = "assembly_vision" }
+note = ".140 12/9 확정 번지"
+
+[[collector.rule]]
+event = "pack.lidded"
+when = "r2.robot_done"
+station = "PACK-R2"
+entity = "zone:r2"
+values = { result = "r2.result" }
+note = ".130 12/9 핸드셰이크"
+
+[[collector.rule]]
+event = "pack.inspected"
+name = "pack.inspected (lid)"
+when = "r2.v2_done"
+station = "PACK-VIS2"
+entity = "zone:v2"
+values = { result = "r2.v2_result" }
+payload = { kind = "lid_vision" }
+enabled = false
+note = "비전2 완료·판정 번지 미확인"
+
+[[collector.rule]]
+event = "pack.voltage"
+when = "vt.measured"
+station = "PACK-VT"
+entity = "zone:vt"
+values = { pack_voltage_mv = "vt.voltage*10", result = "vt.judge" }
+enabled = false
+note = "측정은 아직 타이머, 전압값 없음"
+
+[[collector.rule]]
+event = "pack.sorted"
+when = "main.robot_done"
+station = "PACK-R3"
+entity = "zone:r3"
+values = { result = "main.r3_result" }
+enabled = false
+note = "R3 핸드셰이크 .110에 넣기 전"
+
+[[collector.rule]]
+event = "tray.loaded"
+name = "tray.loaded (+)"
+when = "main.tray_plus_ok"
+station = "PACK-R1"
+entity = "counter:TRAY+"
+payload = { orientation = 1, capacity = 12 }
+note = "트레이 QR이 없어 브리지가 ID를 만든다"
+
+[[collector.rule]]
+event = "tray.loaded"
+name = "tray.loaded (-)"
+when = "main.tray_minus_ok"
+station = "PACK-R1"
+entity = "counter:TRAY-"
+payload = { orientation = 2, capacity = 12 }
+note = "트레이 QR이 없어 브리지가 ID를 만든다"
+
+# 알람: 비트가 켜지면 alarm.raised, 꺼지면 alarm.cleared. 브리지 시작 때 이미 켜져 있던 것은 보내지 않는다.
+[[collector.alarms]]
+plc = "v1"
+station = "PACK-VIS1"
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-TO", what = "비전1 응답 타임아웃 (T12 8초)", priority = "HIGH" } }
+
+[[collector.alarms]]
+plc = "r2"
+station = "PACK-R2"
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M309 = { code = "A-V2-TO", what = "비전2 응답 타임아웃 (T12 8초)", priority = "HIGH" } }
+
+[[collector.alarms]]
+plc = "vt"
+station = "PACK-VT"
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" } }
+
+# ---- 라인 그림 (화면 맨 위) -------------------------------------------------------------------
+# 12/10 스케치 기준 개략도. 축척 아님. 구간은 PLC 단위로 나눴다 (컨베이어 실제 개수·길이와 다를 수 있음).
+# 번지가 아니라 위 [[tag]] 이름(<plc>.<tag>)만 쓴다. 없는 이름이면 브리지가 시작하지 않는다.
+#   width   구간 너비 (상대값)
+#   at      구간 안 위치 0~1 (왼쪽 → 오른쪽)
+#   station kind: robot (busy·done·error·result) / camera (busy = 촬영, done, result) / meter (busy = 실린더, done, value)
+#   result  결과 워드·비트, result_map 으로 글자·색 (NG가 들어간 글자는 빨강)
+#   zones   팔레트 추적 구역 ([tracker]) 을 그 위치에 그림
+
+[[diagram.segment]]
+key = "entry"
+label = "입구"
+plc = "entry"
+width = 0.9
+conveyor = "entry.conveyor"
+hmi = "R0"
+sensors = [{ tag = "entry.start", at = 0.35 }]
+
+[[diagram.segment]]
+key = "r1"
+label = "R1 셀 삽입"
+plc = "r1"
+width = 1.4
+conveyor = "r1.conveyor"
+hmi = "R1"
+sensors = [{ tag = "r1.housing", at = 0.55 }]
+stoppers = [{ tag = "r1.stopper", at = 0.66 }]
+zones = [{ name = "r1", at = 0.55 }]
+fixtures = [{ label = "셀 +", at = 0.25 }, { label = "셀 −", at = 0.85 }]
+station = { kind = "robot", label = "R1", at = 0.55, busy = "r1.robot_busy", done = "r1.robot_done", error = "r1.robot_error", result = "r1.result", result_map = { 1 = "완료", 2 = "NG" } }
+
+[[diagram.segment]]
+key = "v1"
+label = "비전 1"
+plc = "v1"
+width = 1.1
+conveyor = "v1.conveyor"
+sensors = [{ tag = "v1.arrive", at = 0.72 }]
+stoppers = [{ tag = "v1.stopper", at = 0.84 }]
+zones = [{ name = "v1", at = 0.72 }]
+station = { kind = "camera", label = "비전1", at = 0.72, busy = "v1.trigger", done = "v1.done", result = "v1.pass", result_map = { 1 = "PASS", 0 = "NG" } }
+
+[[diagram.segment]]
+key = "r2"
+label = "R2 뚜껑"
+plc = "r2"
+width = 1.2
+conveyor = "r2.conveyor"
+hmi = "R2"
+sensors = [{ tag = "r2.front", at = 0.5 }]
+zones = [{ name = "r2", at = 0.5 }]
+station = { kind = "robot", label = "R2", at = 0.5, busy = "r2.robot_busy", done = "r2.robot_done", result = "r2.result", result_map = { 1 = "덮음", 2 = "NG" } }
+
+[[diagram.segment]]
+key = "v2"
+label = "비전 2"
+plc = "r2"
+width = 1.0
+conveyor = "r2.conveyor"
+sensors = [{ tag = "r2.rear", at = 0.6 }]
+zones = [{ name = "v2", at = 0.6 }]
+station = { kind = "camera", label = "비전2", at = 0.6, busy = "r2.v2_trigger", done = "r2.v2_done", result = "r2.v2_result" }
+
+[[diagram.segment]]
+key = "vt"
+label = "전압 검사"
+plc = "vt"
+width = 1.3
+conveyor = "vt.conveyor"
+sensors = [{ tag = "vt.rear", at = 0.55 }, { tag = "vt.end_stop", at = 0.94 }]
+zones = [{ name = "vt", at = 0.55 }]
+station = { kind = "meter", label = "전압", at = 0.55, busy = "vt.cylinder", done = "vt.measured", value = "vt.voltage" }
+
+[[diagram.segment]]
+key = "main"
+label = "R3 분류 · 배출"
+plc = "main"
+width = 1.4
+conveyor = "main.conveyor"
+hmi = "R3"
+sensors = [{ tag = "main.front", at = 0.35 }, { tag = "main.exit", at = 0.9 }]
+zones = [{ name = "r3", at = 0.35 }, { name = "out", at = 0.9 }]
+station = { kind = "robot", label = "R3", at = 0.35, busy = "main.robot_busy", done = "main.robot_done", result = "main.r3_result", result_map = { 1 = "OK", 2 = "NG" } }
+counters = [{ tag = "main.rack_count", label = "랙", at = 0.9 }]
+
+# ---- 라인 화면 · API ------------------------------------------------------------------------
+[live]
+host = "127.0.0.1"         # 라인 LAN에 열려면 "0.0.0.0"
+port = 8770
+
+[fake]                     # --fake 일 때만
+port_base = 15010
+spawn_s = 9
+speed = 1.0
+ng_rate = 0.15

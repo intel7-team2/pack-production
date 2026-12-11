@@ -1,0 +1,523 @@
+"""Events from the pack line into battery-db through the API (POST /events, scope write:pack).
+
+    [[collector.rule]]    a tag edge on one PLC -> one event (or one per item with `each`)
+    [[collector.alarms]]  alarm bits on one PLC -> alarm.raised / alarm.cleared
+    pallet tracker        a new pallet -> pack.identified (the DB needs the pack row before anything else)
+
+Events go to a local outbox (SQLite) first; a sender posts them in batches. If the API, the internet or
+the key is missing they wait there and go out later, oldest first. Event ids follow the API rule
+uuid5(run, seq), so a resend is a duplicate, not a second row. Payloads follow battery-db
+schema/13_pack_projection.sql (result 1/2 or OK/NG, pack_voltage_mv, ng_code ...).
+
+Outbox and API client are the 2A bridge's (digital-twin-a bridge/collect.py, 90d8ff5). Standard library only.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .core import Link
+from .devices import Device
+from .line import Line
+
+log = logging.getLogger("bridge.collect")
+
+EVENT_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/intel7-team2/battery-db/event")
+PRIORITIES = {"EMERGENCY", "HIGH", "MEDIUM", "LOW"}
+
+
+def event_uuid(run_id: int, seq: int) -> str:
+    return str(uuid.uuid5(EVENT_NAMESPACE, f"run:{run_id}/seq:{seq}"))
+
+
+def iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="milliseconds")
+
+
+class Outbox:
+    """seq -> event body. `sent` 0 pending, 1 sent, -1 dead (API refused it; kept for inspection)."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS event (
+            seq INTEGER PRIMARY KEY, body TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL, sent_at REAL, error TEXT)""")
+        self.db.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
+        self.lock = threading.Lock()
+
+    def meta(self, key: str, default=None):
+        with self.lock:
+            row = self.db.execute("SELECT v FROM meta WHERE k = ?", (key,)).fetchone()
+        return json.loads(row[0]) if row else default
+
+    def set_meta(self, key: str, value) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (key, json.dumps(value)))
+
+    def add(self, body: dict) -> int:
+        with self.lock:
+            seq = (self.db.execute("SELECT coalesce(max(seq), 0) FROM event").fetchone()[0]) + 1
+            self.db.execute("INSERT INTO event (seq, body, created_at) VALUES (?, ?, ?)",
+                            (seq, json.dumps(body, ensure_ascii=False), time.time()))
+            return seq
+
+    def pending(self, limit: int) -> list[tuple[int, dict]]:
+        with self.lock:
+            rows = self.db.execute("SELECT seq, body FROM event WHERE sent = 0 ORDER BY seq LIMIT ?",
+                                   (limit,)).fetchall()
+        return [(s, json.loads(b)) for s, b in rows]
+
+    def recent(self, limit: int = 30) -> list[dict]:
+        with self.lock:
+            rows = self.db.execute("SELECT seq, body, sent, error FROM event ORDER BY seq DESC LIMIT ?",
+                                   (limit,)).fetchall()
+        return [{"seq": s, **json.loads(b), "sent": st, "error": err} for s, b, st, err in rows]
+
+    def mark(self, seqs: list[int], sent: int, error: str | None = None) -> None:
+        with self.lock:
+            self.db.executemany("UPDATE event SET sent = ?, sent_at = ?, error = ? WHERE seq = ?",
+                                [(sent, time.time(), error, s) for s in seqs])
+
+    def counts(self) -> dict:
+        with self.lock:
+            rows = dict(self.db.execute("SELECT sent, count(*) FROM event GROUP BY sent").fetchall())
+        return {"pending": rows.get(0, 0), "sent": rows.get(1, 0), "dead": rows.get(-1, 0)}
+
+    def reset(self) -> None:
+        """New run: seq starts again at 1 (event ids are per run)."""
+        with self.lock:
+            left = self.db.execute("SELECT count(*) FROM event WHERE sent = 0").fetchone()[0]
+            if left:
+                raise RuntimeError(f"{left} events of the previous run are not sent yet")
+            self.db.execute("DELETE FROM event")
+
+
+class ApiClient:
+    def __init__(self, base_url: str, key: str, timeout_s: float = 10.0):
+        self.base_url, self.key, self.timeout_s = base_url.rstrip("/"), key, timeout_s
+
+    def call(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.base_url + path, data=data, method=method, headers={
+            "Authorization": f"Bearer {self.key}", "Content-Type": "application/json",
+            "User-Agent": "pack-bridge"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                return e.code, json.loads(e.read() or b"{}")
+            except ValueError:
+                return e.code, {}
+
+
+def _norm(v) -> str | None:
+    """Value -> map key: True/1/1.0 -> "1"."""
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return "1" if v else "0"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+def _expr(text: str) -> tuple[str, float]:
+    tag, _, factor = str(text).partition("*")
+    return tag.strip(), float(factor) if factor else 1.0
+
+
+class Rule:
+    """
+    when    = "r2.robot_done"            # 0 -> 1 ("!tag" for 1 -> 0)
+    event   = "pack.lidded"
+    station = "PACK-R2"
+    entity  = "zone:r2" | "tag:<plc.tag>" | "counter:<name>" | "none"
+    values  = { result = "r2.result", pack_voltage_mv = "vt.voltage*10" }
+    map     = { result = { "1" = "OK", "2" = "NG" } }
+    payload = { kind = "assembly_vision" }   # literal extras
+    each    = [ { slot = 1, tray_pos = "r1.tray_a" }, ... ]   # one event per item; strings are tags
+    skip_zero = "tray_pos"                   # with each: skip items whose value is 0 or missing
+    enabled = true                           # false: kept in the config, shown as disabled
+    """
+
+    def __init__(self, cfg: dict, line: Line):
+        self.cfg = cfg
+        self.name = cfg.get("name") or cfg["event"]
+        self.falling = cfg["when"].startswith("!")
+        self.when = cfg["when"].lstrip("!")
+        self.event_type = cfg["event"]
+        self.station = cfg["station"]
+        self.entity = cfg.get("entity", "none")
+        self.entity_format = cfg.get("entity_format", "{value}")
+        self.values = {k: _expr(v) for k, v in cfg.get("values", {}).items()}
+        self.maps = {k: {str(a): b for a, b in m.items()} for k, m in cfg.get("map", {}).items()}
+        self.extra = dict(cfg.get("payload", {}))
+        self.each = list(cfg.get("each", []))
+        self.skip_zero = cfg.get("skip_zero")
+        self.enabled = self.configured = bool(cfg.get("enabled", True))
+        self.note = cfg.get("note", "")
+        self.pending = None  # (edge snapshot, all snapshots) waiting one scan for fresh values
+        self.prev: bool | None = None
+        self.fired = 0
+        names = [self.when] + [t for t, _ in self.values.values()]
+        names += [v for item in self.each for v in item.values() if isinstance(v, str)]
+        if self.entity.startswith("tag:"):
+            names.append(self.entity[4:])
+        for n in names:
+            line.resolve(n)  # KeyError with a clear message on a typo
+        kind = self.entity.split(":", 1)[0]
+        if kind not in ("zone", "tag", "counter", "none"):
+            raise ValueError(f"rule {self.name}: entity must be zone:/tag:/counter:/none, not {self.entity!r}")
+
+
+class AlarmGroup:
+    """
+    [[collector.alarms]]
+    plc = "v1"
+    station = "PACK-VIS1"
+    bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-01" } }
+    """
+
+    def __init__(self, cfg: dict, line: Line):
+        self.plc = cfg["plc"]
+        if self.plc not in line.plcs:
+            raise ValueError(f"[[collector.alarms]] plc {self.plc!r} is not a [[plc]] name")
+        self.station = cfg["station"]
+        self.bits: dict[Device, dict] = {}
+        for dev, spec in cfg.get("bits", {}).items():
+            d = Device.parse(dev)
+            if not d.is_bit:
+                raise ValueError(f"[[collector.alarms]] {dev} is not a bit device")
+            spec = {"code": spec} if isinstance(spec, str) else dict(spec)
+            spec.setdefault("priority", "MEDIUM")
+            if spec["priority"].upper() not in PRIORITIES:
+                raise ValueError(f"[[collector.alarms]] {dev}: priority must be one of {sorted(PRIORITIES)}")
+            self.bits[d] = spec
+        polled = {Device(b, s + i) for b, s, n in line.plcs[self.plc].engine.blocks for i in range(n)}
+        missing = [str(d) for d in self.bits if d not in polled]
+        if missing:  # Line was built without alarm_devices(cfg)
+            raise ValueError(f"[[collector.alarms]] {self.plc}: {missing} are not polled")
+        self.prev: dict[Device, bool | None] = {d: None for d in self.bits}
+        self.active: set[Device] = set()
+
+
+def alarm_devices(cfg: dict) -> dict[str, set[Device]]:
+    """Alarm bits each PLC must poll even without a tag name (Line needs them before the collector exists)."""
+    out: dict[str, set[Device]] = {}
+    for g in cfg.get("collector", {}).get("alarms", []):
+        out.setdefault(g["plc"], set()).update(Device.parse(d) for d in g.get("bits", {}))
+    return out
+
+
+class Collector:
+    def __init__(self, line: Line, cfg: dict, tracker=None, fake: bool = False):
+        self.line, self.cfg, self.tracker = line, cfg, tracker
+        self.rules = [Rule(r, line) for r in cfg.get("rule", [])]
+        if fake and cfg.get("fake_enables_all", True):
+            for r in self.rules:
+                r.enabled = True
+        self.alarms = [AlarmGroup(g, line) for g in cfg.get("alarms", [])]
+        self.outbox = Outbox(cfg.get("outbox_path", "bridge/logs/outbox.sqlite3"))
+        self.url = os.environ.get("BATTERY_API_URL") or cfg.get("api_url", "")
+        key = os.environ.get("BATTERY_API_KEY", "")
+        self.api = ApiClient(self.url, key, float(cfg.get("timeout_s", 10))) if self.url and key else None
+        self.send_enabled = bool(cfg.get("send", True)) and not fake
+        self.purpose = cfg.get("purpose", "test")
+        self.pack_station = cfg.get("pack_station", "PACK-R1")
+        self.pack_id_format = cfg.get("pack_id_format", "R{run:04d}-PK{no:04d}")
+        self.flush_s = float(cfg.get("flush_ms", 1000)) / 1000
+        self.poll_s = float(cfg.get("poll_ms", 20)) / 1000
+        self.batch_max = int(cfg.get("batch_max", 500))
+        self.health_s = float(cfg.get("health_s", 30))
+        self.run_id: int | None = self.outbox.meta("run_id")
+        self.counters: dict[str, int] = dict(self.outbox.meta("counters", {}) or {})
+        if tracker is not None:
+            tracker.next_no = max(tracker.next_no, int(self.outbox.meta("pallet_no", 0)))
+        self.stats = {"events": 0, "posted": 0, "inserted": 0, "duplicates": 0, "values_missing": 0}
+        self.last_error: str | None = None
+        self.blocked: str | None = None
+        self.health_supported = True
+        self.started_at = time.time()
+        self.loops = 0
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    # ---- making events --------------------------------------------------------
+    def _add(self, event_type: str, station: str, entity: str | None, payload: dict, at: float) -> None:
+        self.outbox.add({"event_type": event_type, "station_code": station, "entity": entity,
+                         "payload": payload, "occurred_at": iso(at)})
+        self.stats["events"] += 1
+
+    def _read(self, text: str, snaps) -> int | float | bool | None:
+        tag, factor = _expr(text)
+        v = self.line.value(tag, snaps)
+        if v is None or factor == 1.0 or isinstance(v, bool):
+            return v
+        return round(v * factor)
+
+    def _payload(self, r: Rule, snaps, item: dict | None = None) -> dict:
+        p = dict(r.extra)
+        for name, (tag, factor) in r.values.items():
+            p[name] = self._read(f"{tag}*{factor}" if factor != 1.0 else tag, snaps)
+        for k, v in (item or {}).items():
+            p[k] = self._read(v, snaps) if isinstance(v, str) else v
+        for name, m in r.maps.items():
+            key = _norm(p.get(name))
+            if key in m:
+                p[name] = m[key]
+        missing = [k for k, v in p.items() if v is None]
+        if missing:
+            p["values_missing"] = missing
+            self.stats["values_missing"] += 1
+        return p
+
+    def _entity(self, r: Rule, snaps, payload: dict) -> str | None:
+        kind, _, arg = r.entity.partition(":")
+        if kind == "zone":
+            no = self.tracker.at(arg) if self.tracker else None
+            if no is None:
+                payload["pack_missing"] = f"no pallet in zone {arg}"
+                return None
+            payload["pallet_no"] = no
+            return f"#{no}"
+        if kind == "tag":
+            v = self.line.value(arg, snaps)
+            return None if v in (None, 0) else r.entity_format.format(value=_norm(v))
+        if kind == "counter":
+            n = self.counters.get(arg, 0) + 1
+            self.counters[arg] = n
+            self.outbox.set_meta("counters", self.counters)
+            return f"%{arg}:{n}"
+        return None
+
+    def _fire(self, r, snaps, at) -> None:
+        for item in r.each or [None]:
+            payload = self._payload(r, snaps, item)
+            if r.each and r.skip_zero and payload.get(r.skip_zero) in (None, 0):
+                continue
+            entity = self._entity(r, snaps, payload)
+            self._add(r.event_type, r.station, entity, payload, at)
+
+    def observe(self, snaps) -> None:
+        if self.tracker is not None:
+            self.tracker.observe(snaps)
+            while self.tracker.events:
+                kind, zone, no, at = self.tracker.events.popleft()
+                if kind == "created":
+                    self.outbox.set_meta("pallet_no", no)
+                    self._add("pack.identified", self.pack_station, f"#{no}",
+                              {"pallet_no": no, "pack_id_source": "bridge_tracker", "zone": zone}, at)
+        for r in self.rules:
+            plc, tag = self.line.resolve(r.when)
+            s = snaps[plc.name]
+            if r.pending is not None:
+                # The PLC reads its blocks in separate requests, so the scan that saw DONE rise may hold a
+                # result written just after it (robot: result, then DONE). Read the values one scan later.
+                edge, edge_snaps = r.pending
+                if s.revision > edge.revision and s.link is Link.ONLINE:
+                    r.pending = None
+                    self._fire(r, snaps, edge.at)
+                elif s.link is not Link.ONLINE:
+                    r.pending = None
+                    self._fire(r, edge_snaps, edge.at)  # link dropped: best we have
+            if s.link is not Link.ONLINE:
+                r.prev = None
+                continue
+            on = bool(s.value(tag)) != r.falling
+            if r.prev is False and on and r.enabled:
+                r.fired += 1
+                r.pending = (s, snaps)
+            r.prev = on
+        for g in self.alarms:
+            s = snaps[g.plc]
+            if s.link is not Link.ONLINE:
+                # keep what we last told the DB, so an alarm that cleared while the link was down
+                # is cleared on reconnect; bits that were on at startup still stay silent
+                for d in g.bits:
+                    if g.prev[d] is not None:
+                        g.prev[d] = d in g.active
+                continue
+            for d, spec in g.bits.items():
+                on = bool(s.raw.get(d, 0))
+                if g.prev[d] is not None and on != g.prev[d]:
+                    payload = {"code": spec["code"], "priority": spec["priority"].upper(),
+                               "station": self.line.plcs[g.plc].label, "what": spec.get("what", ""),
+                               "plc": g.plc, "device": str(d)}
+                    self._add("alarm.raised" if on else "alarm.cleared", g.station, f"plc:{g.plc}", payload, s.at)
+                    (g.active.add if on else g.active.discard)(d)
+                g.prev[d] = on
+
+    # ---- sending --------------------------------------------------------------
+    def _ensure_run(self) -> bool:
+        if self.run_id is not None:
+            return True
+        if self.api is None:
+            return False
+        try:
+            status, body = self.api.call("POST", "/runs", {"line": self.line.name, "purpose": self.purpose,
+                                                          "note": "pack bridge (pack-production/bridge)"})
+        except (OSError, ValueError) as e:
+            self.last_error = f"POST /runs: {e}"
+            return False
+        if status != 201:
+            self.last_error = f"POST /runs -> {status} {body}"
+            if status in (401, 403):
+                self.blocked = self.last_error
+            return False
+        self.run_id = int(body["run_id"])
+        self.outbox.set_meta("run_id", self.run_id)
+        log.info("DB run %d started (%s)", self.run_id, self.purpose)
+        return True
+
+    def _entity_id(self, ent: str | None) -> str | None:
+        if not ent:
+            return ent
+        if ent[0] == "#":
+            return self.pack_id_format.format(run=self.run_id, no=int(ent[1:]))
+        if ent[0] == "%":
+            name, _, n = ent[1:].partition(":")
+            return f"R{self.run_id:04d}-{name}-{int(n):03d}"
+        return ent
+
+    def _event(self, seq: int, b: dict) -> dict:
+        return {"event_id": event_uuid(self.run_id, seq), "run_id": self.run_id, "seq": seq,
+                "source": self.line.name, "station_code": b["station_code"], "event_type": b["event_type"],
+                "entity_id": self._entity_id(b.get("entity")), "payload": b["payload"],
+                "occurred_at": b["occurred_at"]}
+
+    def _post(self, batch: list[tuple[int, dict]]) -> int:
+        try:
+            status, body = self.api.call("POST", "/events", {"events": [self._event(s, b) for s, b in batch]})
+        except (OSError, ValueError) as e:
+            self.last_error = f"POST /events: {e}"
+            return 0
+        seqs = [s for s, _ in batch]
+        if status == 200:
+            self.outbox.mark(seqs, 1)
+            self.stats["posted"] += len(seqs)
+            self.stats["inserted"] += body.get("inserted", 0)
+            self.stats["duplicates"] += body.get("duplicates", 0)
+            self.last_error = None
+        elif status in (401, 403):
+            self.blocked = self.last_error = f"POST /events -> {status}: check BATTERY_API_KEY (write:pack)"
+            log.error(self.last_error)
+        elif status == 422 and len(batch) == 1:
+            self.outbox.mark(seqs, -1, json.dumps(body, ensure_ascii=False)[:500])
+            log.warning("event %s refused by API: %s", seqs, body)
+        elif status != 422:
+            self.last_error = f"POST /events -> {status} {body}"
+        return status
+
+    def send(self) -> None:
+        if not self.send_enabled or self.api is None or self.blocked or not self._ensure_run():
+            return
+        while True:
+            batch = self.outbox.pending(self.batch_max)
+            if not batch:
+                return
+            status = self._post(batch)
+            if status == 422:  # one bad event refuses the batch: one by one, keep the good ones
+                for item in batch:
+                    if self._post([item]) not in (200, 422):
+                        return
+            elif status != 200:
+                return
+
+    def report_health(self) -> None:
+        if not self.send_enabled or self.api is None or self.blocked or not self.health_supported or self.run_id is None:
+            return
+        c = self.outbox.counts()
+        links = {p["name"]: p["link"] for p in self.line.status()}
+        body = {"line": self.line.name, "run_id": self.run_id, "started_at": iso(self.started_at),
+                "last_poll_at": iso(time.time()), "polls": self.loops, "events": self.stats["events"],
+                "outbox_pending": c["pending"], "outbox_dead": c["dead"],
+                "detail": {"source": "pack bridge", "plc_links": links,
+                           "plcs_offline": sorted(n for n, v in links.items() if v != "ONLINE"),
+                           "tracker": {k: v for k, v in (self.tracker.stats.items() if self.tracker else [])},
+                           "inserted": self.stats["inserted"], "duplicates": self.stats["duplicates"],
+                           "last_error": self.last_error}}
+        try:
+            status, _ = self.api.call("POST", "/collector/health", body)
+        except (OSError, ValueError) as e:
+            self.last_error = f"POST /collector/health: {e}"
+            return
+        if status == 404:
+            self.health_supported = False
+
+    def end_run(self) -> None:
+        if self.run_id is None or self.api is None or not self.send_enabled:
+            return
+        self.send()
+        if self.outbox.counts()["pending"]:
+            log.warning("run %d not ended: events still pending in the outbox", self.run_id)
+            return
+        try:
+            status, _ = self.api.call("POST", f"/runs/{self.run_id}/end", {"note": "bridge stopped"})
+        except (OSError, ValueError) as e:
+            log.warning("run %d end failed: %s", self.run_id, e)
+            return
+        if status in (200, 409):
+            self.outbox.reset()
+            for k, v in (("run_id", None), ("counters", {}), ("pallet_no", 0)):
+                self.outbox.set_meta(k, v)
+            self.run_id, self.counters = None, {}
+
+    # ---- loop -----------------------------------------------------------------
+    def _loop(self) -> None:
+        last_send = last_health = 0.0
+        while not self._stop.is_set():
+            try:
+                self.observe(self.line.snapshots())
+                self.loops += 1
+                if time.monotonic() - last_send >= self.flush_s:
+                    last_send = time.monotonic()
+                    self.send()
+                if time.monotonic() - last_health >= self.health_s:
+                    last_health = time.monotonic()
+                    self.report_health()
+            except Exception:  # the collector must never take the bridge down
+                log.exception("collector step failed")
+            self._stop.wait(self.poll_s)
+
+    def status(self) -> dict:
+        return {"api_configured": bool(self.url), "key_set": bool(self.api), "sending": self.send_enabled,
+                "run_id": self.run_id, "purpose": self.purpose, "outbox": self.outbox.counts(), **self.stats,
+                "blocked": self.blocked, "last_error": self.last_error,
+                "rules": [{"name": r.name, "event": r.event_type, "when": ("!" if r.falling else "") + r.when,
+                           "station": r.station, "enabled": r.enabled, "configured": r.configured,
+                           "fired": r.fired, "note": r.note}
+                          for r in self.rules],
+                "alarms_active": [{"plc": g.plc, **g.bits[d], "device": str(d)}
+                                  for g in self.alarms for d in sorted(g.active)]}
+
+    def start(self) -> None:
+        if not self.send_enabled:
+            log.info("collector: sending off (fake line or send = false), events stay in the outbox")
+        elif self.api is None:
+            log.warning("collector: BATTERY_API_URL / BATTERY_API_KEY not set, events stay in the outbox")
+        self._thread = threading.Thread(target=self._loop, name="collector", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=3)
+        try:
+            self.report_health()
+            if self.cfg.get("end_run_on_stop", True):
+                self.end_run()
+        except Exception:
+            log.exception("collector: stopping failed")
