@@ -1,127 +1,137 @@
-# 🔋 Battery Vision AI Station · V1 (상단 셀 극성)
+# 🔋 Battery Vision Station · V1 (상단 셀 극성)
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.5.1%20CUDA%2012.1-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
 ![YOLOv8n](https://img.shields.io/badge/YOLOv8n-Ultralytics-0B2545?style=for-the-badge&logo=yolo&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Web%20Station-009688?style=for-the-badge&logo=fastapi&logoColor=white)
-![NVIDIA](https://img.shields.io/badge/GPU-GTX%201050%20sm__61-76B900?style=for-the-badge&logo=nvidia&logoColor=white)
 ![PLC](https://img.shields.io/badge/PLC-MELSEC--Q%20MC%203E%20Binary-E60012?style=for-the-badge)
 
-> 데이터셋 검증, `YOLOv8n` 파인튜닝, 단일 사진 판정 테스트, `MELSEC-Q` PLC 연동까지 원클릭으로 수행하는 **V1(상단 셀 극성) 비전 AI 스테이션**입니다.
->
-> **이 프로젝트는 V1 PC 전용입니다.** V2(측면 뚜껑, OpenCV 3-ROI)는 V2 PC에서 별도 프로젝트 `pack-production-vision-v2`로 돌립니다. 아래 1번 표는 전체 라인 구성을 설명하기 위해 V2 열을 남겨 두었습니다.
+배터리 팩 **상단 4셀 극성 검사(V1)** 전용 프로젝트입니다. V1 PC에서 돌립니다.
+사진 촬영 · 라벨링 · `YOLOv8n` 학습 · 판정 테스트 · `MELSEC-Q` PLC 연동을 웹 화면 하나에서 합니다.
+
+| 브랜치 | 프로젝트 | 검사 | PC |
+|---|---|---|---|
+| **`vision-ai`** (이 브랜치) | `pack-production-vision-ai` | V1 상단 셀 극성 (YOLOv8n) | V1 PC (GPU) |
+| `vision-v2` | `pack-production-vision-v2` | V2 측면 뚜껑 (OpenCV 3-ROI, AI 없음) | V2 PC |
 
 ---
 
-## 1. 확정 아키텍처 (안 1 · 총 웹캠 2대 · AI 모델 1개)
+## 1. 판정 방식
 
-| 구분 | CAM 1 · Vision 1 (C01→C02 상단 90°) | CAM 2 · Vision 2 (C02→C03 측면 0° 수평) |
+- **카메라**: 상단 90° (RealSense D435 RGB, `index 0`, `1280×720`, Windows 기본 카메라 방식 `msmf`)
+- **모델**: YOLOv8n 검출, 3 클래스 `0: pos` · `1: neg` · `2: empty`
+- **판정**: 검출 4개를 시계방향 A(좌상) → B(우상) → C(우하) → D(좌하)로 정렬해 기준 `[pos, neg, pos, neg]` (= `[A+, B−, C+, D−]`)과 비교
+  - 기준은 `configs/config.json`의 `v1.expected_cw`
+
+| 결과 | D100 | D101 (NG 코드) |
 |---|---|---|
-| **판정 엔진** | **YOLOv8n** (Object Detection, 3 Class: `pos`, `neg`, `empty`) | **Non-AI 결정론적 OpenCV 3-ROI** (학습 0장) |
-| **배포 산출물** | `models/v1_cell_polarity_best.pt` (~6MB) | 가중치 없음 (0MB) · `configs/v2_roi_calib.json` |
-| **검사 항목** | 4셀 유무 + 시계방향 `[A+, B−, C+, D−]` 극성 | ① 뚜껑 유무(`mid_roi`) ② 들뜸(`top_roi`) ③ 0° 방향(`dir_roi`) |
-| **v9 목업 연동** | `A/C(z=85.02mm)` vs `B/D(78.44mm)` **6.58mm 단차** → 수동 초점 `z≈81.7mm` | 팩 `89.81mm` + 지그 `5mm` = **`z=94.81mm`** 광축 수평 정렬 |
-| **추론 지연** | GPU `~5ms` / CPU `35~70ms` | CPU **`< 3ms`** |
-| **NG 코드** | `101`(개수≠4) · `102`(역극성/누락) · `103`(저신뢰) · `999` | `201`(뚜껑없음) · `202`(들뜸) · `203`(0°외) · `999` |
+| PASS | 1 | 0 |
+| 셀 개수 ≠ 4 | 2 | 101 |
+| 역극성 / 빈 칸 | 2 | 102 |
+| 신뢰도 < `conf_thresh` (0.85) | 2 | 103 |
+| 시스템 오류 | 2 | 999 |
 
-### v9 하우징 필수 반영 사항
-1. **4코너 자석 `(±26.5, ±26.5)` 체커보드(`N-S / S-N`) 조립**: 90°/270° 회전 시 4코너 척력으로 `A·B` 셀 직접 단락(7.4~8.4V)을 물리 차단.
-2. **② 뚜껑 몸통 정면 1면 무광 검정 표식 (`15×6mm`, `z=71~77mm`)**: `0°`만 PASS, `180°` 반전은 `NG 203`으로 차단.
+카메라를 새로 열면 자동 화이트밸런스가 자리 잡을 때까지(약 6~7초) 기다렸다가 찍습니다.
+색이 덜 잡힌 파란 사진으로 오판정하던 문제를 막기 위한 것입니다. 웹 화면에서는 3분 동안 안 쓰면 카메라를 놓습니다.
 
 ---
 
-## 2. 기술 스택 (Tech Stack)
+## 2. 데이터셋 (git에 포함)
 
-| 영역 | 기술 | 용도 |
-|---|---|---|
-| **Vision 1 AI** | `Ultralytics YOLOv8n`, `PyTorch 2.5.1+cu121` | 상단 90° 4셀 유무·극성 검출 (`fliplr=0.0, flipud=0.0` 고정) |
-| **PLC 통신** | `pymcprotocol` (MELSEC-Q `MC 3E Binary`) | 4단계 핸드셰이크, 1Hz 메인루프 Heartbeat, 지수 백오프 재연결 |
-| **웹 스테이션** | `FastAPI`, `Uvicorn`, Vanilla HTML5/Canvas | 데이터셋 감사, 학습 모니터링, 판정 테스트, Mock PLC |
-| **테스트** | `pytest` | 판정 로직(시계방향/행우선 함정), 데이터 누수 탐지, API 검증 |
+`datasets/v1_cell_polarity/` — 라벨까지 끝난 사진이 저장소에 들어 있습니다.
+
+| 분할 | 사진 | pos | neg | empty | 빈 레일 (배경) |
+|---|---|---|---|---|---|
+| train | 163 | 297 | 240 | 87 | 7 |
+| val | 49 | 76 | 81 | 39 | 0 |
+
+- 라벨은 `scripts/auto_label_v1.py`로 자동 생성한 뒤 눈으로 검수했습니다.
+- 빈 레일 사진은 빈 라벨 파일(`.txt` 0바이트)로 "아무것도 없음"을 학습합니다. 감사(audit)에서 정상으로 셉니다.
+- 학습 결과 (2026-12-11): Precision 0.995 · Recall 1.0 · mAP50 1.0 · pos↔neg 혼동 0 → 합격 기준 통과
 
 ---
 
-## 3. 최초 1회 환경 설치 (`.\setup.ps1`)
-
-본 PC의 **GTX 1050 (2GB VRAM, Pascal `sm_61`)** 호환을 위해 `torch 2.5.1+cu121`이 고정 설치됩니다. *(최신 `cu128`은 `sm_61` 미지원)*
+## 3. 설치 (처음 1회)
 
 ```powershell
-cd vision
+git clone -b vision-ai https://github.com/intel7-team2/pack-production.git pack-production-vision-ai
+cd pack-production-vision-ai
 .\setup.ps1
 ```
 
-- CPU 전용 테스트 환경만 필요할 때: `.\setup.ps1 -CpuOnly`
-- `setup.ps1` 완료 시 `.venv`, CUDA PyTorch(`sm_61` 커널 검증 포함), `ultralytics`, `opencv-python`, `pymcprotocol`, `fastapi` 및 사전학습 가중치 `models/pretrained/yolov8n.pt`가 준비됩니다.
+- GTX 1050 (2GB, Pascal `sm_61`) 호환을 위해 `torch 2.5.1+cu121`로 고정 설치합니다.
+- `.venv`, PyTorch, `ultralytics`, OpenCV, `pymcprotocol`, FastAPI, 사전학습 가중치 `models/pretrained/yolov8n.pt`가 준비됩니다.
+- GPU 없는 PC에서 테스트만 할 때: `.\setup.ps1 -CpuOnly`
+
+**학습된 모델(`models/v1_cell_polarity_best.pt`)은 git에 없습니다.** 다른 PC에서는
+기존 PC의 `models` 폴더를 복사하거나, 아래 03탭에서 다시 학습하면 됩니다 (데이터셋은 저장소에 있음).
 
 ---
 
-## 4. 로컬 웹 스테이션 실행 (`run_station.bat`)
+## 4. 실행
 
-탐색기에서 **`run_station.bat` 더블클릭** (또는 PowerShell에서 `.\run_station.ps1`)으로 실행합니다.
+`run_station.bat` 더블클릭 → http://127.0.0.1:8500
 
-```bat
-run_station.bat
+| 탭 | 하는 일 |
+|---|---|
+| 01 홈 | GPU · 패키지 · 모델 · 데이터셋 수량 확인 |
+| 02 사진 올리기 · 박스 그리기 | 카메라 번호 지정, 실시간 화면으로 촬영, 업로드, 브라우저 라벨러 (`pos`/`neg`/`empty`), AI 자동 예측, 데이터셋 감사 |
+| 03 AI 모델 학습시키기 | 버튼 한 번으로 학습 (`fliplr=0, flipud=0` 고정), Loss/mAP 그래프, 합격 기준 판정 |
+| 04 사진 판정 테스트 | 샘플 · 업로드 · 카메라 사진으로 D100/D101 결과 확인 |
+| 05 라인 시운전 · PLC | PLC IP/포트, Mock 트리거, 실물 브리지 시작/중지, NG 증거 로그 |
+
+코드를 바꾼 뒤에는 스테이션을 껐다가 다시 켜야 반영됩니다.
+
+### 스크립트 (화면 대신 쓸 때)
+
+```powershell
+.\.venv\Scripts\python.exe scripts\list_cameras.py              # 카메라 번호 찾기 (--dshow: DirectShow로)
+.\.venv\Scripts\python.exe scripts\capture_dataset.py --split train
+.\.venv\Scripts\python.exe scripts\auto_label_v1.py --preview out  # 라벨 없는 사진 자동 라벨 (--overwrite, --dry-run)
+.\.venv\Scripts\python.exe scripts\check_dataset.py             # 데이터셋 감사
+.\.venv\Scripts\python.exe scripts\train_v1.py                  # 학습
+.\.venv\Scripts\python.exe scripts\eval_v1.py                   # 평가
+.\.venv\Scripts\python.exe src\vision_plc_bridge.py --mock-cam --mock-plc   # 가상 PLC (1 입력 = 트리거)
+.\.venv\Scripts\python.exe src\vision_plc_bridge.py                          # 실제 라인
 ```
 
-브라우저에서 `http://127.0.0.1:8500` 이 열리며 5개 탭을 제공합니다. (V2 스테이션은 8510)
+---
 
-1. **개요 · 환경 진단**: GPU/CUDA/VRAM, 패키지, `yolov8n.pt`, 학습 모델 및 데이터셋 수량 확인
-2. **V1 사진 올리기 & 내장 마우스 라벨러**: 다중 이미지 업로드, **Roboflow 없는 브라우저 내장 마우스 라벨러**(`pos`/`neg`/`empty`, 이전 박스 복사 `[C]`, 1차 모델 AI 자동 예측), Roboflow `.zip` 임포트, Train↔Val SHA-256 중복 누수 탐지
-3. **V1 YOLOv8n 학습**: `fliplr=0.0, flipud=0.0` 영구 잠금 학습, 2GB VRAM 자동 배치(`batch=4`), 실시간 Loss/mAP50/Recall 그래프 및 합격 기준(`Recall ≥ 0.99`, `mAP50 ≥ 0.98`, `pos↔neg = 0`) 판정
-4. **V1 사진 판정 테스트**: 샘플 · 업로드 · 카메라 사진으로 `D100/D101` 결과 확인
-5. **설정 · PLC 브리지 · NG 로그**: `config.json` 편집, USB DirectShow 카메라 스캔, Mock/실물 PLC 브리지 제어 및 NG 증거 로그(2,000장 로테이션) 열람
+## 5. PLC 주소 (임시값, 실라인 투입 전 확정 필요)
+
+`configs/config.json` · MC Protocol 3E Binary · PLC `192.168.3.70`
+
+| 항목 | V1 PC (이 프로젝트) | V2 PC |
+|---|---|---|
+| 포트 | 1027 | 5000 |
+| 트리거 / BUSY / DONE | M100 / M101 / M102 | M105 / M106 / M107 |
+| 하트비트 / 준비 | M110 / M111 | M112 / M113 |
+| 결과 / NG 코드 | D100 / D101 | D105 / D106 |
+
+- 두 PC가 같은 PLC에 붙으므로 **포트와 하트비트·준비 비트가 서로 겹치면 안 됩니다.**
+- 기존 전압 측정 모듈(포트 1026, D200~D203)과도 겹치지 않아야 합니다.
+- 핸드셰이크: `TRIG` ON → `BUSY` ON + 촬영·판정 → **결과 워드 먼저 기록** → `BUSY` OFF, `DONE` ON → PLC가 `TRIG` OFF → `DONE` OFF
+- 1초 주기 하트비트, PLC 끊기면 1→2→4→5초 간격으로 재접속
 
 ---
 
-## 5. 실물 도착 후 10분 착수 워크플로우
-
-1. **USB 카메라 확인**: `python scripts/list_cameras.py` 실행 후 카메라 번호를 `configs/config.json`에 반영 (기본은 윈도우 카메라 방식 `"backend": "msmf"`라서 OBS 가상 카메라는 잡히지 않음. DirectShow가 필요하면 `"dshow"`)
-2. **V1 사진 수집 (총 190장 Raw)**:
-   - `python scripts/capture_dataset.py --cam v1 --split train --category normal` (150장)
-   - 별도 세션에서 `--split val` (40장, 랜덤 8:2 분할 금지)
-   - Roboflow에서 라벨링(`0: pos, 1: neg, 2: empty`) 후 **Augmentation = 0**으로 Export
-3. **데이터셋 검증 & 학습**:
-   - `python scripts/check_dataset.py --import-zip path/to/roboflow.zip`
-   - `python scripts/train_v1.py` → `models/v1_cell_polarity_best.pt` 생성
-   - `python scripts/eval_v1.py` → `mAP50 >= 0.98`, `Recall >= 0.99`, `pos↔neg == 0` 확인
-4. **PLC 연동 테스트 & 실라인 가동**:
-   - Mock 테스트: `python src/vision_plc_bridge.py --mock-cam --mock-plc`
-   - 실라인 가동: `python src/vision_plc_bridge.py`
-
----
-
-## 6. PLC 통신 규격 (MC Protocol 3E Binary · 임시 배정)
-
-> **[PROVISIONAL ADDRESSING NOTICE]**
-> `configs/config.json`의 PLC IP(`192.168.3.70`), 비전 전용 TCP 포트(`1027`), 디바이스(`M100~M102`, 하트비트·준비 `M110~M111`, `D100~D101`)는 **임시 배정값**입니다.
-> V2 PC는 포트 `5000`, `M105~M107`, 하트비트·준비 `M112~M113`, `D105~D106`을 씁니다 (역시 임시값). 두 PC의 포트·하트비트 비트가 겹치면 안 됩니다.
-> 기존 전압 측정 모듈(포트 `1026`, `D200~D203`) 및 실제 PLC 래더와 충돌하지 않도록 실라인 투입 전 확정 주소로 교체하세요.
-
-- **4단계 핸드셰이크**: 정지 + 300ms 안정화 → `TRIG` ON → `BUSY` ON + `grab()×5` + 추론 → **`RESULT/NG_CODE` 워드 선기록** → `BUSY` OFF & `DONE` ON → PLC 래치 후 `TRIG` OFF → `DONE` OFF
-- **Fail-Safe**: `RESULT` 선기록으로 레이스 컨디션 차단, 2.0초 타임아웃 강제 NG, 메인 루프 1Hz `M110` Heartbeat (3.0초 정지 시 알람), V1 NG 시 C02/V2/C03 Bypass
-
----
-
-## 7. 폴더 구조
+## 6. 폴더
 
 ```text
-pack-production-vision-ai/
-  configs/        config.json
-  datasets/       v1_cell_polarity/ (data.yaml, train/, val/)
-  models/         pretrained/yolov8n.pt, v1_cell_polarity_best.pt, archive/
-  src/            judges.py, dataset_tools.py, camera_utils.py, vision_plc_bridge.py
-  scripts/        train_v1.py, eval_v1.py, auto_label_v1.py, check_dataset.py, capture_dataset.py, list_cameras.py, generate_samples.py
-  station/        app.py (FastAPI), static/index.html (Web UI)
-  samples/        v1/ 테스트용 합성 샘플
-  tests/          pytest 단위·API 검증 스위트
+configs/     config.json
+datasets/    v1_cell_polarity/ (data.yaml, train/, val/)  ← git 포함
+models/      pretrained/yolov8n.pt, v1_cell_polarity_best.pt, archive/  ← git 제외
+src/         judges.py, dataset_tools.py, camera_utils.py, camera_live.py, vision_plc_bridge.py
+scripts/     train_v1.py, eval_v1.py, auto_label_v1.py, check_dataset.py, capture_dataset.py, list_cameras.py, generate_samples.py
+station/     app.py (FastAPI), static/index.html
+samples/v1/  합성 샘플 3장 (UI 확인용 그림이라 실사 모델에서는 NG 103이 정상)
+tests/       pytest
 ```
 
----
+git 제외: `models/*.pt`, `models/v1_training_report.json`, `runs/`, `logs/`, `.venv/`
 
-## 8. Git에 안 올라가는 것 (PC 옮길 때 따로 복사)
+## 7. 테스트
 
-`.gitignore`로 제외됩니다. 새 PC로 옮길 때는 폴더째 따로 복사하세요.
-
-- `models/*.pt` (학습된 모델, 사전학습 가중치)
-- `datasets/**/images`, `datasets/**/labels` (촬영 사진·라벨)
-- `runs/`, `logs/`, `.venv/`
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```

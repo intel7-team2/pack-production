@@ -7,12 +7,8 @@ models/*.pt
 models/pretrained/*.pt
 models/archive/*.pt
 models/v1_training_report.json
-datasets/**/images/*
-datasets/**/labels/*
 datasets/**/*.cache
 *.cache
-!datasets/**/images/.gitkeep
-!datasets/**/labels/.gitkeep
 logs/*.log
 logs/ng_evidence/**/*
 !logs/ng_evidence/.gitkeep
