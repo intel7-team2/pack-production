@@ -1,4 +1,4 @@
-"""Vision2Judge (OpenCV 3-ROI side lid check) and shared image helpers."""
+"""Vision2Judge (OpenCV side lid presence + lid edge height) and shared image helpers."""
 
 from __future__ import annotations
 
@@ -16,14 +16,14 @@ except ImportError:  # pragma: no cover - optional before setup.ps1
 
 RES_IDLE, RES_PASS, RES_NG = 0, 1, 2
 NG_OK = 0
-NG_V2_LID_MISSING, NG_V2_LID_LIFTED, NG_V2_WRONG_DIR_NOT_0DEG = 201, 202, 203
+NG_V2_LID_MISSING, NG_V2_LID_LIFTED = 201, 202
+# 203 (WRONG_DIR) is retired: the keyed pack cannot seat in a wrong orientation, so it shows up as 202.
 NG_SYSTEM_ERR = 999
 
 NG_LABELS: dict[int, str] = {
     NG_OK: "OK (PASS)",
-    NG_V2_LID_MISSING: "LID_MISSING (mid_roi)",
-    NG_V2_LID_LIFTED: "LID_LIFTED (top_roi)",
-    NG_V2_WRONG_DIR_NOT_0DEG: "WRONG_DIR_NOT_0DEG (dir_roi)",
+    NG_V2_LID_MISSING: "LID_MISSING",
+    NG_V2_LID_LIFTED: "LID_LIFTED / WRONG_DIR (edge height)",
     NG_SYSTEM_ERR: "SYSTEM_ERROR",
 }
 
@@ -96,16 +96,25 @@ def flush_and_capture(cap: Any, flush_count: int = 5) -> np.ndarray:
     return frame
 
 class Vision2Judge:
-    """Non-AI deterministic OpenCV 3-ROI judge (mid_roi / top_roi / dir_roi)."""
+    """Non-AI side-view lid judge: lid presence (mid_roi) + lid top-edge height (edge_roi).
 
-    REQUIRED_ROIS = ("mid_roi", "top_roi", "dir_roi")
+    The pack is keyed (grooves / bumps) so a lid in the wrong orientation cannot seat and
+    always sits higher somewhere. Orientation is therefore judged as "lifted": the top edge of
+    the lid silhouette is found in every column of edge_roi and compared with ref_edge_y, the
+    edge height measured on a correctly seated lid. Any column higher than lift_max_px -> NG 202.
+    """
+
+    REQUIRED_ROIS = ("mid_roi", "edge_roi")
+    RUN = 3  # rows in a row that must differ from the backdrop to count as the lid edge
 
     def __init__(self, calib: dict[str, Any]):
         self.calib = self.validate_calib(calib)
 
     @classmethod
     def validate_calib(cls, calib: dict[str, Any]) -> dict[str, Any]:
-        """Validate 3-ROI coordinates and enforce >=10px vertical gap between top_roi and dir_roi."""
+        """Validate ROI boxes and that the seated reference edge lies inside edge_roi."""
+        if "edge_roi" not in calib and "top_roi" in calib:
+            raise ValueError("예전 형식(top_roi/dir_roi) 캘리브레이션입니다. 02탭에서 edge_roi와 기준 높이를 다시 잡아 저장하세요.")
         for key in cls.REQUIRED_ROIS:
             roi = calib.get(key)
             if not isinstance(roi, (list, tuple)) or len(roi) != 4:
@@ -113,47 +122,114 @@ class Vision2Judge:
             x1, y1, x2, y2 = [int(v) for v in roi]
             if x2 <= x1 or y2 <= y1:
                 raise ValueError(f"{key} 좌표가 올바르지 않습니다 (x2>x1, y2>y1 필요): {roi}")
-        top_roi = [int(v) for v in calib["top_roi"]]
-        dir_roi = [int(v) for v in calib["dir_roi"]]
-        if (dir_roi[1] - top_roi[3]) < 10:
+        for key in ("ref_edge_y", "lift_max_px", "backdrop_luma", "diff_thresh", "mid_min_fill_pct"):
+            if not isinstance(calib.get(key), (int, float)):
+                raise ValueError(f"{key} 값이 없습니다.")
+        ex1, ey1, ex2, ey2 = [int(v) for v in calib["edge_roi"]]
+        ref = float(calib["ref_edge_y"])
+        if not (ey1 + 5 <= ref <= ey2 - 3):
             raise ValueError(
-                f"top_roi 하단(y2={top_roi[3]})과 dir_roi 상단(y1={dir_roi[1]})의 수직 간격이 10px 미만입니다."
+                f"기준 윗선(ref_edge_y={ref:g})이 edge_roi 안쪽(y {ey1 + 5}~{ey2 - 3})에 있어야 합니다. "
+                "edge_roi를 기준선 위아래로 여유 있게 잡으세요."
             )
+        if float(calib["lift_max_px"]) <= 0:
+            raise ValueError("lift_max_px는 0보다 커야 합니다.")
         return calib
 
+    def measure_edge(self, gray: np.ndarray) -> tuple[int, np.ndarray]:
+        """Return (x1 of edge_roi clipped, per-column top-edge y; NaN where no edge was found)."""
+        h_img, w_img = gray.shape[:2]
+        x1, y1, x2, y2 = [int(v) for v in self.calib["edge_roi"]]
+        x1, x2 = max(0, min(w_img, x1)), max(0, min(w_img, x2))
+        y1, y2 = max(0, min(h_img, y1)), max(0, min(h_img, y2))
+        patch = gray[y1:y2, x1:x2].astype(np.int16)
+        if patch.shape[0] < self.RUN + 1 or patch.shape[1] < 1:
+            raise ValueError(f"edge_roi가 프레임 범위를 벗어났습니다: {self.calib['edge_roi']}")
+        m = np.abs(patch - int(self.calib["backdrop_luma"])) > int(self.calib["diff_thresh"])
+        run = m[: -self.RUN + 1].copy()
+        for k in range(1, self.RUN):
+            run &= m[k : m.shape[0] - self.RUN + 1 + k]
+        found = run.any(axis=0)
+        ys = np.where(found, run.argmax(axis=0) + y1, np.nan).astype(np.float64)
+        return x1, ys
+
+    @classmethod
+    def measure_reference(cls, calib: dict[str, Any], frame: np.ndarray) -> dict[str, Any]:
+        """Measure the lid top edge on a correctly seated lid photo (to set ref_edge_y).
+
+        Only edge_roi / backdrop_luma / diff_thresh are needed, so it works before ref_edge_y exists.
+        """
+        tmp = cls.__new__(cls)
+        tmp.calib = calib
+        ex0, ys = tmp.measure_edge(_bgr_to_blur_gray(frame))
+        valid = ~np.isnan(ys)
+        if valid.mean() < 0.5:
+            raise ValueError("edge_roi 안에서 뚜껑 윗선을 찾지 못했습니다. edge_roi가 뚜껑 윗선을 가로지르게 잡았는지, 배경 밝기(backdrop_luma)가 맞는지 확인하세요.")
+        edge = cls._median5(ys[valid])
+        return {
+            "ref_edge_y": round(float(np.median(edge)), 1),
+            "spread_px": round(float(edge.max() - edge.min()), 1),
+            "edge_found_pct": round(float(valid.mean()) * 100.0, 1),
+        }
+
+    @staticmethod
+    def _median5(v: np.ndarray) -> np.ndarray:
+        """5-wide running median over valid values (suppresses single-column noise)."""
+        if v.size < 5:
+            return v
+        pad = np.pad(v, 2, mode="edge")
+        win = np.stack([pad[k : k + v.size] for k in range(5)])
+        return np.median(win, axis=0)
+
     def judge(self, frame: np.ndarray) -> tuple[int, int, dict[str, Any]]:
-        """Evaluate side 0-deg lid presence, lift intrusion, and front matte marker."""
+        """Lid present? (201) -> lid top edge no higher than reference + lift_max_px? (202)."""
         try:
             gray = _bgr_to_blur_gray(frame)
             h_img, w_img = gray.shape[:2]
             bg = int(self.calib["backdrop_luma"])
             dth = int(self.calib["diff_thresh"])
 
-            def fill_pct(roi: list[int]) -> float:
-                x1, y1, x2, y2 = roi
-                x1c, x2c = max(0, min(w_img, int(x1))), max(0, min(w_img, int(x2)))
-                y1c, y2c = max(0, min(h_img, int(y1))), max(0, min(h_img, int(y2)))
-                patch = gray[y1c:y2c, x1c:x2c].astype(np.int16)
-                if patch.size == 0:
-                    raise ValueError(f"ROI가 프레임 범위를 벗어났습니다: {roi}")
-                return float(np.count_nonzero(np.abs(patch - bg) > dth)) / float(patch.size) * 100.0
+            x1, y1, x2, y2 = [int(v) for v in self.calib["mid_roi"]]
+            patch = gray[max(0, y1) : min(h_img, y2), max(0, x1) : min(w_img, x2)].astype(np.int16)
+            if patch.size == 0:
+                raise ValueError(f"mid_roi가 프레임 범위를 벗어났습니다: {self.calib['mid_roi']}")
+            mid_fill = float(np.count_nonzero(np.abs(patch - bg) > dth)) / float(patch.size) * 100.0
 
-            dx1, dy1, dx2, dy2 = [int(v) for v in self.calib["dir_roi"]]
-            dir_patch = gray[max(0, dy1) : min(h_img, dy2), max(0, dx1) : min(w_img, dx2)]
-            if dir_patch.size == 0:
-                raise ValueError(f"dir_roi가 프레임 범위를 벗어났습니다: {self.calib['dir_roi']}")
-
-            metrics = {
-                "mid_fill_pct": round(fill_pct(self.calib["mid_roi"]), 2),
-                "top_intrusion_pct": round(fill_pct(self.calib["top_roi"]), 2),
-                "dir_mean_luma": round(float(np.mean(dir_patch)), 2),
+            ex0, ys = self.measure_edge(gray)
+            valid = ~np.isnan(ys)
+            ref = float(self.calib["ref_edge_y"])
+            metrics: dict[str, Any] = {
+                "mid_fill_pct": round(mid_fill, 2),
+                "edge_found_pct": round(float(valid.mean()) * 100.0, 1),
+                "ref_edge_y": ref,
             }
-            if metrics["mid_fill_pct"] < float(self.calib["mid_min_fill_pct"]):
+            if mid_fill < float(self.calib["mid_min_fill_pct"]):
                 return RES_NG, NG_V2_LID_MISSING, metrics
-            if metrics["top_intrusion_pct"] > float(self.calib["top_max_intrusion_pct"]):
+            if valid.mean() < 0.5:
+                metrics["error_hint"] = "edge_roi에서 뚜껑 윗선을 찾지 못했습니다 (뚜껑 없음 또는 edge_roi 위치 확인)"
+                return RES_NG, NG_V2_LID_MISSING, metrics
+
+            cols = np.flatnonzero(valid)
+            edge = self._median5(ys[valid])
+            lift = ref - edge  # + = higher than a seated lid
+            k = int(np.argmax(lift))
+            n10 = max(1, edge.size // 10)
+            metrics.update(
+                {
+                    "edge_y_med": round(float(np.median(edge)), 1),
+                    "edge_y_min": round(float(edge.min()), 1),
+                    "lift_px": round(float(lift[k]), 1),
+                    "lift_x": int(ex0 + cols[k]),
+                    "tilt_px": round(float(np.median(edge[-n10:]) - np.median(edge[:n10])), 1),
+                    "lift_max_px": float(self.calib["lift_max_px"]),
+                    "profile": [[int(ex0 + c), round(float(y), 1)] for c, y in zip(cols[::4], edge[::4])],
+                }
+            )
+            ppm = float(self.calib.get("px_per_mm") or 0)
+            if ppm > 0:
+                metrics["lift_mm"] = round(metrics["lift_px"] / ppm, 2)
+            if metrics["lift_px"] > float(self.calib["lift_max_px"]):
                 return RES_NG, NG_V2_LID_LIFTED, metrics
-            if metrics["dir_mean_luma"] > float(self.calib["dir_max_luma"]):
-                return RES_NG, NG_V2_WRONG_DIR_NOT_0DEG, metrics
             return RES_PASS, NG_OK, metrics
         except Exception as exc:
             return RES_NG, NG_SYSTEM_ERR, {"error": str(exc)}
@@ -172,24 +248,36 @@ def render_v2_overlay(
     ng: int,
     dbg: dict[str, Any],
 ) -> bytes:
-    """Render annotated V2 3-ROI overlay as PNG bytes (works without cv2)."""
+    """Render V2 overlay: mid_roi, edge_roi, seated reference line, measured edge profile."""
     rgb = frame[:, :, ::-1]
     img = Image.fromarray(rgb).convert("RGB")
     draw = ImageDraw.Draw(img)
+    red, ok_col = (244, 63, 94), (52, 211, 153)
 
-    roi_specs = [
-        ("mid_roi", f"mid {dbg.get('mid_fill_pct', '-')}%", (251, 191, 36), NG_V2_LID_MISSING),
-        ("top_roi", f"top {dbg.get('top_intrusion_pct', '-')}%", (52, 211, 153), NG_V2_LID_LIFTED),
-        ("dir_roi", f"dir luma={dbg.get('dir_mean_luma', '-')}", (255, 136, 0), NG_V2_WRONG_DIR_NOT_0DEG),
-    ]
-    for key, lbl, base_col, fail_code in roi_specs:
-        x1, y1, x2, y2 = [int(v) for v in calib[key]]
-        col = (244, 63, 94) if ng == fail_code else base_col
-        draw.rectangle([x1, y1, x2, y2], outline=col, width=3)
-        draw.rectangle([x1, max(0, y1 - 16), x1 + len(lbl) * 7 + 8, max(16, y1)], fill=(14, 16, 18))
-        draw.text((x1 + 4, max(2, y1 - 14)), lbl, fill=col)
+    x1, y1, x2, y2 = [int(v) for v in calib["mid_roi"]]
+    col = red if ng == NG_V2_LID_MISSING else (251, 191, 36)
+    draw.rectangle([x1, y1, x2, y2], outline=col, width=2)
+    draw.text((x1 + 4, y2 + 3), f"mid {dbg.get('mid_fill_pct', '-')}%", fill=col)
 
-    banner_col = (52, 211, 153) if res == RES_PASS else (244, 63, 94)
+    ex1, ey1, ex2, ey2 = [int(v) for v in calib["edge_roi"]]
+    draw.rectangle([ex1, ey1, ex2, ey2], outline=(120, 160, 255), width=1)
+    ref = float(calib["ref_edge_y"])
+    lim = ref - float(calib["lift_max_px"])
+    for xx in range(ex1, ex2, 8):  # dashed lines: seated reference (green) and NG limit (red)
+        draw.line([xx, ref, min(ex2, xx + 4), ref], fill=ok_col, width=1)
+        draw.line([xx, lim, min(ex2, xx + 4), lim], fill=red, width=1)
+    prof = dbg.get("profile") or []
+    for px, py in prof:
+        c = red if (ref - py) > float(calib["lift_max_px"]) else (255, 255, 255)
+        draw.rectangle([px - 1, py - 1, px + 1, py + 1], fill=c)
+    if "lift_px" in dbg:
+        mm = f" ({dbg['lift_mm']}mm)" if "lift_mm" in dbg else ""
+        lbl = f"lift max {dbg['lift_px']:+}px{mm} / limit {calib['lift_max_px']}px"
+        col = red if ng == NG_V2_LID_LIFTED else ok_col
+        draw.rectangle([ex1, max(0, ey1 - 16), ex1 + len(lbl) * 6 + 8, max(16, ey1)], fill=(14, 16, 18))
+        draw.text((ex1 + 4, max(2, ey1 - 14)), lbl, fill=col)
+
+    banner_col = ok_col if res == RES_PASS else red
     status_txt = f"V2 {'PASS' if res == RES_PASS else 'NG'} | D105={res} D106={ng} ({NG_LABELS.get(ng, ng)})"
     draw.rectangle([0, 0, img.width, 24], fill=(14, 16, 18))
     draw.text((8, 6), status_txt, fill=banner_col)

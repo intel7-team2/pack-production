@@ -1,10 +1,20 @@
 {
-  "mid_roi": [160, 250, 240, 290],
-  "top_roi": [150, 195, 490, 215],
-  "dir_roi": [280, 255, 360, 285],
+  "mid_roi": [
+    160,
+    250,
+    240,
+    290
+  ],
+  "edge_roi": [
+    160,
+    180,
+    480,
+    245
+  ],
+  "ref_edge_y": 220,
+  "lift_max_px": 4,
+  "px_per_mm": 0,
   "backdrop_luma": 225,
   "diff_thresh": 45,
-  "mid_min_fill_pct": 60.0,
-  "top_max_intrusion_pct": 5.0,
-  "dir_max_luma": 65.0
+  "mid_min_fill_pct": 60
 }

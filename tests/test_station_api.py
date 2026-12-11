@@ -29,13 +29,13 @@ def test_station_core_endpoints() -> None:
 
     r_smp = client.get("/api/samples")
     assert r_smp.status_code == 200
-    assert "v2/01_0deg_pass.png" in r_smp.json()["v2"]
+    assert "v2/01_seated_pass.png" in r_smp.json()["v2"]
 
 
 def test_station_v2_test_all_samples_and_bad_calib() -> None:
     expected = [
-        ("v2/01_0deg_pass.png", 1, 0),
-        ("v2/02_180deg_ng203.png", 2, 203),
+        ("v2/01_seated_pass.png", 1, 0),
+        ("v2/02_wrong_dir_tilted_ng202.png", 2, 202),
         ("v2/03_lifted_ng202.png", 2, 202),
         ("v2/04_missing_ng201.png", 2, 201),
     ]
@@ -46,18 +46,20 @@ def test_station_v2_test_all_samples_and_bad_calib() -> None:
         assert (body["res"], body["ng"]) == (exp_res, exp_ng)
         assert body["overlay_b64"].startswith("data:image/png;base64,")
 
-    bad_calib = {
-        "mid_roi": [160, 250, 240, 290],
-        "top_roi": [150, 195, 490, 250],
-        "dir_roi": [280, 255, 360, 285],
-        "backdrop_luma": 225,
-        "diff_thresh": 45,
-        "mid_min_fill_pct": 60.0,
-        "top_max_intrusion_pct": 5.0,
-        "dir_max_luma": 65.0,
-    }
-    bad_resp = client.post("/api/v2/calib", json=bad_calib)
-    assert bad_resp.status_code == 400
+    bad_calib = client.get("/api/v2/calib").json()
+    bad_calib["ref_edge_y"] = 500  # outside edge_roi
+    assert client.post("/api/v2/calib", json=bad_calib).status_code == 400
+    old_format = {"mid_roi": [160, 250, 240, 290], "top_roi": [150, 195, 490, 215], "dir_roi": [280, 255, 360, 285]}
+    assert client.post("/api/v2/calib", json=old_format).status_code == 400
+
+
+def test_station_v2_measure_reference() -> None:
+    cal = client.get("/api/v2/calib").json()
+    r = client.post("/api/v2/calib/measure", json={"calib": cal, "sample_path": "v2/01_seated_pass.png"})
+    assert r.status_code == 200
+    assert abs(r.json()["ref_edge_y"] - 220) <= 1
+    r = client.post("/api/v2/calib/measure", json={"calib": cal, "sample_path": "v2/04_missing_ng201.png"})
+    assert r.status_code == 400
 
 
 def test_station_rejects_v1_camera() -> None:

@@ -180,7 +180,10 @@ def _load_config() -> dict[str, Any]:
 
 def _load_calib() -> dict[str, Any]:
     if CALIB_PATH.is_file():
-        return json.loads(CALIB_PATH.read_text(encoding="utf-8"))
+        saved = json.loads(CALIB_PATH.read_text(encoding="utf-8"))
+        if "edge_roi" in saved:
+            return saved
+        # old top_roi/dir_roi file: start from the defaults so the calibrator can be redone
     return _load_config()["v2"]["default_calib"]
 
 
@@ -212,6 +215,12 @@ class V2TestReq(BaseModel):
     image_b64: str | None = None
     sample_path: str | None = None
     calib: dict[str, Any] | None = None
+
+
+class V2MeasureReq(BaseModel):
+    calib: dict[str, Any]
+    image_b64: str | None = None
+    sample_path: str | None = None
 
 
 class BridgeStartReq(BaseModel):
@@ -253,6 +262,16 @@ def api_v2_calib_save(calib: dict[str, Any]) -> dict[str, Any]:
     CALIB_PATH.parent.mkdir(parents=True, exist_ok=True)
     CALIB_PATH.write_text(json.dumps(validated, indent=2, ensure_ascii=False), encoding="utf-8")
     return {"saved": CALIB_PATH.as_posix(), "calib": validated}
+
+
+@app.post("/api/v2/calib/measure")
+def api_v2_calib_measure(req: V2MeasureReq) -> dict[str, Any]:
+    """Measure the seated lid top edge in edge_roi -> value for ref_edge_y."""
+    frame = _resolve_sample_or_b64(req.image_b64, req.sample_path)
+    try:
+        return Vision2Judge.measure_reference(req.calib, frame)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/v2/test")

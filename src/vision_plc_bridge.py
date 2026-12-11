@@ -155,6 +155,9 @@ def main() -> None:
 
     calib_path = Path(cfg["v2"]["calib_path"])
     cal = json.loads(calib_path.read_text(encoding="utf-8")) if calib_path.exists() else cfg["v2"]["default_calib"]
+    if "edge_roi" not in cal:
+        print("[WARN] 예전 형식(top_roi/dir_roi) 캘리브레이션 -> 기본값으로 동작합니다. 웹 02탭에서 다시 잡으세요.", flush=True)
+        cal = cfg["v2"]["default_calib"]
     v2_j = Vision2Judge(cal)
 
     cam = MockCamera("samples/v2") if args.mock_cam else open_cam(cfg["cameras"]["v2"])

@@ -1,4 +1,4 @@
-"""scripts/calibrate_v2.py — Vision 2 측면 0° 카메라 3-ROI 마우스 드래그 캘리브레이션 GUI."""
+"""scripts/calibrate_v2.py — V2 측면 카메라: mid_roi / edge_roi 지정 + 정상 윗선 높이 자동 측정."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def to_xyxy(r) -> list[int]:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Vision 2 OpenCV 3-ROI Mouse Calibration GUI")
+    ap = argparse.ArgumentParser(description="V2 lid edge calibration (OpenCV window)")
     ap.add_argument("--config", default="configs/config.json")
     ap.add_argument("--image", default=None)
     args = ap.parse_args()
@@ -56,28 +56,32 @@ def main() -> None:
         cap.release()
         cv2.destroyAllWindows()
 
-    mid_roi = to_xyxy(cv2.selectROI("1/3 mid_roi (뚜껑 몸체 유무)", frame, False))
-    top_roi = to_xyxy(cv2.selectROI("2/3 top_roi (윗선 +1.5mm 위 들뜸)", frame, False))
-    dir_roi = to_xyxy(cv2.selectROI("3/3 dir_roi (정면 1면 무광 검정 15x6mm)", frame, False))
+    print("정상으로 앉은 팩 사진에서 박스 2개를 지정합니다 (드래그 후 ENTER).")
+    mid_roi = to_xyxy(cv2.selectROI("1/2 mid_roi - lid body (presence)", frame, False))
+    edge_roi = to_xyxy(cv2.selectROI("2/2 edge_roi - band across the lid top edge", frame, False))
     cv2.destroyAllWindows()
 
     dflt = cfg["v2"]["default_calib"]
     calib = {
         "mid_roi": mid_roi,
-        "top_roi": top_roi,
-        "dir_roi": dir_roi,
+        "edge_roi": edge_roi,
         "backdrop_luma": int(dflt["backdrop_luma"]),
         "diff_thresh": int(dflt["diff_thresh"]),
         "mid_min_fill_pct": float(dflt["mid_min_fill_pct"]),
-        "top_max_intrusion_pct": float(dflt["top_max_intrusion_pct"]),
-        "dir_max_luma": float(dflt["dir_max_luma"]),
+        "lift_max_px": float(dflt["lift_max_px"]),
+        "px_per_mm": float(dflt.get("px_per_mm", 0)),
     }
+    ref = Vision2Judge.measure_reference(calib, frame)
+    calib["ref_edge_y"] = ref["ref_edge_y"]
+    print(f"[기준] 정상 윗선 y={ref['ref_edge_y']} (좌우 높이 차 {ref['spread_px']}px, 윗선 찾음 {ref['edge_found_pct']}%)")
+    if ref["spread_px"] > calib["lift_max_px"]:
+        print("[주의] 기준 사진의 윗선이 기울어 있습니다. 뚜껑이 제대로 앉은 사진인지 확인하세요.")
     Vision2Judge.validate_calib(calib)
 
     res, ng, dbg = Vision2Judge(calib).judge(frame)
     print(
-        f"[실측] mid={dbg.get('mid_fill_pct')}% (>=60) | top={dbg.get('top_intrusion_pct')}% (<=5) | "
-        f"dir_luma={dbg.get('dir_mean_luma')} (<=65) -> res={res}, ng={ng}"
+        f"[실측] mid={dbg.get('mid_fill_pct')}% (>={calib['mid_min_fill_pct']}) | "
+        f"lift={dbg.get('lift_px')}px (<={calib['lift_max_px']}) -> res={res}, ng={ng}"
     )
 
     out = Path(cfg["v2"]["calib_path"])

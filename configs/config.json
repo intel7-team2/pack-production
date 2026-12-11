@@ -1,6 +1,6 @@
 {
   "_provisional_notice": "V2 전용 PC 설정입니다. PLC IP(192.168.3.70), 포트(5000), 디바이스(M105~M107, M112~M113, D105~D106)는 임시 배정값입니다. V1 PC(포트 1027, M100~M102·M110~M111·D100~D101)와 하트비트/준비 비트가 겹치지 않아야 하며, 기존 전압 측정 모듈(포트 1026, D200~D203) 및 실제 래더와 충돌하지 않도록 실라인 투입 시 반드시 확정 주소로 교체하세요.",
-  "_v9_geometry": "pack=66x66x89.81mm(R5), jig_top=94.81mm(CAM2 optical axis), cell_step=6.58mm(A/C 85.02 vs B/D 78.44, CAM1 manual focus z=81.7mm), front_marker=15x6mm@z71-77mm",
+  "_v9_geometry": "pack=66x66x89.81mm(R5), jig_top=94.81mm(CAM2 optical axis), cell_step=6.58mm(A/C 85.02 vs B/D 78.44, CAM1 manual focus z=81.7mm), lid keyed (grooves/bumps): wrong orientation cannot seat -> judged as lifted (202)",
   "plc": {
     "protocol": "MC_3E_BINARY",
     "ip": "192.168.3.70",
@@ -38,23 +38,18 @@
         240,
         290
       ],
-      "top_roi": [
-        150,
-        195,
-        490,
-        215
+      "edge_roi": [
+        160,
+        180,
+        480,
+        245
       ],
-      "dir_roi": [
-        280,
-        255,
-        360,
-        285
-      ],
+      "ref_edge_y": 220,
+      "lift_max_px": 4,
+      "px_per_mm": 0,
       "backdrop_luma": 225,
       "diff_thresh": 45,
-      "mid_min_fill_pct": 60,
-      "top_max_intrusion_pct": 5,
-      "dir_max_luma": 65
+      "mid_min_fill_pct": 60
     }
   },
   "logging": {

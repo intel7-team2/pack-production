@@ -23,26 +23,28 @@ def _make_v2_base() -> tuple[Image.Image, ImageDraw.ImageDraw]:
 
 
 def generate_v2_samples(out_dir: Path) -> None:
+    """Side view samples. The pack is keyed, so a wrong orientation makes the lid sit high/tilted."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob("*.png"):
+        old.unlink()
+    lid_fill, lid_line = (125, 128, 134), (70, 74, 80)
 
-    # 1. 0deg PASS: lid at y=220..305, clean top_roi [150,195,490,215], matte black marker in dir_roi [280,255,360,285]
+    # 1. Seated lid PASS: lid top edge at y=220 (= ref_edge_y), sits on the body at y=305
     im, dr = _make_v2_base()
-    dr.rectangle([155, 220, 485, 305], fill=(125, 128, 134), outline=(70, 74, 80), width=2)
-    dr.rectangle([265, 248, 375, 292], fill=(24, 24, 24))  # 15x6mm matte black front marker
-    im.save(out_dir / "01_0deg_pass.png")
+    dr.rectangle([155, 220, 485, 305], fill=lid_fill, outline=lid_line, width=2)
+    im.save(out_dir / "01_seated_pass.png")
 
-    # 2. 180deg NG 203: same lid height, NO matte black marker -> dir_mean_luma ~128 (> 65)
+    # 2. Wrong orientation NG 202: a bump hits a non-matching groove -> lid tilts, left side 16px high
     im, dr = _make_v2_base()
-    dr.rectangle([155, 220, 485, 305], fill=(125, 128, 134), outline=(70, 74, 80), width=2)
-    im.save(out_dir / "02_180deg_ng203.png")
+    dr.polygon([(155, 204), (485, 220), (485, 305), (155, 293)], fill=lid_fill, outline=lid_line)
+    im.save(out_dir / "02_wrong_dir_tilted_ng202.png")
 
-    # 3. Lifted NG 202: lid shifted upward into top_roi [150,195,490,215] -> top_intrusion_pct > 5%
+    # 3. Lifted NG 202: lid resting 20px high over its whole width (gap above the body)
     im, dr = _make_v2_base()
-    dr.rectangle([155, 200, 485, 285], fill=(125, 128, 134), outline=(70, 74, 80), width=2)
-    dr.rectangle([265, 232, 375, 274], fill=(24, 24, 24))
+    dr.rectangle([155, 200, 485, 285], fill=lid_fill, outline=lid_line, width=2)
     im.save(out_dir / "03_lifted_ng202.png")
 
-    # 4. Missing lid NG 201: no lid above y=305 -> mid_roi sees backdrop 225 -> mid_fill_pct ~0%
+    # 4. Missing lid NG 201: nothing above the body -> mid_roi sees the backdrop
     im, _ = _make_v2_base()
     im.save(out_dir / "04_missing_ng201.png")
 
