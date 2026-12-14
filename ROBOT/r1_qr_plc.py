@@ -174,9 +174,20 @@ class R1QRStation(Station):
             self.one_slot(n)
             self.inserted += 1
             self.plc.set_word(INSERT_CNT, self.inserted)
-        self.qr.move_j(HOME, r1_qr.SPEED_FAST)          # 하우징 위에서 빠져야 PLC가 보내도 안전
+        self.qr.safe_home()                             # 위로 빠진 뒤 HOME (하우징 위에서 빠져야 PLC가 보내도 안전)
         self.plc.set_word(STATE, 5)
         return RESULT_OK
+
+    def move_j(self, pose, speed=50):
+        # Station.run이 시작할 때 HOME으로 보내는 이동: 바로 가지 않고 먼저 위로 똑바로 올라간다
+        if pose == self.home:
+            self.qr.safe_home(speed)
+            return
+        super().move_j(pose, speed)
+
+    def retreat(self):
+        # 에러·HMI 홈 버튼: r1_qr.py와 같은 높이 규칙으로 위로 빠진 뒤 HOME (흡착 유지)
+        self.qr.retreat()
 
     def buttons(self):
         return {
