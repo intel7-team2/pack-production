@@ -14,7 +14,10 @@
   python r1.py --robot --plc 192.168.3.150 --hmi-plc 192.168.3.110
         실제 운전 + HMI 표시값(D152, D200~D213)은 .110에도 쓰고, HMI 버튼(M203, M220~M228)은 .110에서 읽음
 
-  --trays-full : 작업자가 +/- 트레이를 12칸 가득 채웠음을 확인했을 때만 붙인다.
+  python r1.py --fake-plc --fake-robot --trays-full --scan --cam 0
+        셀 QR 스캔 포함 (카메라 앞에 라벨 붙인 셀을 들고 있으면 판정까지 확인)
+
+  --trays-full : 작업자가 +/- 트레이를 16칸 가득 채웠음을 확인했을 때만 붙인다.
                  붙이지 않으면 PLC 값 -> 저장 파일(r1_tray_state.json) 순서로 재고를 복구한다.
 
 아래 '티칭 값'은 모두 예시다. Conty에서 TCP를 설정하고 실제 좌표로 바꾼 뒤 쓴다.
@@ -29,9 +32,19 @@ R1 PLC(.150, Q03UDV) 래더(PLC(R1~R3)/R1, 2026-12-03)에서 쓰는 번지
 
 로봇 <-> PLC 핸드셰이크 (R2 .130과 같은 체계, PLC팀과 확정 필요)
   M400 READY  M401 START  M402 BUSY  M403 DONE  M404 ERROR
-  D400 에러 코드   1 파지 실패, 2 트레이 없음/재고 모름, 3 타임아웃, 9 로봇 에러
+  D400 에러 코드   1 파지 실패, 2 트레이 없음/재고 모름, 3 타임아웃, 4 셀 QR 연속 미판독, 9 로봇 에러
   D401 결과       1 셀 4개 투입 완료, 2 NG 처리(투입 미완료, 작업자가 NG 지정)
-  D410~D413      슬롯 A~D에 넣은 셀의 실제 트레이 칸 번호(1~12) - DB가 DONE 뒤에 읽는다
+  D410~D413      슬롯 A~D에 넣은 셀의 실제 트레이 칸 번호(1~16) - DB가 DONE 뒤에 읽는다
+
+---------------------------------------------------------------- 셀 QR 스캔 (--scan, cell_scan.py)
+  집은 셀을 SCAN_POSE로 가져가 툴을 SCAN_STEP씩 최대 SCAN_MAX 돌리며 읽는다 (읽히면 바로 멈춤).
+  못 읽으면 반대로 한 번 더. 판정 (docs/process.md "셀 판정"):
+    ok                -> 슬롯에 넣는다. pack.cell_placed에 phys_cell_id, scan_attempts
+    no_read           -> 미판독 트레이(NOREAD_DROP), pack.cell_scan_failed. 같은 트레이 다음 칸에서 다시 집기
+    unknown_cell / duplicate / wrong_orientation
+                      -> NG 트레이(NG_DROP), pack.cell_rejected. 다음 칸에서 다시 집기
+    연속 NOREAD_STOP번 미판독 -> ERROR 코드 4 (카메라·조명·라벨 점검)
+  배출한 칸은 이미 재고에서 빠져 있다 (집을 때 줄임).
 
   DONE = "로봇이 하우징에서 빠졌다"(재이송해도 된다). 제품 판정은 D401로 따로 본다.
   ERROR면 재이송하지 않고 보류한다.
@@ -72,6 +85,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import uuid
+from datetime import timezone
+
 from common import (PLC, FakePLC, MirrorPLC, Indy7, FakeRobot, Station, StationError,
                     up, grid_pose)
 
@@ -97,14 +113,14 @@ PERM = "M203"            # R1 수동 권한 (HMI)
 STEP = "D201"            # R1 공정 순서 단계 1~6 (HMI)
 STATE = "D152"           # R1 공정 상태 0 대기, 1~4 셀A~D 투입, 5 완료 (HMI)
 INSERT_CNT = "D206"      # 투입 완료 수량 (HMI)
-CUR_CELL = "D207"        # 현재 셀 번호 1~12 = 지금 집는 트레이 칸 (HMI R1-01)
+CUR_CELL = "D207"        # 현재 셀 번호 1~16 = 지금 집는 트레이 칸 (HMI R1-01)
 PACK_ID = "D200"         # R1 현재 하우징 번호 (HMI). DB 기록의 팩 ID로 쓴다
 
-TRAY = {   # 트레이별 번지 (잔량, 다음 칸 1~12 / 13 = 다 씀, 12칸 비트맵)
+TRAY = {   # 트레이별 번지 (잔량, 다음 칸 1~16 / 17 = 다 씀, 16칸 비트맵 = 워드 1개)
     "+": dict(rem="D208", next="D210", bits="D212"),
     "-": dict(rem="D209", next="D211", bits="D213"),
 }
-TRAY_SIZE = 12
+TRAY_SIZE = 16           # 12/14: 트레이 16칸 (2A 키트 4박스)
 
 # .110(HMI PLC)에 같이 쓰는 워드: 상태 D152, 하우징 번호 D200, 단계 D201, 셀 A~D 상태 D202~D205,
 # 투입 수량 D206, 현재 셀 D207, 트레이 D208~D213
@@ -114,7 +130,10 @@ HMI_BITS = [PERM, "M220", "M221", "M222", "M223", "M226", "M227", "M228"]
 
 HERE = Path(__file__).resolve().parent
 STATE_FILE = HERE / "r1_tray_state.json"       # 트레이 재고 백업 (PLC 값이 지워졌을 때 복구용)
-LOG_FILE = HERE / "logs" / "r1_cells.jsonl"     # 셀 투입 기록 (DB 연동 전 임시)
+LOG_FILE = HERE / "logs" / "r1_events.jsonl"    # battery-db POST /events 모양 그대로 (DB 연동 전 임시)
+STATION_CODE = "PACK-R1"
+SLOT_NO = {"A": 1, "B": 2, "C": 3, "D": 4}        # battery-db pack_slot.slot_no
+ORIENT = {"+": 1, "-": 2}                        # battery-db orientation: 1 = + 극 위, 2 = - 극 위
 
 # ======================================================== 티칭 값 (예시)
 TOOL_DOWN = (180.0, 0.0, 180.0)            # 툴이 아래를 향하는 자세 (1단계 시험 값)
@@ -130,7 +149,7 @@ TRAY_P0 = {                                 # 트레이 1번 칸에서 셀을 �
     "+": P(300.0, -300.0, 150.0),
     "-": P(300.0, -150.0, 150.0),
 }
-TRAY_COLS = 4                               # 12칸 = 3줄 x 4칸
+TRAY_COLS = 4                               # 16칸 = 4줄 x 4칸
 PITCH_ROW = (21.0, 0.0)                     # 다음 줄로 갈 때 (dx, dy) mm
 PITCH_COL = (0.0, 21.0)                     # 다음 칸으로 갈 때 (dx, dy) mm
 
@@ -140,6 +159,17 @@ SLOT = {                                    # 하우징 슬롯에 셀을 끝까�
     "C": P(471.0, 10.5, 180.0),
     "D": P(471.0, -10.5, 180.0),
 }
+
+# 셀 QR 스캔 스테이션 (트레이 -> 하우징 경로 위). 툴이 아래를 향한 채 셀 옆면이 카메라를 보는 위치
+SCAN_POSE = P(380.0, -100.0, 300.0)
+SCAN_STEP = 15      # 한 번에 돌리는 각도 (툴 w, deg). 툴이 수직이면 w = 툴 축 회전 (실물로 확인)
+SCAN_MAX = 90       # 라벨이 마주 보게 2장이라 90°면 둘 중 하나가 카메라를 향함
+SCAN_DWELL = 0.15   # 각도마다 머무는 시간 s (카메라 2~4 프레임)
+SCAN_TRIES = 2      # 두 번째는 반대로 돌리고 높이를 SCAN_NUDGE mm 바꿈
+SCAN_NUDGE = 5
+NOREAD_STOP = 3     # 연속 미판독이면 라인 정지 (ERROR 4)
+NOREAD_DROP = P(330.0, -40.0, 200.0)       # 미판독 트레이 위 (놓는 높이)
+NG_DROP = P(330.0, -10.0, 200.0)           # NG 트레이 위
 
 LIFT = 90           # 집고 들어 올리는 높이 mm (셀 길이 65 mm보다 크게)
 INSERT_DEPTH = 45   # 셀이 하우징 구멍에 들어가는 깊이 mm (실물로 재기)
@@ -171,8 +201,11 @@ class R1(Station):
     retreat_on_error = True   # 에러로 멈추면 위로 똑바로 빠진 뒤 홈으로 (셀은 흡착한 채로)
     retreat_lift = LIFT
 
-    def __init__(self, *args, **kw):
+    def __init__(self, *args, scanner=None, judge=None, **kw):
         super().__init__(*args, **kw)
+        self.scanner = scanner    # cell_scan.CellScanner (None이면 스캔 없이 예전처럼)
+        self.judge = judge        # cell_scan.Judge
+        self.noread_run = 0       # 연속 미판독 수
         self.held = None          # 그리퍼에 있다고 보는 셀: {"tray": "+", "idx": 3} 또는 None
         self.ng_request = False   # 작업자가 멈춘 사이클에 NG 지정
         self.pack_id = 0
@@ -191,17 +224,20 @@ class R1(Station):
         t = TRAY[tray]
         self.plc.set_word(t["rem"], rem)
         self.plc.set_word(t["next"], nxt)
-        self.plc.set_word(t["bits"], bits)
+        bits &= 0xFFFF
+        self.plc.set_word(t["bits"], bits - 0x10000 if bits & 0x8000 else bits)   # 16칸 = 부호 있는 워드
 
     def refill(self, tray):
         """작업자가 트레이를 새로 채웠다고 확인했을 때만 부른다 (HMI M220/M221, --trays-full)"""
         self.write_tray(tray, TRAY_SIZE, 1, (1 << TRAY_SIZE) - 1)
         self.save_trays()
+        if self.judge:
+            self.judge.tray_refilled(tray)
         print(f"  {tray} 트레이 교체 확인: {TRAY_SIZE}칸")
 
     def load_trays(self, trays_full=False):
         """재시작할 때 재고를 복구한다. 가득 찬 것으로 가정하지 않는다.
-        1) --trays-full이면 12칸으로 시작
+        1) --trays-full이면 16칸으로 시작
         2) PLC에 값이 있으면 (다 쓴 트레이 next=13 포함) 그대로 쓴다
         3) PLC 값이 모두 0이면 (PLC 전원 재투입 등) 저장 파일에서 복구
         4) 둘 다 없으면 재고 0으로 두고, 작업자 교체 확인을 기다린다"""
@@ -250,7 +286,7 @@ class R1(Station):
             self.plc.set_word(sts, SLOT_BUSY)
             try:
                 if self.held is None:
-                    self.held = self.pick_cell(tray)
+                    self.held = self.pick_checked(tray)
                 elif self.held["tray"] != tray:
                     raise StationError(1, f"그리퍼에 {self.held['tray']} 셀이 있음 (필요: {tray}). 그리퍼 열기 후 재개")
                 else:
@@ -304,10 +340,81 @@ class R1(Station):
             raise StationError(1, "셀 흡착 실패")
 
         # 칸에서 셀이 빠졌으므로 재고를 바로 줄인다 (실제로 집은 idx는 따로 들고 간다)
-        bits = self.plc.word(t["bits"])
+        bits = self.plc.word(t["bits"]) & 0xFFFF
         self.write_tray(tray, rem - 1, idx + 1, bits & ~(1 << (idx - 1)))
         self.save_trays()
         return {"tray": tray, "idx": idx}
+
+    # ---------------------------------------------------- 셀 QR 스캔
+    def pick_checked(self, tray):
+        """집고, 스캔이 켜져 있으면 판정까지. 배출하면 같은 트레이 다음 칸에서 다시 집는다
+        (트레이가 비면 pick_cell이 ERROR 2)"""
+        while True:
+            held = self.pick_cell(tray)
+            if not self.scanner:
+                return held
+            v = self.scan_held(tray)
+            if v.ok:
+                self.noread_run = 0
+                held.update(phys=v.cell_id, attempts=v.attempts)
+                print(f"  스캔 OK: {v.cell_id} ({v.pole_up} 위, {v.module_px} px, {v.attempts}회째)")
+                return held
+            self.reject(held, v)
+
+    def scan_held(self, tray):
+        for attempt in range(1, SCAN_TRIES + 1):
+            sign = 1 if attempt % 2 else -1
+            base = up(SCAN_POSE, (attempt - 1) * SCAN_NUDGE)
+            self.move_j(base, SPEED_CARRY)
+            self.scanner.begin()
+            hit = self.scanner.wait(SCAN_DWELL)
+            a = 0
+            while hit is None and a < SCAN_MAX:
+                a = min(SCAN_MAX, a + SCAN_STEP)
+                p = base[:5] + (base[5] + sign * a,)
+                self.move_l(p, SPEED_CARRY)
+                hit = self.scanner.wait(SCAN_DWELL)
+            if hit:
+                return self.judge.judge(hit, tray, attempt)
+            print(f"  미판독 ({attempt}/{SCAN_TRIES})")
+        return self.judge.judge(None, tray, SCAN_TRIES)
+
+    def reject(self, held, v):
+        """미판독 -> 미판독 트레이, 부적합 -> NG 트레이. 팩은 그대로 기다린다"""
+        drop = NOREAD_DROP if v.status == "no_read" else NG_DROP
+        self.move_j(up(drop, LIFT), SPEED_CARRY)
+        self.move_l(drop, SPEED_PICK)
+        self.robot.grip(False)
+        time.sleep(GRIP_TIME)
+        self.move_l(up(drop, LIFT), SPEED_PICK)
+        base = {"orientation": ORIENT[held["tray"]], "tray_pos": held["idx"]}
+        if v.status == "no_read":
+            self.noread_run += 1
+            self.log_event("pack.cell_scan_failed", str(self.pack_id), dict(base, attempts=v.attempts))
+            print(f"  미판독 트레이로: {held['tray']} 트레이 {held['idx']}번 (연속 {self.noread_run})")
+            if self.noread_run >= NOREAD_STOP:
+                self.noread_run = 0
+                raise StationError(4, f"셀 QR {NOREAD_STOP}번 연속 미판독 - 카메라·조명·라벨 점검")
+        else:
+            self.noread_run = 0
+            self.log_event("pack.cell_rejected", v.cell_id,
+                           dict(base, reason=v.status, pack_id=str(self.pack_id), pole_up=v.pole_up))
+            print(f"  NG 트레이로: {v.cell_id} ({v.status})")
+
+    def log_event(self, event_type, entity_id, payload):
+        """battery-db POST /events 한 건 모양으로 남긴다 (나중에 그대로 올림)"""
+        event = {
+            "event_id": str(uuid.uuid4()),
+            "source": "PACK",
+            "station_code": STATION_CODE,
+            "event_type": event_type,
+            "entity_id": entity_id,
+            "payload": payload,
+            "occurred_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        }
+        LOG_FILE.parent.mkdir(exist_ok=True)
+        with LOG_FILE.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(event, ensure_ascii=False) + "\n")
 
     def insert_cell(self, slot, sts):
         s = SLOT[slot]
@@ -326,18 +433,13 @@ class R1(Station):
         self.plc.set_word(TRAY_POS[slot], placed["idx"])
         done = sum(1 for *_, d in ORDER if self.plc.word(d) == SLOT_DONE)
         self.plc.set_word(INSERT_CNT, done)
-        event = {
-            "event": "pack.cell_placed",
-            "pack_id": self.pack_id,
-            "slot": slot,
-            "tray": placed["tray"],
-            "tray_pos": placed["idx"],
-            "time": datetime.now().isoformat(timespec="seconds"),
-        }
-        LOG_FILE.parent.mkdir(exist_ok=True)
-        with LOG_FILE.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(event, ensure_ascii=False) + "\n")
-        print(f"  기록: 슬롯 {slot} <- {placed['tray']} 트레이 {placed['idx']}번")
+        payload = {"slot": SLOT_NO[slot], "orientation": ORIENT[placed["tray"]], "tray_pos": placed["idx"]}
+        if placed.get("phys"):
+            payload.update(phys_cell_id=placed["phys"], scan_attempts=placed["attempts"])
+            if self.judge:
+                self.judge.placed_ok(placed["phys"])
+        self.log_event("pack.cell_placed", str(self.pack_id), payload)
+        print(f"  기록: 슬롯 {slot} <- {placed['tray']} 트레이 {placed['idx']}번 {placed.get('phys') or ''}")
 
     # ---------------------------------------------------- 수동 버튼 (HMI R1-04 화면)
     def open_gripper(self):
@@ -393,7 +495,10 @@ def main():
     ap.add_argument("--z-offset", type=float, default=0.0,
                     help="허공 운전: 대기 위치를 뺀 좌표를 이만큼(mm) 띄움 (하우징 없이 시험, 예: 100)")
     ap.add_argument("--trays-full", action="store_true",
-                    help="작업자가 +/- 트레이를 12칸 가득 채웠음을 확인했을 때만")
+                    help="작업자가 +/- 트레이를 16칸 가득 채웠음을 확인했을 때만")
+    ap.add_argument("--scan", action="store_true", help="집은 셀을 QR 스캔 스테이션에서 확인 (cell_scan.py)")
+    ap.add_argument("--cam", type=int, default=0, help="스캔 카메라 OpenCV 번호")
+    ap.add_argument("--realsense", action="store_true", help="스캔 카메라를 pyrealsense2로 (D435)")
     ap.add_argument("--fake-plc", action="store_true", help="PLC 없이 1사이클만 실행")
     ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
     a = ap.parse_args()
@@ -412,7 +517,14 @@ def main():
     plc = make_fake_plc() if a.fake_plc else PLC(a.plc, a.port)
     if a.hmi_plc:
         plc = MirrorPLC(plc, a.hmi_plc, a.hmi_port, HMI_WORDS, HMI_BITS)
-    r1 = R1(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset)
+    scanner = judge = None
+    if a.scan:
+        from cell_scan import Camera, CellScanner, Judge, load_registry
+        registry = load_registry()
+        scanner = CellScanner(Camera(a.cam, a.realsense), registry).start()
+        judge = Judge(registry)
+        print(f"셀 QR 스캔 켬: 등록 {len(registry)}셀")
+    r1 = R1(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset, scanner=scanner, judge=judge)
     r1.load_trays(trays_full=a.trays_full)
     r1.run(max_cycles=1 if a.fake_plc else None)
 

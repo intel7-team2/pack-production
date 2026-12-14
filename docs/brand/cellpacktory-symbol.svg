@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="104" height="104" viewBox="0 0 104 104" role="img" aria-labelledby="title desc">
+  <title id="title">CellPacktory symbol</title>
+  <desc id="desc">A battery housing with four terminals in a two-by-two arrangement.</desc>
+  <path d="M28 8H76L96 28V76L76 96H28L8 76V28Z" fill="none" stroke="#1B2A41" stroke-width="5" stroke-linejoin="round"/>
+    <circle cx="36" cy="36" r="10.5" fill="none" stroke="#1B2A41" stroke-width="3.2"/>
+      <circle cx="68" cy="36" r="10.5" fill="none" stroke="#1B2A41" stroke-width="3.2"/>
+      <circle cx="36" cy="68" r="10.5" fill="none" stroke="#1B2A41" stroke-width="3.2"/>
+    <circle cx="68" cy="68" r="12" fill="#22B573"/>
+    <path d="M31.5 36H40.5M36 31.5V40.5M63.5 36H72.5M31.5 68H40.5" fill="none" stroke="#1B2A41" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M63.5 68H72.5M68 63.5V72.5" fill="none" stroke="#1B2A41" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
