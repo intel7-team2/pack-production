@@ -1,0 +1,441 @@
+"""R1 셀 픽 -> QR 인식 -> 플레이스 (Indy7, 흡착 툴, PLC 없이 단독)
+
+노란 트레이와 파란 트레이에서 셀을 번갈아 집는다 (노랑 1 -> 파랑 1 -> 노랑 2 -> 파랑 2 ...).
+셀마다
+  1) 트레이 칸 위에서 똑바로 내려가 흡착하고, 똑바로 들어 올린다
+  2) QR 위치로 가서 QR_WAIT(3초) 동안 멈춰 있은 뒤, 카메라로 셀 QR을 읽는다
+     읽힐 때까지 계속 기다린다 (시간 제한 없음, 멈추려면 Ctrl+C)
+  3) 읽었으면 그 색의 플레이스 자리 위에서 천천히 내려가 놓는다
+     (홀수 칸 -> Place1, 짝수 칸 -> Place2. 노랑 2자리 + 파랑 2자리 = 한 벌 4개)
+기록은 logs/r1_qr.jsonl (색, 트레이 칸, QR ID, 시각)
+
+실행
+  python r1_qr.py --fake-robot --fake-qr
+        PC에서 순서와 좌표만 확인 (장비 없이)
+  python r1_qr.py --robot --fake-qr --count 1 --speed 0.2
+        로봇만 노랑 1번, 파랑 1번 한 번씩 (티칭 좌표 확인용, 카메라 없이)
+  python r1_qr.py --robot --camera 1 --speed 0.3
+        실제 운전 (카메라 1번 = RealSense 컬러. 크롬 QR 스캐너 탭은 닫고)
+
+  --count N   : 색마다 N개만 (기본: 트레이 전체 4 x 4 = 16개)
+  --start N   : N번 칸부터 (멈췄다 다시 시작할 때)
+  --no-wait   : 한 벌을 놓은 뒤 Enter를 기다리지 않음. 플레이스 자리가 비워지는 구조(슈트 등)일 때만
+
+플레이스 자리는 4곳(노랑 Place1·2, 파랑 Place1·2)이다.
+한 벌(노랑 홀수 -> 파랑 홀수 -> 노랑 짝수 -> 파랑 짝수)을 다 놓으면 Enter를 기다린다.
+다음 벌을 놓기 전에 4자리가 치워져 있어야 한다.
+
+QR 판독은 zxing-cpp + OpenCV (qr/README.md: cv2 기본 리더는 이 라벨 크기에서 자주 놓침)
+  py -m pip install zxing-cpp opencv-python
+
+---------------------------------------------------------------- 좌표 (12/14 티칭 값)
+좌표는 Conty 작업 좌표 (x, y, z mm, u, v, w deg)를 그대로 옮겼다.
+트레이 '시작 좌표'는 사진 기준 왼쪽 위 칸(1번)이다.
+칸 순서 (12/14 현장 확인으로 바꿈): 같은 줄 다음 칸(1 -> 2) = 로봇 +Y, 다음 줄(1 -> 5) = 로봇 -X
+칸 번호 (12/14 사진): 1번 = 사진 아래 줄 왼쪽, 1 -> 4 사진 오른쪽(+Y), 다음 줄은 사진 위(-X)
+  13 14 15 16
+   9 10 11 12
+   5  6  7  8
+   1  2  3  4
+칸 간격은 1번, 4번(첫 줄 끝), 13번(첫 칸 줄 끝) 티칭 좌표로 계산한다 (x, y, z 모두. 트레이가 조금 틀어지거나 기울어도 맞음).
+4번/13번이 없는 트레이는 같은 트레이 종류인 다른 색의 간격(x, y)을 빌려 쓰고, 그것도 없으면 PITCH_* 어림값.
+"""
+import argparse
+import json
+import time
+from datetime import datetime
+from pathlib import Path
+
+import sys
+
+# VS Code가 indy312가 아닌 파이썬으로 실행하면(neuromeka 없음) indy312 파이썬으로 다시 실행한다
+INDY_PY = Path(r"E:\kjw\envs\indy312\Scripts\python.exe")
+if __name__ == "__main__" or Path(sys.argv[0]).name == "r1_pick_place.py":
+    try:
+        import neuromeka  # noqa: F401
+    except ImportError:
+        if INDY_PY.exists() and Path(sys.executable).resolve() != INDY_PY.resolve():
+            import subprocess
+            print(f"neuromeka가 없는 파이썬({sys.executable}) -> {INDY_PY} 로 다시 실행")
+            sys.exit(subprocess.call([str(INDY_PY), *sys.argv]))
+
+# common.py: 이 파일 옆에 없으면 저장소 ROBOT 폴더의 것을 쓴다
+_REPO_ROBOT = Path(r"D:\se4nchoi\pack-production\ROBOT")
+if not (Path(__file__).resolve().parent / "common.py").exists() and _REPO_ROBOT.is_dir():
+    sys.path.append(str(_REPO_ROBOT))
+
+from common import Indy7, FakeRobot, StationError, up, fmt
+
+# ======================================================== 로봇 IP
+ROBOT_IP = "192.168.3.7"   # R1 Indy7. 실행할 때 --robot 으로 IP를 안 주면 이 값으로 연결
+
+# ======================================================== 티칭 값
+HOME = (349.6, -186.0, 520.8, 180.0, 0.0, 180.0)   # 대기 위치 (r1.py와 같음)
+
+TRAYS = {
+    # first = 1번 칸, c4 = 4번 칸, r13 = 13번 칸에서 셀을 흡착하는 위치 (12/14 티칭)
+    "yellow": dict(first=(126.82, 283.96, 165.48, 0.11, -179.93, 0.14),   # Y 283.96 (처음 받은 83.96은 오타, 12/14 확인)
+                   c4=(125.83, 405.22, 160.94, 0.13, -179.92, 0.18),
+                   r13=(4.46, 281.25, 163.17, 0.20, -179.95, 0.25)),
+    "blue":   dict(first=(129.17, 497.36, 156.89, 0.27, -179.95, 0.12),
+                   c4=(123.44, 618.31, 154.01, 0.58, -179.98, 0.21),
+                   r13=(3.12, 492.39, 161.75, 0.79, 179.98, 0.24)),
+}
+QR_POSE = (322.07, 467.65, 440.06, -0.01, -179.82, 97.45)     # 카메라 앞에서 QR을 보이는 위치
+# 셀을 놓는 위치: 색마다 2자리, 4자리가 2 x 2 (R1 좌표.zip, 12/14 티칭)
+#   홀수 칸(1, 3, 5 ...) 셀 -> Place1, 짝수 칸 셀 -> Place2
+#   한 벌 = 노랑 Place1 -> 파랑 Place1 -> 노랑 Place2 -> 파랑 Place2
+PLACES = {
+    # 노랑 Place1 z: 티칭 값 168.79가 다른 셋보다 21 mm 높아서 나머지 셋에 맞춤
+    #   4자리가 한 평면이라고 보고 = 파랑P1 + 파랑P2 - 노랑P2 = 147.66 + 146.82 - 147.70
+    "yellow": ((566.46, -141.31, 146.78, -0.03, -179.76, 0.02),    # Place1
+               (538.14, -114.28, 147.70, -0.04, -179.66, 0.07)),   # Place2
+    "blue":   ((538.08, -140.74, 147.66, -0.03, -179.65, 0.04),    # Place1
+               (565.53, -113.31, 146.82, -0.03, -179.56, 0.08)),   # Place2
+}
+
+ROWS, COLS = 4, 4         # 색마다 4줄 x 4칸 = 16개 (칸 번호: 1~4 첫 줄, 5~8 둘째 줄 ...)
+PITCH_COL = 40.0          # 4번/13번 티칭이 하나도 없을 때만: 같은 줄 다음 칸 간격 mm (1 -> 2, 로봇 +Y)
+PITCH_ROW = 40.0          # 4번/13번 티칭이 하나도 없을 때만: 다음 줄 간격 mm (1 -> 5, 로봇 -X)
+
+PICK_DOWN = 20.0    # 트레이 칸에서 티칭 좌표보다 더 내려가는 깊이 mm (노랑/파랑 공통, --pick-down 으로 바꿀 수 있음)
+LIFT = 90           # 트레이 칸에서 똑바로 들어 올리는 높이 mm (셀 길이 65 mm보다 크게)
+PLACE_LIFT = 90     # 플레이스 위에서 내려가기 시작하는 높이 mm (옆자리에 놓인 셀 위로 지나가도록 셀 길이 65 mm보다 크게)
+SLOW_MARGIN = 10    # 놓는 위치 몇 mm 위부터 천천히
+GRIP_TIME = 0.4     # 흡착이 잡히거나 풀리기를 기다리는 시간 s
+RETREAT_LIFT = 90   # Ctrl+C·에러로 멈춘 뒤 위로 똑바로 빠지는 높이 mm (트레이·플레이스의 셀 위로 지나가게)
+RETREAT_SAFE_Z = 300  # 이 높이보다 위에서 멈췄으면 (카메라 앞 등) 위로 빠지지 않고 바로 HOME
+
+SPEED_FAST = 50     # 빈 손 이동
+SPEED_CARRY = 30    # 셀 들고 이동
+SPEED_PICK = 15     # 집기 / 들어 올리기
+SPEED_PLACE = 5     # 놓기 직전
+
+# 흡착 툴 (r1.py와 같은 배선)
+VAC_DO = 2
+BLOW_DO = None
+BLOW_TIME = 0.2
+VAC_DI = None
+
+QR_WAIT = 3.0       # QR 위치 도착 후 읽기 시작하기 전에 멈춰 있는 시간 s
+QR_TIMEOUT = None   # QR을 읽어 보는 시간 s. None = 읽힐 때까지 계속 (숫자를 넣으면 그 시간 뒤 셀을 원래 칸에 되돌림)
+QR_NOTICE = 5.0     # 못 읽는 동안 몇 초마다 화면에 알릴지
+QR_SETTLE = 0.3     # (r1_pick_place.py에서 씀) 카메라 앞 도착 후 기다리는 시간 s
+
+# 카메라 (RealSense D435 RGB, qr/README.md: 약 23 cm에서 1080p 기준 6 px/mm, 1.5 cm 라벨 모듈 약 3.6 px)
+CAM_W, CAM_H = 1920, 1080   # 640x480이면 모듈이 1 px대라 읽히지 않는다. USB 2.1에서 1080p는 약 6 fps
+QR_ROI = (0.25, 0.20, 0.80, 0.95)   # 확대해서 다시 읽을 영역 (화면 비율 x0, y0, x1, y1). 셀이 걸리는 자리
+QR_ZOOM = 2.5               # 그 영역을 몇 배로 키워서 읽을지 (크롬 스캐너 scan.html과 같은 값)
+QR_SAVE_FAIL = True         # 못 읽는 동안 QR_NOTICE초마다 화면을 logs/qr_fail_*.jpg로 저장 (원인 확인용)
+
+HERE = Path(__file__).resolve().parent
+LOG_FILE = HERE / "logs" / "r1_qr.jsonl"
+
+
+# ======================================================== 트레이 칸 좌표
+def _own_steps(tray):
+    """그 트레이의 4번/13번 티칭으로 (다음 칸 dx, dy, dz), (다음 줄 dx, dy, dz). 없으면 None"""
+    t = TRAYS[tray]
+    if not (t.get("c4") and t.get("r13")):
+        return None
+    f, c4, r13 = t["first"][:3], t["c4"][:3], t["r13"][:3]
+    col = tuple((b - a) / (COLS - 1) for a, b in zip(f, c4))     # 1번 -> 4번 = 3칸
+    row = tuple((b - a) / (ROWS - 1) for a, b in zip(f, r13))    # 1번 -> 13번 = 3줄
+    return col, row
+
+
+def tray_steps(tray):
+    """(다음 칸 dx, dy, dz), (다음 줄 dx, dy, dz), 출처 설명"""
+    own = _own_steps(tray)
+    if own:
+        return own[0], own[1], "티칭 4번·13번"
+    for other in TRAYS:
+        o = _own_steps(other)
+        if o:    # 같은 트레이 종류: x, y 간격만 빌리고 높이는 1번 칸 그대로
+            return (o[0][0], o[0][1], 0.0), (o[1][0], o[1][1], 0.0), f"{other} 간격 빌림"
+    return (0.0, PITCH_COL, 0.0), (-PITCH_ROW, 0.0, 0.0), "PITCH 어림값"
+
+
+def cell_pose(tray, idx):
+    col, row, _ = tray_steps(tray)
+    r, c = divmod(idx - 1, COLS)
+    x, y, z, u, v, w = TRAYS[tray]["first"]
+    return (x + c * col[0] + r * row[0],
+            y + c * col[1] + r * row[1],
+            z + c * col[2] + r * row[2] - PICK_DOWN, u, v, w)
+
+
+def print_tray_info():
+    for tray in TRAYS:
+        col, row, src = tray_steps(tray)
+        print(f"{tray} 칸 간격 ({src}): 다음 칸 ({col[0]:+.1f}, {col[1]:+.1f}, {col[2]:+.1f}), "
+              f"다음 줄 ({row[0]:+.1f}, {row[1]:+.1f}, {row[2]:+.1f}) mm")
+
+
+def place_pose(tray, idx):
+    """트레이 idx번 칸 셀을 놓을 자리: 홀수 칸 -> Place1, 짝수 칸 -> Place2"""
+    return PLACES[tray][(idx - 1) % 2]
+
+
+def flip_w(pose):
+    """툴만 180도 돌린 자세 (셀 반대쪽 라벨을 카메라에 보인다)"""
+    x, y, z, u, v, w = pose
+    w = w + 180 if w < 0 else w - 180
+    return (x, y, z, u, v, w)
+
+
+# ======================================================== QR 판독
+class Camera:
+    def __init__(self, index):
+        import cv2
+        import zxingcpp
+        self.cv2, self.zx = cv2, zxingcpp
+        self.cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if hasattr(cv2, "CAP_DSHOW") else cv2.VideoCapture(index)
+        if not self.cap.isOpened():
+            raise SystemExit(f"카메라 {index}번을 열 수 없습니다 (--camera 번호 확인, 크롬 QR 스캐너 탭은 닫기)")
+        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAM_W)
+        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAM_H)
+        ok, frame = self.cap.read()
+        if not ok:
+            raise SystemExit(f"카메라 {index}번에서 영상이 안 나옵니다 (크롬 QR 스캐너 탭 등 다른 프로그램이 쓰는지 확인)")
+        print(f"카메라 {index}번: {frame.shape[1]}x{frame.shape[0]}")
+
+    def decode(self, gray):
+        """화면 전체에서 한 번, 못 읽으면 QR_ROI 영역을 QR_ZOOM배 키워서 한 번 더"""
+        cv2, zx = self.cv2, self.zx
+        for r in zx.read_barcodes(gray, formats=zx.BarcodeFormat.QRCode):
+            if r.text:
+                return r.text.strip()
+        h, w = gray.shape
+        x0, y0, x1, y1 = QR_ROI
+        roi = gray[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)]
+        big = cv2.resize(roi, None, fx=QR_ZOOM, fy=QR_ZOOM, interpolation=cv2.INTER_CUBIC)
+        for binarizer in (zx.Binarizer.LocalAverage, zx.Binarizer.GlobalHistogram):
+            for r in zx.read_barcodes(big, formats=zx.BarcodeFormat.QRCode, binarizer=binarizer):
+                if r.text:
+                    return r.text.strip()
+        return None
+
+    def read(self, timeout=QR_TIMEOUT):
+        """timeout 동안 프레임을 읽어 QR 문자열을 돌려준다. 못 읽으면 None
+        timeout=None 이면 읽힐 때까지 계속 (QR_NOTICE초마다 아직 못 읽었다고 출력)"""
+        start = time.time()
+        notice = start + QR_NOTICE
+        frame = None
+        while timeout is None or time.time() < start + timeout:
+            if time.time() >= notice:
+                print(f"  QR 아직 못 읽음 ({time.time() - start:.0f}초) - 계속 기다림 (Ctrl+C = 중지)")
+                notice += QR_NOTICE
+                if QR_SAVE_FAIL and frame is not None:
+                    save_frame(self.cv2, frame, "qr_fail")
+            self.cap.grab()                    # 버퍼에 남은 옛 프레임 버리기
+            ok, frame = self.cap.read()
+            if not ok:
+                continue
+            code = self.decode(self.cv2.cvtColor(frame, self.cv2.COLOR_BGR2GRAY))
+            if code:
+                return code
+        return None
+
+    def close(self):
+        self.cap.release()
+
+
+def save_frame(cv2, frame, name):
+    LOG_FILE.parent.mkdir(exist_ok=True)
+    f = LOG_FILE.parent / f"{name}_{datetime.now():%m%d_%H%M%S}.jpg"
+    cv2.imwrite(str(f), frame)
+    print(f"  화면 저장: {f}")
+
+
+class FakeCamera:
+    """카메라 없이 시험: 정해진 ID를 돌려준다"""
+
+    def __init__(self):
+        self.n = 0
+
+    def read(self, timeout=QR_TIMEOUT):
+        self.n += 1
+        return f"FAKE-{self.n:04d}"
+
+    def close(self):
+        pass
+
+
+# ======================================================== 동작
+class R1QR:
+    def __init__(self, robot, camera, speed_scale=1.0, wait_after_place=True):
+        self.robot, self.cam = robot, camera
+        self.scale = speed_scale
+        self.wait_after_place = wait_after_place
+        self.holding_cell = False
+
+    def sp(self, s):
+        return max(1, min(100, round(s * self.scale)))
+
+    def move_j(self, pose, speed):
+        self.robot.move_j(pose, self.sp(speed))
+
+    def move_l(self, pose, speed):
+        self.robot.move_l(pose, self.sp(speed))
+
+    def grip(self, on):
+        self.robot.grip(on)
+        time.sleep(GRIP_TIME)
+        self.holding_cell = on
+
+    def pick(self, tray, idx):
+        p = cell_pose(tray, idx)
+        print(f"  {tray} {idx}번 칸 집기 {fmt(p)}")
+        self.grip(False)
+        self.move_j(up(p, LIFT), SPEED_FAST)
+        self.move_l(p, SPEED_PICK)
+        self.grip(True)
+        self.move_l(up(p, LIFT), SPEED_PICK)          # 칸에서 똑바로 빼기
+        if self.robot.holding() is False:
+            self.grip(False)
+            raise StationError(1, f"{tray} {idx}번 셀 흡착 실패")
+        return p
+
+    def put_back(self, p):
+        print("  QR 못 읽음 -> 원래 칸에 되돌려 놓기")
+        self.move_j(up(p, LIFT), SPEED_CARRY)
+        self.move_l(p, SPEED_PLACE)
+        self.grip(False)
+        self.move_l(up(p, LIFT), SPEED_PICK)
+
+    def scan(self):
+        self.move_j(QR_POSE, SPEED_CARRY)
+        print(f"  카메라 앞 {QR_WAIT:.0f}초 대기")
+        time.sleep(QR_WAIT)
+        print("  QR 읽는 중 (읽힐 때까지)")
+        return self.cam.read(QR_TIMEOUT)
+
+    def place(self, q):
+        self.move_j(up(q, PLACE_LIFT), SPEED_CARRY)
+        self.move_l(up(q, SLOW_MARGIN), SPEED_CARRY)
+        self.move_l(q, SPEED_PLACE)
+        self.grip(False)
+        self.move_l(up(q, PLACE_LIFT), SPEED_PICK)
+
+    def one_cell(self, tray, idx):
+        p = self.pick(tray, idx)
+        code = self.scan()
+        if code is None:
+            self.put_back(p)
+            log(tray, idx, None, "qr_fail")
+            return False
+        slot = 1 if idx % 2 else 2
+        q = place_pose(tray, idx)
+        print(f"  QR: {code} -> {tray} Place{slot} {fmt(q)}")
+        self.place(q)
+        log(tray, idx, code, "placed", slot)
+        return True
+
+    def retreat(self):
+        """멈춘 자리에서 위로 똑바로 빠진 뒤 HOME으로. 흡착은 그대로 둔다 (셀을 떨어뜨리지 않게)"""
+        if self.holding_cell:
+            print("  셀을 흡착한 채로 멈춤 - 흡착 유지한 채 복귀 (HOME에서 셀을 직접 떼어 낼 것)")
+        try:
+            if hasattr(self.robot, "ok") and not self.robot.ok():
+                print("  로봇이 움직일 수 없는 상태 - 그 자리에 둡니다 (Conty에서 복구)")
+                return
+            p = self.robot.pose()
+            if p is not None and p[2] < RETREAT_SAFE_Z:
+                print(f"  위로 {RETREAT_LIFT} mm 빠짐")
+                self.move_l(up(p, RETREAT_LIFT), SPEED_PICK)
+            print("  HOME으로 복귀")
+            self.move_j(HOME, SPEED_FAST)
+        except KeyboardInterrupt:
+            print("\n  복귀 중 Ctrl+C: 그 자리에 정지")
+            self.robot.stop()
+        except Exception as e:
+            print("  복귀 실패 - Conty에서 확인:", e)
+
+    def run(self, count, start):
+        order = [(tray, idx) for idx in range(start, start + count) for tray in ("yellow", "blue")]
+        print(f"순서: {' -> '.join(f'{t[0].upper()}{i}' for t, i in order)}")
+        self.move_j(HOME, SPEED_FAST)
+        done = failed = 0
+        in_set = 0          # 지금 플레이스 4자리에 놓여 있는 셀 수
+        try:
+            for n, (tray, idx) in enumerate(order, 1):
+                print(f"[{n}/{len(order)}] {tray} {idx}번")
+                if self.one_cell(tray, idx):
+                    done += 1
+                    in_set += 1
+                else:
+                    failed += 1
+                # 파랑 짝수 칸까지 끝나면 한 벌(4자리)이 찬 것 -> 치울 때까지 기다림
+                set_end = tray == "blue" and idx % 2 == 0
+                if set_end or n == len(order):
+                    if in_set:
+                        print(f"  한 벌 끝: 플레이스에 셀 {in_set}개")
+                    if self.wait_after_place and in_set and n < len(order):
+                        input("  놓은 셀을 치운 뒤 Enter (Ctrl+C = 중지) ")
+                    in_set = 0
+        except KeyboardInterrupt:
+            print("\nCtrl+C: 로봇 정지 -> 위로 빠진 뒤 HOME (한 번 더 Ctrl+C = 그 자리에 정지)")
+            self.robot.stop()
+            time.sleep(0.5)                 # 감속해서 멈출 때까지
+            self.retreat()
+            raise SystemExit(130)
+        except StationError as e:
+            print(f"에러 {e.code}: {e}")
+            self.retreat()
+            raise SystemExit(1)
+        self.move_j(HOME, SPEED_FAST)
+        print(f"끝: 놓음 {done}개, QR 실패로 되돌림 {failed}개 (기록 {LOG_FILE})")
+
+
+def log(tray, idx, code, result, place_slot=None):
+    LOG_FILE.parent.mkdir(exist_ok=True)
+    event = {"event": "r1.cell_qr", "tray": tray, "tray_pos": idx, "qr": code,
+             "result": result, "place_slot": place_slot,
+             "time": datetime.now().isoformat(timespec="seconds")}
+    with LOG_FILE.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+
+
+def main():
+    global PICK_DOWN
+    ap =argparse.ArgumentParser(description="R1 셀 픽 -> QR -> 플레이스 (노랑/파랑 번갈아)")
+    ap.add_argument("--robot", nargs="?", const=ROBOT_IP, default=ROBOT_IP,
+                    help=f"Indy7 IP. 안 주면 코드의 ROBOT_IP ({ROBOT_IP})")
+    ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
+    ap.add_argument("--camera", type=int, default=1, help="카메라 번호 (기본 1 = RealSense 컬러, DirectShow 기준)")
+    ap.add_argument("--fake-qr", action="store_true", help="카메라 없이 가짜 QR ID")
+    ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
+    ap.add_argument("--count", type=int, default=ROWS * COLS, help="색마다 몇 개 (기본 16)")
+    ap.add_argument("--start", type=int, default=1, help="몇 번 칸부터 (기본 1)")
+    ap.add_argument("--no-wait", action="store_true", help="놓은 뒤 Enter를 기다리지 않음")
+    ap.add_argument("--pick-down", type=float, default=PICK_DOWN,
+                    help=f"트레이 칸에서 티칭 좌표보다 더 내려가는 깊이 mm (기본 {PICK_DOWN})")
+    a = ap.parse_args()
+
+    PICK_DOWN = a.pick_down
+    print(f"트레이 픽 높이: 티칭 좌표 - {PICK_DOWN} mm")
+
+    if not 1 <= a.start <= ROWS * COLS:
+        ap.error(f"--start는 1~{ROWS * COLS}")
+    count = min(a.count, ROWS * COLS - a.start + 1)
+
+    if a.fake_robot:
+        robot = FakeRobot()
+    else:
+        print(f"로봇 {a.robot} 연결")
+        robot = Indy7(a.robot, tool="vacuum", vac_do=VAC_DO, blow_do=BLOW_DO,
+                      blow_time=BLOW_TIME, vac_di=VAC_DI)
+
+    print_tray_info()
+
+    cam = FakeCamera() if a.fake_qr else Camera(a.camera)
+    wait = not a.no_wait and not a.fake_robot
+    try:
+        R1QR(robot, cam, speed_scale=a.speed, wait_after_place=wait).run(count, a.start)
+    finally:
+        cam.close()
+
+
+if __name__ == "__main__":
+    main()
