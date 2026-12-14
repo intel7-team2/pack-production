@@ -35,7 +35,10 @@ py -m pip install segno reportlab
 py make_cell_qr.py
 ```
 
-→ `cell_qr_A4_<첫 ID>-<끝 ID>.pdf`. 같은 이름 PDF가 뷰어에 열려 있으면 덮어쓰기가 막히니 닫고 실행.
+→ `cell_qr_A4_<첫 ID>-<끝 ID>.pdf`.
+
+크기를 바꾸려면 `py make_cell_qr.py --sizes 15` (1.5 cm만, 파일 이름 끝 `_15mm`). 쉼표로 여러 개도 됨 (`--sizes 15,10`).
+12/14: R1 앞 RealSense D435 RGB(고정초점, 약 23 cm, 6 px/mm)에서 1 cm 라벨은 모듈 약 2.4 px + 흐림으로 전혀 안 읽혀 **1.5 cm(모듈 0.6 mm)** 시트를 만들었다. 평면 렌더링은 6 px/mm·흐림 σ1.4에서도 24장 모두 읽힘. 셀 곡면에 붙인 실물 판독은 아직. 같은 이름 PDF가 뷰어에 열려 있으면 덮어쓰기가 막히니 닫고 실행.
 
 ## 인쇄
 

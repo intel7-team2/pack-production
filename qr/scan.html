@@ -32,6 +32,9 @@
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .stage .hint { position: absolute; inset: 0; display: grid; place-items: center; color: #aaa; text-align: center; padding: 16px; }
   .stats { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #sharpBar { display: inline-block; width: 120px; height: 8px; background: var(--line); border-radius: 4px; vertical-align: middle; overflow: hidden; }
+  #sharpBar i { display: block; height: 100%; width: 0; background: var(--ok); }
+  .stage { cursor: crosshair; }
   #advice { margin-top: 6px; font-weight: 600; color: var(--warn); min-height: 1.4em; }
   .ctrls { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; }
   .ctrls label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
@@ -87,8 +90,24 @@
       <span id="sRate">잡힌 비율 —</span>
       <span id="sMod">모듈 — px</span>
       <span id="sPass"></span>
+      <span id="sSharp" title="확대 칸 안의 초점 점수 (라플라시안 분산). 같은 물체로 거리를 바꿔 가며 비교. 높을수록 선명">초점 점수 — <span id="sharpBar"><i></i></span></span>
     </div>
     <div id="advice"></div>
+    <div class="ctrls" id="scanCtrls">
+      <label>확대 칸 <select id="roiSize">
+        <option value="0">끔 (화면을 돌아가며)</option>
+        <option value="0.25">작게</option>
+        <option value="0.35" selected>보통</option>
+        <option value="0.5">크게</option>
+      </select></label>
+      <label>확대 배율 <select id="roiScale">
+        <option value="2">2×</option><option value="2.5">2.5×</option><option value="3" selected>3×</option><option value="4">4×</option>
+      </select></label>
+      <label><input type="checkbox" id="sharpen" checked> 확대할 때 선명화</label>
+      <button id="resetBest" type="button">최고 점수 초기화</button>
+      <button id="saveFrame" type="button" title="지금 카메라 원본 프레임을 PNG로 내려받음 (분석용)">프레임 저장</button>
+      <span class="muted">화면을 클릭하면 그 위치가 확대 칸(노란 점선)이 된다</span>
+    </div>
     <div class="ctrls" id="camCtrls"></div>
   </section>
 
@@ -114,6 +133,7 @@
     <div class="card muted">
       모듈 = QR 한 칸이 화면에서 몇 px인지. <b>3 px 이상</b>이면 안정적, 2 px 아래면 거의 안 읽힘.
       한 번 잡힌 QR은 그 주변을 확대해서 계속 따라간다 (점선 = 잠깐 놓침).
+      노란 점선 = 확대 칸: 전체 화면에서 못 읽으면 이 칸만 3배 확대·선명화해서 다시 읽는다. 초점 점수는 이 칸 기준.
       방향은 라벨 위쪽(= + 극)이 화면 위(<b>+ 위</b>)인지 아래(<b>+ 아래</b>)인지.
     </div>
   </aside>
@@ -138,6 +158,10 @@ const seen = new Map();          // text -> {n, mod, pole, last}
 const hitWin = [];               // 최근 판독 회차별 잡힘 여부
 let decodes = 0, decT0 = performance.now(), lastMs = 0, lastText = "", lastAt = 0, scanTick = 0;
 let passHits = { full: 0, track: 0, zoom: 0 };
+let roiC = (() => { try { return JSON.parse(store0("cellqr.roi")) || { x: 0.5, y: 0.5 }; } catch { return { x: 0.5, y: 0.5 }; } })();
+let sharpNow = 0, sharpBest = 0;
+function store0(k) { try { return localStorage.getItem(k); } catch { return null; } }
+for (const id of ["roiSize", "roiScale"]) { const v = store0("cellqr." + id); if (v !== null) document.getElementById(id).value = v; }
 
 // ---------- 저장소 (실패해도 동작)
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -227,7 +251,23 @@ function buildCamControls(track) {
     cb.onchange = () => { sl.querySelector("input").disabled = cb.checked;
                           set(cb.checked ? { focusMode: "continuous" } : { focusMode: "manual", focusDistance: +sl.querySelector("input").value }); };
   }
-  for (const [k, name] of [["zoom", "줌"], ["exposureCompensation", "노출"], ["sharpness", "선명도"], ["contrast", "대비"]]) {
+  else {
+    const n = document.createElement("span"); n.className = "muted";
+    n.textContent = "초점: 이 카메라는 조절 불가 (고정초점). 아래 초점 점수가 가장 높은 거리를 찾으세요";
+    box.append(n);
+  }
+  if (caps.exposureMode?.includes("manual") && caps.exposureTime && caps.exposureTime.max > caps.exposureTime.min) {
+    const lab = document.createElement("label");
+    lab.innerHTML = `<input type="checkbox" checked> 자동노출`;
+    const cb = lab.querySelector("input");
+    box.append(lab);
+    const sl = slider("노출시간", caps.exposureTime, track.getSettings().exposureTime, v => set({ exposureMode: "manual", exposureTime: v }));
+    sl.title = "짧을수록 흔들림 번짐이 줄고 화면은 어두워짐 (조명을 밝게)";
+    sl.querySelector("input").disabled = true;
+    cb.onchange = () => { sl.querySelector("input").disabled = cb.checked;
+                          set(cb.checked ? { exposureMode: "continuous" } : { exposureMode: "manual", exposureTime: +sl.querySelector("input").value }); };
+  }
+  for (const [k, name] of [["zoom", "줌"], ["exposureCompensation", "노출보정"], ["brightness", "밝기"], ["sharpness", "샤프닝"], ["contrast", "대비"], ["saturation", "채도"]]) {
     if (caps[k] && caps[k].max > caps[k].min) slider(name, caps[k], track.getSettings()[k], v => set({ [k]: v }));
   }
   function slider(name, cap, cur, onInput) {
@@ -267,10 +307,48 @@ async function decodeRegion(x, y, w, h, scale) {
   roi.width = W; roi.height = H;
   rctx.imageSmoothingEnabled = true; rctx.imageSmoothingQuality = "high";
   rctx.drawImage(grab, x, y, w, h, 0, 0, W, H);
-  const res = await Z.readBarcodes(rctx.getImageData(0, 0, W, H), OPTS);
+  const img = rctx.getImageData(0, 0, W, H);
+  if ($("sharpen").checked && W * H <= 3e6) unsharp(img);
+  const res = await Z.readBarcodes(img, OPTS);
   return res.filter(r => r.isValid && r.text).map(r => ({
     text: r.text, orientation: r.orientation ?? 0, modules: modulesOf(r),
     pts: ptsOf(r.position).map(q => ({ x: x + q.x / sx, y: y + q.y / sy })) }));
+}
+// 확대 후 흐려진 경계를 세움: 밝기 = l + 1.2 × (l − 3×3 평균), 회색으로 바꿈
+function unsharp(img) {
+  const { width: W, height: H, data: d } = img, n = W * H, l = new Float32Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) l[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+  for (let y = 0; y < H; y++) {
+    const y0 = y ? y - 1 : y, y1 = y < H - 1 ? y + 1 : y;
+    for (let x = 0; x < W; x++) {
+      const x0 = x ? x - 1 : x, x1 = x < W - 1 ? x + 1 : x;
+      const m = (l[y0 * W + x0] + l[y0 * W + x] + l[y0 * W + x1] + l[y * W + x0] + l[y * W + x] + l[y * W + x1] +
+                 l[y1 * W + x0] + l[y1 * W + x] + l[y1 * W + x1]) / 9;
+      const i = y * W + x, v = l[i] + 1.2 * (l[i] - m), j = i * 4;
+      d[j] = d[j + 1] = d[j + 2] = v < 0 ? 0 : v > 255 ? 255 : v;
+    }
+  }
+}
+// 확대 칸 (픽셀 좌표). 끔이면 null
+function roiRect() {
+  const f = +$("roiSize").value, W = grab.width, H = grab.height;
+  if (!f || !W) return null;
+  const s = f * H;
+  return { x: Math.min(Math.max(0, roiC.x * W - s / 2), W - s), y: Math.min(Math.max(0, roiC.y * H - s / 2), H - s), w: s, h: s };
+}
+// 초점 점수: 확대 칸 안 밝기의 라플라시안 분산 (고정초점이면 이 값이 가장 높은 거리가 초점 거리)
+function focusScore(r) {
+  const x = Math.floor(r.x), y = Math.floor(r.y), w = Math.floor(r.w), h = Math.floor(r.h);
+  if (w < 8 || h < 8) return 0;
+  const d = gctx.getImageData(x, y, w, h).data, L = (i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  let s = 0, s2 = 0, n = 0;
+  for (let yy = 1; yy < h - 1; yy++) for (let xx = 1; xx < w - 1; xx++) {
+    const i = (yy * w + xx) * 4;
+    const v = 4 * L(i) - L(i - 4) - L(i + 4) - L(i - 4 * w) - L(i + 4 * w);
+    s += v; s2 += v * v; n++;
+  }
+  const m = s / n;
+  return s2 / n - m * m;
 }
 async function decodeFull() {
   const res = await Z.readBarcodes(gctx.getImageData(0, 0, grab.width, grab.height), OPTS);
@@ -308,7 +386,18 @@ async function decodeLoop() {
         found.push(...r);
       }
       // 3) 아무것도 없으면 화면 일부를 확대해서 (작은 QR 찾기). 매번 다른 칸: 가운데 → 3x3 칸 돌아가며
-      if (!found.length) {
+      const rr = roiRect();
+      if (rr) {
+        sharpNow = focusScore(rr); sharpBest = Math.max(sharpBest, sharpNow);
+        if (!found.length) {
+          // 흐린 작은 QR은 배율에 따라 될 때와 안 될 때가 갈려서 고른 배율 → 안 되면 2× 한 번 더
+          const sc = +$("roiScale").value;
+          let r = await decodeRegion(rr.x, rr.y, rr.w, rr.h, sc);
+          if (!r.length && sc !== 2) r = await decodeRegion(rr.x, rr.y, rr.w, rr.h, 2);
+          passHits.zoom += r.length > 0;
+          found.push(...r);
+        }
+      } else if (!found.length) {
         const cells = [[0.25, 0.25, 0.5]];
         for (let gy = 0; gy < 3; gy++) for (let gx = 0; gx < 3; gx++) cells.push([gx / 3 - 0.05, gy / 3 - 0.05, 0.43]);
         const pick = scanTick % 2 === 0 ? cells[0] : cells[1 + (scanTick >> 1) % 9];
@@ -362,6 +451,14 @@ function drawLoop() {
   const now = performance.now(), ids = known(), lw = Math.max(2, W / 400);
   const fs = Math.max(14, W / 55);
   octx.font = `600 ${fs}px system-ui, sans-serif`;
+  const rr = roiRect();
+  if (rr) {
+    octx.strokeStyle = "rgba(255,214,0,.9)"; octx.lineWidth = lw; octx.setLineDash([lw * 4, lw * 3]);
+    octx.strokeRect(rr.x, rr.y, rr.w, rr.h); octx.setLineDash([]);
+    const lab = `확대 칸 · 초점 ${sharpNow.toFixed(0)}`;
+    octx.fillStyle = "rgba(0,0,0,.6)"; octx.fillRect(rr.x, rr.y + rr.h, octx.measureText(lab).width + 10, fs * 1.4);
+    octx.fillStyle = "rgb(255,214,0)"; octx.fillText(lab, rr.x + 5, rr.y + rr.h + fs * 1.1);
+  }
   for (const t of tracks) {
     const age = now - t.lastSeen, fresh = age < 300;
     const ok = !ids.size || ids.has(t.text);
@@ -407,6 +504,10 @@ function renderPanel(found = []) {
   $("sMs").textContent = `${lastMs.toFixed(0)} ms`;
   if (hitWin.length) $("sRate").textContent = `잡힌 비율 ${Math.round(100 * hitWin.filter(Boolean).length / hitWin.length)}%`;
   if (found.length) $("sMod").textContent = `모듈 ${(found.reduce((s, f) => s + sideOf(f.pts) / f.modules, 0) / found.length).toFixed(1)} px`;
+  if (roiRect()) {
+    $("sSharp").firstChild.textContent = `초점 점수 ${sharpNow.toFixed(0)} (최고 ${sharpBest.toFixed(0)}) `;
+    $("sharpBar").firstChild.style.width = `${sharpBest ? Math.round(100 * sharpNow / sharpBest) : 0}%`;
+  } else $("sSharp").firstChild.textContent = "초점 점수 — (확대 칸 끔) ";
   $("sPass").textContent = `전체 ${passHits.full} · 추적 ${passHits.track} · 확대 ${passHits.zoom}`;
   // 안내
   let adv = "";
@@ -434,9 +535,27 @@ $("start").onclick = start;
 $("stop").onclick = stop;
 $("cam").onchange = () => { store.set("cellqr.cam", $("cam").value); if (running) start(); };
 $("res").onchange = () => { if (running) start(); };
+for (const id of ["roiSize", "roiScale"]) $(id).onchange = () => { store.set("cellqr." + id, $(id).value); sharpBest = 0; };
+$("resetBest").onclick = () => { sharpBest = 0; };
+// 분석용: 카메라 원본 한 장을 PNG로 (판독 루프가 쓰는 grab 캔버스와 별개로 새로 찍음)
+$("saveFrame").onclick = () => {
+  if (!video.videoWidth) { $("err").textContent = "카메라가 켜져 있어야 저장됨"; return; }
+  const c = document.createElement("canvas"); c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext("2d").drawImage(video, 0, 0);
+  const ts = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "_");
+  c.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b);
+    a.download = `cellqr_${ts}_${c.width}x${c.height}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, "image/png");
+};
+$("stage").addEventListener("click", (e) => {
+  const b = overlay.getBoundingClientRect();
+  let x = (e.clientX - b.left) / b.width; const y = (e.clientY - b.top) / b.height;
+  if ($("mirror").checked) x = 1 - x;
+  roiC = { x, y }; store.set("cellqr.roi", JSON.stringify(roiC)); sharpBest = 0;
+  if (!+$("roiSize").value) { $("roiSize").value = "0.35"; store.set("cellqr.roiSize", "0.35"); }
+});
 $("mirror").onchange = () => { $("stage").style.transform = $("mirror").checked ? "scaleX(-1)" : ""; };
 $("clear").onclick = () => { seen.clear(); tracks = []; lastText = ""; $("now").textContent = "—"; $("now").className = "stale";
-                              $("nowMeta").innerHTML = "&nbsp;"; passHits = { full: 0, track: 0, zoom: 0 }; renderPanel(); };
+                              $("nowMeta").innerHTML = "&nbsp;"; passHits = { full: 0, track: 0, zoom: 0 }; sharpBest = 0; renderPanel(); };
 if (!navigator.mediaDevices?.getUserMedia) $("err").textContent = "이 주소에서는 카메라를 쓸 수 없음 (http://localhost 로 여세요)";
 else listCams().catch(() => {});
 loadIds();
