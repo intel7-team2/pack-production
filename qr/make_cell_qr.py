@@ -10,6 +10,7 @@
       py -3.13 make_cell_qr.py --sizes 15 -> cell_qr_A4_<첫 ID>-<끝 ID>_15mm.pdf (1.5 cm만, 12/14 RealSense 23 cm 거리용)
 """
 import argparse
+import csv
 from pathlib import Path
 
 import segno
@@ -18,10 +19,26 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
 ID_FILE = Path(__file__).with_name("cell_ids.txt")   # get_cells.ps1이 DB에서 뽑아 둔 실제 셀 ID (있으면 이걸 씀)
+DETAIL_FILE = Path(__file__).with_name("cell_ids_detail.csv")   # side 열(+/-)이 있으면 트레이별로 나눠 찍음
 if ID_FILE.exists():
     IDS = [s.strip() for s in ID_FILE.read_text(encoding="ascii").splitlines() if s.strip()]
 else:
     IDS = [f"P{n:03d}" for n in range(1, 25)]
+
+
+def groups():
+    """[(제목, [ID…])]. cell_ids_detail.csv에 side 열이 있고 cell_ids.txt와 같은 ID면 + / − 트레이로 나눈다"""
+    if DETAIL_FILE.exists():
+        with DETAIL_FILE.open(encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+        if rows and "side" in rows[0] and [r["cell_id"] for r in rows] == IDS:
+            out = []
+            for side, name in (("+", "PLUS tray (+ pole up)"), ("-", "MINUS tray (- pole up)")):
+                ids = [r["cell_id"] for r in rows if r["side"] == side]
+                if ids:
+                    out.append((name, ids))
+            return out
+    return [("", IDS)]
 COPIES = 2                       # 셀 하나에 라벨 2장 (앞·뒤)
 BORDER = 2                       # QR 둘레 흰 여백 (모듈 수). 라벨 안에 들어감. 작은 라벨이라 2
 ERROR = "m"                      # 최소 M. 같은 크기(버전) 안에서 가능한 한 높게 올림 (boost)
@@ -57,21 +74,33 @@ def draw_qr(c, data, x, y, size):
     return q.version, cell / mm
 
 
-def section(c, top, size_mm, title):
+def layout(c, size_mm, ids):
+    """(per_row, box_w, pitch_x, pitch_y, tri, fs, txt_of)"""
     size = size_mm * mm
     tri = 1.2 * mm if size_mm >= 10 else 0           # + 쪽 표시 삼각형 (1 cm만)
     fs = 6 if size_mm >= 15 else 5 if size_mm >= 10 else 4
     txt_of = (lambda d: f"{d} +") if size_mm >= 10 else (lambda d: d)
-    tw_max = max(c.stringWidth(txt_of(d), "Helvetica", fs) for d in IDS) + tri
+    tw_max = max(c.stringWidth(txt_of(d), "Helvetica", fs) for d in ids) + tri
     box_w = max(size, tw_max + 0.6 * mm)               # 자르는 칸 폭: QR과 글자 중 넓은 쪽 (긴 ID도 안 잘림)
     pitch_x = box_w + GAP
     pitch_y = size + TEXT_H + GAP
     width = A4[0] - 2 * MARGIN
     per_row = int((width + GAP) // pitch_x) // COPIES * COPIES   # 같은 ID 두 장이 줄 바뀜 없이 붙게
+    return per_row, box_w, pitch_x, pitch_y, tri, fs, txt_of
+
+
+def height(c, size_mm, ids):
+    per_row, _, _, pitch_y, *_ = layout(c, size_mm, ids)
+    return 7 * mm + -(-len(ids) * COPIES // per_row) * pitch_y
+
+
+def section(c, top, size_mm, title, ids):
+    size = size_mm * mm
+    per_row, box_w, pitch_x, pitch_y, tri, fs, txt_of = layout(c, size_mm, ids)
     c.setFont("Helvetica-Bold", 9)
     c.drawString(MARGIN, top - 4 * mm, title)
     y0 = top - 7 * mm
-    labels = [i for i in IDS for _ in range(COPIES)]
+    labels = [i for i in ids for _ in range(COPIES)]
     info = None
     for k, data in enumerate(labels):
         r, col = divmod(k, per_row)
@@ -116,15 +145,24 @@ def main():
                       "Print at 100% (actual size). Label top = + pole. 2 labels per cell (front/back).")
     bottom = top
     mods = []
-    for k, sz in enumerate(sizes):
+    pages = 1
+    for sz in sizes:
         name = f"{sz / 10:g} x {sz / 10:g} cm"
-        bottom, (ver, mod) = section(c, bottom - (4 * mm if k else 0), sz, f"{name}  ({IDS[0]} ~ {IDS[-1]}, {len(IDS)} cells x{COPIES})")
+        for gname, ids in groups():
+            if bottom != top:
+                bottom -= 4 * mm
+            if bottom - height(c, sz, ids) < MARGIN:          # 안 들어가면 다음 장
+                c.showPage()
+                pages += 1
+                bottom = top
+            head = f"{gname}  " if gname else ""
+            bottom, (ver, mod) = section(c, bottom, sz, f"{head}{name}  ({ids[0]} ~ {ids[-1]}, {len(ids)} cells x{COPIES})", ids)
         mods.append(f"{name}: {mod:.2f} mm")
     c.showPage()
     c.save()
     print(f"{out}")
     print(f"QR 버전 {ver}, 모듈 크기 " + ", ".join(mods))
-    print(f"아래 여백 {bottom / mm:.1f} mm (10 mm 이상이면 한 장 안에 들어감)")
+    print(f"{pages}장, 마지막 장 아래 여백 {bottom / mm:.1f} mm")
 
 
 if __name__ == "__main__":

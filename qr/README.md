@@ -10,7 +10,7 @@
 
 | 파일 | 내용 |
 |---|---|
-| `get_cells.ps1` | battery-db API에서 run 16의 실제 등록 셀 ID 12개를 뽑아 `cell_ids.txt`(+ `cell_ids_detail.csv`)로 저장 |
+| `get_cells.ps1` | battery-db API에서 run 16의 실제 등록 셀 ID를 + 트레이 16개·− 트레이 16개로 뽑아 `cell_ids.txt`(+ `cell_ids_detail.csv`, `side`·`tray_pos` 열)로 저장 |
 | `make_cell_qr.py` | `cell_ids.txt`가 있으면 그 ID로, 없으면 `P001`~`P024`로 A4 PDF 생성 |
 | `cell_qr_A4_P001-P024.pdf` | 예시 시트 (DB ID 아님, `P001`~`P024`) |
 
@@ -25,8 +25,10 @@ powershell -ExecutionPolicy Bypass -File .\get_cells.ps1 -Domain <API 도메인>
 ```
 
 - 키는 화면에 안 보이게 입력받고 파일에 남기지 않는다.
-- 고르는 기준: run 16, **A등급, 가득 찬 박스** 중 목록 가운데쯤에서 3박스 × 4셀, 셀 상태 `passed`·`boxed`·`in_pack` (불량·폐기 제외).
-  바꾸려면 `-Run 16 -Count 12 -Grade A`.
+- 고르는 기준 (12/14): 2A 키트(박스 4셀)를 통째로, **+ 트레이 4박스(16셀), − 트레이 4박스(16셀)**. run 16, **A등급, 가득 찬 박스**, 4셀 모두 `passed`·`boxed`·`in_pack`인 박스만 (불량·폐기 셀이 있는 박스는 건너뜀).
+  + 트레이는 `R0016-PA-24`부터 (지난번 12셀 PA-24~26 + 다음 박스), − 트레이는 그다음 박스부터 이어서.
+  바꾸려면 `-PlusFrom R0016-PA-24 -MinusFrom <박스 ID> -PerTray 16 -Run 16 -Grade A`. `-PerTray`는 DB `tray.loaded`의 `capacity`와 같게.
+- `make_cell_qr.py`는 `cell_ids_detail.csv`에 `side` 열이 있으면 PDF를 **PLUS tray / MINUS tray** 구역으로 나눠 찍는다.
 
 ## 2. PDF 만들기
 
