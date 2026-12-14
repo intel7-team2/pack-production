@@ -103,8 +103,9 @@ LIFT = 90           # 트레이 칸에서 똑바로 들어 올리는 높이 mm (
 PLACE_LIFT = 90     # 플레이스 위에서 내려가기 시작하는 높이 mm (옆자리에 놓인 셀 위로 지나가도록 셀 길이 65 mm보다 크게)
 SLOW_MARGIN = 10    # 놓는 위치 몇 mm 위부터 천천히
 GRIP_TIME = 0.4     # 흡착이 잡히거나 풀리기를 기다리는 시간 s
-RETREAT_LIFT = 90   # Ctrl+C·에러로 멈춘 뒤 위로 똑바로 빠지는 높이 mm (트레이·플레이스의 셀 위로 지나가게)
-RETREAT_SAFE_Z = 300  # 이 높이보다 위에서 멈췄으면 (카메라 앞 등) 위로 빠지지 않고 바로 HOME
+RETREAT_LIFT = 90   # HOME으로 가기 전에 위로 똑바로 빠지는 높이 mm (최소. 트레이·플레이스의 셀 위로 지나가게)
+RETREAT_SAFE_Z = 300  # HOME으로 갈 때 이 높이보다 낮으면 먼저 똑바로 올라간다 (z + RETREAT_LIFT와 이 값 중 큰 높이까지)
+                      # 이 높이보다 위(카메라 앞 등)면 바로 HOME. 시작할 때·한 벌 끝·Ctrl+C·에러 모두 같음
 
 SPEED_FAST = 50     # 빈 손 이동
 SPEED_CARRY = 30    # 셀 들고 이동
@@ -332,6 +333,16 @@ class R1QR:
         log(tray, idx, code, "placed", slot)
         return True
 
+    def safe_home(self, speed=SPEED_FAST):
+        """지금 위치에서 먼저 위로 똑바로 올라간 뒤 HOME으로 (바로 가면 트레이·플레이스·셀에 부딪힐 수 있다)"""
+        p = self.robot.pose()
+        if p is not None and p[2] < RETREAT_SAFE_Z:
+            z = max(p[2] + RETREAT_LIFT, RETREAT_SAFE_Z)
+            print(f"  위로 똑바로 올라감 (z {p[2]:.0f} -> {z:.0f})")
+            self.move_l((p[0], p[1], z, *p[3:]), SPEED_PICK)
+        print("  HOME으로 이동")
+        self.move_j(HOME, speed)
+
     def retreat(self):
         """멈춘 자리에서 위로 똑바로 빠진 뒤 HOME으로. 흡착은 그대로 둔다 (셀을 떨어뜨리지 않게)"""
         if self.holding_cell:
@@ -340,12 +351,7 @@ class R1QR:
             if hasattr(self.robot, "ok") and not self.robot.ok():
                 print("  로봇이 움직일 수 없는 상태 - 그 자리에 둡니다 (Conty에서 복구)")
                 return
-            p = self.robot.pose()
-            if p is not None and p[2] < RETREAT_SAFE_Z:
-                print(f"  위로 {RETREAT_LIFT} mm 빠짐")
-                self.move_l(up(p, RETREAT_LIFT), SPEED_PICK)
-            print("  HOME으로 복귀")
-            self.move_j(HOME, SPEED_FAST)
+            self.safe_home()
         except KeyboardInterrupt:
             print("\n  복귀 중 Ctrl+C: 그 자리에 정지")
             self.robot.stop()
@@ -355,7 +361,7 @@ class R1QR:
     def run(self, count, start):
         order = [(tray, idx) for idx in range(start, start + count) for tray in ("yellow", "blue")]
         print(f"순서: {' -> '.join(f'{t[0].upper()}{i}' for t, i in order)}")
-        self.move_j(HOME, SPEED_FAST)
+        self.safe_home()
         done = failed = 0
         in_set = 0          # 지금 플레이스 4자리에 놓여 있는 셀 수
         try:
@@ -384,7 +390,7 @@ class R1QR:
             print(f"에러 {e.code}: {e}")
             self.retreat()
             raise SystemExit(1)
-        self.move_j(HOME, SPEED_FAST)
+        self.safe_home()
         print(f"끝: 놓음 {done}개, QR 실패로 되돌림 {failed}개 (기록 {LOG_FILE})")
 
 
