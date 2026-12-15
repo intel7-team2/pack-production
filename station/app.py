@@ -284,11 +284,12 @@ def api_v2_test(req: V2TestReq) -> dict[str, Any]:
     frame = _resolve_sample_or_b64(req.image_b64, req.sample_path)
     res, ng, dbg = judge.judge(frame)
     overlay_png = render_v2_overlay(frame, calib, res, ng, dbg)
+    devs = _load_config()["plc"]["devices"]
     return {
         "res": res,
         "ng": ng,
         "ng_label": NG_LABELS.get(ng, str(ng)),
-        "plc_words": {"D105": res, "D106": ng},
+        "plc_words": {devs["v2_result"]: res, devs["v2_ng_code"]: ng},
         "dbg": dbg,
         "overlay_b64": "data:image/png;base64," + base64.b64encode(overlay_png).decode("ascii"),
     }

@@ -1,18 +1,19 @@
 {
-  "_provisional_notice": "V2 전용 PC 설정입니다. PLC IP(192.168.3.70), 포트(5000), 디바이스(M105~M107, M112~M113, D105~D106)는 임시 배정값입니다. V1 PC(포트 1027, M100~M102·M110~M111·D100~D101)와 하트비트/준비 비트가 겹치지 않아야 하며, 기존 전압 측정 모듈(포트 1026, D200~D203) 및 실제 래더와 충돌하지 않도록 실라인 투입 시 반드시 확정 주소로 교체하세요.",
+  "_notice": "V2 전용 PC 설정입니다 (.130 확정 번지: 5020 포트, M462~M466·M122·D256~D257). 허브는 .130의 5021 포트를 따로 씁니다.",
   "_v9_geometry": "pack=66x66x89.81mm(R5), jig_top=94.81mm(CAM2 optical axis), cell_step=6.58mm(A/C 85.02 vs B/D 78.44, CAM1 manual focus z=81.7mm), lid keyed (grooves/bumps): wrong orientation cannot seat -> judged as lifted (202)",
   "plc": {
     "protocol": "MC_3E_BINARY",
-    "ip": "192.168.3.70",
-    "port": 5000,
+    "ip": "192.168.3.130",
+    "port": 5020,
     "devices": {
-      "v2_trig": "M105",
-      "v2_busy": "M106",
-      "v2_done": "M107",
-      "heartbeat": "M112",
-      "sys_ready": "M113",
-      "v2_result": "D105",
-      "v2_ng_code": "D106"
+      "v2_trig": "M462",
+      "v2_done": "M463",
+      "v2_busy": "M464",
+      "heartbeat": "M465",
+      "sys_ready": "M466",
+      "v2_pass": "M122",
+      "v2_result": "D256",
+      "v2_ng_code": "D257"
     }
   },
   "cameras": {
