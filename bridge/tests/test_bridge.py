@@ -505,6 +505,90 @@ class ConfigTest(unittest.TestCase):
         self.assertIn("used twice", str(e.exception))
 
 
+class MesScreenTest(unittest.TestCase):
+    """/mes with no API key: the recorded day replays, and replan is refused."""
+
+    def setUp(self):
+        import os
+        from unittest import mock
+        p = mock.patch.dict(os.environ, {"BATTERY_API_URL": "", "BATTERY_API_KEY": ""})
+        p.start()
+        self.addCleanup(p.stop)
+        with open(CONFIG, "rb") as f:
+            cfg = tomllib.load(f)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cfg["collector"]["outbox_path"] = f"{tmp.name}/o.sqlite3"
+        cfg["live"]["port"] = 0
+        self.b = Bridge(cfg, driver_factory=lambda pc: MemoryDriver())
+        self.addCleanup(self.b.collector.outbox.db.close)
+        self.b.live.start()
+        self.addCleanup(self.b.live.stop)
+        self.base = "http://127.0.0.1:%d" % self.b.live.server.server_address[1]
+
+    def call(self, path, body=None, headers=None):
+        import urllib.error
+        import urllib.request
+        data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
+        req = urllib.request.Request(self.base + path, data=data, headers=headers or {},
+                                     method="GET" if body is None else "POST")
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, json.loads(e.read())
+
+    def test_replay_bundle_has_the_page_shape(self):
+        mes = self.b.live.mes
+        self.assertEqual(mes.mode, "replay")
+        status, d = self.call("/mes.json")
+        self.assertEqual(status, 200)
+        for k in ("active", "advice", "plans", "accuracy", "jobs", "stations"):
+            self.assertIn(k, d)
+        self.assertEqual(d["mode"], "replay")
+        self.assertTrue(0 <= d["progress"] <= 1)
+        seen = set()
+        for i in range(0, 400):   # walk the recording: a job, its plans and some advice show up
+            mes.started = time.monotonic() - i * 0.5
+            b = mes.bundle()
+            if b["active"]:
+                seen.add("active")
+                self.assertTrue(all(p["job_id"] == b["active"]["job_id"] for p in b["plans"]))
+            if b["advice"]:
+                seen.add("advice")
+            if b["accuracy"]:
+                seen.add("accuracy")
+        self.assertEqual(seen, {"active", "advice", "accuracy"})
+
+    def test_replan_is_refused_in_replay_and_bad_posts_are_rejected(self):
+        status, d = self.call("/mes/replan", {"job_id": "SIM9-J2", "trigger": "drift"})
+        self.assertEqual(status, 409, d)
+        self.assertEqual(self.call("/mes/replan", {"job_id": "X", "trigger": "nope"})[0], 422)
+        self.assertEqual(self.call("/mes/replan", b"not json")[0], 400)
+        self.assertEqual(self.call("/mes/replan", {"trigger": "drift"})[0], 400)
+        self.assertEqual(self.call("/mes/replan", {"job_id": "../../work-orders/X/cancel", "trigger": "manual"})[0], 400)
+        self.assertEqual(self.call("/mes/replan", b"{}", headers={"Content-Length": "-1"})[0], 400)
+        status, _ = self.call("/mes/restart", {}, headers={"Origin": "http://evil.example"})
+        self.assertEqual(status, 403)
+        self.assertEqual(self.call("/mes/restart", {})[0], 200)
+
+    def test_a_broken_replay_file_does_not_stop_the_bridge(self):
+        from bridge.mes import Mes
+        with tempfile.TemporaryDirectory() as tmp:
+            for text in ("[1, 2]", '{"frames": [1]}', "not json"):
+                Path(tmp, "r.json").write_text(text, encoding="utf-8")
+                m = Mes(self.b, {"replay": f"{tmp}/r.json"})
+                self.assertEqual(m.mode, "off")
+                self.assertEqual(m.bundle()["mode"], "off")
+
+    def test_page_is_served(self):
+        import urllib.request
+        with urllib.request.urlopen(self.base + "/mes", timeout=5) as r:
+            html = r.read().decode("utf-8")
+        self.assertIn("/mes.json", html)
+
+
 class FakeLineTest(unittest.TestCase):
     def test_pallets_flow_through_the_fake_line_into_the_outbox(self):
         with open(CONFIG, "rb") as f:

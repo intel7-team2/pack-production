@@ -8,22 +8,30 @@
     GET /tracker       pallet zones
     GET /collector     rules, outbox, recent events
     GET /stations      robot / vision / voltage programs that report to the hub (stations.py)
+    GET /mes           MES screen: plan vs actual (bridge/static/mes.html, data from bridge/mes.py)
+    GET /mes.json      what the MES screen shows: battery-db /mes API, or a recorded day replayed
     POST /tracker/reset  clear all zones (line empty). Refused from browsers other than the page itself.
+    POST /mes/replan     {"job_id", "trigger"} -> battery-db POST /mes/replan (API mode only). Same-origin, and only
+                         from this PC (127.0.0.1): it writes to the shared DB with the bridge's write:pack key.
+    POST /mes/restart    replay from the start
 
-Binds to 127.0.0.1 by default; `[live] host = "0.0.0.0"` opens it to the line LAN (read-only except reset).
+Binds to 127.0.0.1 by default; `[live] host = "0.0.0.0"` opens it to the line LAN (read-only except reset and the MES replay restart).
 """
 from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .core import Link
+from .mes import Mes
 
 log = logging.getLogger("bridge.live")
+JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 STATIC = Path(__file__).parent / "static"
 
 
@@ -129,6 +137,7 @@ class LiveApi:
         self.diagram = check_diagram(bridge.cfg.get("diagram", {}), bridge.line, bridge.cfg.get("tracker", {}))
         self.watch = StationWatch(self.diagram, bridge.line)
         self.bridge, self.cfg = bridge, cfg
+        self.mes = Mes(bridge, bridge.cfg.get("mes", {}))
         api = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -142,9 +151,11 @@ class LiveApi:
                 try:
                     if path == "/":
                         return api.send_file(self, STATIC / "overview.html", "text/html; charset=utf-8")
+                    if path == "/mes":
+                        return api.send_file(self, STATIC / "mes.html", "text/html; charset=utf-8")
                     routes = {"/overview.json": api.overview, "/health": api.health, "/snapshot": api.snapshot,
                               "/tags": api.tags, "/tracker": api.tracker, "/collector": api.collector,
-                              "/stations": api.stations}
+                              "/stations": api.stations, "/mes.json": api.mes.bundle}
                     if path not in routes:
                         return api.send(self, 404, {"error": "not found", "paths": ["/"] + sorted(routes)})
                     body = routes[path]()
@@ -156,12 +167,27 @@ class LiveApi:
             def do_POST(self):
                 path = self.path.split("?", 1)[0].rstrip("/")
                 try:
-                    if path != "/tracker/reset" or api.bridge.tracker is None:
-                        return api.send(self, 404, {"error": "not found"})
                     origin = self.headers.get("Origin")
                     host = self.headers.get("Host", "")
                     if origin is not None and origin.split("//", 1)[-1] != host:
                         return api.send(self, 403, {"error": "cross-origin requests are not accepted"})
+                    if path == "/mes/restart":
+                        api.mes.restart()
+                        return api.send(self, 200, {"ok": True})
+                    if path == "/mes/replan":
+                        if self.client_address[0] not in ("127.0.0.1", "::1"):
+                            return api.send(self, 403, {"error": "재계획은 브리지 PC에서만"})
+                        try:
+                            n = int(self.headers.get("Content-Length") or 0)
+                            body = json.loads(self.rfile.read(max(0, min(n, 4096))) or b"{}")
+                            job, trigger = str(body["job_id"]), str(body.get("trigger", "manual"))
+                            if not JOB_ID.fullmatch(job):
+                                raise ValueError(job)
+                        except (ValueError, KeyError, TypeError, AttributeError):
+                            return api.send(self, 400, {"error": "body: {\"job_id\": ..., \"trigger\": ...}"})
+                        return api.send(self, *api.mes.replan(job, trigger))
+                    if path != "/tracker/reset" or api.bridge.tracker is None:
+                        return api.send(self, 404, {"error": "not found"})
                     api.bridge.tracker.reset()
                     log.info("tracker reset from %s", self.client_address[0])
                     api.send(self, 200, api.tracker())
