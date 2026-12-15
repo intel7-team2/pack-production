@@ -1,20 +1,20 @@
 {
   "mid_roi": [
-    160,
-    250,
-    240,
-    290
+    720,
+    225,
+    930,
+    255
   ],
   "edge_roi": [
-    160,
-    180,
-    480,
+    695,
+    110,
+    955,
     245
   ],
-  "ref_edge_y": 220,
-  "lift_max_px": 4,
-  "px_per_mm": 0,
-  "backdrop_luma": 225,
-  "diff_thresh": 45,
+  "ref_edge_y": 216.0,
+  "lift_max_px": 10,
+  "px_per_mm": 4.42,
+  "backdrop_luma": 35,
+  "diff_thresh": 60,
   "mid_min_fill_pct": 60
 }
