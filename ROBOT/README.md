@@ -17,7 +17,7 @@ R1~R3 로봇(뉴로메카 Indy7)을 파이썬으로 제어하는 코드를 모�
 |---|---|
 | [common.py](common.py) | 공통 코드. PLC(MC 프로토콜)·Indy7·가짜 PLC/로봇, START→BUSY→DONE/ERROR 사이클, 결과 워드, 수동 버튼, 재개 처리. |
 | [cell_scan.py](cell_scan.py) | R1 셀 QR 스캔 스테이션 (12/14). 카메라(D435 RGB·웹캠)를 스레드에서 계속 zxing-cpp로 디코딩하고 판정(ok / no_read / unknown_cell / duplicate / wrong_orientation). `check`: 라벨 붙인 32셀의 앞·뒤 라벨·방향 확인, `live`: 거리·조명 맞추기, `register`: battery-db 라벨 등록 이벤트. `r1.py --scan`이 쓴다. |
-| [r1.py](r1.py) | R1 셀 투입(흡착 DO.2). .150 래더 번지(M0, X101, Y20)에 맞춤. 트레이 재고 복구, 흡착 중 멈춘 셀 재개, NG 지정(D401 = 2), 슬롯별 실제 트레이 칸(D410~D413)과 `logs/r1_cells.jsonl` 기록. 맨 위 설명에 .150 래더 추가 사항이 있다. |
+| [r1.py](r1.py) | R1 셀 투입(흡착 DO.2). .150 래더 번지(M0, X101, Y20)에 맞춤. 트레이 재고 복구, 흡착 중 멈춘 셀 재개, NG 지정(D401 = 2), 슬롯별 실제 트레이 칸(D410~D413)과 `logs/r1_events.jsonl` 기록(battery-db 이벤트 모양). `--hub <주소>`면 그 기록을 팩 라인 허브([bridge](../bridge/README.md))로 보낸다. 맨 위 설명에 .150 래더 추가 사항이 있다. |
 | [r1_qr.py](r1_qr.py) | R1 단독 시험 (PLC 없이). 노랑·파랑 트레이(4×4)에서 번갈아 집어 카메라 앞에서 셀 QR을 읽고(RealSense RGB 1080p, zxing-cpp, 확대 판독), 색마다 Place 2자리(한 벌 4개)에 놓는다. 칸 간격은 트레이 1·4·13번 티칭으로 계산. Ctrl+C면 위로 빠진 뒤 HOME. 기록 `logs/r1_qr.jsonl`. |
 | [r1_pick_place.py](r1_pick_place.py) | `r1_qr.py`에서 QR 판독만 뺀 것 (카메라 앞에는 들름). 좌표는 `r1_qr.py`에서 가져온다. |
 | [r1_qr_plc.py](r1_qr_plc.py) | `r1_qr.py`의 .150 PLC 연동판 (**실물 시험 전**). 한 벌 끝의 Enter 대신 .150 START(M401)를 기다려 셀 4개(슬롯 A~D)를 넣고 DONE(M403)·결과 D401·슬롯별 트레이 칸 D410~D413을 쓴다. 운전 중 번지는 12/14 .150 래더의 M101. 좌표·카메라는 `r1_qr.py`에서 가져온다. 트레이 남은 칸은 `logs/r1_qr_plc_tray.json`에 저장. |
