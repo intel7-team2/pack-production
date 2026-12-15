@@ -873,6 +873,7 @@ station = "PACK-VT"
 start = "vt.cylinder"
 done = "vt.measured"
 zone = "vt"
+enabled = false   # M134는 아직 5초 가상 측정 타이머: 측정 표준이 가짜 5초가 된다. ESP32 핸드셰이크 뒤 켠다
 
 [[collector.cycle]]
 station = "PACK-R3"

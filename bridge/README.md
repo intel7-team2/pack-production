@@ -163,8 +163,7 @@ hub.report("pack.inspected", {"result": "NG", "ng_code": 102, "confidence": 0.91
 | `pack.inspected` 뚜껑 | `.130 M463` ↑, 판정 `D256` (1 PASS / 2 NG), NG 코드 `D257`. V2 보고 attach | 켜짐 (12/15 확정 번지) |
 | `pack.voltage` | `.120 D801` **값이 바뀔 때** (`when = "~vt.esp_count"`), `D802` mV, `D803` 판정 | **꺼짐**: ESP32 연결·시험 뒤 켠다 |
 | `pack.sorted` | `.110 M443` ↑, `D441` | **꺼짐**: R3 핸드셰이크는 12/15 래더에 들어감, 실물 시험 끝나면 켠다 |
-
-| `station.cycle` | `[[collector.cycle]]` 스테이션마다 시작 ↑ (로봇 BUSY, 비전 트리거, 전압 실린더) → 완료 ↑ | 켜짐 (12/15). `cycle_ms` 작업 시간, `interval_ms` 완료 간격, `pallet_no`. MES 계획 대비 실적용 (battery-db `14_mes_plan.sql`). 14가 없으면 DB는 `event_log`에만 둔다 |
+| `station.cycle` | `[[collector.cycle]]` 스테이션마다 시작 ↑ (로봇 BUSY, 비전 트리거, 전압 실린더) → 완료 ↑ | 켜짐 (12/15). `cycle_ms` 작업 시간, `interval_ms` 완료 간격, `pallet_no`. MES 계획 대비 실적용 (battery-db `14_mes_plan.sql`). 14가 없으면 DB는 `event_log`에만 둔다. `PACK-VT`는 꺼 둠 (완료 `M134`가 아직 5초 타이머) |
 
 규칙 `when`: `"tag"` 0→1, `"!tag"` 1→0, `"~tag"` 워드 값이 바뀔 때 (완료 카운터. 허브 시작·재연결 직후의 값은 이벤트가 아니다).
 
