@@ -531,6 +531,16 @@
   </div>
 
   <script>
+    // Changes are accepted only on the station PC itself (403 elsewhere): say so instead of silently doing nothing.
+    const _fetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const res = await _fetch(...args);
+      if (res.status === 403) {
+        const d = await res.clone().json().catch(() => ({}));
+        alert(d.detail || "이 PC에서는 바꿀 수 없습니다");
+      }
+      return res;
+    };
     let gConfig = null;
     let gLivePollTimer = null;
 
@@ -799,11 +809,24 @@
     }
 
     async function testWritePlc() {
-      const res = await fetch("/api/plc/test-write", {
+      const body = { trig: 0, done: 1, voltage_mv: 15840, plc_judge: 1, heartbeat: 1 };
+      let res = await fetch("/api/plc/test-write", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ trig: 0, done: 1, voltage_mv: 15840, plc_judge: 1, heartbeat: 1 })
+        body: JSON.stringify(body)
       });
+      if (res.status === 409) {
+        // mock PLC is off: this would write a fake PASS result to the real PLC
+        if (!confirm("모의 PLC가 꺼져 있습니다. 실제 PLC에 D801 완료 + D803 판정 1(GOOD)을 씁니다. 라인에 팩이 있으면 그 팩이 측정 없이 통과합니다. 계속할까요?")) {
+          document.getElementById("plc-write-msg").textContent = "취소: 실제 PLC에 쓰지 않음";
+          return;
+        }
+        res = await fetch("/api/plc/test-write", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...body, allow_real_plc: true })
+        });
+      }
       const d = await res.json();
       document.getElementById("plc-write-msg").textContent = res.ok
         ? `[${d.target_kind} ${d.target}] 쓰기 성공 ${d.head_device}=${JSON.stringify(d.values)}`
