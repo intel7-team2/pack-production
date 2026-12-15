@@ -40,6 +40,14 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
   python r1_qr_plc.py --robot --camera 1 --plc 192.168.3.150 --speed 0.3
         실제 운전 (.150 START를 기다림)
 
+  --hub http://<허브 PC>:8771 : 셀마다 남긴 이벤트(logs/r1_events.jsonl)를 팩 라인 허브로 보냄 (덧붙임, 없어도 똑같이 돈다)
+
+  기록 (덧붙임, 라인 독립 원칙 bridge/README.md)
+    logs/r1_events.jsonl  셀마다 battery-db 이벤트 한 줄: pack.cell_placed (phys_cell_id = QR, scan_attempts),
+                          pack.cell_scan_failed (QR 실패로 트레이에 되돌림). r1.py와 같은 파일·모양이라 허브 설정 R1 그대로.
+                          팩 번호는 허브가 그 시각 R1 구역의 팔레트로 붙인다 (.150에 팩 번호 번지가 없음).
+    기록·저장이 실패해도(파일 잠김, 디스크 참) 출력만 하고 사이클은 계속한다.
+
   --trays-full : 노랑·파랑 트레이를 16칸 다 채웠을 때 붙인다 (저장된 남은 칸을 무시하고 1번 칸부터)
   --yellow-start N / --blue-start N : 그 색을 N번 칸부터 (일부만 남은 트레이)
 
@@ -49,6 +57,8 @@ import argparse
 import json
 import sys
 import time
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 # VS Code가 indy312가 아닌 파이썬으로 실행하면(neuromeka 없음) indy312 파이썬으로 다시 실행한다 (r1_qr.py와 같음)
@@ -96,6 +106,32 @@ QR_RETRY = 3             # QR을 못 읽어 되돌렸을 때 같은 색 다음 �
 TRAY_CELLS = ROWS * COLS
 STATE_FILE = r1_qr.HERE / "logs" / "r1_qr_plc_tray.json"
 
+# ======================================================== 기록 (덧붙임: 실패해도 사이클은 계속)
+STATION_CODE = "PACK-R1"
+EVENT_FILE = r1_qr.HERE / "logs" / "r1_events.jsonl"   # r1.py와 같은 파일 (허브 R1 스풀)
+ORIENT = {"yellow": 1, "blue": 2}                    # battery-db orientation: 1 = + 극 위(노랑), 2 = - 극 위(파랑)
+
+
+def log_event(event_type, payload, entity_id=None):
+    """battery-db POST /events 한 건 모양으로 한 줄. 예외를 밖으로 내보내지 않는다"""
+    event = {"event_id": str(uuid.uuid4()), "source": "PACK", "station_code": STATION_CODE,
+             "event_type": event_type, "entity_id": entity_id, "payload": payload,
+             "occurred_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds")}
+    try:
+        EVENT_FILE.parent.mkdir(exist_ok=True)
+        with EVENT_FILE.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(event, ensure_ascii=False, default=str) + "\n")
+    except Exception as e:  # noqa: BLE001
+        print(f"  [기록 실패, 계속 진행] {event_type}: {type(e).__name__}: {e}")
+
+
+def safe(what, fn, *args, **kw):
+    """기록·저장 같은 덧붙임 호출: 실패하면 출력만"""
+    try:
+        fn(*args, **kw)
+    except Exception as e:  # noqa: BLE001
+        print(f"  [{what} 실패, 계속 진행] {type(e).__name__}: {e}")
+
 
 class R1QRStation(Station):
     name = "R1"
@@ -131,33 +167,37 @@ class R1QRStation(Station):
         if idx > TRAY_CELLS:
             raise StationError(2, f"{tray} 트레이 빔 - 채운 뒤 HMI 트레이 교체 완료(M220/M221)")
         self.next_cell[tray] = idx + 1
-        self.save_trays()
+        safe("트레이 칸 저장", self.save_trays)   # 못 저장하면 다시 켤 때 --yellow/blue-start로 맞춘다
         self.show_trays()
         return idx
 
     def new_tray(self, tray):
         self.next_cell[tray] = 1
-        self.save_trays()
+        safe("트레이 칸 저장", self.save_trays)
         self.show_trays()
         print(f"  {tray} 트레이 교체: 1번 칸부터")
 
     # ---- 한 슬롯: 집기 -> QR -> 놓기
     def one_slot(self, n):
         tray, place = SLOTS[n - 1]
-        for _ in range(QR_RETRY):
+        for attempt in range(1, QR_RETRY + 1):
             idx = self.take_cell(tray)
             self.plc.set_word(CUR_CELL, idx)
             p = self.qr.pick(tray, idx)                 # 흡착 실패면 StationError(1)
             code = self.qr.scan()
             if code is None:
                 self.qr.put_back(p)
-                log(tray, idx, None, "qr_fail")
+                safe("기록", log, tray, idx, None, "qr_fail")
+                log_event("pack.cell_scan_failed", {"orientation": ORIENT[tray], "tray_pos": idx, "attempts": 1,
+                                                    "slot": n, "action": "put_back"})
                 continue
             q = PLACES[tray][place]
             print(f"  QR: {code} -> 슬롯 {SLOT_NAME[n - 1]} ({tray} Place{place + 1}) {fmt(q)}")
             self.qr.place(q)
-            log(tray, idx, code, "placed", place + 1)
-            self.plc.set_word(TRAY_POS[n - 1], idx)
+            self.plc.set_word(TRAY_POS[n - 1], idx)     # PLC 먼저, 기록은 그다음
+            safe("기록", log, tray, idx, code, "placed", place + 1)
+            log_event("pack.cell_placed", {"slot": n, "orientation": ORIENT[tray], "tray_pos": idx,
+                                           "phys_cell_id": str(code), "scan_attempts": attempt})
             return
         raise StationError(1, f"슬롯 {SLOT_NAME[n - 1]}: QR {QR_RETRY}번 연속 실패")
 
@@ -247,6 +287,7 @@ def main():
     ap.add_argument("--trays-full", action="store_true", help="노랑·파랑 트레이를 16칸 다 채웠을 때")
     ap.add_argument("--yellow-start", type=int, default=0, help="노랑(+)을 N번 칸부터")
     ap.add_argument("--blue-start", type=int, default=0, help="파랑(-)을 N번 칸부터")
+    ap.add_argument("--hub", help="팩 라인 허브 주소 (예: http://192.168.3.x:8771). 주면 logs/r1_events.jsonl을 허브로 보냄")
     ap.add_argument("--pick-down", type=float, default=r1_qr.PICK_DOWN,
                     help=f"트레이 칸에서 티칭 좌표보다 더 내려가는 깊이 mm (기본 {r1_qr.PICK_DOWN})")
     a = ap.parse_args()
@@ -272,11 +313,27 @@ def main():
         print(f"PLC {a.plc}:{a.port} 연결")
         plc = PLC(a.plc, a.port)
 
+    hub = None
+    if a.hub:  # 덧붙임: 허브가 꺼져 있거나 여기서 실패해도 로봇은 그대로 돈다
+        try:
+            sys.path.insert(0, str(r1_qr.HERE.parent))
+            from bridge.hub_client import HubClient
+            hub = HubClient(a.hub, "R1", EVENT_FILE, info={"script": "r1_qr_plc.py"}).start()
+            print(f"허브로 보냄: {a.hub} (station R1, {EVENT_FILE.name})")
+        except Exception as e:  # noqa: BLE001
+            hub = None
+            print(f"허브 연결 준비 실패, 허브 없이 진행: {type(e).__name__}: {e}")
+
     cam = FakeCamera() if a.fake_qr else Camera(a.camera)
     try:
         R1QRStation(plc, robot, cam, a.speed, load_trays(a)).run(a.cycles)
     finally:
         cam.close()
+        if hub:
+            try:
+                hub.stop()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 if __name__ == "__main__":

@@ -100,6 +100,25 @@ class RobotLogNeverStops(unittest.TestCase):
         finally:
             r1.LOG_FILE = old
 
+    def test_r1_qr_plc_log_event_swallows_file_errors(self):
+        sys.path.insert(0, str(ROBOT))
+        try:
+            m = importlib.import_module("r1_qr_plc")
+        except ImportError as e:
+            self.skipTest(f"r1_qr_plc.py needs {e}")
+        finally:
+            sys.path.remove(str(ROBOT))
+        d = Path(tempfile.mkdtemp())
+        locked = d / "r1_events.jsonl"
+        locked.mkdir()
+        old = m.EVENT_FILE
+        m.EVENT_FILE = locked
+        try:
+            m.log_event("pack.cell_placed", {"slot": 1})          # must not raise
+            m.safe("test", lambda: 1 / 0)                         # must not raise
+        finally:
+            m.EVENT_FILE = old
+
 
 if __name__ == "__main__":
     unittest.main()
