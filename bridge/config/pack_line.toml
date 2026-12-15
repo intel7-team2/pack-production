@@ -71,13 +71,13 @@ device = "X100"
 label = "시작 입력"
 note = "12/3"
 
-# .150 R1 (R1 README 12/3~12/4, ROBOT/r1.py)
+# .150 R1 (12/14 래더, ROBOT/r1_qr_plc.py 머리말 기준. 로봇 PC와 MC 5010 확인, 사이클 미시험)
 [[tag]]
 plc = "r1"
 name = "running"
-device = "M0"
-label = "R1 운전 유지"
-note = "12/4 (B20D로 메인에 보냄)"
+device = "M101"
+label = "R1 운전 중"
+note = "12/14 (12/4는 M0). 1일 때만 새 사이클"
 
 [[tag]]
 plc = "r1"
@@ -104,15 +104,30 @@ note = "12/3"
 plc = "r1"
 name = "cells_done"
 device = "X1000"
-label = "4셀 완료 입력"
-note = "12/4 지금 재이송 조건 (핸드셰이크 대신)"
+label = "4셀 완료 입력 (예비)"
+note = "12/14: 수동·시험 모드 재이송만. 12/4에는 핸드셰이크 대신 썼다"
 
 [[tag]]
 plc = "r1"
 name = "robot_ready"
 device = "M400"
 writer = "robot"
-note = "r1.py 제안, .150 래더 미반영"
+note = "12/14 래더 반영 (START 조건)"
+
+[[tag]]
+plc = "r1"
+name = "robot_start"
+device = "M401"
+writer = "plc"
+label = "R1 START"
+note = "12/14: M101 · M202 · T1 · M400 · M403(b) · M404(b)"
+
+[[tag]]
+plc = "r1"
+name = "stopper_hold"
+device = "M202"
+label = "하우징 잡음"
+note = "12/14: DONE↑ · ERROR(b)이면 RST"
 
 [[tag]]
 plc = "r1"
@@ -120,7 +135,7 @@ name = "robot_busy"
 device = "M402"
 writer = "robot"
 label = "R1 BUSY"
-note = "r1.py 제안, .150 래더 미반영"
+note = "12/14 래더 반영"
 
 [[tag]]
 plc = "r1"
@@ -128,14 +143,22 @@ name = "robot_done"
 device = "M403"
 writer = "robot"
 label = "R1 DONE"
-note = "r1.py 제안, .150 래더 미반영"
+note = "12/14 래더 반영: DONE↑이면 스토퍼 내림 (재이송)"
 
 [[tag]]
 plc = "r1"
 name = "robot_error"
 device = "M404"
 writer = "robot"
-note = "r1.py 제안"
+note = "12/14 래더 반영: ERROR면 스토퍼 유지"
+
+[[tag]]
+plc = "r1"
+name = "error_code"
+device = "D400"
+kind = "word"
+writer = "robot"
+note = "r1_qr_plc.py: 1 흡착 실패, 2 트레이 빔, 3 타임아웃, 9 로봇"
 
 [[tag]]
 plc = "r1"
@@ -143,7 +166,7 @@ name = "result"
 device = "D401"
 kind = "word"
 writer = "robot"
-note = "r1.py: 1 완료, 2 NG"
+note = "r1_qr_plc.py: 1 셀 4개 투입 완료"
 
 [[tag]]
 plc = "r1"
@@ -151,7 +174,7 @@ name = "tray_a"
 device = "D410"
 kind = "word"
 writer = "robot"
-note = "r1.py: 슬롯 A 트레이 칸 (0 = 안 넣음)"
+note = "슬롯 A 트레이 칸 (0 = 안 넣음). 사이클 시작에 0으로"
 
 [[tag]]
 plc = "r1"
@@ -600,8 +623,8 @@ name = "tray.loaded (+)"
 when = "main.tray_plus_ok"
 station = "PACK-R1"
 entity = "counter:TRAY+"
-payload = { orientation = 1, capacity = 12 }
-note = "트레이 QR이 없어 브리지가 ID를 만든다"
+payload = { orientation = 1, capacity = 16, bind = "scan" }
+note = "트레이 QR이 없어 브리지가 ID를 만든다. 12/14부터 라벨 셀 트레이(16칸): bind = scan이면 DB(11)가 2A 박스를 배정·소비하지 않는다. 라벨 없는 2A 셀 트레이를 쓰게 되면 bind를 빼고 capacity를 맞춘다"
 
 [[collector.rule]]
 event = "tray.loaded"
@@ -609,8 +632,8 @@ name = "tray.loaded (-)"
 when = "main.tray_minus_ok"
 station = "PACK-R1"
 entity = "counter:TRAY-"
-payload = { orientation = 2, capacity = 12 }
-note = "트레이 QR이 없어 브리지가 ID를 만든다"
+payload = { orientation = 2, capacity = 16, bind = "scan" }
+note = "트레이 QR이 없어 브리지가 ID를 만든다. 12/14부터 라벨 셀 트레이(16칸): bind = scan이면 DB(11)가 2A 박스를 배정·소비하지 않는다. 라벨 없는 2A 셀 트레이를 쓰게 되면 bind를 빼고 capacity를 맞춘다"
 
 # 알람: 비트가 켜지면 alarm.raised, 꺼지면 alarm.cleared. 브리지 시작 때 이미 켜져 있던 것은 보내지 않는다.
 [[collector.alarms]]

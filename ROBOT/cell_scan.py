@@ -20,6 +20,7 @@ R1이 셀을 카메라 앞에서 돌리는 동안 읽힌 QR을 받아 판정한�
   python cell_scan.py live                   # 읽히는 ID·모듈 px·방향만 계속 표시 (거리·조명 맞추기)
   python cell_scan.py register > ../qr/register_events.json
                                              # battery-db 등록 이벤트(phys_cell.registered) 32건, POST /events 본문
+                                             #   (--spool: logs/r1_events.jsonl에 덧붙여 허브로)
 
 필요: pip install zxing-cpp opencv-python numpy   (D435 직접: pip install pyrealsense2)
 등록 목록: ../qr/cell_ids_detail.csv (qr/get_cells.ps1이 만든 것, side·tray_pos 열)
@@ -362,10 +363,23 @@ def main():
     ap.add_argument("--cam", type=int, default=0, help="OpenCV 카메라 번호")
     ap.add_argument("--realsense", action="store_true", help="pyrealsense2로 D435 RGB")
     ap.add_argument("--registry", type=Path, default=REGISTRY)
+    ap.add_argument("--spool", type=Path, nargs="?", const=HERE / "logs" / "r1_events.jsonl",
+                    help="register: 출력 대신 R1 이벤트 파일에 한 줄씩 덧붙임 (허브가 R1 보고로 DB에 보냄). "
+                         "기본 logs/r1_events.jsonl. 같은 라벨은 같은 event_id라 여러 번 해도 된다")
     a = ap.parse_args()
     registry = load_registry(a.registry)
     if a.mode == "register":
-        print(register_events(registry))
+        body = register_events(registry)
+        if a.spool:
+            import json
+            events = json.loads(body)["events"]
+            a.spool.parent.mkdir(parents=True, exist_ok=True)
+            with a.spool.open("a", encoding="utf-8") as f:
+                for e in events:
+                    f.write(json.dumps(e, ensure_ascii=False) + "\n")
+            print(f"{len(events)}건 -> {a.spool} (r1_qr_plc.py / r1.py --hub가 켜져 있으면 허브로 나간다)")
+        else:
+            print(body)
         return
     scanner = CellScanner(Camera(a.cam, a.realsense), registry).start()
     try:
