@@ -3,7 +3,8 @@
 이 브랜치(`vision-v2`)는 실물 팩 조립 라인의 한 스테이션 프로그램이다. 라인 전체 저장소: [pack-production `main`](https://github.com/intel7-team2/pack-production/blob/main/AGENTS.md).
 이 파일의 원본은 pack-production `docs/station-agents/vision-v2/AGENTS.md` (고칠 때 같이).
 
-허브 설정에서 V2는 **direct** `pack.inspected` (`kind = lid_vision`): `.130`의 V2 결과 번지가 확정되기 전까지 이 보고가 원본이다. 확정되면 attach로 바뀐다.
+허브 설정에서 V2는 **attach** (12/15 `.130` 번지 확정): 판정 원본은 PLC(`.130` `M463` 완료, `D256` 1 PASS / 2 NG, `D257` NG 코드)이고,
+이 보고는 그 이벤트에 PLC에 없는 값(세부 NG 사유, 신뢰도, 증거 사진 경로)만 붙인다. PLC 번지에 쓰는 값과 보고 값이 다르면 PLC 쪽이 맞는 것으로 본다.
 
 ## 라인 독립 원칙 (가장 먼저, 모든 변경에 적용)
 
@@ -37,7 +38,8 @@
    ```python
    if hub:
        try:
-           hub.report("pack.inspected", {"result": "OK" if <PASS> else "NG", "ng_code": int(ng)})  # NG일 때 ng_code
+           hub.report("pack.inspected", {"result": "OK" if <PASS> else "NG", "ng_code": int(ng),
+                                         "confidence": <판정 신뢰도 또는 생략>, "evidence": <NG 사진 경로 또는 생략>})
        except Exception as e:
            print(f"[HUB] {e}", flush=True)
    ```
@@ -51,4 +53,6 @@
 ## 확인할 것
 
 - NG 사진·로그 저장이 판정 `try` 안에 있으면 V1과 같은 문제다 (기록 실패 → NG). 저장은 따로 `try/except`.
-- V2 PC가 지금 쓰는 PLC(임시 `.70`)와 실제 라인 `.130` 번지를 PLC 담당과 맞춘다. 허브 설정은 그 뒤에 바꾼다.
+- 12/15 `.130` 확정 번지: `M462` 트리거 · `M463` 완료 · `M464` BUSY · `M465` 하트비트(1Hz) · `M466` 준비 · `M122` PASS · `D256` 종합 판정 · `D257` NG 코드. 프로그램이 이 번지를 쓰는지 확인한다.
+- 결과(`D256`·`D257`·`M122`)를 **먼저** 쓰고 `M463`(완료)을 마지막에 켠다. 완료를 먼저 켜면 PLC·허브가 이전 판정을 읽는다.
+- `.130`의 5020 포트는 이 PC가 쓴다. 허브는 5021을 따로 쓴다 (포트를 바꾸면 `.130` 담당에게 알린다).
