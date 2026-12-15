@@ -1,15 +1,17 @@
-// PPTX from the v2 HTML: each slide = captured PNG (image frames hidden) + native empty frames on top + speaker notes.
+// PPTX from the deck HTML: each slide = captured PNG (image frames hidden) + native empty frames on top + speaker notes.
 // node build_pptx.js <deck.html> <shots dir> <out.pptx>
 const fs = require("fs");
 const pptxgen = require("pptxgenjs");
 const [htmlPath, shots, out] = process.argv.slice(2);
 const html = fs.readFileSync(htmlPath, "utf8");
-const secs = [...html.matchAll(/<section class="slide ([^"]*)" id="s(\d+)">([\s\S]*?)<\/section>/g)];
+const secs = [...html.matchAll(/<section class="slide ([^"]*)" id="s(\d+)"[^>]*>([\s\S]*?)<\/section>/g)];
 const px = (v) => v / 160; // 1600px -> 10in
 const unesc = (s) => s.replace(/&lt;/g, "<").replace(/&amp;/g, "&");
 const pres = new pptxgen();
 pres.layout = "LAYOUT_16x9";
-pres.title = "CellPacktory 2C 발표 v2";
+pres.title = "CellPacktory 2C 발표";
+// 1x1 transparent PNG, stretched over agenda items as a click-to-slide link
+const CLEAR = "image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==";
 for (const [, cls, n, body] of secs) {
   const dark = cls.includes("dark");
   const s = pres.addSlide();
@@ -31,6 +33,10 @@ for (const [, cls, n, body] of secs) {
         objectName: `이미지 자리 - ${label}`,
       }
     );
+  }
+  for (const m of body.matchAll(/<a class="jump" data-to="(\d+)" style="left:(\d+)px;top:(\d+)px;width:(\d+)px;height:(\d+)px">/g)) {
+    const [, to, x, y, w, h] = m;
+    s.addImage({ data: CLEAR, x: px(+x), y: px(+y), w: px(+w), h: px(+h), hyperlink: { slide: to, tooltip: `${to}번 장으로` }, objectName: `링크 - ${to}번 장` });
   }
   const notes = body.match(/<aside class="notes">([\s\S]*?)<\/aside>/);
   if (notes) s.addNotes(unesc(notes[1]));
