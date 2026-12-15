@@ -278,7 +278,7 @@ def render_v2_overlay(
         draw.text((ex1 + 4, max(2, ey1 - 14)), lbl, fill=col)
 
     banner_col = ok_col if res == RES_PASS else red
-    status_txt = f"V2 {'PASS' if res == RES_PASS else 'NG'} | D105={res} D106={ng} ({NG_LABELS.get(ng, ng)})"
+    status_txt = f"V2 {'PASS' if res == RES_PASS else 'NG'} | D256={res} D257={ng} ({NG_LABELS.get(ng, ng)})"
     draw.rectangle([0, 0, img.width, 24], fill=(14, 16, 18))
     draw.text((8, 6), status_txt, fill=banner_col)
     return _to_png_bytes(img)
