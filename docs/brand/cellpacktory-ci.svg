@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="800" viewBox="0 0 1440 800" role="img" aria-labelledby="title desc">
+  <title id="title">CellPacktory CI</title>
+  <desc id="desc">CellPacktory identity sheet, including the primary logo, the Cellect reference, the shared palette, and logo usage.</desc>
+  <style>
+    text { font-family: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
+    .mono { font-family: Consolas, monospace; letter-spacing: 1.5px; }
+    .heading { font-size: 23px; font-weight: 700; fill: #1B2A41; }
+    .label { font-size: 15px; font-weight: 600; fill: #1B2A41; }
+    .note { font-size: 15px; fill: #4C5967; }
+  </style>
+  <defs>
+    <g id="symbol-light"><path d="M28 8H76L96 28V76L76 96H28L8 76V28Z" fill="none" stroke="#1B2A41" stroke-width="5" stroke-linejoin="round"/>
+    <circle cx="36" cy="36" r="10.5" fill="none" stroke="#1B2A41" stroke-width="3.2"/>
+      <circle cx="68" cy="36" r="10.5" fill="none" stroke="#1B2A41" stroke-width="3.2"/>
+      <circle cx="36" cy="68" r="10.5" fill="none" stroke="#1B2A41" stroke-width="3.2"/>
+    <circle cx="68" cy="68" r="12" fill="#22B573"/>
+    <path d="M31.5 36H40.5M36 31.5V40.5M63.5 36H72.5M31.5 68H40.5" fill="none" stroke="#1B2A41" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M63.5 68H72.5M68 63.5V72.5" fill="none" stroke="#1B2A41" stroke-width="2.6" stroke-linecap="round"/></g>
+    <g id="symbol-dark"><path d="M28 8H76L96 28V76L76 96H28L8 76V28Z" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round"/>
+    <circle cx="36" cy="36" r="10.5" fill="none" stroke="#FFFFFF" stroke-width="3.2"/>
+      <circle cx="68" cy="36" r="10.5" fill="none" stroke="#FFFFFF" stroke-width="3.2"/>
+      <circle cx="36" cy="68" r="10.5" fill="none" stroke="#FFFFFF" stroke-width="3.2"/>
+    <circle cx="68" cy="68" r="12" fill="#22B573"/>
+    <path d="M31.5 36H40.5M36 31.5V40.5M63.5 36H72.5M31.5 68H40.5" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M63.5 68H72.5M68 63.5V72.5" fill="none" stroke="#1B2A41" stroke-width="2.6" stroke-linecap="round"/></g>
+    <path id="letters-ce" d="M30.47,27.54C35.55,27.54,39.76,28.26,43.1,29.7L43.1,38.34C39.56,36.24 35.66,35.19 31.38,35.19 25.7,35.19 21.09,37.01 17.56,40.65 14.03,44.29 12.27,49.15 12.27,55.23 12.27,61.01 13.92,65.62 17.21,69.05 20.51,72.48 24.84,74.2 30.21,74.2 35.17,74.2 39.47,73.02 43.1,70.68L43.1,78.74C39.15,80.79 34.23,81.81 28.34,81.81 20.73,81.81 14.62,79.41 10.03,74.6 5.44,69.79 3.15,63.48 3.15,55.66 3.15,47.27 5.73,40.48 10.89,35.3 16.06,30.13 22.58,27.54 30.47,27.54z M67.64,48.82C65.2,48.82 63.13,49.71 61.43,51.49 59.74,53.27 58.69,55.6 58.3,58.48L75.66,58.48C75.64,55.43 74.92,53.06 73.5,51.36 72.08,49.67 70.13,48.82 67.64,48.82z M67.75,42.55C72.88,42.55 76.84,44.2 79.65,47.5 82.46,50.79 83.86,55.37 83.86,61.23L83.86,64.49 58.3,64.49C58.4,67.96 59.47,70.63 61.51,72.51 63.55,74.39 66.35,75.33 69.91,75.33 73.91,75.33 77.59,74.13 80.93,71.74L80.93,78.59C77.52,80.74 73,81.81 67.38,81.81 61.87,81.81 57.54,80.11 54.4,76.7 51.26,73.3 49.7,68.51 49.7,62.33 49.7,56.49 51.42,51.74 54.88,48.07 58.33,44.39 62.62,42.55 67.75,42.55z"/>
+    <path id="letters-packtory" transform="translate(147 0)" d="M15.16,35.6L15.16,54.79 20.8,54.79C24.54,54.79 27.38,53.92 29.33,52.19 31.29,50.45 32.26,48.01 32.26,44.86 32.26,38.68 28.67,35.6 21.5,35.6L15.16,35.6z M6.48,28.42L22.41,28.42C28.44,28.42 33.12,29.82 36.44,32.63 39.76,35.44 41.42,39.39 41.42,44.5 41.42,49.6 39.69,53.77 36.22,57.02 32.75,60.27 28.06,61.89 22.16,61.89L15.16,61.89 15.16,80.93 6.48,80.93 6.48,28.42z M67.78,62.51L59.91,63.61C57.47,63.93 55.63,64.52 54.4,65.39 53.17,66.25 52.55,67.77 52.55,69.95 52.55,71.53 53.12,72.83 54.25,73.85 55.39,74.86 56.91,75.37 58.81,75.37 61.4,75.37 63.54,74.46 65.24,72.64 66.94,70.82 67.78,68.53 67.78,65.77L67.78,62.51z M61.78,42.55C71.25,42.55,75.99,47.22,75.99,56.54L75.99,80.93 67.75,80.93 67.75,75.07 67.6,75.07C65.01,79.57 61.22,81.81 56.21,81.81 52.53,81.81 49.64,80.81 47.55,78.81 45.46,76.81 44.42,74.16 44.42,70.86 44.42,63.78 48.5,59.66 56.65,58.48L67.78,56.91C67.78,51.56 65.25,48.89 60.17,48.89 55.7,48.89 51.67,50.43 48.08,53.5L48.08,46.07C52.04,43.73,56.6,42.55,61.78,42.55z M104.18,42.55C107.6,42.55,110.62,43.15,113.23,44.35L113.23,52.26C110.62,50.31 107.83,49.33 104.88,49.33 101.29,49.33 98.35,50.54 96.05,52.97 93.76,55.4 92.61,58.58 92.61,62.51 92.61,66.39 93.69,69.46 95.85,71.7 98.01,73.95 100.91,75.07 104.55,75.07 107.6,75.07 110.48,73.99 113.19,71.81L113.19,79.21C110.19,80.95 106.64,81.81 102.54,81.81 96.97,81.81 92.48,80.07 89.06,76.59 85.64,73.11 83.93,68.6 83.93,63.06 83.93,56.89 85.77,51.92 89.44,48.18 93.12,44.43 98.03,42.55 104.18,42.55z M121.62,25.42L130.15,25.42 130.15,60.61 130.3,60.61 144.07,43.43 154.28,43.43 138.79,61.52 155.64,80.93 144.87,80.93 130.3,62.92 130.15,62.92 130.15,80.93 121.62,80.93 121.62,25.42z M171.27,32.34L171.27,43.43 180.25,43.43 180.25,50.1 171.27,50.1 171.27,68.85C171.27,71.07 171.68,72.66 172.48,73.61 173.29,74.56 174.63,75.04 176.51,75.04 177.95,75.04 179.2,74.62 180.25,73.79L180.25,80.53C178.59,81.36 176.4,81.78 173.69,81.78 166.41,81.78 162.78,78.28 162.78,71.3L162.78,50.1 156.51,50.1 156.51,43.43 162.78,43.43 162.78,34.75 171.27,32.34z M204.16,49.33C200.84,49.33 198.21,50.49 196.29,52.81 194.36,55.13 193.39,58.33 193.39,62.4 193.39,66.33 194.37,69.43 196.32,71.69 198.27,73.94 200.89,75.07 204.16,75.07 207.5,75.07 210.07,73.96 211.87,71.74 213.66,69.52 214.56,66.36 214.56,62.26 214.56,58.13 213.66,54.94 211.87,52.7 210.07,50.45 207.5,49.33 204.16,49.33z M204.67,42.55C210.53,42.55 215.1,44.28 218.37,47.72 221.64,51.16 223.27,55.93 223.27,62.04 223.27,68.02 221.51,72.81 217.98,76.41 214.46,80.01 209.71,81.81 203.76,81.81 197.97,81.81 193.35,80.06 189.89,76.56 186.44,73.05 184.71,68.41 184.71,62.62 184.71,56.32 186.51,51.4 190.11,47.86 193.72,44.32 198.57,42.55 204.67,42.55z M250.15,42.77C251.69,42.77,252.86,43.01,253.67,43.47L253.67,51.53C252.64,50.72 251.17,50.32 249.24,50.32 246.72,50.32 244.62,51.45 242.94,53.72 241.25,55.99 240.41,59.08 240.41,62.99L240.41,80.93 231.92,80.93 231.92,43.43 240.41,43.43 240.41,51.16 240.56,51.16C241.39,48.52 242.66,46.47 244.39,44.99 246.11,43.51 248.03,42.77 250.15,42.77z M257.37,43.43L266.78,43.43 275.72,70.68C275.81,71.02,276.03,71.92,276.38,73.39L276.56,73.39C276.68,72.83,276.9,71.95,277.22,70.75L286.59,43.43 295.16,43.43 278.24,86.94C274.73,94.7 269.8,98.58 263.45,98.58 261.67,98.58 260.18,98.43 258.98,98.11L258.98,91.04C260.32,91.48 261.54,91.7 262.64,91.7 265.82,91.7 268.19,90.14 269.75,87.01L272.27,80.86 257.37,43.43z"/>
+    <g id="lockup-light"><g transform="translate(5.5 5.94) scale(.78)"><use href="#symbol-light" xlink:href="#symbol-light"/></g>
+    <g fill="#1B2A41" transform="translate(94 -6)">
+      <use href="#letters-ce" xlink:href="#letters-ce"/>
+      <rect x="91" y="29" width="22" height="52" rx="4"/>
+      <rect x="97" y="23" width="10" height="7" rx="1.5"/>
+      <rect x="122" y="29" width="22" height="52" rx="4" fill="#22B573"/>
+      <rect x="128" y="23" width="10" height="7" rx="1.5" fill="#22B573"/>
+      <path d="M127 55L132 62L140 46" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <use href="#letters-packtory" xlink:href="#letters-packtory"/>
+    </g></g>
+    <g id="lockup-dark"><g transform="translate(5.5 5.94) scale(.78)"><use href="#symbol-dark" xlink:href="#symbol-dark"/></g>
+    <g fill="#FFFFFF" transform="translate(94 -6)">
+      <use href="#letters-ce" xlink:href="#letters-ce"/>
+      <rect x="91" y="29" width="22" height="52" rx="4"/>
+      <rect x="97" y="23" width="10" height="7" rx="1.5"/>
+      <rect x="122" y="29" width="22" height="52" rx="4" fill="#22B573"/>
+      <rect x="128" y="23" width="10" height="7" rx="1.5" fill="#22B573"/>
+      <path d="M127 55L132 62L140 46" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <use href="#letters-packtory" xlink:href="#letters-packtory"/>
+    </g></g>
+    <pattern id="drawing-grid" width="23" height="23" patternUnits="userSpaceOnUse">
+      <path d="M0 23V0H23" fill="none" stroke="#2B3D52" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1440" height="800" fill="#F2F5F3"/>
+  <rect x="48" y="35" width="11" height="11" rx="2" fill="#22B573"/>
+  <text x="70" y="46" class="mono" font-size="15" font-weight="700" fill="#1B2A41">CELLPACKTORY / CI</text>
+  <text x="1390" y="46" class="mono" font-size="14" text-anchor="end" fill="#4C5967">PACK PRODUCTION</text>
+
+  <rect x="48" y="74" width="1344" height="326" rx="22" fill="#1B2A41"/>
+  <use href="#lockup-dark" xlink:href="#lockup-dark" transform="translate(101 140) scale(1.5)"/>
+  <text x="108" y="344" font-size="23" font-weight="600" fill="#FFFFFF">실물 배터리 팩 조립팀</text>
+
+  <rect x="975" y="100" width="390" height="274" rx="14" fill="#162338"/>
+  <rect x="996" y="113" width="348" height="230" fill="url(#drawing-grid)"/>
+  <path d="M1064 216H1276M1170 114V318" stroke="#53677E" stroke-width="1" stroke-dasharray="4 5"/>
+  <rect x="1098" y="144" width="144" height="144" rx="24" fill="#162338"/>
+  <use href="#symbol-dark" xlink:href="#symbol-dark" transform="translate(1099.8 145.8) scale(1.35)"/>
+  <text x="1170" y="352" class="mono" font-size="14" text-anchor="middle" fill="#C7D3DE">4S1P / TOP VIEW</text>
+
+  <rect x="48" y="424" width="642" height="304" rx="16" fill="#FFFFFF" stroke="#DFE6E2"/>
+  <rect x="710" y="424" width="326" height="304" rx="16" fill="#FFFFFF" stroke="#DFE6E2"/>
+  <rect x="1056" y="424" width="336" height="304" rx="16" fill="#FFFFFF" stroke="#DFE6E2"/>
+
+  <text x="76" y="471" class="heading">Cellect와 함께</text>
+  <g aria-label="Cellect" transform="translate(74 504) scale(.61) translate(-16 -50)">
+    <text x="110" y="120" text-anchor="end" font-family="'Segoe UI Semibold','Segoe UI',Arial,sans-serif" font-weight="600" font-size="72" fill="#1B2A41">Ce</text>
+      <rect x="118" y="68" width="22" height="52" rx="4" fill="#1B2A41"/>
+      <rect x="124" y="62" width="10" height="7" rx="1.5" fill="#1B2A41"/>
+      <rect x="150" y="68" width="22" height="52" rx="4" fill="#22B573"/>
+      <rect x="156" y="62" width="10" height="7" rx="1.5" fill="#22B573"/>
+      <path d="M155 94L160 101L168 85" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="180" y="120" font-family="'Segoe UI Semibold','Segoe UI',Arial,sans-serif" font-weight="600" font-size="72" fill="#1B2A41">ect</text>
+  </g>
+  <path d="M276 531H303M296 524L303 531L296 538" fill="none" stroke="#748478" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <use href="#lockup-light" xlink:href="#lockup-light" transform="translate(335 502) scale(.56)"/>
+  <text x="76" y="598" class="label">2A 디지털 트윈</text>
+  <text x="76" y="622" class="note">셀 선별</text>
+  <text x="339" y="598" class="label">실물 생산 라인</text>
+  <text x="339" y="622" class="note">팩 조립</text>
+  <path d="M76 653H662" stroke="#E3E9E6"/>
+  <text x="76" y="692" class="note">Cellect의 배터리 글자와 네이비·그린을 함께 사용합니다.</text>
+
+  <text x="738" y="471" class="heading">브랜드 색상</text>
+  <rect x="738" y="496" width="56" height="50" rx="8" fill="#1B2A41"/>
+  <text x="810" y="515" class="label">Cellect Navy</text>
+  <text x="810" y="535" class="note mono">#1B2A41</text>
+  <rect x="738" y="564" width="56" height="50" rx="8" fill="#22B573"/>
+  <text x="810" y="583" class="label">Cellect Green</text>
+  <text x="810" y="603" class="note mono">#22B573</text>
+  <rect x="738" y="632" width="56" height="50" rx="8" fill="#FFFFFF" stroke="#DCE5DF"/>
+  <text x="810" y="651" class="label">White</text>
+  <text x="810" y="671" class="note mono">#FFFFFF</text>
+
+  <text x="1084" y="471" class="heading">로고 사용</text>
+  <rect x="1084" y="496" width="280" height="55" rx="8" fill="#FFFFFF" stroke="#DFE6E2"/>
+  <use href="#lockup-light" xlink:href="#lockup-light" transform="translate(1093 506) scale(.328)"/>
+  <text x="1352" y="529" text-anchor="end" font-size="13" fill="#4C5967">밝은 배경</text>
+  <rect x="1084" y="563" width="280" height="55" rx="8" fill="#1B2A41"/>
+  <use href="#lockup-dark" xlink:href="#lockup-dark" transform="translate(1093 573) scale(.328)"/>
+  <text x="1352" y="596" text-anchor="end" font-size="13" fill="#FFFFFF">어두운 배경</text>
+  <text x="1084" y="657" class="note">최소 너비  로고 180 px · 심볼 32 px</text>
+  <text x="1084" y="684" class="note">최소 여백  심볼 너비의 ¼</text>
+
+  <path d="M48 753H1392" stroke="#D6E0D9"/>
+  <text x="48" y="778" class="note">표기  CellPacktory · 셀팩토리</text>
+  <text x="1392" y="778" class="note" text-anchor="end">PACK PRODUCTION / 팀 아이덴티티</text>
+</svg>
