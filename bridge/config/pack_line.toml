@@ -145,7 +145,7 @@ name = "error_code"
 device = "D400"
 kind = "word"
 writer = "robot"
-note = "r1_qr_plc.py: 1 흡착 실패, 2 트레이 빔, 3 타임아웃, 9 로봇"
+note = "r1_qr_plc.py: 1 잡기 실패 (QR 3번 실패도 1), 2 트레이 빔, 3 타임아웃, 9 로봇"
 
 [[tag]]
 plc = "r1"
@@ -866,15 +866,30 @@ done = "main.robot_done"
 zone = "r3"
 
 # 알람: 비트가 켜지면 alarm.raised, 꺼지면 alarm.cleared. 브리지 시작 때 이미 켜져 있던 것은 보내지 않는다.
+# priority → DB 심각도: EMERGENCY·HIGH = 3 (그 자리에서 멈춤), MEDIUM = 2 (라인은 돌지만 확인 필요), LOW = 1
+# detail = 이유가 담긴 워드 (로봇 에러 코드). 알람 글에 detail_map의 뜻이 붙는다
+# 로봇 에러 코드 (docs/robot-control.md): 1 잡기 실패, 2 트레이·매거진 없음, 3 시간 초과, 9 로봇 정지·에러
+# R2는 .130 래더가 M424·D420을 M307·M308·M518로 바꿔 래치하므로 그 비트로 받는다 (M424를 또 받으면 두 번 센다)
+# 팔레트 추적이 끊기면 (놓침·유령) 브리지가 A-TRK-01 (MEDIUM)을 올리고 RESET 때 내린다
+[[collector.alarms]]
+plc = "r1"
+station = "PACK-R1"
+bits = { M404 = { code = "A-R1-ERR", what = "R1 로봇 에러", priority = "HIGH", detail = "r1.error_code", detail_map = { "1" = "잡기 실패 또는 QR 3번 실패", "2" = "트레이 빔", "3" = "시간 초과", "4" = "QR 연속 실패 (r1.py)", "9" = "로봇 정지·에러 (Conty 확인)" } } }
+
+[[collector.alarms]]
+plc = "main"
+station = "PACK-R3"
+bits = { M444 = { code = "A-R3-ERR", what = "R3 로봇 에러", priority = "HIGH", detail = "main.error_code", detail_map = { "1" = "팩 잡기 실패 또는 뚜껑 없는 팩", "2" = "트레이 가득·적재 수량 모름", "3" = "시간 초과 또는 끝단 판정 없음", "9" = "로봇 정지·에러 (Conty 확인)" } } }
+
 [[collector.alarms]]
 plc = "v1"
 station = "PACK-VIS1"
-bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-TO", what = "비전1 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M506 = { code = "A-V1-BYPASS", what = "비전1 자동 우회 켜짐 (시험): 이 동안 지나간 팩은 판정 없음", priority = "HIGH" } }
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-TO", what = "비전1 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M506 = { code = "A-V1-BYPASS", what = "비전1 자동 우회 켜짐 (시험): 이 동안 지나간 팩은 판정 없음", priority = "MEDIUM" } }
 
 [[collector.alarms]]
 plc = "r2"
 station = "PACK-R2"
-bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M309 = { code = "A-V2-TO", what = "비전2 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M307 = { code = "A-R2-307", what = "R2 알람 M307 (12/15 점검, 의미 확인)", priority = "HIGH" }, M308 = { code = "A-R2-308", what = "R2 알람 M308 (12/15 점검, 의미 확인)", priority = "HIGH" }, M517 = { code = "A-R2-517", what = "R2 알람 M517 (12/15 점검, 의미 확인)", priority = "HIGH" }, M518 = { code = "A-R2-518", what = "R2 로봇 에러·응답 시간 초과", priority = "HIGH" }, M505 = { code = "A-R2-BYPASS-ALONE", what = "시험 스위치 단독 켜짐", priority = "HIGH" }, M507 = { code = "A-R2-BYPASS-ROBOT", what = "시험 스위치 로봇 생략 켜짐: 이 동안 팩은 뚜껑 없음", priority = "HIGH" }, M508 = { code = "A-R2-BYPASS-V2", what = "시험 스위치 비전2 생략 켜짐: 이 동안 팩은 판정 없음", priority = "HIGH" } }
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M309 = { code = "A-V2-TO", what = "비전2 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M307 = { code = "A-R2-307", what = "뚜껑 매거진 잔량 없음 (R2 에러 코드 2)", priority = "HIGH" }, M308 = { code = "A-R2-308", what = "R2 뚜껑 파지 불량 (R2 에러 코드 1)", priority = "HIGH" }, M517 = { code = "A-R2-517", what = "컨베이어 이동 시간 초과", priority = "HIGH" }, M518 = { code = "A-R2-518", what = "R2 로봇 시간 초과·에러 (코드 3·9, T14)", priority = "HIGH" }, M505 = { code = "A-R2-BYPASS-ALONE", what = "시험 스위치 단독 켜짐", priority = "MEDIUM" }, M507 = { code = "A-R2-BYPASS-ROBOT", what = "시험 스위치 로봇 생략 켜짐: 이 동안 팩은 뚜껑 없음", priority = "MEDIUM" }, M508 = { code = "A-R2-BYPASS-V2", what = "시험 스위치 비전2 생략 켜짐: 이 동안 팩은 판정 없음", priority = "MEDIUM" } }
 
 [[collector.alarms]]
 plc = "vt"

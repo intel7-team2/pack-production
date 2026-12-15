@@ -35,6 +35,8 @@ log = logging.getLogger("bridge.collect")
 
 EVENT_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/intel7-team2/battery-db/event")
 PRIORITIES = {"EMERGENCY", "HIGH", "MEDIUM", "LOW"}
+TRACK_ALARM = {"code": "A-TRK-01", "station": "팔레트 추적",
+               "what": "팔레트 추적 끊김 (놓침·유령): 이 뒤 팩 번호가 틀릴 수 있음. 라인을 비우고 RESET"}
 
 
 def event_uuid(run_id: int, seq: int) -> str:
@@ -259,6 +261,9 @@ class AlarmGroup:
     plc = "v1"
     station = "PACK-VIS1"
     bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-01" } }
+    A bit may name a word that says why (robot ERROR + its error code). The word is read one scan after
+    the rise, like rule results (the PLC reads its blocks in separate requests):
+      M404 = { code = "A-R1-ERR", what = "R1 로봇 에러", detail = "r1.error_code", detail_map = { "1" = "잡기 실패" } }
     """
 
     def __init__(self, cfg: dict, line: Line):
@@ -275,6 +280,9 @@ class AlarmGroup:
             spec.setdefault("priority", "MEDIUM")
             if spec["priority"].upper() not in PRIORITIES:
                 raise ValueError(f"[[collector.alarms]] {dev}: priority must be one of {sorted(PRIORITIES)}")
+            if spec.get("detail"):
+                line.resolve(spec["detail"])  # KeyError with a clear message on a typo
+                spec["detail_map"] = {str(k): str(v) for k, v in (spec.get("detail_map") or {}).items()}
             self.bits[d] = spec
         polled = {Device(b, s + i) for b, s, n in line.plcs[self.plc].engine.blocks for i in range(n)}
         missing = [str(d) for d in self.bits if d not in polled]
@@ -282,6 +290,7 @@ class AlarmGroup:
             raise ValueError(f"[[collector.alarms]] {self.plc}: {missing} are not polled")
         self.prev: dict[Device, bool | None] = {d: None for d in self.bits}
         self.active: set[Device] = set()
+        self.pending: dict[Device, tuple[int, float, dict]] = {}   # raised: (revision, at, edge snaps), waiting a scan
 
 
 class Cycle:
@@ -351,6 +360,7 @@ class Collector:
             for r in self.rules:
                 r.enabled = True
         self.alarms = [AlarmGroup(g, line) for g in cfg.get("alarms", [])]
+        self._track_resets = tracker.stats["resets"] if tracker is not None else 0
         self.cycles = [Cycle(c, line) for c in cfg.get("cycle", [])]
         self.outbox = Outbox(cfg.get("outbox_path", "bridge/logs/outbox.sqlite3"))
         self.url = os.environ.get("BATTERY_API_URL") or cfg.get("api_url", "")
@@ -365,6 +375,7 @@ class Collector:
         self.batch_max = int(cfg.get("batch_max", 500))
         self.health_s = float(cfg.get("health_s", 30))
         self.run_id: int | None = self.outbox.meta("run_id")
+        self._track_open = bool(self.outbox.meta("tracker_alarm_open", 0))   # survives a bridge restart
         self.counters: dict[str, int] = dict(self.outbox.meta("counters", {}) or {})
         if tracker is not None:
             tracker.next_no = max(tracker.next_no, int(self.outbox.meta("pallet_no", 0)))
@@ -478,10 +489,13 @@ class Collector:
 
     def observe(self, snaps) -> None:
         self._settle()
+        broke_at = None
         if self.tracker is not None:
             self.tracker.observe(snaps)
             while self.tracker.events:
                 kind, zone, no, at = self.tracker.events.popleft()
+                if kind in ("lost", "phantom") and broke_at is None:
+                    broke_at = at
                 if kind == "created":
                     self.outbox.set_meta("pallet_no", no)
                     self._add("pack.identified", self.pack_station, f"#{no}",
@@ -528,6 +542,9 @@ class Collector:
         for g in self.alarms:
             s = snaps[g.plc]
             if s.link is not Link.ONLINE:
+                for d, (_, at, edge) in list(g.pending.items()):   # raised before the drop: best we have
+                    self._alarm(g, d, True, at, edge)
+                g.pending.clear()
                 # keep what we last told the DB, so an alarm that cleared while the link was down
                 # is cleared on reconnect; bits that were on at startup still stay silent
                 for d in g.bits:
@@ -536,13 +553,57 @@ class Collector:
                 continue
             for d, spec in g.bits.items():
                 on = bool(s.raw.get(d, 0))
+                if d in g.pending and (s.revision > g.pending[d][0] or not on):
+                    _, at, edge = g.pending.pop(d)
+                    # the robot writes the code before ERROR and zeroes it before clearing: once the bit is
+                    # off, the code is gone, so use the edge scan's value
+                    self._alarm(g, d, True, at, snaps if on else edge, edge)
                 if g.prev[d] is not None and on != g.prev[d]:
-                    payload = {"code": spec["code"], "priority": spec["priority"].upper(),
-                               "station": self.line.plcs[g.plc].label, "what": spec.get("what", ""),
-                               "plc": g.plc, "device": str(d)}
-                    self._add("alarm.raised" if on else "alarm.cleared", g.station, f"plc:{g.plc}", payload, s.at)
-                    (g.active.add if on else g.active.discard)(d)
+                    if on and spec.get("detail"):
+                        g.pending[d] = (s.revision, s.at, snaps)
+                        g.active.add(d)
+                    else:
+                        self._alarm(g, d, on, s.at, None)
                 g.prev[d] = on
+        self._tracker_alarm(broke_at)
+
+    def _alarm(self, g: AlarmGroup, d: Device, on: bool, at: float, snaps, fallback=None) -> None:
+        spec = g.bits[d]
+        payload = {"code": spec["code"], "priority": spec["priority"].upper(),
+                   "station": self.line.plcs[g.plc].label, "what": spec.get("what", ""),
+                   "plc": g.plc, "device": str(d)}
+        if on and spec.get("detail"):
+            v = self.line.value(spec["detail"], snaps) if snaps is not None else None
+            if not v and fallback is not None:
+                v = self.line.value(spec["detail"], fallback)
+            v = v or None                                   # 0 = no code
+            payload["detail"] = v
+            if v is not None:
+                payload["what"] = f"{payload['what']}: {spec['detail_map'].get(str(v), f'코드 {v}')}"
+        self._add("alarm.raised" if on else "alarm.cleared", g.station, f"plc:{g.plc}", payload, at)
+        (g.active.add if on else g.active.discard)(d)
+
+    def _tracker_alarm(self, broke_at: float | None) -> None:
+        """Pallet tracking broke (lost / phantom): alarm until RESET, since pack numbers after it may be wrong.
+        Open/closed is kept in the outbox meta, so a RESET after a bridge restart still clears it."""
+        t = self.tracker
+        if t is None:
+            return
+        if t.stats["resets"] != self._track_resets:
+            self._track_resets = t.stats["resets"]
+            if self._track_open:
+                self._set_track_open(False)
+                self._add("alarm.cleared", self.pack_station, "tracker", {**TRACK_ALARM, "priority": "MEDIUM"},
+                          time.time())
+        if broke_at is not None and not self._track_open:
+            self._set_track_open(True)
+            self._add("alarm.raised", self.pack_station, "tracker",
+                      {**TRACK_ALARM, "priority": "MEDIUM", "lost": t.stats["lost"], "phantom": t.stats["phantom"]},
+                      broke_at)
+
+    def _set_track_open(self, on: bool) -> None:
+        self._track_open = on
+        self.outbox.set_meta("tracker_alarm_open", 1 if on else 0)
 
     # ---- sending --------------------------------------------------------------
     def _ensure_run(self) -> bool:
@@ -697,7 +758,9 @@ class Collector:
                 "cycles": [{"station": c.station, "start": c.start_tag, "done": c.done_tag, "count": c.count,
                             "enabled": c.enabled} for c in self.cycles],
                 "alarms_active": [{"plc": g.plc, **g.bits[d], "device": str(d)}
-                                  for g in self.alarms for d in sorted(g.active)]}
+                                  for g in self.alarms for d in sorted(g.active)]
+                                 + ([{**TRACK_ALARM, "priority": "MEDIUM", "plc": None, "device": "tracker"}]
+                                    if self._track_open else [])}
 
     def start(self) -> None:
         if not self.send_enabled:

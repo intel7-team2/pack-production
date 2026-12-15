@@ -346,6 +346,81 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual([e["event_type"] for e in self.events()], ["alarm.raised", "alarm.cleared"])
         self.assertEqual(self.c.status()["alarms_active"], [])
 
+    ROBOT_ERR = {"plc": "a", "station": "PACK-R1", "bits": {"M404": {
+        "code": "A-R1-ERR", "what": "R1 로봇 에러", "priority": "HIGH", "detail": "a.res",
+        "detail_map": {"1": "잡기 실패", "2": "트레이 빔"}}}}
+
+    def test_robot_error_alarm_carries_the_code_written_with_it(self):
+        self.make([], [self.ROBOT_ERR])
+        self.ml.poke("a.D401", 2)               # robot writes the code, then ERROR
+        self.ml.poke("a.M404", 1)
+        self.c.observe(self.ml.scan())
+        self.assertEqual(self.events(), [])     # waits one scan for the code word
+        self.c.observe(self.ml.scan())
+        self.step("a.M404", 0)
+        ev = self.events()
+        self.assertEqual([e["event_type"] for e in ev], ["alarm.raised", "alarm.cleared"])
+        self.assertEqual((ev[0]["payload"]["detail"], ev[0]["payload"]["what"]), (2, "R1 로봇 에러: 트레이 빔"))
+        self.assertEqual(self.c.status()["alarms_active"], [])
+
+    def test_robot_error_that_clears_at_once_is_still_raised_then_cleared(self):
+        self.make([], [self.ROBOT_ERR])
+        self.ml.poke("a.D401", 7)
+        self.ml.poke("a.M404", 1)
+        self.c.observe(self.ml.scan())
+        self.ml.poke("a.D401", 0)               # robot resume: code 0, then ERROR off
+        self.ml.poke("a.M404", 0)
+        self.c.observe(self.ml.scan())
+        ev = self.events()
+        self.assertEqual([e["event_type"] for e in ev], ["alarm.raised", "alarm.cleared"])
+        self.assertEqual(ev[0]["payload"]["what"], "R1 로봇 에러: 코드 7")   # read from the edge scan
+
+    def test_robot_error_with_no_code_keeps_the_plain_text(self):
+        self.make([], [self.ROBOT_ERR])
+        self.step("a.M404", 1)
+        ev = self.events()
+        self.assertEqual((ev[0]["payload"]["detail"], ev[0]["payload"]["what"]), (None, "R1 로봇 에러"))
+
+    def test_robot_error_raised_before_a_link_drop_is_sent_without_the_code(self):
+        self.make([], [self.ROBOT_ERR])
+        self.ml.poke("a.D401", 1)
+        self.ml.poke("a.M404", 1)
+        self.c.observe(self.ml.scan())
+        self.ml.drivers["a"].fail = True
+        self.c.observe(self.ml.scan())
+        ev = self.events()
+        self.assertEqual([e["event_type"] for e in ev], ["alarm.raised"])
+        self.assertEqual(ev[0]["payload"]["what"], "R1 로봇 에러: 잡기 실패")   # edge scan's code
+
+    def test_tracking_loss_is_an_alarm_until_reset(self):
+        self.make([])
+        self.step("b.X100", 1)                  # a pallet at zb that never passed za: phantom
+        self.step("b.X100", 0)
+        self.step("b.X100", 1)                  # a second break: still one open alarm
+        ev = [e for e in self.events() if e["event_type"].startswith("alarm.")]
+        self.assertEqual([(e["event_type"], e["payload"]["code"], e["payload"]["priority"]) for e in ev],
+                         [("alarm.raised", "A-TRK-01", "MEDIUM")])
+        self.assertEqual([a["code"] for a in self.c.status()["alarms_active"]], ["A-TRK-01"])
+        self.t.reset()
+        self.c.observe(self.ml.scan())
+        ev = [e for e in self.events() if e["event_type"].startswith("alarm.")]
+        self.assertEqual([e["event_type"] for e in ev], ["alarm.raised", "alarm.cleared"])
+        self.assertEqual(self.c.status()["alarms_active"], [])
+
+    def test_tracking_alarm_open_before_a_bridge_restart_is_cleared_by_reset(self):
+        self.make([])
+        self.step("b.X100", 1)                  # phantom: alarm open
+        path = f"{self.tmp.name}/o.sqlite3"
+        self.c.outbox.db.close()
+        t = PalletTracker(self.ml.line, small_cfg()["tracker"])        # bridge restarts, same run
+        c = Collector(self.ml.line, {"outbox_path": path, "send": False}, t)
+        self.addCleanup(c.outbox.db.close)
+        c.observe(self.ml.scan())
+        t.reset()
+        c.observe(self.ml.scan())
+        ev = [e for e in reversed(c.outbox.recent(100)) if e["event_type"].startswith("alarm.")]
+        self.assertEqual([e["event_type"] for e in ev], ["alarm.raised", "alarm.cleared"])
+
     def test_alarm_bits_must_be_polled(self):
         ml = MemLine(small_cfg())
         with self.assertRaises(ValueError):
