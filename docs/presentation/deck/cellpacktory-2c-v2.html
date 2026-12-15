@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>CellPacktory 2C 발표 v2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#3a4656;font-family:'Segoe UI','Malgun Gothic','Apple SD Gothic Neo',sans-serif}
+.slide{width:1600px;height:900px;position:relative;overflow:hidden;background:#fff;color:#1B2A41;margin:24px auto}
+.slide.dark{background:#1B2A41;color:#fff}
+.kicker{position:absolute;left:90px;top:58px;font-size:20px;font-weight:700;color:#22B573;letter-spacing:1px}
+h1{position:absolute;left:90px;top:86px;margin:0;font-size:56px;font-weight:800;letter-spacing:-1px}
+.sub{position:absolute;left:90px;top:164px;font-size:24px;color:#4C5967}
+.pg{position:absolute;right:64px;bottom:34px;font-size:16px;color:#9AA6B2}
+.dark .pg{color:#53677E}
+.src{position:absolute;left:90px;bottom:34px;font-size:15px;color:#8794A1}
+.logo{position:absolute}
+.slot{position:absolute;border:3px dashed #A9B8C7;background:#F3F6F9;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#53677E;text-align:center;padding:12px}
+.slot b{font-size:15px;letter-spacing:3px;color:#22B573}.slot span{font-size:24px;font-weight:700}.slot i{font-style:normal;font-size:17px;color:#7E8D9C}
+.slot.dark{background:#22344F;border-color:#53677E;color:#C7D3DE}.slot.dark i{color:#8FA0B3}
+.capture .slot{visibility:hidden}
+.cover-t{position:absolute;left:90px;top:290px;font-size:84px;font-weight:800;letter-spacing:-2px}
+.cover-s{position:absolute;left:94px;top:410px;font-size:32px;color:#C7D3DE}
+.cover-m{position:absolute;left:94px;top:480px;font-size:22px;color:#8FA0B3}
+.ov{position:absolute;left:90px;top:300px;width:820px;display:flex;align-items:center;gap:14px}
+.ovb{flex:1;height:220px;border-radius:18px;background:#F2F5F3;padding:26px 22px;display:flex;flex-direction:column;gap:6px}
+.ovb b{font-size:44px;font-weight:800;color:#4C5967}.ovb span{font-size:22px;font-weight:700}.ovb i{font-style:normal;font-size:18px;color:#4C5967;margin-top:auto}
+.ovb.on{background:#1B2A41;color:#fff}.ovb.on b{color:#22B573}.ovb.on i{color:#C7D3DE}
+.ova{font-size:34px;color:#22B573;font-weight:700}
+.ovdb{position:absolute;left:90px;top:550px;width:820px;height:70px;border-radius:14px;border:2px solid #C7D3DE;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#4C5967}
+.toc{position:absolute;left:1010px;top:250px;width:500px;display:flex;flex-direction:column;gap:26px}
+.toc div{display:grid;grid-template-columns:80px 1fr;row-gap:4px}
+.toc b{grid-row:span 2;font-size:44px;font-weight:800;color:#22B573}.toc span{font-size:30px;font-weight:800}.toc i{font-style:normal;font-size:19px;color:#4C5967}
+.card{position:absolute;border-radius:22px;background:#F2F5F3;padding:44px 40px;display:flex;flex-direction:column}
+.card.navy{background:#1B2A41;color:#fff;justify-content:center}
+.big{font-size:120px;font-weight:800;letter-spacing:-3px;line-height:1}.big small{font-size:48px;letter-spacing:0}
+.cl{font-size:24px;color:#4C5967;margin-top:26px;line-height:1.45}
+.card .pill{margin-top:auto;align-self:flex-start}
+.pill{display:inline-block;padding:12px 22px;border-radius:999px;background:#E3E9E6;font-size:20px;font-weight:700;color:#1B2A41}
+.pill.g{background:#22B573;color:#fff}
+.q{font-size:44px;font-weight:800;line-height:1.35}
+.roles{position:absolute;left:1000px;top:240px;width:510px;display:flex;flex-direction:column;gap:20px}
+.roles div{height:130px;border-radius:16px;background:#F2F5F3;padding:22px 26px;display:grid;grid-template-columns:1fr auto;align-content:center;row-gap:6px}
+.roles b{font-size:26px}.roles span{grid-column:1;font-size:18px;color:#4C5967}
+.roles em{grid-column:2;grid-row:1/span 2;align-self:center;font-style:normal;font-size:18px;color:#8794A1;border:2px dashed #A9B8C7;border-radius:10px;padding:8px 16px}
+.flow7{position:absolute;left:90px;top:650px;width:1420px;display:flex;align-items:center;justify-content:space-between}
+.flow7>div:not(.a){width:168px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.flow7 b{width:54px;height:54px;border-radius:50%;background:#1B2A41;color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px}
+.flow7 span{font-size:24px;font-weight:800}.flow7 i{font-style:normal;font-size:17px;color:#4C5967}
+.a{font-size:30px;color:#22B573;font-weight:700}
+.arr{position:absolute;font-size:44px;color:#22B573;font-weight:700}
+.tray{margin-bottom:30px}.tl{font-size:24px;font-weight:800;margin-bottom:12px}
+.tg{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.tg div{height:120px;border-radius:14px;background:#F2F5F3;border:2px solid #DFE6E2;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:700;color:#4C5967}
+.tray:first-child .tg div{border-color:#22B573}
+.chips{position:absolute;display:flex;gap:20px}.chips div{padding:16px 26px;border-radius:14px;background:#F2F5F3;font-size:22px;color:#4C5967}.chips b{color:#1B2A41;margin-right:10px}
+.steps{position:absolute;display:flex;flex-direction:column;gap:30px}
+.steps>div{display:flex;gap:22px;align-items:flex-start}.steps b{font-size:40px;font-weight:800;color:#22B573;width:64px}
+.steps span{display:block;font-size:28px;font-weight:800;margin-bottom:6px}.steps i{font-style:normal;font-size:19px;color:#4C5967}
+.hs{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:20px;border:4px solid #1B2A41;border-radius:40px}
+.hs div{height:130px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;aspect-ratio:1}
+.hs small{font-size:26px;margin-left:4px}.hs .p{background:#22B573;color:#fff}.hs .n{background:#E3E9E6;color:#1B2A41}
+.cap{text-align:center;font-size:18px;color:#4C5967;margin-top:14px}
+.row5{position:absolute;left:90px;top:240px;width:1420px;display:flex;align-items:center;justify-content:space-between}
+.row5>div:not(.a){width:250px;height:210px;border-radius:18px;background:#F2F5F3;padding:24px;display:flex;flex-direction:column;gap:6px}
+.row5 b{font-size:20px;color:#22B573}.row5 span{font-size:27px;font-weight:800}.row5 i{font-style:normal;font-size:18px;color:#4C5967;margin-top:auto;line-height:1.4}
+.lane{position:absolute;left:90px;width:920px;height:170px;display:flex;align-items:center;gap:14px}
+.ll{width:120px;font-size:30px;font-weight:800}.ll i{display:block;font-style:normal;font-size:16px;color:#4C5967;font-weight:400;margin-top:4px}.ll.g{color:#22B573}
+.nd{flex:1;height:120px;border-radius:16px;background:#F2F5F3;display:flex;align-items:center;justify-content:center;text-align:center;font-size:22px;font-weight:700;padding:10px}
+.nd.strong{background:#1B2A41;color:#fff}.nd.strong.g{background:#22B573}
+.la{font-size:28px;color:#4C5967;font-weight:700}
+.tline{position:absolute;left:1180px;top:240px;width:330px;display:flex;flex-direction:column;gap:0}
+.tline div{display:flex;gap:18px;padding:15px 0;border-bottom:1px solid #DFE6E2;font-size:21px}
+.tline b{width:58px;color:#22B573;font-variant-numeric:tabular-nums}
+.legend{position:absolute;right:90px;top:170px;display:flex;gap:10px}
+.st{display:inline-block;padding:7px 18px;border-radius:999px;font-size:19px;font-weight:700}
+.st.ok{background:#22B573;color:#fff}.st.adj{background:#F4C542;color:#1B2A41}.st.ng{background:#D9534F;color:#fff}.st.tbd{background:#E3E9E6;color:#4C5967}
+.tb{position:absolute;border-collapse:collapse}
+.tb th{text-align:left;font-size:19px;color:#4C5967;font-weight:700;padding:14px 18px;border-bottom:3px solid #1B2A41}
+.tb td{font-size:22px;padding:24px 18px;border-bottom:1px solid #DFE6E2;vertical-align:middle}
+.tb td.m{color:#4C5967;font-size:20px}
+.dif{position:absolute;left:90px;top:240px;width:1420px;display:flex;flex-direction:column;gap:26px}
+.dr{display:flex;align-items:center;gap:16px}
+.dt{width:170px;font-size:28px;font-weight:800}
+.dc{flex:1;height:150px;border-radius:16px;background:#F2F5F3;padding:20px 24px;font-size:23px;font-weight:700;line-height:1.35}
+.dc i{display:block;font-style:normal;font-size:16px;color:#4C5967;font-weight:700;letter-spacing:2px;margin-bottom:8px}
+.dc.g{background:#1B2A41;color:#fff}.dc.g i{color:#22B573}
+.trace{position:absolute;left:90px;top:240px;width:1420px;display:flex;align-items:center;gap:16px}
+.trace>div:not(.a){flex:1;height:110px;border-radius:16px;background:#F2F5F3;display:flex;flex-direction:column;justify-content:center;padding:0 26px}
+.trace b{font-size:26px}.trace i{font-style:normal;font-size:18px;color:#4C5967;margin-top:4px}
+.trace .dash{background:#fff!important;border:3px dashed #22B573}
+.plan{position:absolute;left:90px;top:810px;font-size:22px;font-weight:700;color:#22B573}
+.notes{display:none}
+</style></head>
+<body>
+<section class="slide dark" id="s1">
+<img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1NDgiIGhlaWdodD0iMTA0IiB2aWV3Qm94PSIwIDAgNTQ4IDEwNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIGRlc2MiPg0KICA8dGl0bGUgaWQ9InRpdGxlIj5DZWxsUGFja3Rvcnk8L3RpdGxlPg0KICA8ZGVzYyBpZD0iZGVzYyI+QSBjaGFtZmVyZWQgZm91ci1jZWxsIGJhdHRlcnkgaG91c2luZyB3aXRoIGFsdGVybmF0aW5nIHRlcm1pbmFscywgZm9sbG93ZWQgYnkgdGhlIENlbGxQYWNrdG9yeSB3b3JkbWFyayB3aXRoIGEgcGFpciBvZiBiYXR0ZXJ5LXNoYXBlZCBsZXR0ZXJzLjwvZGVzYz4NCiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNS41IDUuOTQpIHNjYWxlKC43OCkiPjxwYXRoIGQ9Ik0yOCA4SDc2TDk2IDI4Vjc2TDc2IDk2SDI4TDggNzZWMjhaIiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPg0KICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjY4IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iNjgiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICA8Y2lyY2xlIGN4PSI2OCIgY3k9IjY4IiByPSIxMiIgZmlsbD0iIzIyQjU3MyIvPg0KICAgIDxwYXRoIGQ9Ik0zMS41IDM2SDQwLjVNMzYgMzEuNVY0MC41TTYzLjUgMzZINzIuNU0zMS41IDY4SDQwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPg0KICAgIDxwYXRoIGQ9Ik02My41IDY4SDcyLjVNNjggNjMuNVY3Mi41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxQjJBNDEiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L2c+DQogICAgPGcgZmlsbD0iI0ZGRkZGRiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTQgLTYpIj4NCiAgICAgIDxwYXRoIGQ9Ik0zMC40NywyNy41NEMzNS41NSwyNy41NCwzOS43NiwyOC4yNiw0My4xLDI5LjdMNDMuMSwzOC4zNEMzOS41NiwzNi4yNCAzNS42NiwzNS4xOSAzMS4zOCwzNS4xOSAyNS43LDM1LjE5IDIxLjA5LDM3LjAxIDE3LjU2LDQwLjY1IDE0LjAzLDQ0LjI5IDEyLjI3LDQ5LjE1IDEyLjI3LDU1LjIzIDEyLjI3LDYxLjAxIDEzLjkyLDY1LjYyIDE3LjIxLDY5LjA1IDIwLjUxLDcyLjQ4IDI0Ljg0LDc0LjIgMzAuMjEsNzQuMiAzNS4xNyw3NC4yIDM5LjQ3LDczLjAyIDQzLjEsNzAuNjhMNDMuMSw3OC43NEMzOS4xNSw4MC43OSAzNC4yMyw4MS44MSAyOC4zNCw4MS44MSAyMC43Myw4MS44MSAxNC42Miw3OS40MSAxMC4wMyw3NC42IDUuNDQsNjkuNzkgMy4xNSw2My40OCAzLjE1LDU1LjY2IDMuMTUsNDcuMjcgNS43Myw0MC40OCAxMC44OSwzNS4zIDE2LjA2LDMwLjEzIDIyLjU4LDI3LjU0IDMwLjQ3LDI3LjU0eiBNNjcuNjQsNDguODJDNjUuMiw0OC44MiA2My4xMyw0OS43MSA2MS40Myw1MS40OSA1OS43NCw1My4yNyA1OC42OSw1NS42IDU4LjMsNTguNDhMNzUuNjYsNTguNDhDNzUuNjQsNTUuNDMgNzQuOTIsNTMuMDYgNzMuNSw1MS4zNiA3Mi4wOCw0OS42NyA3MC4xMyw0OC44MiA2Ny42NCw0OC44MnogTTY3Ljc1LDQyLjU1QzcyLjg4LDQyLjU1IDc2Ljg0LDQ0LjIgNzkuNjUsNDcuNSA4Mi40Niw1MC43OSA4My44Niw1NS4zNyA4My44Niw2MS4yM0w4My44Niw2NC40OSA1OC4zLDY0LjQ5QzU4LjQsNjcuOTYgNTkuNDcsNzAuNjMgNjEuNTEsNzIuNTEgNjMuNTUsNzQuMzkgNjYuMzUsNzUuMzMgNjkuOTEsNzUuMzMgNzMuOTEsNzUuMzMgNzcuNTksNzQuMTMgODAuOTMsNzEuNzRMODAuOTMsNzguNTlDNzcuNTIsODAuNzQgNzMsODEuODEgNjcuMzgsODEuODEgNjEuODcsODEuODEgNTcuNTQsODAuMTEgNTQuNCw3Ni43IDUxLjI2LDczLjMgNDkuNyw2OC41MSA0OS43LDYyLjMzIDQ5LjcsNTYuNDkgNTEuNDIsNTEuNzQgNTQuODgsNDguMDcgNTguMzMsNDQuMzkgNjIuNjIsNDIuNTUgNjcuNzUsNDIuNTV6Ii8+DQogICAgICA8cmVjdCB4PSI5MSIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiLz4NCiAgICAgIDxyZWN0IHg9Ijk3IiB5PSIyMyIgd2lkdGg9IjEwIiBoZWlnaHQ9IjciIHJ4PSIxLjUiLz4NCiAgICAgIDxyZWN0IHg9IjEyMiIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiIGZpbGw9IiMyMkI1NzMiLz4NCiAgICAgIDxyZWN0IHg9IjEyOCIgeT0iMjMiIHdpZHRoPSIxMCIgaGVpZ2h0PSI3IiByeD0iMS41IiBmaWxsPSIjMjJCNTczIi8+DQogICAgICA8cGF0aCBkPSJNMTI3IDU1TDEzMiA2MkwxNDAgNDYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4NCiAgICAgIDxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE0NyAwKSIgZD0iTTE1LjE2LDM1LjZMMTUuMTYsNTQuNzkgMjAuOCw1NC43OUMyNC41NCw1NC43OSAyNy4zOCw1My45MiAyOS4zMyw1Mi4xOSAzMS4yOSw1MC40NSAzMi4yNiw0OC4wMSAzMi4yNiw0NC44NiAzMi4yNiwzOC42OCAyOC42NywzNS42IDIxLjUsMzUuNkwxNS4xNiwzNS42eiBNNi40OCwyOC40MkwyMi40MSwyOC40MkMyOC40NCwyOC40MiAzMy4xMiwyOS44MiAzNi40NCwzMi42MyAzOS43NiwzNS40NCA0MS40MiwzOS4zOSA0MS40Miw0NC41IDQxLjQyLDQ5LjYgMzkuNjksNTMuNzcgMzYuMjIsNTcuMDIgMzIuNzUsNjAuMjcgMjguMDYsNjEuODkgMjIuMTYsNjEuODlMMTUuMTYsNjEuODkgMTUuMTYsODAuOTMgNi40OCw4MC45MyA2LjQ4LDI4LjQyeiBNNjcuNzgsNjIuNTFMNTkuOTEsNjMuNjFDNTcuNDcsNjMuOTMgNTUuNjMsNjQuNTIgNTQuNCw2NS4zOSA1My4xNyw2Ni4yNSA1Mi41NSw2Ny43NyA1Mi41NSw2OS45NSA1Mi41NSw3MS41MyA1My4xMiw3Mi44MyA1NC4yNSw3My44NSA1NS4zOSw3NC44NiA1Ni45MSw3NS4zNyA1OC44MSw3NS4zNyA2MS40LDc1LjM3IDYzLjU0LDc0LjQ2IDY1LjI0LDcyLjY0IDY2Ljk0LDcwLjgyIDY3Ljc4LDY4LjUzIDY3Ljc4LDY1Ljc3TDY3Ljc4LDYyLjUxeiBNNjEuNzgsNDIuNTVDNzEuMjUsNDIuNTUsNzUuOTksNDcuMjIsNzUuOTksNTYuNTRMNzUuOTksODAuOTMgNjcuNzUsODAuOTMgNjcuNzUsNzUuMDcgNjcuNiw3NS4wN0M2NS4wMSw3OS41NyA2MS4yMiw4MS44MSA1Ni4yMSw4MS44MSA1Mi41Myw4MS44MSA0OS42NCw4MC44MSA0Ny41NSw3OC44MSA0NS40Niw3Ni44MSA0NC40Miw3NC4xNiA0NC40Miw3MC44NiA0NC40Miw2My43OCA0OC41LDU5LjY2IDU2LjY1LDU4LjQ4TDY3Ljc4LDU2LjkxQzY3Ljc4LDUxLjU2IDY1LjI1LDQ4Ljg5IDYwLjE3LDQ4Ljg5IDU1LjcsNDguODkgNTEuNjcsNTAuNDMgNDguMDgsNTMuNUw0OC4wOCw0Ni4wN0M1Mi4wNCw0My43Myw1Ni42LDQyLjU1LDYxLjc4LDQyLjU1eiBNMTA0LjE4LDQyLjU1QzEwNy42LDQyLjU1LDExMC42Miw0My4xNSwxMTMuMjMsNDQuMzVMMTEzLjIzLDUyLjI2QzExMC42Miw1MC4zMSAxMDcuODMsNDkuMzMgMTA0Ljg4LDQ5LjMzIDEwMS4yOSw0OS4zMyA5OC4zNSw1MC41NCA5Ni4wNSw1Mi45NyA5My43Niw1NS40IDkyLjYxLDU4LjU4IDkyLjYxLDYyLjUxIDkyLjYxLDY2LjM5IDkzLjY5LDY5LjQ2IDk1Ljg1LDcxLjcgOTguMDEsNzMuOTUgMTAwLjkxLDc1LjA3IDEwNC41NSw3NS4wNyAxMDcuNiw3NS4wNyAxMTAuNDgsNzMuOTkgMTEzLjE5LDcxLjgxTDExMy4xOSw3OS4yMUMxMTAuMTksODAuOTUgMTA2LjY0LDgxLjgxIDEwMi41NCw4MS44MSA5Ni45Nyw4MS44MSA5Mi40OCw4MC4wNyA4OS4wNiw3Ni41OSA4NS42NCw3My4xMSA4My45Myw2OC42IDgzLjkzLDYzLjA2IDgzLjkzLDU2Ljg5IDg1Ljc3LDUxLjkyIDg5LjQ0LDQ4LjE4IDkzLjEyLDQ0LjQzIDk4LjAzLDQyLjU1IDEwNC4xOCw0Mi41NXogTTEyMS42MiwyNS40MkwxMzAuMTUsMjUuNDIgMTMwLjE1LDYwLjYxIDEzMC4zLDYwLjYxIDE0NC4wNyw0My40MyAxNTQuMjgsNDMuNDMgMTM4Ljc5LDYxLjUyIDE1NS42NCw4MC45MyAxNDQuODcsODAuOTMgMTMwLjMsNjIuOTIgMTMwLjE1LDYyLjkyIDEzMC4xNSw4MC45MyAxMjEuNjIsODAuOTMgMTIxLjYyLDI1LjQyeiBNMTcxLjI3LDMyLjM0TDE3MS4yNyw0My40MyAxODAuMjUsNDMuNDMgMTgwLjI1LDUwLjEgMTcxLjI3LDUwLjEgMTcxLjI3LDY4Ljg1QzE3MS4yNyw3MS4wNyAxNzEuNjgsNzIuNjYgMTcyLjQ4LDczLjYxIDE3My4yOSw3NC41NiAxNzQuNjMsNzUuMDQgMTc2LjUxLDc1LjA0IDE3Ny45NSw3NS4wNCAxNzkuMiw3NC42MiAxODAuMjUsNzMuNzlMMTgwLjI1LDgwLjUzQzE3OC41OSw4MS4zNiAxNzYuNCw4MS43OCAxNzMuNjksODEuNzggMTY2LjQxLDgxLjc4IDE2Mi43OCw3OC4yOCAxNjIuNzgsNzEuM0wxNjIuNzgsNTAuMSAxNTYuNTEsNTAuMSAxNTYuNTEsNDMuNDMgMTYyLjc4LDQzLjQzIDE2Mi43OCwzNC43NSAxNzEuMjcsMzIuMzR6IE0yMDQuMTYsNDkuMzNDMjAwLjg0LDQ5LjMzIDE5OC4yMSw1MC40OSAxOTYuMjksNTIuODEgMTk0LjM2LDU1LjEzIDE5My4zOSw1OC4zMyAxOTMuMzksNjIuNCAxOTMuMzksNjYuMzMgMTk0LjM3LDY5LjQzIDE5Ni4zMiw3MS42OSAxOTguMjcsNzMuOTQgMjAwLjg5LDc1LjA3IDIwNC4xNiw3NS4wNyAyMDcuNSw3NS4wNyAyMTAuMDcsNzMuOTYgMjExLjg3LDcxLjc0IDIxMy42Niw2OS41MiAyMTQuNTYsNjYuMzYgMjE0LjU2LDYyLjI2IDIxNC41Niw1OC4xMyAyMTMuNjYsNTQuOTQgMjExLjg3LDUyLjcgMjEwLjA3LDUwLjQ1IDIwNy41LDQ5LjMzIDIwNC4xNiw0OS4zM3ogTTIwNC42Nyw0Mi41NUMyMTAuNTMsNDIuNTUgMjE1LjEsNDQuMjggMjE4LjM3LDQ3LjcyIDIyMS42NCw1MS4xNiAyMjMuMjcsNTUuOTMgMjIzLjI3LDYyLjA0IDIyMy4yNyw2OC4wMiAyMjEuNTEsNzIuODEgMjE3Ljk4LDc2LjQxIDIxNC40Niw4MC4wMSAyMDkuNzEsODEuODEgMjAzLjc2LDgxLjgxIDE5Ny45Nyw4MS44MSAxOTMuMzUsODAuMDYgMTg5Ljg5LDc2LjU2IDE4Ni40NCw3My4wNSAxODQuNzEsNjguNDEgMTg0LjcxLDYyLjYyIDE4NC43MSw1Ni4zMiAxODYuNTEsNTEuNCAxOTAuMTEsNDcuODYgMTkzLjcyLDQ0LjMyIDE5OC41Nyw0Mi41NSAyMDQuNjcsNDIuNTV6IE0yNTAuMTUsNDIuNzdDMjUxLjY5LDQyLjc3LDI1Mi44Niw0My4wMSwyNTMuNjcsNDMuNDdMMjUzLjY3LDUxLjUzQzI1Mi42NCw1MC43MiAyNTEuMTcsNTAuMzIgMjQ5LjI0LDUwLjMyIDI0Ni43Miw1MC4zMiAyNDQuNjIsNTEuNDUgMjQyLjk0LDUzLjcyIDI0MS4yNSw1NS45OSAyNDAuNDEsNTkuMDggMjQwLjQxLDYyLjk5TDI0MC40MSw4MC45MyAyMzEuOTIsODAuOTMgMjMxLjkyLDQzLjQzIDI0MC40MSw0My40MyAyNDAuNDEsNTEuMTYgMjQwLjU2LDUxLjE2QzI0MS4zOSw0OC41MiAyNDIuNjYsNDYuNDcgMjQ0LjM5LDQ0Ljk5IDI0Ni4xMSw0My41MSAyNDguMDMsNDIuNzcgMjUwLjE1LDQyLjc3eiBNMjU3LjM3LDQzLjQzTDI2Ni43OCw0My40MyAyNzUuNzIsNzAuNjhDMjc1LjgxLDcxLjAyLDI3Ni4wMyw3MS45MiwyNzYuMzgsNzMuMzlMMjc2LjU2LDczLjM5QzI3Ni42OCw3Mi44MywyNzYuOSw3MS45NSwyNzcuMjIsNzAuNzVMMjg2LjU5LDQzLjQzIDI5NS4xNiw0My40MyAyNzguMjQsODYuOTRDMjc0LjczLDk0LjcgMjY5LjgsOTguNTggMjYzLjQ1LDk4LjU4IDI2MS42Nyw5OC41OCAyNjAuMTgsOTguNDMgMjU4Ljk4LDk4LjExTDI1OC45OCw5MS4wNEMyNjAuMzIsOTEuNDggMjYxLjU0LDkxLjcgMjYyLjY0LDkxLjcgMjY1LjgyLDkxLjcgMjY4LjE5LDkwLjE0IDI2OS43NSw4Ny4wMUwyNzIuMjcsODAuODYgMjU3LjM3LDQzLjQzeiIvPg0KICAgIDwvZz4NCjwvc3ZnPg0K" style="left:90px;top:80px;width:420px">
+<div class="cover-t">실물 팩 조립 라인</div>
+<div class="cover-s">셀 선별 이력에서 팩 검사 기록까지</div>
+<div class="cover-m">인텔 과정 B 프로젝트 · 2C</div>
+<div class="slot dark" data-slot="팀원 카드" style="left:90px;top:650px;width:720px;height:150px"><b>이미지 자리</b><span>팀원 카드</span><i>이름 · 담당 · 팀장 표시</i></div>
+<div class="slot dark" data-slot="완성 팩 실물 사진" style="left:900px;top:120px;width:610px;height:680px"><b>이미지 자리</b><span>완성 팩 실물 사진</span><i>4S 하우징, 뚜껑 덮은 상태</i></div><div class="pg">1</div><aside class="notes">0:00–0:25 (25초)
+팩 실물을 들고 시작합니다. 이 팩의 어느 슬롯에 어떤 셀이 들어갔고, 어떤 검사를 거쳤는지 팩 하나로 보여드리겠습니다.
+시연에서 쓸 팩 ID는 영상과 시험 DB에서 같은 값으로 통일합니다.
+출처: CellPacktory CI = pack-production/docs/brand</aside></section>
+<section class="slide " id="s2">
+<h1 style="top:80px">목차</h1>
+<div class="sub" style="top:156px">2A에서 넘어온 셀이 2C에서 팩이 되고, 2B로 넘어갑니다</div>
+<div class="ov">
+  <div class="ovb"><b>2A</b><span>Cellect</span><i>셀 검사 · 선별 · 키트</i></div>
+  <div class="ova">→</div>
+  <div class="ovb on"><b>2C</b><span>CellPacktory</span><i>실물 팩 조립 · 검사</i></div>
+  <div class="ova">→</div>
+  <div class="ovb"><b>2B</b><span>후공정</span><i>디지털 트윈</i></div>
+</div>
+<div class="ovdb">공용 DB · 셀 이력과 팩 이력</div>
+<div class="toc">
+  <div><b>01</b><span>개요</span><i>Why · Team</i></div>
+  <div><b>02</b><span>실물 공정</span><i>공정 · 키트 연결 · R1 · 검사·분류</i></div>
+  <div><b>03</b><span>운전과 이력</span><i>아키텍처 · 시연</i></div>
+  <div><b>04</b><span>검증과 다음</span><i>검증 결과 · 어려웠던 점 · NEXT</i></div>
+</div>
+<img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1NDgiIGhlaWdodD0iMTA0IiB2aWV3Qm94PSIwIDAgNTQ4IDEwNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIGRlc2MiPg0KICA8dGl0bGUgaWQ9InRpdGxlIj5DZWxsUGFja3Rvcnk8L3RpdGxlPg0KICA8ZGVzYyBpZD0iZGVzYyI+QSBjaGFtZmVyZWQgZm91ci1jZWxsIGJhdHRlcnkgaG91c2luZyB3aXRoIGFsdGVybmF0aW5nIHRlcm1pbmFscywgZm9sbG93ZWQgYnkgdGhlIENlbGxQYWNrdG9yeSB3b3JkbWFyayB3aXRoIGEgcGFpciBvZiBiYXR0ZXJ5LXNoYXBlZCBsZXR0ZXJzLjwvZGVzYz4NCiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNS41IDUuOTQpIHNjYWxlKC43OCkiPjxwYXRoIGQ9Ik0yOCA4SDc2TDk2IDI4Vjc2TDc2IDk2SDI4TDggNzZWMjhaIiBmaWxsPSJub25lIiBzdHJva2U9IiMxQjJBNDEiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPg0KICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFCMkE0MSIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjY4IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFCMkE0MSIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iNjgiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFCMkE0MSIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICA8Y2lyY2xlIGN4PSI2OCIgY3k9IjY4IiByPSIxMiIgZmlsbD0iIzIyQjU3MyIvPg0KICAgIDxwYXRoIGQ9Ik0zMS41IDM2SDQwLjVNMzYgMzEuNVY0MC41TTYzLjUgMzZINzIuNU0zMS41IDY4SDQwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFCMkE0MSIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPg0KICAgIDxwYXRoIGQ9Ik02My41IDY4SDcyLjVNNjggNjMuNVY3Mi41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxQjJBNDEiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L2c+DQogICAgPGcgZmlsbD0iIzFCMkE0MSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTQgLTYpIj4NCiAgICAgIDxwYXRoIGQ9Ik0zMC40NywyNy41NEMzNS41NSwyNy41NCwzOS43NiwyOC4yNiw0My4xLDI5LjdMNDMuMSwzOC4zNEMzOS41NiwzNi4yNCAzNS42NiwzNS4xOSAzMS4zOCwzNS4xOSAyNS43LDM1LjE5IDIxLjA5LDM3LjAxIDE3LjU2LDQwLjY1IDE0LjAzLDQ0LjI5IDEyLjI3LDQ5LjE1IDEyLjI3LDU1LjIzIDEyLjI3LDYxLjAxIDEzLjkyLDY1LjYyIDE3LjIxLDY5LjA1IDIwLjUxLDcyLjQ4IDI0Ljg0LDc0LjIgMzAuMjEsNzQuMiAzNS4xNyw3NC4yIDM5LjQ3LDczLjAyIDQzLjEsNzAuNjhMNDMuMSw3OC43NEMzOS4xNSw4MC43OSAzNC4yMyw4MS44MSAyOC4zNCw4MS44MSAyMC43Myw4MS44MSAxNC42Miw3OS40MSAxMC4wMyw3NC42IDUuNDQsNjkuNzkgMy4xNSw2My40OCAzLjE1LDU1LjY2IDMuMTUsNDcuMjcgNS43Myw0MC40OCAxMC44OSwzNS4zIDE2LjA2LDMwLjEzIDIyLjU4LDI3LjU0IDMwLjQ3LDI3LjU0eiBNNjcuNjQsNDguODJDNjUuMiw0OC44MiA2My4xMyw0OS43MSA2MS40Myw1MS40OSA1OS43NCw1My4yNyA1OC42OSw1NS42IDU4LjMsNTguNDhMNzUuNjYsNTguNDhDNzUuNjQsNTUuNDMgNzQuOTIsNTMuMDYgNzMuNSw1MS4zNiA3Mi4wOCw0OS42NyA3MC4xMyw0OC44MiA2Ny42NCw0OC44MnogTTY3Ljc1LDQyLjU1QzcyLjg4LDQyLjU1IDc2Ljg0LDQ0LjIgNzkuNjUsNDcuNSA4Mi40Niw1MC43OSA4My44Niw1NS4zNyA4My44Niw2MS4yM0w4My44Niw2NC40OSA1OC4zLDY0LjQ5QzU4LjQsNjcuOTYgNTkuNDcsNzAuNjMgNjEuNTEsNzIuNTEgNjMuNTUsNzQuMzkgNjYuMzUsNzUuMzMgNjkuOTEsNzUuMzMgNzMuOTEsNzUuMzMgNzcuNTksNzQuMTMgODAuOTMsNzEuNzRMODAuOTMsNzguNTlDNzcuNTIsODAuNzQgNzMsODEuODEgNjcuMzgsODEuODEgNjEuODcsODEuODEgNTcuNTQsODAuMTEgNTQuNCw3Ni43IDUxLjI2LDczLjMgNDkuNyw2OC41MSA0OS43LDYyLjMzIDQ5LjcsNTYuNDkgNTEuNDIsNTEuNzQgNTQuODgsNDguMDcgNTguMzMsNDQuMzkgNjIuNjIsNDIuNTUgNjcuNzUsNDIuNTV6Ii8+DQogICAgICA8cmVjdCB4PSI5MSIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiLz4NCiAgICAgIDxyZWN0IHg9Ijk3IiB5PSIyMyIgd2lkdGg9IjEwIiBoZWlnaHQ9IjciIHJ4PSIxLjUiLz4NCiAgICAgIDxyZWN0IHg9IjEyMiIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiIGZpbGw9IiMyMkI1NzMiLz4NCiAgICAgIDxyZWN0IHg9IjEyOCIgeT0iMjMiIHdpZHRoPSIxMCIgaGVpZ2h0PSI3IiByeD0iMS41IiBmaWxsPSIjMjJCNTczIi8+DQogICAgICA8cGF0aCBkPSJNMTI3IDU1TDEzMiA2MkwxNDAgNDYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4NCiAgICAgIDxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE0NyAwKSIgZD0iTTE1LjE2LDM1LjZMMTUuMTYsNTQuNzkgMjAuOCw1NC43OUMyNC41NCw1NC43OSAyNy4zOCw1My45MiAyOS4zMyw1Mi4xOSAzMS4yOSw1MC40NSAzMi4yNiw0OC4wMSAzMi4yNiw0NC44NiAzMi4yNiwzOC42OCAyOC42NywzNS42IDIxLjUsMzUuNkwxNS4xNiwzNS42eiBNNi40OCwyOC40MkwyMi40MSwyOC40MkMyOC40NCwyOC40MiAzMy4xMiwyOS44MiAzNi40NCwzMi42MyAzOS43NiwzNS40NCA0MS40MiwzOS4zOSA0MS40Miw0NC41IDQxLjQyLDQ5LjYgMzkuNjksNTMuNzcgMzYuMjIsNTcuMDIgMzIuNzUsNjAuMjcgMjguMDYsNjEuODkgMjIuMTYsNjEuODlMMTUuMTYsNjEuODkgMTUuMTYsODAuOTMgNi40OCw4MC45MyA2LjQ4LDI4LjQyeiBNNjcuNzgsNjIuNTFMNTkuOTEsNjMuNjFDNTcuNDcsNjMuOTMgNTUuNjMsNjQuNTIgNTQuNCw2NS4zOSA1My4xNyw2Ni4yNSA1Mi41NSw2Ny43NyA1Mi41NSw2OS45NSA1Mi41NSw3MS41MyA1My4xMiw3Mi44MyA1NC4yNSw3My44NSA1NS4zOSw3NC44NiA1Ni45MSw3NS4zNyA1OC44MSw3NS4zNyA2MS40LDc1LjM3IDYzLjU0LDc0LjQ2IDY1LjI0LDcyLjY0IDY2Ljk0LDcwLjgyIDY3Ljc4LDY4LjUzIDY3Ljc4LDY1Ljc3TDY3Ljc4LDYyLjUxeiBNNjEuNzgsNDIuNTVDNzEuMjUsNDIuNTUsNzUuOTksNDcuMjIsNzUuOTksNTYuNTRMNzUuOTksODAuOTMgNjcuNzUsODAuOTMgNjcuNzUsNzUuMDcgNjcuNiw3NS4wN0M2NS4wMSw3OS41NyA2MS4yMiw4MS44MSA1Ni4yMSw4MS44MSA1Mi41Myw4MS44MSA0OS42NCw4MC44MSA0Ny41NSw3OC44MSA0NS40Niw3Ni44MSA0NC40Miw3NC4xNiA0NC40Miw3MC44NiA0NC40Miw2My43OCA0OC41LDU5LjY2IDU2LjY1LDU4LjQ4TDY3Ljc4LDU2LjkxQzY3Ljc4LDUxLjU2IDY1LjI1LDQ4Ljg5IDYwLjE3LDQ4Ljg5IDU1LjcsNDguODkgNTEuNjcsNTAuNDMgNDguMDgsNTMuNUw0OC4wOCw0Ni4wN0M1Mi4wNCw0My43Myw1Ni42LDQyLjU1LDYxLjc4LDQyLjU1eiBNMTA0LjE4LDQyLjU1QzEwNy42LDQyLjU1LDExMC42Miw0My4xNSwxMTMuMjMsNDQuMzVMMTEzLjIzLDUyLjI2QzExMC42Miw1MC4zMSAxMDcuODMsNDkuMzMgMTA0Ljg4LDQ5LjMzIDEwMS4yOSw0OS4zMyA5OC4zNSw1MC41NCA5Ni4wNSw1Mi45NyA5My43Niw1NS40IDkyLjYxLDU4LjU4IDkyLjYxLDYyLjUxIDkyLjYxLDY2LjM5IDkzLjY5LDY5LjQ2IDk1Ljg1LDcxLjcgOTguMDEsNzMuOTUgMTAwLjkxLDc1LjA3IDEwNC41NSw3NS4wNyAxMDcuNiw3NS4wNyAxMTAuNDgsNzMuOTkgMTEzLjE5LDcxLjgxTDExMy4xOSw3OS4yMUMxMTAuMTksODAuOTUgMTA2LjY0LDgxLjgxIDEwMi41NCw4MS44MSA5Ni45Nyw4MS44MSA5Mi40OCw4MC4wNyA4OS4wNiw3Ni41OSA4NS42NCw3My4xMSA4My45Myw2OC42IDgzLjkzLDYzLjA2IDgzLjkzLDU2Ljg5IDg1Ljc3LDUxLjkyIDg5LjQ0LDQ4LjE4IDkzLjEyLDQ0LjQzIDk4LjAzLDQyLjU1IDEwNC4xOCw0Mi41NXogTTEyMS42MiwyNS40MkwxMzAuMTUsMjUuNDIgMTMwLjE1LDYwLjYxIDEzMC4zLDYwLjYxIDE0NC4wNyw0My40MyAxNTQuMjgsNDMuNDMgMTM4Ljc5LDYxLjUyIDE1NS42NCw4MC45MyAxNDQuODcsODAuOTMgMTMwLjMsNjIuOTIgMTMwLjE1LDYyLjkyIDEzMC4xNSw4MC45MyAxMjEuNjIsODAuOTMgMTIxLjYyLDI1LjQyeiBNMTcxLjI3LDMyLjM0TDE3MS4yNyw0My40MyAxODAuMjUsNDMuNDMgMTgwLjI1LDUwLjEgMTcxLjI3LDUwLjEgMTcxLjI3LDY4Ljg1QzE3MS4yNyw3MS4wNyAxNzEuNjgsNzIuNjYgMTcyLjQ4LDczLjYxIDE3My4yOSw3NC41NiAxNzQuNjMsNzUuMDQgMTc2LjUxLDc1LjA0IDE3Ny45NSw3NS4wNCAxNzkuMiw3NC42MiAxODAuMjUsNzMuNzlMMTgwLjI1LDgwLjUzQzE3OC41OSw4MS4zNiAxNzYuNCw4MS43OCAxNzMuNjksODEuNzggMTY2LjQxLDgxLjc4IDE2Mi43OCw3OC4yOCAxNjIuNzgsNzEuM0wxNjIuNzgsNTAuMSAxNTYuNTEsNTAuMSAxNTYuNTEsNDMuNDMgMTYyLjc4LDQzLjQzIDE2Mi43OCwzNC43NSAxNzEuMjcsMzIuMzR6IE0yMDQuMTYsNDkuMzNDMjAwLjg0LDQ5LjMzIDE5OC4yMSw1MC40OSAxOTYuMjksNTIuODEgMTk0LjM2LDU1LjEzIDE5My4zOSw1OC4zMyAxOTMuMzksNjIuNCAxOTMuMzksNjYuMzMgMTk0LjM3LDY5LjQzIDE5Ni4zMiw3MS42OSAxOTguMjcsNzMuOTQgMjAwLjg5LDc1LjA3IDIwNC4xNiw3NS4wNyAyMDcuNSw3NS4wNyAyMTAuMDcsNzMuOTYgMjExLjg3LDcxLjc0IDIxMy42Niw2OS41MiAyMTQuNTYsNjYuMzYgMjE0LjU2LDYyLjI2IDIxNC41Niw1OC4xMyAyMTMuNjYsNTQuOTQgMjExLjg3LDUyLjcgMjEwLjA3LDUwLjQ1IDIwNy41LDQ5LjMzIDIwNC4xNiw0OS4zM3ogTTIwNC42Nyw0Mi41NUMyMTAuNTMsNDIuNTUgMjE1LjEsNDQuMjggMjE4LjM3LDQ3LjcyIDIyMS42NCw1MS4xNiAyMjMuMjcsNTUuOTMgMjIzLjI3LDYyLjA0IDIyMy4yNyw2OC4wMiAyMjEuNTEsNzIuODEgMjE3Ljk4LDc2LjQxIDIxNC40Niw4MC4wMSAyMDkuNzEsODEuODEgMjAzLjc2LDgxLjgxIDE5Ny45Nyw4MS44MSAxOTMuMzUsODAuMDYgMTg5Ljg5LDc2LjU2IDE4Ni40NCw3My4wNSAxODQuNzEsNjguNDEgMTg0LjcxLDYyLjYyIDE4NC43MSw1Ni4zMiAxODYuNTEsNTEuNCAxOTAuMTEsNDcuODYgMTkzLjcyLDQ0LjMyIDE5OC41Nyw0Mi41NSAyMDQuNjcsNDIuNTV6IE0yNTAuMTUsNDIuNzdDMjUxLjY5LDQyLjc3LDI1Mi44Niw0My4wMSwyNTMuNjcsNDMuNDdMMjUzLjY3LDUxLjUzQzI1Mi42NCw1MC43MiAyNTEuMTcsNTAuMzIgMjQ5LjI0LDUwLjMyIDI0Ni43Miw1MC4zMiAyNDQuNjIsNTEuNDUgMjQyLjk0LDUzLjcyIDI0MS4yNSw1NS45OSAyNDAuNDEsNTkuMDggMjQwLjQxLDYyLjk5TDI0MC40MSw4MC45MyAyMzEuOTIsODAuOTMgMjMxLjkyLDQzLjQzIDI0MC40MSw0My40MyAyNDAuNDEsNTEuMTYgMjQwLjU2LDUxLjE2QzI0MS4zOSw0OC41MiAyNDIuNjYsNDYuNDcgMjQ0LjM5LDQ0Ljk5IDI0Ni4xMSw0My41MSAyNDguMDMsNDIuNzcgMjUwLjE1LDQyLjc3eiBNMjU3LjM3LDQzLjQzTDI2Ni43OCw0My40MyAyNzUuNzIsNzAuNjhDMjc1LjgxLDcxLjAyLDI3Ni4wMyw3MS45MiwyNzYuMzgsNzMuMzlMMjc2LjU2LDczLjM5QzI3Ni42OCw3Mi44MywyNzYuOSw3MS45NSwyNzcuMjIsNzAuNzVMMjg2LjU5LDQzLjQzIDI5NS4xNiw0My40MyAyNzguMjQsODYuOTRDMjc0LjczLDk0LjcgMjY5LjgsOTguNTggMjYzLjQ1LDk4LjU4IDI2MS42Nyw5OC41OCAyNjAuMTgsOTguNDMgMjU4Ljk4LDk4LjExTDI1OC45OCw5MS4wNEMyNjAuMzIsOTEuNDggMjYxLjU0LDkxLjcgMjYyLjY0LDkxLjcgMjY1LjgyLDkxLjcgMjY4LjE5LDkwLjE0IDI2OS43NSw4Ny4wMUwyNzIuMjcsODAuODYgMjU3LjM3LDQzLjQzeiIvPg0KICAgIDwvZz4NCjwvc3ZnPg0K" style="left:90px;top:790px;width:240px"><div class="pg">2</div><aside class="notes">0:25–0:45 (20초)
+왼쪽이 전체 흐름입니다. 2A에서 선별한 셀이 키트로 넘어오고, 저희 2C가 실물 팩으로 조립·검사한 뒤 2B 후공정으로 넘깁니다. 셀과 팩 이력은 공용 DB 하나에 쌓입니다.
+오른쪽 순서로 진행합니다.</aside></section>
+<section class="slide " id="s3"><div class="kicker">01 개요</div><h1>Why</h1><div class="sub">품질 문제가 생기면 팩 하나에서 셀과 검사 기록을 찾아야 합니다</div>
+<div class="card" style="left:90px;top:250px;width:440px;height:480px">
+  <div class="big">1.2<small> TWh</small></div>
+  <div class="cl">2025년 세계 전기차<br>배터리 탑재량</div>
+  <div class="pill g">전년 대비 약 30% ↑</div>
+</div>
+<div class="card" style="left:580px;top:250px;width:440px;height:480px">
+  <div class="big" style="font-size:76px;line-height:1.1">배터리<br>여권</div>
+  <div class="cl">EU 배터리 규정<br>(EU) 2023/1542 제77조</div>
+  <div class="pill">배터리마다 전자 이력 기록</div>
+</div>
+<div class="card navy" style="left:1070px;top:250px;width:440px;height:480px">
+  <div class="q">이 팩에<br>어떤 셀이<br>들어갔고,<br>어떤 검사를<br>거쳤나?</div>
+</div>
+<div class="src">자료: IEA, Global EV Outlook 2026 · EU 배터리 규정 (EU) 2023/1542 제77조</div><div class="pg">3</div><aside class="notes">0:45–1:55 (70초)
+IEA 수치는 2025년 세계 전기차에 탑재된 배터리 용량의 합입니다. 전기차가 배터리의 대규모 적용처라는 점만 설명합니다.
+EU 배터리 여권은 적용 대상 배터리에 이력 기록을 요구하는 사례입니다.
+저희 실습 범위는 팩 ID로 셀과 검사 기록을 조회하는 것입니다. 현장에서 이상이 나오면 이 팩의 어느 공정, 어느 셀을 먼저 확인할 수 있는지가 핵심입니다.
+출처: https://www.iea.org/reports/global-ev-outlook-2026/electric-vehicle-batteries
+https://eur-lex.europa.eu/eli/reg/2023/1542/oj</aside></section>
+<section class="slide " id="s4"><div class="kicker">01 개요</div><h1>Team</h1><div class="sub">2C는 실물 라인에서 팩을 조립하고 검사합니다</div>
+<div class="slot" data-slot="라인 전경 (위에서 본 사진)" style="left:90px;top:240px;width:860px;height:580px"><b>이미지 자리</b><span>라인 전경 (위에서 본 사진)</span><i>담당 구역을 색 박스로 표시</i></div>
+<div class="roles">
+  <div><b>PLC · 이송</b><span>팔레트 정지와 송출</span><em>이름</em></div>
+  <div><b>로봇 · 치공구</b><span>셀 · 뚜껑 조립과 적재</span><em>이름</em></div>
+  <div><b>비전 · 전압</b><span>조립 상태와 팩 판정</span><em>이름</em></div>
+  <div><b>HMI · DB</b><span>공정 상태와 팩 이력</span><em>이름</em></div>
+</div><div class="pg">4</div><aside class="notes">1:55–2:35 (40초)
+2A는 셀의 최초 검사와 키트 이력을, 2C는 실물 조립과 검사 기록을 만듭니다. 2B는 후공정 디지털 트윈입니다.
+2C 안의 네 구역을 사진 위에서 짚습니다.
+(최종본: 실제 분장표로 이름을 채웁니다.)
+출처: pack-production/docs/README.md</aside></section>
+<section class="slide " id="s5"><div class="kicker">02 실물 공정</div><h1>공정</h1><div class="sub">팔레트가 멈추는 위치마다 조립이나 검사를 하나씩 합니다</div>
+<div class="slot" data-slot="라인 전경 사진" style="left:90px;top:230px;width:1420px;height:380px"><b>이미지 자리</b><span>라인 전경 사진</span><i>스테이션 번호 1–7 라벨을 얹을 자리</i></div>
+<div class="flow7"><div><b>1</b><span>투입</span><i>팔레트 진입</i></div><div class="a">→</div><div><b>2</b><span>R1</span><i>QR · 셀 투입</i></div><div class="a">→</div><div><b>3</b><span>Vision 1</span><i>셀 확인</i></div><div class="a">→</div><div><b>4</b><span>R2</span><i>뚜껑 장착</i></div><div class="a">→</div><div><b>5</b><span>Vision 2</span><i>뚜껑 확인</i></div><div class="a">→</div><div><b>6</b><span>전압</span><i>팩 검사</i></div><div class="a">→</div><div><b>7</b><span>R3</span><i>OK/NG 적재</i></div></div><div class="pg">5</div><aside class="notes">2:35–3:25 (50초)
+완성 팩을 팔레트 하나로 추적합니다. R1에서 셀을 넣고, Vision 1이 셀을 보고, R2가 뚜껑을 덮고, Vision 2가 뚜껑을 봅니다. 전압 판정을 받은 뒤 R3가 OK/NG로 분류합니다.
+출처: pack-production/docs/process.md, docs/robot-control.md</aside></section>
+<section class="slide " id="s6"><div class="kicker">02 실물 공정</div><h1>키트 연결</h1><div class="sub">2A 셀 이력과 실물 셀 QR을 트레이 칸으로 잇습니다</div>
+<div class="slot" data-slot="2A Factory I/O 포장 화면" style="left:90px;top:240px;width:700px;height:470px"><b>이미지 자리</b><span>2A Factory I/O 포장 화면</span><i>키트 ID가 보이게</i></div>
+<div class="arr" style="left:815px;top:430px">→</div>
+<div style="position:absolute;left:880px;top:240px;width:630px"><div class="tray"><div class="tl">+ 트레이</div><div class="tg"><div>키트 1</div><div>키트 2</div><div>키트 3</div><div>키트 4</div></div></div><div class="tray"><div class="tl">− 트레이</div><div class="tg"><div>키트 1</div><div>키트 2</div><div>키트 3</div><div>키트 4</div></div></div></div>
+<div class="chips" style="left:880px;top:640px;flex-direction:column;gap:14px">
+  <div><b>2A 셀 ID</b> 검사 이력</div><div><b>실물 셀 QR</b> 현장에서 읽는 ID</div>
+</div><div class="pg">6</div><aside class="notes">3:25–4:15 (50초)
+왼쪽은 2A 포장 화면입니다. 2A 키트 데이터를 기준으로 실물 트레이에 올릴 셀 구성을 정합니다.
+12/14 시연용은 run 16 A등급 키트를 사용합니다. 화면 속 예시 팩을 실제 시연 키트라고 말하지 않습니다.
+확인한 실물 QR 하나와 해당 2A ID를 시험 DB에서 뽑아 다음 장과 같은 값을 씁니다.
+출처: digital-twin-a/docs/final/deck/media/pack.jpg, pack-production/qr/README.md, battery-db/schema/11_phys_cell.sql</aside></section>
+<section class="slide " id="s7"><div class="kicker">02 실물 공정</div><h1>R1</h1><div class="sub">셀 QR을 읽고 A–D 슬롯에 넣습니다</div>
+<div class="steps" style="left:90px;top:250px;width:560px">
+  <div><b>01</b><div><span>트레이에서 픽업</span><i>+ / − 트레이에서 레시피 순서대로</i></div></div>
+  <div><b>02</b><div><span>셀 QR 판독</span><i>웹캠으로 실물 셀 ID를 읽음</i></div></div>
+  <div><b>03</b><div><span>슬롯 투입</span><i>어느 셀이 어느 슬롯에 들어갔는지 기록</i></div></div>
+</div>
+<div style="position:absolute;left:690px;top:270px;width:330px"><div class="hs"><div class="p">A<small>+</small></div><div class="n">B<small>−</small></div><div class="n">D<small>−</small></div><div class="p">C<small>+</small></div></div><div class="cap">하우징 상면 · 슬롯과 극성</div></div>
+<div class="slot" data-slot="R1 QR 판독 장면" style="left:1060px;top:240px;width:450px;height:580px"><b>이미지 자리</b><span>R1 QR 판독 장면</span><i>셀 ID 말풍선 라벨</i></div><div class="pg">7</div><aside class="notes">4:15–5:30 (75초)
+팔레트 QR로 팩 ID를 잡고, 셀 QR로 작업 중인 실물 셀을 식별합니다.
+한 셀을 예로 설명합니다. 트레이에서 집어 카메라 앞으로 가져가 QR을 읽고 해당 슬롯에 놓습니다.
+위에서 본 배치는 A(+) B(−) / D(−) C(+)입니다. 시연에서 같은 셀의 슬롯이 DB 화면에 어떻게 이어지는지 확인합니다.
+출처: pack-production/docs/process.md, 3d-housing/README.md</aside></section>
+<section class="slide " id="s8"><div class="kicker">02 실물 공정</div><h1>검사 · 분류</h1><div class="sub">R2 전후로 셀과 뚜껑 상태를 따로 확인합니다</div>
+<div class="row5"><div><b>Vision 1</b><span>셀 검사</span><i>셀 유무 · 극성 · 들뜸</i></div><div class="a">→</div><div><b>R2</b><span>뚜껑 장착</span><i>자석 뚜껑 안착</i></div><div class="a">→</div><div><b>Vision 2</b><span>뚜껑 검사</span><i>유무 · 방향 · 기울기</i></div><div class="a">→</div><div><b>전압</b><span>팩 전압 측정</span><i>측정값으로 팩 판정</i></div><div class="a">→</div><div><b>R3</b><span>분류 · 적재</span><i>판정대로 OK/NG 트레이</i></div></div>
+<div class="slot" data-slot="Vision 1 화면" style="left:90px;top:500px;width:450px;height:320px"><b>이미지 자리</b><span>Vision 1 화면</span><i>셀 판정 표시</i></div>
+<div class="slot" data-slot="Vision 2 화면" style="left:575px;top:500px;width:450px;height:320px"><b>이미지 자리</b><span>Vision 2 화면</span><i>뚜껑 판정 표시</i></div>
+<div class="slot" data-slot="전압 측정 · R3 적재 장면" style="left:1060px;top:500px;width:450px;height:320px"><b>이미지 자리</b><span>전압 측정 · R3 적재 장면</span></div><div class="pg">8</div><aside class="notes">5:30–6:55 (85초)
+Vision 1은 뚜껑을 닫기 전에 셀 유무, 방향, 높이를 확인합니다. 뚜껑을 덮으면 셀 상태를 볼 수 없기 때문입니다.
+R2는 뚜껑을 얹고 Vision 2는 안착과 방향을 봅니다. 전압 측정 결과를 확인한 뒤 R3가 분류합니다.
+영상은 현장 검증이 끝난 구간만 쓰고, 미연동 구간은 설명 화면으로 구분합니다.
+출처: pack-production/docs/robot-control.md</aside></section>
+<section class="slide " id="s9"><div class="kicker">03 운전과 이력</div><h1>아키텍처</h1><div class="sub">PLC가 라인을 운전하고, 허브는 결과만 모읍니다</div>
+<div class="lane" style="top:250px"><div class="ll">운전<i>지금 상태</i></div>
+  <div class="nd">로봇 · 비전 · 전압</div><div class="la">↔</div><div class="nd strong">PLC</div><div class="la">↔</div><div class="nd">HMI</div></div>
+<div class="lane" style="top:470px"><div class="ll g">이력<i>끝난 작업</i></div>
+  <div class="nd">PLC · 스테이션 결과</div><div class="la">→</div><div class="nd strong g">라인 허브</div><div class="la">→</div><div class="nd">battery-db</div></div>
+<div class="pill g" style="position:absolute;left:90px;top:700px;font-size:22px">허브가 멈춰도 라인은 계속 돈다</div>
+<div class="slot" data-slot="HMI 화면" style="left:1060px;top:240px;width:450px;height:280px"><b>이미지 자리</b><span>HMI 화면</span><i>현재 공정 상태</i></div>
+<div class="slot" data-slot="팩 ID 조회 화면" style="left:1060px;top:545px;width:450px;height:280px"><b>이미지 자리</b><span>팩 ID 조회 화면</span><i>A–D 슬롯 · 실물 셀 ID · 2A 이력</i></div><div class="pg">9</div><aside class="notes">6:55–8:05 (70초)
+위는 운전 경로입니다. 스테이션은 PLC와 상태를 주고받고, HMI는 현재 상황을 보여 줍니다.
+아래는 이력 경로입니다. 읽기 전용 허브가 PLC 신호와 스테이션 결과를 모아 DB로 보냅니다. 허브에서 기록을 못 보내도 PLC는 자체 제어를 계속합니다.
+SCADA를 따로 설명하는 대신 팩 조회 한 건을 보여 줍니다. 수집기의 실물 PLC 연동과 시험 DB 결과는 검증된 화면으로 교체합니다.
+출처: pack-production/bridge/README.md, battery-db/api/README.md</aside></section>
+<section class="slide " id="s10"><div class="kicker">03 운전과 이력</div><h1>시연</h1><div class="sub">팩 하나를 2A 키트부터 DB 조회까지 따라갑니다</div>
+<div class="slot" data-slot="시연 영상 1분 55초 (16:9)" style="left:90px;top:235px;width:1040px;height:585px"><b>이미지 자리</b><span>시연 영상 1분 55초 (16:9)</span><i>촬영 계획: docs/presentation/media/README.md</i></div>
+<div class="tline"><div><b>0:00</b><span>라인 전경</span></div><div><b>0:07</b><span>2A 키트</span></div><div><b>0:20</b><span>실물 투입 + HMI</span></div><div><b>0:39</b><span>R1 QR 판독 · 투입</span></div><div><b>0:59</b><span>검사 · R3 분류</span></div><div><b>1:18</b><span>2B 디지털 트윈</span></div><div><b>1:28</b><span>팩 ID로 DB 조회</span></div><div><b>1:48</b><span>이상 팩 추적 예</span></div></div><div class="pg">10</div><aside class="notes">8:05–10:00 (115초)
+영상을 한 번 재생합니다.
+우선 촬영: 입구와 HMI 동시 녹화, QR을 읽은 셀의 슬롯 안착, 같은 팩 ID 시험 DB 조회.
+2B 연계와 실물 운전 장면이 같은 생산 건인지 확인합니다. 따로 촬영한 시험 화면은 자막으로 구분합니다.
+영상이 준비되지 않으면 오른쪽 타임라인으로 설명하고 1분 55초 안에 넘어갑니다.</aside></section>
+<section class="slide " id="s11"><div class="kicker">04 검증과 다음</div><h1>검증 결과</h1><div class="sub">12월 15일 저장소와 시험 기록 기준</div>
+<div class="legend"><span class="st ok">달성</span><span class="st adj">조정</span><span class="st ng">미달</span><span class="st tbd">확인 예정</span></div>
+<table class="tb" style="left:90px;top:250px;width:1420px">
+<tr><th style="width:300px">항목</th><th style="width:200px">상태</th><th style="width:460px">결과</th><th>내용</th></tr>
+<tr><td><b>R2 뚜껑 공정</b></td><td><span class="st ok">달성</span></td><td>PLC ↔ 로봇 신호 주고받기</td><td class="m">12/9 현장 검증</td></tr><tr><td><b>R1 셀 투입</b></td><td><span class="st tbd">확인 예정</span></td><td>가상 사이클 슬롯 기록 4/4</td><td class="m">실물은 로봇 PC ↔ PLC 통신까지</td></tr><tr><td><b>허브 · 팩 조회</b></td><td><span class="st tbd">확인 예정</span></td><td>가상 라인 스테이션 보고</td><td class="m">실물 팩 조회 화면 확보 예정</td></tr><tr><td><b>R3 분류 · 전체 라인</b></td><td><span class="st tbd">확인 예정</span></td><td>—</td><td class="m">로봇 완료 신호를 타이머로 대신하는 중</td></tr>
+</table><div class="pg">11</div><aside class="notes">10:00–11:00 (60초)
+현장에서 확인한 것과 가상으로 확인한 것을 나눠 읽습니다. R2의 확인 범위는 PLC와 로봇의 신호 주고받기입니다.
+R1 가상 시험: 팩 번호 1401, A:+1 B:−1 C:+2 D:−2, 투입 기록 4건, 결과 OK. 발표 시연용 실물 팩 ID가 아닙니다.
+현장 통합 촬영 뒤 전체 사이클, 실제 스테이션 판정, 같은 팩의 DB 결과로 상태를 달성 / 조정 / 미달 중 하나로 바꿉니다.
+출처: pack-production/AGENTS.md, bridge/README.md, 12/14 R1 PC 가상 사이클 기록</aside></section>
+<section class="slide " id="s12"><div class="kicker">04 검증과 다음</div><h1>어려웠던 점</h1><div class="sub">증상 → 원인 → 조치</div>
+<div class="dif"><div class="dr"><div class="dt">QR 판독</div><div class="dc"><i>증상</i>같은 라벨도 판독을 놓침</div><div class="a">→</div><div class="dc"><i>원인</i>셀 곡면 · 회전으로 판독 각도가 바뀜</div><div class="a">→</div><div class="dc g"><i>조치</i>거리 · 조명 · 셀 자세를 고정하고 반복 판독</div></div><div class="dr"><div class="dt">기록 수집</div><div class="dc"><i>증상</i>기록 · 통신 장애가 장비를 멈출 수 있음</div><div class="a">→</div><div class="dc"><i>원인</i>제어와 이력 수집이 같은 경로</div><div class="a">→</div><div class="dc g"><i>조치</i>PLC가 제어, 허브는 읽기만 하고 DB로 전송</div></div></div>
+<div class="slot" data-slot="QR 판독 비교 캡처" style="left:90px;top:640px;width:1420px;height:190px"><b>이미지 자리</b><span>QR 판독 비교 캡처</span><i>놓친 각도 vs 고정 조건에서 읽힌 화면</i></div><div class="pg">12</div><aside class="notes">11:00–12:10 (70초)
+첫째, 곡면 QR입니다. 카메라 문제라고 단정하지 않습니다. 실제 사례를 확보하면 거리, 조명, 각도 중 무엇을 바꿨고 반복 판독 결과가 어땠는지 말합니다.
+둘째, 제어와 기록을 나눈 설계입니다. 장비는 PLC와 스테이션 신호로 동작하고 허브는 이력만 모읍니다. 시험 범위가 가상이라는 점을 밝힙니다.
+출처: pack-production/qr/README.md, bridge/README.md</aside></section>
+<section class="slide " id="s13"><div class="kicker">04 검증과 다음</div><h1>NEXT</h1><div class="sub">전압 NG 팩 하나에서 셀 이력까지 거슬러 올라갑니다</div>
+<div class="trace"><div><b>팩 ID</b><i>전압 · 판정</i></div><div class="a">→</div><div><b>슬롯 A–D</b><i>실물 셀 ID</i></div><div class="a">→</div><div><b>2A 셀 이력</b><i>등급 · 검사값</i></div><div class="a">→</div><div class="dash"><b>같은 LOT 팩</b><i>다음 검증</i></div></div>
+<table class="tb" style="left:90px;top:400px;width:1420px">
+<tr><th style="width:260px">문제</th><th style="width:400px">원인</th><th style="width:380px">조치</th><th>풀리는 기준</th></tr>
+<tr><td><b>R1 실물 사이클</b></td><td class="m">신호는 래더에 넣었지만 사이클 미시험</td><td>로봇과 같이 실물 사이클 시험</td><td>시작 → 작업 중 → 완료 확인</td></tr><tr><td><b>R3 분류</b></td><td class="m">로봇 완료 신호를 타이머로 대신함</td><td>완료 · 에러 신호를 래더에 추가</td><td>실제 완료 신호로 다음 팔레트 송출</td></tr><tr><td><b>실물 팩 조회</b></td><td class="m">허브의 실물 PLC 연동 미시험</td><td>현장 라인에 허브 연결</td><td>같은 팩 ID로 A–D 셀 조회</td></tr><tr><td><b>같은 LOT 추적</b></td><td class="m">LOT 범위 조회가 없음</td><td>LOT로 팩 목록 조회 추가</td><td>NG 셀 LOT의 다른 팩 목록</td></tr>
+</table>
+<div class="plan">고친 뒤 같은 팩 ID 조회로 다시 판정</div><div class="pg">13</div><aside class="notes">12:10–13:20 (70초)
+전압 NG는 예시입니다. DB에서 팩의 전압과 판정을 열고, 슬롯별 실물 셀 ID와 필요하면 2A 등급·검사값까지 확인합니다.
+아래 표는 남은 일입니다. 다음 검증은 같은 LOT가 어느 팩에 들어갔는지 범위를 확인하는 것입니다. 운영 리콜 기능이 완성됐다고 말하지 않습니다.
+마무리: 팩 ID 하나로 조립 위치와 셀 검사 이력을 같이 확인하는 구조를 만들었습니다.
+출처: battery-db/api/README.md, schema/11_phys_cell.sql, pack-production/AGENTS.md</aside></section>
+<section class="slide dark" id="s14">
+<div class="cover-t" style="top:300px;font-size:110px">감사합니다</div>
+<div class="cover-s" style="top:450px">Q&amp;A</div>
+<img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1NDgiIGhlaWdodD0iMTA0IiB2aWV3Qm94PSIwIDAgNTQ4IDEwNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIGRlc2MiPg0KICA8dGl0bGUgaWQ9InRpdGxlIj5DZWxsUGFja3Rvcnk8L3RpdGxlPg0KICA8ZGVzYyBpZD0iZGVzYyI+QSBjaGFtZmVyZWQgZm91ci1jZWxsIGJhdHRlcnkgaG91c2luZyB3aXRoIGFsdGVybmF0aW5nIHRlcm1pbmFscywgZm9sbG93ZWQgYnkgdGhlIENlbGxQYWNrdG9yeSB3b3JkbWFyayB3aXRoIGEgcGFpciBvZiBiYXR0ZXJ5LXNoYXBlZCBsZXR0ZXJzLjwvZGVzYz4NCiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNS41IDUuOTQpIHNjYWxlKC43OCkiPjxwYXRoIGQ9Ik0yOCA4SDc2TDk2IDI4Vjc2TDc2IDk2SDI4TDggNzZWMjhaIiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPg0KICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjY4IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iNjgiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICA8Y2lyY2xlIGN4PSI2OCIgY3k9IjY4IiByPSIxMiIgZmlsbD0iIzIyQjU3MyIvPg0KICAgIDxwYXRoIGQ9Ik0zMS41IDM2SDQwLjVNMzYgMzEuNVY0MC41TTYzLjUgMzZINzIuNU0zMS41IDY4SDQwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPg0KICAgIDxwYXRoIGQ9Ik02My41IDY4SDcyLjVNNjggNjMuNVY3Mi41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxQjJBNDEiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L2c+DQogICAgPGcgZmlsbD0iI0ZGRkZGRiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTQgLTYpIj4NCiAgICAgIDxwYXRoIGQ9Ik0zMC40NywyNy41NEMzNS41NSwyNy41NCwzOS43NiwyOC4yNiw0My4xLDI5LjdMNDMuMSwzOC4zNEMzOS41NiwzNi4yNCAzNS42NiwzNS4xOSAzMS4zOCwzNS4xOSAyNS43LDM1LjE5IDIxLjA5LDM3LjAxIDE3LjU2LDQwLjY1IDE0LjAzLDQ0LjI5IDEyLjI3LDQ5LjE1IDEyLjI3LDU1LjIzIDEyLjI3LDYxLjAxIDEzLjkyLDY1LjYyIDE3LjIxLDY5LjA1IDIwLjUxLDcyLjQ4IDI0Ljg0LDc0LjIgMzAuMjEsNzQuMiAzNS4xNyw3NC4yIDM5LjQ3LDczLjAyIDQzLjEsNzAuNjhMNDMuMSw3OC43NEMzOS4xNSw4MC43OSAzNC4yMyw4MS44MSAyOC4zNCw4MS44MSAyMC43Myw4MS44MSAxNC42Miw3OS40MSAxMC4wMyw3NC42IDUuNDQsNjkuNzkgMy4xNSw2My40OCAzLjE1LDU1LjY2IDMuMTUsNDcuMjcgNS43Myw0MC40OCAxMC44OSwzNS4zIDE2LjA2LDMwLjEzIDIyLjU4LDI3LjU0IDMwLjQ3LDI3LjU0eiBNNjcuNjQsNDguODJDNjUuMiw0OC44MiA2My4xMyw0OS43MSA2MS40Myw1MS40OSA1OS43NCw1My4yNyA1OC42OSw1NS42IDU4LjMsNTguNDhMNzUuNjYsNTguNDhDNzUuNjQsNTUuNDMgNzQuOTIsNTMuMDYgNzMuNSw1MS4zNiA3Mi4wOCw0OS42NyA3MC4xMyw0OC44MiA2Ny42NCw0OC44MnogTTY3Ljc1LDQyLjU1QzcyLjg4LDQyLjU1IDc2Ljg0LDQ0LjIgNzkuNjUsNDcuNSA4Mi40Niw1MC43OSA4My44Niw1NS4zNyA4My44Niw2MS4yM0w4My44Niw2NC40OSA1OC4zLDY0LjQ5QzU4LjQsNjcuOTYgNTkuNDcsNzAuNjMgNjEuNTEsNzIuNTEgNjMuNTUsNzQuMzkgNjYuMzUsNzUuMzMgNjkuOTEsNzUuMzMgNzMuOTEsNzUuMzMgNzcuNTksNzQuMTMgODAuOTMsNzEuNzRMODAuOTMsNzguNTlDNzcuNTIsODAuNzQgNzMsODEuODEgNjcuMzgsODEuODEgNjEuODcsODEuODEgNTcuNTQsODAuMTEgNTQuNCw3Ni43IDUxLjI2LDczLjMgNDkuNyw2OC41MSA0OS43LDYyLjMzIDQ5LjcsNTYuNDkgNTEuNDIsNTEuNzQgNTQuODgsNDguMDcgNTguMzMsNDQuMzkgNjIuNjIsNDIuNTUgNjcuNzUsNDIuNTV6Ii8+DQogICAgICA8cmVjdCB4PSI5MSIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiLz4NCiAgICAgIDxyZWN0IHg9Ijk3IiB5PSIyMyIgd2lkdGg9IjEwIiBoZWlnaHQ9IjciIHJ4PSIxLjUiLz4NCiAgICAgIDxyZWN0IHg9IjEyMiIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiIGZpbGw9IiMyMkI1NzMiLz4NCiAgICAgIDxyZWN0IHg9IjEyOCIgeT0iMjMiIHdpZHRoPSIxMCIgaGVpZ2h0PSI3IiByeD0iMS41IiBmaWxsPSIjMjJCNTczIi8+DQogICAgICA8cGF0aCBkPSJNMTI3IDU1TDEzMiA2MkwxNDAgNDYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4NCiAgICAgIDxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE0NyAwKSIgZD0iTTE1LjE2LDM1LjZMMTUuMTYsNTQuNzkgMjAuOCw1NC43OUMyNC41NCw1NC43OSAyNy4zOCw1My45MiAyOS4zMyw1Mi4xOSAzMS4yOSw1MC40NSAzMi4yNiw0OC4wMSAzMi4yNiw0NC44NiAzMi4yNiwzOC42OCAyOC42NywzNS42IDIxLjUsMzUuNkwxNS4xNiwzNS42eiBNNi40OCwyOC40MkwyMi40MSwyOC40MkMyOC40NCwyOC40MiAzMy4xMiwyOS44MiAzNi40NCwzMi42MyAzOS43NiwzNS40NCA0MS40MiwzOS4zOSA0MS40Miw0NC41IDQxLjQyLDQ5LjYgMzkuNjksNTMuNzcgMzYuMjIsNTcuMDIgMzIuNzUsNjAuMjcgMjguMDYsNjEuODkgMjIuMTYsNjEuODlMMTUuMTYsNjEuODkgMTUuMTYsODAuOTMgNi40OCw4MC45MyA2LjQ4LDI4LjQyeiBNNjcuNzgsNjIuNTFMNTkuOTEsNjMuNjFDNTcuNDcsNjMuOTMgNTUuNjMsNjQuNTIgNTQuNCw2NS4zOSA1My4xNyw2Ni4yNSA1Mi41NSw2Ny43NyA1Mi41NSw2OS45NSA1Mi41NSw3MS41MyA1My4xMiw3Mi44MyA1NC4yNSw3My44NSA1NS4zOSw3NC44NiA1Ni45MSw3NS4zNyA1OC44MSw3NS4zNyA2MS40LDc1LjM3IDYzLjU0LDc0LjQ2IDY1LjI0LDcyLjY0IDY2Ljk0LDcwLjgyIDY3Ljc4LDY4LjUzIDY3Ljc4LDY1Ljc3TDY3Ljc4LDYyLjUxeiBNNjEuNzgsNDIuNTVDNzEuMjUsNDIuNTUsNzUuOTksNDcuMjIsNzUuOTksNTYuNTRMNzUuOTksODAuOTMgNjcuNzUsODAuOTMgNjcuNzUsNzUuMDcgNjcuNiw3NS4wN0M2NS4wMSw3OS41NyA2MS4yMiw4MS44MSA1Ni4yMSw4MS44MSA1Mi41Myw4MS44MSA0OS42NCw4MC44MSA0Ny41NSw3OC44MSA0NS40Niw3Ni44MSA0NC40Miw3NC4xNiA0NC40Miw3MC44NiA0NC40Miw2My43OCA0OC41LDU5LjY2IDU2LjY1LDU4LjQ4TDY3Ljc4LDU2LjkxQzY3Ljc4LDUxLjU2IDY1LjI1LDQ4Ljg5IDYwLjE3LDQ4Ljg5IDU1LjcsNDguODkgNTEuNjcsNTAuNDMgNDguMDgsNTMuNUw0OC4wOCw0Ni4wN0M1Mi4wNCw0My43Myw1Ni42LDQyLjU1LDYxLjc4LDQyLjU1eiBNMTA0LjE4LDQyLjU1QzEwNy42LDQyLjU1LDExMC42Miw0My4xNSwxMTMuMjMsNDQuMzVMMTEzLjIzLDUyLjI2QzExMC42Miw1MC4zMSAxMDcuODMsNDkuMzMgMTA0Ljg4LDQ5LjMzIDEwMS4yOSw0OS4zMyA5OC4zNSw1MC41NCA5Ni4wNSw1Mi45NyA5My43Niw1NS40IDkyLjYxLDU4LjU4IDkyLjYxLDYyLjUxIDkyLjYxLDY2LjM5IDkzLjY5LDY5LjQ2IDk1Ljg1LDcxLjcgOTguMDEsNzMuOTUgMTAwLjkxLDc1LjA3IDEwNC41NSw3NS4wNyAxMDcuNiw3NS4wNyAxMTAuNDgsNzMuOTkgMTEzLjE5LDcxLjgxTDExMy4xOSw3OS4yMUMxMTAuMTksODAuOTUgMTA2LjY0LDgxLjgxIDEwMi41NCw4MS44MSA5Ni45Nyw4MS44MSA5Mi40OCw4MC4wNyA4OS4wNiw3Ni41OSA4NS42NCw3My4xMSA4My45Myw2OC42IDgzLjkzLDYzLjA2IDgzLjkzLDU2Ljg5IDg1Ljc3LDUxLjkyIDg5LjQ0LDQ4LjE4IDkzLjEyLDQ0LjQzIDk4LjAzLDQyLjU1IDEwNC4xOCw0Mi41NXogTTEyMS42MiwyNS40MkwxMzAuMTUsMjUuNDIgMTMwLjE1LDYwLjYxIDEzMC4zLDYwLjYxIDE0NC4wNyw0My40MyAxNTQuMjgsNDMuNDMgMTM4Ljc5LDYxLjUyIDE1NS42NCw4MC45MyAxNDQuODcsODAuOTMgMTMwLjMsNjIuOTIgMTMwLjE1LDYyLjkyIDEzMC4xNSw4MC45MyAxMjEuNjIsODAuOTMgMTIxLjYyLDI1LjQyeiBNMTcxLjI3LDMyLjM0TDE3MS4yNyw0My40MyAxODAuMjUsNDMuNDMgMTgwLjI1LDUwLjEgMTcxLjI3LDUwLjEgMTcxLjI3LDY4Ljg1QzE3MS4yNyw3MS4wNyAxNzEuNjgsNzIuNjYgMTcyLjQ4LDczLjYxIDE3My4yOSw3NC41NiAxNzQuNjMsNzUuMDQgMTc2LjUxLDc1LjA0IDE3Ny45NSw3NS4wNCAxNzkuMiw3NC42MiAxODAuMjUsNzMuNzlMMTgwLjI1LDgwLjUzQzE3OC41OSw4MS4zNiAxNzYuNCw4MS43OCAxNzMuNjksODEuNzggMTY2LjQxLDgxLjc4IDE2Mi43OCw3OC4yOCAxNjIuNzgsNzEuM0wxNjIuNzgsNTAuMSAxNTYuNTEsNTAuMSAxNTYuNTEsNDMuNDMgMTYyLjc4LDQzLjQzIDE2Mi43OCwzNC43NSAxNzEuMjcsMzIuMzR6IE0yMDQuMTYsNDkuMzNDMjAwLjg0LDQ5LjMzIDE5OC4yMSw1MC40OSAxOTYuMjksNTIuODEgMTk0LjM2LDU1LjEzIDE5My4zOSw1OC4zMyAxOTMuMzksNjIuNCAxOTMuMzksNjYuMzMgMTk0LjM3LDY5LjQzIDE5Ni4zMiw3MS42OSAxOTguMjcsNzMuOTQgMjAwLjg5LDc1LjA3IDIwNC4xNiw3NS4wNyAyMDcuNSw3NS4wNyAyMTAuMDcsNzMuOTYgMjExLjg3LDcxLjc0IDIxMy42Niw2OS41MiAyMTQuNTYsNjYuMzYgMjE0LjU2LDYyLjI2IDIxNC41Niw1OC4xMyAyMTMuNjYsNTQuOTQgMjExLjg3LDUyLjcgMjEwLjA3LDUwLjQ1IDIwNy41LDQ5LjMzIDIwNC4xNiw0OS4zM3ogTTIwNC42Nyw0Mi41NUMyMTAuNTMsNDIuNTUgMjE1LjEsNDQuMjggMjE4LjM3LDQ3LjcyIDIyMS42NCw1MS4xNiAyMjMuMjcsNTUuOTMgMjIzLjI3LDYyLjA0IDIyMy4yNyw2OC4wMiAyMjEuNTEsNzIuODEgMjE3Ljk4LDc2LjQxIDIxNC40Niw4MC4wMSAyMDkuNzEsODEuODEgMjAzLjc2LDgxLjgxIDE5Ny45Nyw4MS44MSAxOTMuMzUsODAuMDYgMTg5Ljg5LDc2LjU2IDE4Ni40NCw3My4wNSAxODQuNzEsNjguNDEgMTg0LjcxLDYyLjYyIDE4NC43MSw1Ni4zMiAxODYuNTEsNTEuNCAxOTAuMTEsNDcuODYgMTkzLjcyLDQ0LjMyIDE5OC41Nyw0Mi41NSAyMDQuNjcsNDIuNTV6IE0yNTAuMTUsNDIuNzdDMjUxLjY5LDQyLjc3LDI1Mi44Niw0My4wMSwyNTMuNjcsNDMuNDdMMjUzLjY3LDUxLjUzQzI1Mi42NCw1MC43MiAyNTEuMTcsNTAuMzIgMjQ5LjI0LDUwLjMyIDI0Ni43Miw1MC4zMiAyNDQuNjIsNTEuNDUgMjQyLjk0LDUzLjcyIDI0MS4yNSw1NS45OSAyNDAuNDEsNTkuMDggMjQwLjQxLDYyLjk5TDI0MC40MSw4MC45MyAyMzEuOTIsODAuOTMgMjMxLjkyLDQzLjQzIDI0MC40MSw0My40MyAyNDAuNDEsNTEuMTYgMjQwLjU2LDUxLjE2QzI0MS4zOSw0OC41MiAyNDIuNjYsNDYuNDcgMjQ0LjM5LDQ0Ljk5IDI0Ni4xMSw0My41MSAyNDguMDMsNDIuNzcgMjUwLjE1LDQyLjc3eiBNMjU3LjM3LDQzLjQzTDI2Ni43OCw0My40MyAyNzUuNzIsNzAuNjhDMjc1LjgxLDcxLjAyLDI3Ni4wMyw3MS45MiwyNzYuMzgsNzMuMzlMMjc2LjU2LDczLjM5QzI3Ni42OCw3Mi44MywyNzYuOSw3MS45NSwyNzcuMjIsNzAuNzVMMjg2LjU5LDQzLjQzIDI5NS4xNiw0My40MyAyNzguMjQsODYuOTRDMjc0LjczLDk0LjcgMjY5LjgsOTguNTggMjYzLjQ1LDk4LjU4IDI2MS42Nyw5OC41OCAyNjAuMTgsOTguNDMgMjU4Ljk4LDk4LjExTDI1OC45OCw5MS4wNEMyNjAuMzIsOTEuNDggMjYxLjU0LDkxLjcgMjYyLjY0LDkxLjcgMjY1LjgyLDkxLjcgMjY4LjE5LDkwLjE0IDI2OS43NSw4Ny4wMUwyNzIuMjcsODAuODYgMjU3LjM3LDQzLjQzeiIvPg0KICAgIDwvZz4NCjwvc3ZnPg0K" style="left:90px;top:730px;width:340px">
+<div class="slot dark" data-slot="마지막 장면 한 장" style="left:900px;top:120px;width:610px;height:680px"><b>이미지 자리</b><span>마지막 장면 한 장</span><i>라인 전경이나 완성 팩</i></div><div class="pg">14</div><aside class="notes">13:20–15:00 Q&amp;A (1분 40초 여유: 영상 전환 · 발표자 교대 포함)</aside></section>
+<script>
+// ?s=N : that slide only (for capture). &capture=1 hides the empty image frames.
+const q=new URLSearchParams(location.search);
+if(q.get('s')){document.querySelectorAll('.slide').forEach((el,i)=>{if(i+1!=q.get('s'))el.remove()});document.body.style.background='#fff';document.querySelector('.slide').style.margin='0'}
+if(q.get('capture'))document.body.classList.add('capture');
+</script>
+</body></html>
