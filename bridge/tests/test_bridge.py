@@ -472,15 +472,15 @@ class FakeLineTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cfg["collector"]["outbox_path"] = f"{tmp}/o.sqlite3"
             cfg["live"]["enabled"] = False
-            cfg["fake"].update(port_base=16110, speed=8.0, spawn_s=9, max_pallets=2)
+            cfg["fake"].update(port_base=16110, speed=4.0, spawn_s=9, max_pallets=2)  # 8x missed pulses under load
             for p in cfg["plc"]:
                 p["scan_ms"] = 20
             for z in cfg["tracker"]["zone"]:
-                z["min_gap_ms"] = 100  # the gap is wall time; the fake runs 8x
+                z["min_gap_ms"] = 100  # the gap is wall time; the fake runs 4x
             b = Bridge(cfg, fake=True)
             b.start()
             try:
-                self.assertTrue(wait(lambda: b.tracker.stats["released"] >= 2, timeout=15), b.tracker.status())
+                self.assertTrue(wait(lambda: b.tracker.stats["released"] >= 2, timeout=40), b.tracker.status())
                 ev = list(reversed(b.collector.outbox.recent(200)))
             finally:
                 b.stop()

@@ -10,8 +10,10 @@ One file, standard library only: copy it to a vision or voltage PC as it is.
     hub.stop()
 
 How it works
-  - report() appends one line to the spool file (JSONL) and returns. Never blocks, never raises
-    because of the network: the robot or camera loop does not wait for the hub.
+  - report() appends one line to the spool file (JSONL) and returns. Never blocks and never raises,
+    not for the network and not for the disk: the robot or camera loop does not wait for the hub.
+    The station must work the same with the hub off, unplugged or never started (bridge/README.md
+    "라인 독립 원칙"): a lost report is a gap in the records, never a stopped station.
   - A thread sends new spool lines in batches and remembers how far it got in "<spool>.hub-offset".
     Hub down, PC restarted: it carries on from there. The hub drops a report_id it already has.
   - A program that already writes battery-db event lines (ROBOT/r1.py logs/r1_events.jsonl) does not need
@@ -52,34 +54,50 @@ class HubClient:
         self.token = token if token is not None else os.environ.get("PACK_HUB_TOKEN", "")
         self.interval_s, self.heartbeat_s, self.batch, self.timeout_s = interval_s, heartbeat_s, batch, timeout_s
         self.info = dict(info or {})
-        self.stats = {"sent": 0, "duplicates": 0, "rejected": 0, "bad_lines": 0, "errors": 0}
+        self.stats = {"sent": 0, "duplicates": 0, "rejected": 0, "bad_lines": 0, "errors": 0, "spool_errors": 0}
         self.last_error: str | None = None
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self.spool.parent.mkdir(parents=True, exist_ok=True)
-        if not self.offset_file.exists():
-            start = 0 if from_start or not self.spool.exists() else self.spool.stat().st_size
-            self._save_offset(start)
+        try:
+            self.spool.parent.mkdir(parents=True, exist_ok=True)
+            if not self.offset_file.exists():
+                start = 0 if from_start or not self.spool.exists() else self.spool.stat().st_size
+                self._save_offset(start)
+        except OSError as e:  # the thread retries; the station carries on either way
+            self.last_error = f"spool {self.spool}: {e}"
+            log.warning("hub client: %s", self.last_error)
 
     # ---- station program side -------------------------------------------------
     def report(self, event_type: str, payload: dict | None = None, entity_id: str | None = None,
                occurred_at: str | None = None) -> str:
-        """Append one report to the spool and return its id. The thread sends it."""
+        """Append one report to the spool and return its id. The thread sends it.
+
+        Never raises: a full disk, a locked file or a payload json cannot encode loses this report
+        (counted in stats["spool_errors"]) and the station carries on."""
         rid = str(uuid.uuid4())
-        line = {"report_id": rid, "event_type": event_type, "entity_id": entity_id,
-                "payload": payload or {}, "occurred_at": occurred_at or now_iso()}
-        with self._lock, self.spool.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(line, ensure_ascii=False) + "\n")
+        try:
+            line = {"report_id": rid, "event_type": event_type, "entity_id": entity_id,
+                    "payload": payload or {}, "occurred_at": occurred_at or now_iso()}
+            text = json.dumps(line, ensure_ascii=False, default=str) + "\n"
+            with self._lock, self.spool.open("a", encoding="utf-8") as f:
+                f.write(text)
+        except Exception as e:  # noqa: BLE001 - the station loop must never see a hub error
+            self.stats["spool_errors"] += 1
+            self.last_error = f"spool {self.spool}: {type(e).__name__}: {e}"
+            log.warning("hub client: report %s lost: %s", event_type, self.last_error)
         return rid
 
     def start(self) -> "HubClient":
+        if self._thread and self._thread.is_alive():
+            return self
         self._thread = threading.Thread(target=self._run, name=f"hub-client-{self.station}", daemon=True)
         self._thread.start()
         return self
 
     def stop(self, flush_s: float = 2.0) -> None:
-        """Try to send what is left for up to flush_s, then stop. Unsent lines go next time."""
+        """Try to send what is left for up to flush_s, then stop. Unsent lines go next time.
+        Never raises; with the hub down it returns after about flush_s."""
         end = time.monotonic() + flush_s
         while time.monotonic() < end and self.pending_bytes() > 0 and self.last_error is None:
             time.sleep(0.1)
@@ -88,7 +106,10 @@ class HubClient:
             self._thread.join(timeout=self.timeout_s + 1)
 
     def pending_bytes(self) -> int:
-        size = self.spool.stat().st_size if self.spool.exists() else 0
+        try:
+            size = self.spool.stat().st_size if self.spool.exists() else 0
+        except OSError:
+            return 0
         return max(0, size - self._offset())
 
     # ---- sending --------------------------------------------------------------

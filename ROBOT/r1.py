@@ -407,7 +407,10 @@ class R1(Station):
             print(f"  NG 트레이로: {v.cell_id} ({v.status})")
 
     def log_event(self, event_type, entity_id, payload):
-        """battery-db POST /events 한 건 모양으로 남긴다 (나중에 그대로 올림)"""
+        """battery-db POST /events 한 건 모양으로 남긴다 (나중에 그대로 올림)
+
+        기록은 부가 기능이다: 파일이 잠겨 있거나(엑셀로 열어 둠) 디스크가 차도 로봇 사이클은 멈추지 않는다.
+        이 함수는 예외를 밖으로 내보내지 않는다 (bridge/README.md "라인 독립 원칙")."""
         event = {
             "event_id": str(uuid.uuid4()),
             "source": "PACK",
@@ -417,9 +420,12 @@ class R1(Station):
             "payload": payload,
             "occurred_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         }
-        LOG_FILE.parent.mkdir(exist_ok=True)
-        with LOG_FILE.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(event, ensure_ascii=False) + "\n")
+        try:
+            LOG_FILE.parent.mkdir(exist_ok=True)
+            with LOG_FILE.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(event, ensure_ascii=False, default=str) + "\n")
+        except Exception as e:  # noqa: BLE001 - 기록 실패로 사이클을 멈추지 않는다
+            print(f"  [기록 실패, 계속 진행] {event_type}: {type(e).__name__}: {e}")
 
     def insert_cell(self, slot, sts):
         s = SLOT[slot]
@@ -533,17 +539,24 @@ def main():
     r1 = R1(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset, scanner=scanner, judge=judge)
     r1.load_trays(trays_full=a.trays_full)
     hub = None
-    if a.hub:
-        import sys
-        sys.path.insert(0, str(HERE.parent))
-        from bridge.hub_client import HubClient
-        hub = HubClient(a.hub, "R1", LOG_FILE, info={"script": "r1.py", "scan": a.scan}).start()
-        print(f"허브로 보냄: {a.hub} (station R1, {LOG_FILE.name})")
+    if a.hub:  # 부가 기능: 허브가 꺼져 있거나 여기서 실패해도 로봇은 그대로 돈다
+        try:
+            import sys
+            sys.path.insert(0, str(HERE.parent))
+            from bridge.hub_client import HubClient
+            hub = HubClient(a.hub, "R1", LOG_FILE, info={"script": "r1.py", "scan": a.scan}).start()
+            print(f"허브로 보냄: {a.hub} (station R1, {LOG_FILE.name})")
+        except Exception as e:  # noqa: BLE001
+            hub = None
+            print(f"허브 연결 준비 실패, 허브 없이 진행: {type(e).__name__}: {e}")
     try:
         r1.run(max_cycles=1 if a.fake_plc else None)
     finally:
         if hub:
-            hub.stop()
+            try:
+                hub.stop()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 if __name__ == "__main__":

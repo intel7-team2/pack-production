@@ -7,6 +7,17 @@
 3. [docs/robot-control.md](docs/robot-control.md) — 로봇 동작 단계, PLC 신호, 핸드셰이크 번지
 4. 작업하는 폴더의 README (`PLC(R1~R3)/R1`, `R2`, `R3`, `ROBOT`, `hmi`, `3d-housing`, `bridge`)
 
+## 라인 독립 원칙 (가장 먼저)
+
+라인은 PLC·센서·스테이션 핸드셰이크(로봇 ↔ PLC, 비전·전압 판정 → PLC)만으로 돈다. 허브(`bridge/`), DB, 기록 파일, 화면은
+덧붙인 기능이라 **꺼지거나 실패해도 아무것도 멈추면 안 된다** (잃는 것은 기록뿐). 자세히: [bridge/README.md](bridge/README.md) "라인 독립 원칙".
+
+- 래더가 PC·허브가 쓴 값을 기다리게 만들지 않는다. 허브는 PLC에 쓰지 않는다.
+- 로봇·비전·전압 루프 안에서 허브·DB로 네트워크 호출을 직접 하지 않는다. `hub_client.report()`(파일에 한 줄)만.
+- 기록·전송 실패는 잡아서 출력만 하고 사이클은 계속한다. `--hub` 없이도 똑같이 돌아야 한다.
+- 2층 PC(로봇·비전·전압)가 꺼지면 PLC가 시간 초과·하트비트로 알고 스토퍼를 잡는다. 판정 없이 통과시키지 않는다.
+- 비전·전압 브랜치(`vision-ai`, `vision-v2`, `voltage-station`)는 역사가 따로라 이 파일을 못 본다. 그쪽 안내 원본은 [docs/station-agents/](docs/station-agents/README.md) (고치면 그 브랜치의 `AGENTS.md`도 같이).
+
 PLC 번지를 바꾸면 `bridge/config/pack_line.toml`의 태그도 같이 고친다 (브리지는 PLC 6대를 읽기만 한다).
 로봇·비전·전압 프로그램이 PLC가 모르는 값(셀 QR, NG 사유, mV)을 남기면 `bridge/hub_client.py`로 허브에 보낸다. 한 이벤트는 PLC 규칙과 스테이션 보고 중 한 곳에서만 (`bridge/README.md` "스테이션 보고").
 
