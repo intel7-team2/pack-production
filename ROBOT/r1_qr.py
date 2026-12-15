@@ -106,8 +106,10 @@ GRIP_TIME = 0.4     # 흡착이 잡히거나 풀리기를 기다리는 시간 s
 RETREAT_LIFT = 90   # HOME으로 가기 전에 위로 똑바로 빠지는 높이 mm (최소. 트레이·플레이스의 셀 위로 지나가게)
 RETREAT_SAFE_Z = 300  # HOME으로 갈 때 이 높이보다 낮으면 먼저 똑바로 올라간다 (z + RETREAT_LIFT와 이 값 중 큰 높이까지)
                       # 이 높이보다 위(카메라 앞 등)면 바로 HOME. 시작할 때·한 벌 끝·Ctrl+C·에러 모두 같음
-TRAVEL_Z = 300      # 트레이·카메라·플레이스 사이를 옮겨 갈 때 최소 높이 mm (12/15: HOME -> 노랑 1번 대각선 이동 충돌)
-                    # 지금 자리에서 똑바로 올라감 -> 이 높이(또는 지금/목표 중 높은 쪽)에서 수평 이동 -> 똑바로 내려감
+TRAVEL_Z = 300      # 트레이·카메라·플레이스 사이를 옮겨 갈 때 높이 mm (12/15: HOME -> 노랑 1번 대각선 이동 충돌)
+                    # 이보다 낮으면 똑바로 올라감 -> 이 높이로 이동 -> 목표 위에서 똑바로 내려감
+                    # 더 높이 올라가지는 않는다 (HOME 520·카메라 440에서는 이 높이까지 비스듬히 내려오며 이동)
+                    # 셀을 든 채 셀 아랫면 = 이 높이 - 셀 길이 65 = 235 (트레이 칸 위 셀 윗면 약 165)
 
 SPEED_FAST = 50     # 빈 손 이동
 SPEED_CARRY = 30    # 셀 들고 이동
@@ -283,18 +285,19 @@ class R1QR:
         self.robot.move_l(pose, self.sp(speed))
 
     def travel(self, pose, speed):
-        """pose로 가되 대각선으로 내려가지 않는다: 똑바로 올라감 -> 수평 이동 -> 똑바로 내려감
+        """pose로 가되 TRAVEL_Z 아래에서는 비스듬히 움직이지 않는다: (낮으면) 똑바로 올라감 -> TRAVEL_Z로 이동 -> 똑바로 내려감
         (IndyDCP3 move_j도 실제로는 직선 이동이라, 바로 가면 트레이·셀·지그에 부딪힌다)"""
         cur = self.robot.pose()
         if cur is None:
             self.move_j(pose, speed)
             return
-        z = max(cur[2], pose[2], TRAVEL_Z)
-        if cur[2] < z - 1:
-            self.move_l((cur[0], cur[1], z, *cur[3:]), speed)          # 지금 자리에서 똑바로 위로
-        self.move_j((pose[0], pose[1], z, *pose[3:]), speed)           # 높은 곳에서 수평으로
-        if z - pose[2] > 1:
-            self.move_l(pose, speed)                                    # 목표 위에서 똑바로 아래로
+        if cur[2] < TRAVEL_Z - 1:
+            self.move_l((cur[0], cur[1], TRAVEL_Z, *cur[3:]), speed)   # 지금 자리에서 똑바로 위로
+        if pose[2] >= TRAVEL_Z:
+            self.move_j(pose, speed)                                    # 목표가 이동 높이보다 위(카메라 등): 바로
+            return
+        self.move_j((pose[0], pose[1], TRAVEL_Z, *pose[3:]), speed)    # 이동 높이로 목표 위까지
+        self.move_l(pose, speed)                                        # 목표 위에서 똑바로 아래로
 
     def grip(self, on):
         self.robot.grip(on)
