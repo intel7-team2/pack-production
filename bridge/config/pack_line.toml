@@ -1044,6 +1044,11 @@ counters = [{ tag = "main.rack_count", label = "랙", at = 0.9 }]
 host = "127.0.0.1"         # 라인 LAN에 열려면 "0.0.0.0"
 port = 8770
 
+[mes]                      # /mes 화면 (계획 대비 실적, battery-db 14). 라인에 쓰지 않는다
+# API 키($env:BATTERY_API_URL·BATTERY_API_KEY, read + write:pack)가 있으면 battery-db /mes API를 읽는다.
+# 없거나 --fake면 기록된 가짜 하루(bridge/sim/mes_day.json)를 빨리 감아 보여준다.
+replay_speed = 30          # 기록 30초 → 화면 1초
+
 [fake]                     # --fake 일 때만
 port_base = 15010
 spawn_s = 9
