@@ -66,7 +66,7 @@ $env:BATTERY_API_KEY = '<write:pack 키>'
 
 | 파일 | 내용 |
 |---|---|
-| `config/pack_line.toml` | PLC 6대, 태그(번지), 팔레트 구역, 수집 규칙, 알람. **번지는 여기서만 고친다** |
+| `config/pack_line.toml` | PLC 5대, 태그(번지), 팔레트 구역, 수집 규칙, 알람. **번지는 여기서만 고친다** |
 | `line.py` | PLC마다 엔진 하나. **PLC 하나가 끊겨도 나머지는 계속 읽는다** |
 | `core.py`, `tags.py`, `devices.py`, `mc_proto.py` | 2A 브리지(digital-twin-a `bridge/`, `90d8ff5`)에서 가져옴 |
 | `drivers/mc.py` | MC 3E 바이너리 클라이언트 (pymcprotocol 없이) |
@@ -156,7 +156,7 @@ hub.report("pack.inspected", {"result": "NG", "ng_code": 102, "confidence": 0.91
 | `pack.inspected` 조립 | `.140 M461` ↑, 판정 `M121` | 켜짐 (12/9 확정 번지). V1 보고 attach |
 | `pack.lidded` | `.130 M423` ↑, 결과 `D421` | 켜짐 (12/9 핸드셰이크) |
 | `tray.loaded` +/− | `.110 M220`/`M221` ↑ | 켜짐 (트레이 QR이 없어 ID는 브리지가 만듦). HMI R1이 `.110`에 직접 쓰는 비트라 **R1 HMI 연결 전까지 안 켜짐** |
-| `alarm.*` | `.140`·`.130`·`.120` `M300`, 비전 타임아웃, `.130` R2 알람 `M307`·`M308`·`M517`·`M518`, **시험 우회 스위치** (`.140 M506`, `.130 M505`·`M507`·`M508`) | 켜짐. 우회가 켜진 동안 지나간 팩은 판정·뚜껑이 없으니 DB에서 알람 시간과 맞춰 본다 |
+| `alarm.*` | `.140`·`.130`·`.120` `M300`, 비전 타임아웃, `.130` R2 알람 `M307`·`M308`·`M517`·`M518`, **로봇 ERROR** (R1 `M404`, R3 `M444`, 에러 코드 뜻을 알람 글에 붙임. R2는 래더가 코드별로 래치한 `M307`·`M308`·`M518`), **시험 우회 스위치** (`.140 M506`, `.130 M505`·`M507`·`M508`, 경고 MEDIUM), **팔레트 추적 끊김** `A-TRK-01` (브리지가 놓침·유령을 보면 올리고 RESET 때 내림) | 켜짐. 우회가 켜진 동안 지나간 팩은 판정·뚜껑이 없으니 DB에서 알람 시간과 맞춰 본다 |
 | `pack.cell_placed` | **R1 보고** (`r1.py --hub`). PLC 규칙 `.150 M403` ↑, `D410`~`D413`은 꺼 둠 | 켜짐: 보고에 `phys_cell_id`가 있다 |
 | `pack.cell_scan_failed` · `pack.cell_rejected` | **R1 보고** | 켜짐 (PLC에는 없음) |
 | `pack.inspected` 뚜껑 | `.130 M463` ↑, 판정 `D256` (1 PASS / 2 NG), NG 코드 `D257`. V2 보고 attach | 켜짐 (12/15 확정 번지) |
