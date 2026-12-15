@@ -13,7 +13,7 @@ from serial.tools import list_ports
 def main() -> None:
     parser = argparse.ArgumentParser(description="ESP32 Track B USB Serial Commissioning Helper")
     parser.add_argument("--port", default="", help="COM port (e.g. COM5). Empty lists available ports.")
-    parser.add_argument("--baud", type=int, default=115200)
+    parser.add_argument("--baud", type=int, default=9600)
     args = parser.parse_args()
 
     if not args.port:
@@ -35,7 +35,7 @@ def main() -> None:
                 print(f"[ESP32] {line}", flush=True)
 
     threading.Thread(target=_reader, daemon=True).start()
-    print(f"[SERIAL] {args.port}@{args.baud} 연결됨. 명령: 4 | 6 | STATUS | CLEAR | q", flush=True)
+    print(f"[SERIAL] {args.port}@{args.baud} 연결됨. 명령: 4 | MEASURE | READ | STATUS | CLEAR | q", flush=True)
     try:
         while True:
             cmd = input().strip()

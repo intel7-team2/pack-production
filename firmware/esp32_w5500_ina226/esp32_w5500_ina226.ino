@@ -1,80 +1,187 @@
 // =============================================================================
-// [Track B 펌웨어] ESP32-DevKitC + W5500 유선 이더넷 + INA226 (0~36V)
-// - 단셀 측정 없음 · 4구(4S: 14.40~16.80V) & 6구(6S: 21.60~25.20V) 통합 계측
-// - 유선 LAN 고정 IP -> 지정 IP DB Bearer Token POST + PLC(MC 3E D200~D203 / 24V 릴레이)
-// - 트리거: ① 하드웨어 접점(GPIO32/33) ② LAN HTTP API(:80) ③ USB 시리얼(115200)
+// [Track B 현장 펌웨어] ESP32-32S (38P) + WIZ550io (3.3V) + SZH-MIN057 INA226
+// - 4구(4S: PACK_4S_MIN_V ~ PACK_4S_MAX_V) 전용 / 무멈춤 SW-I2C 20kHz (REG_CONFIG=0x4527)
+// - 대상 PLC: config.h 의 PLC_SERVER_IP : PLC_MC3E_PORT (Q03UDV 192.168.3.120:5013)
+// - PLC D레지스터 맵 (config.h 의 PLC_HEAD_D_ADDR 기준 D800~D804):
+//     PLC_D_TRIG      (D800, PLC->ESP) : 트리거 (1=측정 시작, 0=리셋)
+//     PLC_D_DONE      (D801, ESP->PLC) : 완료 카운터 (전압/판정 쓰기 후 마지막에 +1)
+//     PLC_D_VOLT_MV   (D802, ESP->PLC) : 실측 전압 (mV 정수, 예: 15840)
+//     PLC_D_JUDGE     (D803, ESP->PLC) : 판정 (1=GOOD, 2=NG)
+//     PLC_D_HEARTBEAT (D804, ESP->PLC) : 하트비트 (1초마다 +1)
 // =============================================================================
 
-#include <Wire.h>
 #include <SPI.h>
 #include <Ethernet.h>
-#include <INA226_WE.h>
 
 #include "config.h"
 #include "voltage_judge.h"
 #include "mc3e_client.h"
 
-INA226_WE ina226(INA226_I2C_ADDR);
-EthernetServer httpServer(HTTP_CONTROL_PORT);
+#define PLC_RECONNECT_COOLDOWN_MS 1000UL
+#define SERIAL_BAUD_RATE          9600
+#define INA226_REG_CONFIG         0x00
+#define INA226_REG_BUS_V          0x02
+#define INA226_CONFIG_AVG16       0x4527
+
+enum PlcCycleState : uint8_t {
+  PLC_STATE_WAIT_TRIGGER = 0,
+  PLC_STATE_WAIT_RESET   = 1
+};
 
 struct LastTelemetry {
   bool hasData;
   uint32_t seq;
-  int cells;
   float voltageV;
   uint16_t voltageMv;
   uint8_t ngCode;
   uint16_t plcJudge;
   bool isGood;
-  bool dbOk;
-  bool plcMc3eOk;
+  bool plcWriteOk;
   uint8_t retryCount;
   uint32_t elapsedMs;
-  char serialNo[40];
   char judgeStr[8];
   char ngLabel[20];
   char source[16];
 };
 
+EthernetServer httpServer(HTTP_CONTROL_PORT);
+EthernetClient gPlcClient;
+
 static LastTelemetry gLast{};
 static bool gSensorReady = false;
 static bool gEthernetReady = false;
-static int gPrevTrigState = HIGH;
-static unsigned long gLastTrigMs = 0;
+static int gLastI2cErr = 0;
 
-static void setRelayOutputs(bool hasResult, bool isGood) {
-#if PLC_USE_RELAY
-  const int onLevel = PLC_RELAY_ACTIVE_HIGH ? HIGH : LOW;
-  const int offLevel = PLC_RELAY_ACTIVE_HIGH ? LOW : HIGH;
-  if (!hasResult) {
-    digitalWrite(PIN_GOOD_RELAY, offLevel);
-    digitalWrite(PIN_NG_RELAY, offLevel);
-    return;
+static PlcCycleState gPlcState = PLC_STATE_WAIT_TRIGGER;
+static bool gPlcConnected = false;
+static bool gPlcSynced = false;
+static uint16_t gDoneSeq = 0;
+static uint16_t gHeartbeatSeq = 0;
+
+static unsigned long gLastPollMs = 0;
+static unsigned long gLastHbSentMs = 0;
+static unsigned long gLastHbAttemptMs = 0;
+static unsigned long gLastSyncAttemptMs = 0;
+
+// -----------------------------------------------------------------------------
+// Deadlock-free 20kHz Open-Drain Software I2C (ESP32 Core 4.0.0 Wire 행업 방지)
+// -----------------------------------------------------------------------------
+static inline void i2cDelay() { delayMicroseconds(12); }
+static inline void sdaHigh()  { pinMode(PIN_I2C_SDA, INPUT_PULLUP); }
+static inline void sdaLow()   { digitalWrite(PIN_I2C_SDA, LOW); pinMode(PIN_I2C_SDA, OUTPUT); }
+static inline void sclHigh()  { pinMode(PIN_I2C_SCL, INPUT_PULLUP); }
+static inline void sclLow()   { digitalWrite(PIN_I2C_SCL, LOW); pinMode(PIN_I2C_SCL, OUTPUT); }
+
+static void i2cResetBus() {
+  sdaHigh();
+  for (int i = 0; i < 9; ++i) {
+    sclLow(); i2cDelay();
+    sclHigh(); i2cDelay();
   }
-  digitalWrite(PIN_GOOD_RELAY, isGood ? onLevel : offLevel);
-  digitalWrite(PIN_NG_RELAY, isGood ? offLevel : onLevel);
-#else
-  (void)hasResult;
-  (void)isGood;
-#endif
+  sdaLow(); i2cDelay();
+  sclHigh(); i2cDelay();
+  sdaHigh(); i2cDelay();
 }
 
-static bool probeIna226() {
-  Wire.beginTransmission(INA226_I2C_ADDR);
-  return (Wire.endTransmission() == 0);
+static int i2cStart() {
+  sdaHigh();
+  sclHigh();
+  i2cDelay();
+  if (!digitalRead(PIN_I2C_SDA) || !digitalRead(PIN_I2C_SCL)) {
+    return 5;
+  }
+  sdaLow(); i2cDelay();
+  sclLow(); i2cDelay();
+  return 0;
+}
+
+static void i2cStop() {
+  sdaLow(); i2cDelay();
+  sclHigh(); i2cDelay();
+  sdaHigh(); i2cDelay();
+}
+
+static bool i2cWriteByte(uint8_t b) {
+  for (int i = 7; i >= 0; --i) {
+    if ((b >> i) & 1) sdaHigh(); else sdaLow();
+    i2cDelay();
+    sclHigh(); i2cDelay();
+    sclLow(); i2cDelay();
+  }
+  sdaHigh(); i2cDelay();
+  sclHigh(); i2cDelay();
+  bool ack = (digitalRead(PIN_I2C_SDA) == LOW);
+  sclLow(); i2cDelay();
+  return ack;
+}
+
+static uint8_t i2cReadByte(bool sendAck) {
+  uint8_t b = 0;
+  sdaHigh();
+  for (int i = 7; i >= 0; --i) {
+    i2cDelay();
+    sclHigh(); i2cDelay();
+    if (digitalRead(PIN_I2C_SDA) == HIGH) {
+      b |= (1 << i);
+    }
+    sclLow();
+  }
+  if (sendAck) sdaLow(); else sdaHigh();
+  i2cDelay();
+  sclHigh(); i2cDelay();
+  sclLow(); i2cDelay();
+  sdaHigh();
+  return b;
+}
+
+static int writeInaReg(uint8_t reg, uint16_t val) {
+  int err = i2cStart();
+  if (err != 0) return err;
+  if (!i2cWriteByte((INA226_I2C_ADDR << 1) | 0)) { i2cStop(); return 2; }
+  if (!i2cWriteByte(reg))                         { i2cStop(); return 3; }
+  if (!i2cWriteByte(static_cast<uint8_t>(val >> 8)))   { i2cStop(); return 3; }
+  if (!i2cWriteByte(static_cast<uint8_t>(val & 0xFF))) { i2cStop(); return 3; }
+  i2cStop();
+  return 0;
+}
+
+static int readInaReg(uint8_t reg, uint16_t& val) {
+  int err = i2cStart();
+  if (err != 0) return err;
+  if (!i2cWriteByte((INA226_I2C_ADDR << 1) | 0)) { i2cStop(); return 2; }
+  if (!i2cWriteByte(reg))                         { i2cStop(); return 3; }
+  i2cStop();
+
+  err = i2cStart();
+  if (err != 0) return err;
+  if (!i2cWriteByte((INA226_I2C_ADDR << 1) | 1)) { i2cStop(); return 2; }
+  uint16_t hi = i2cReadByte(true);
+  uint16_t lo = i2cReadByte(false);
+  i2cStop();
+  val = static_cast<uint16_t>((hi << 8) | lo);
+  return 0;
 }
 
 static bool initIna226() {
-  if (!probeIna226()) {
+  i2cResetBus();
+  gLastI2cErr = writeInaReg(INA226_REG_CONFIG, INA226_CONFIG_AVG16);
+  gSensorReady = (gLastI2cErr == 0);
+  if (gSensorReady) {
+    delay(40);
+  }
+  return gSensorReady;
+}
+
+static bool readInaBusVoltageV(float& outV) {
+  uint16_t raw = 0;
+  gLastI2cErr = readInaReg(INA226_REG_BUS_V, raw);
+  if (gLastI2cErr != 0) {
     gSensorReady = false;
+    outV = 0.0f;
     return false;
   }
-  if (!ina226.init()) {
-    gSensorReady = false;
-    return false;
-  }
-  ina226.setAverage(INA226_AVG_MODE);
   gSensorReady = true;
+  outV = raw * 0.00125f;  // INA226 Bus Voltage LSB = 1.25 mV
   return true;
 }
 
@@ -82,9 +189,18 @@ static bool initW5500() {
 #if PIN_W5500_RST >= 0
   pinMode(PIN_W5500_RST, OUTPUT);
   digitalWrite(PIN_W5500_RST, LOW);
-  delay(20);
+  delay(50);
   digitalWrite(PIN_W5500_RST, HIGH);
-  delay(60);
+#endif
+#if defined(PIN_W5500_RDY) && (PIN_W5500_RDY >= 0)
+  pinMode(PIN_W5500_RDY, INPUT);
+  unsigned long rdyStart = millis();
+  while (digitalRead(PIN_W5500_RDY) == LOW && (millis() - rdyStart) < 1500) {
+    delay(10);
+  }
+  delay(150);
+#else
+  delay(250);
 #endif
   SPI.begin(PIN_SPI_SCK, PIN_SPI_MISO, PIN_SPI_MOSI, PIN_W5500_CS);
   Ethernet.init(PIN_W5500_CS);
@@ -92,6 +208,9 @@ static bool initW5500() {
   byte macCopy[6];
   memcpy(macCopy, W5500_MAC, 6);
   Ethernet.begin(macCopy, LOCAL_IP, DNS_IP, GATEWAY_IP, SUBNET_MASK);
+  Ethernet.setRetransmissionTimeout(60);
+  Ethernet.setRetransmissionCount(2);
+  gPlcClient.setConnectionTimeout(PLC_IO_TIMEOUT_MS);
   delay(100);
 
   gEthernetReady = (Ethernet.hardwareStatus() != EthernetNoHardware);
@@ -101,226 +220,261 @@ static bool initW5500() {
   return gEthernetReady;
 }
 
-static bool postMeasurementToDb(
-    const VoltageJudgment& j,
-    const char* serialNo,
-    uint8_t retryCount,
-    uint32_t elapsedMs,
-    uint16_t d200,
-    uint16_t d201,
-    uint16_t d202) {
-#if !DB_POST_ENABLED
-  (void)j; (void)serialNo; (void)retryCount; (void)elapsedMs;
-  (void)d200; (void)d201; (void)d202;
-  return true;
-#else
-  if (!gEthernetReady) return false;
-
-  char body[384];
-  snprintf(
-      body,
-      sizeof(body),
-      "{\"device_id\":\"%s\",\"serial_no\":\"%s\",\"pack_type\":\"%dS\",\"cells\":%d,"
-      "\"voltage_mv\":%u,\"voltage_v\":%.3f,\"judge\":\"%s\",\"ng_code\":%u,"
-      "\"ng_label\":\"%s\",\"retry_count\":%u,\"elapsed_ms\":%lu,"
-      "\"plc_d200\":%u,\"plc_d201\":%u,\"plc_d202\":%u,\"source\":\"ESP32_LAN\"}",
-      DEVICE_ID,
-      serialNo,
-      j.cells,
-      j.cells,
-      j.voltageMv,
-      j.voltageV,
-      j.judgeStr,
-      j.ngCode,
-      j.ngLabel,
-      retryCount,
-      static_cast<unsigned long>(elapsedMs),
-      d200,
-      d201,
-      d202);
-
-  const int attempts = 1 + DB_RETRY_COUNT;
-  for (int attempt = 0; attempt < attempts; ++attempt) {
-    EthernetClient dbClient;
-    dbClient.setTimeout(DB_TIMEOUT_MS);
-    if (!dbClient.connect(DB_SERVER_IP, DB_SERVER_PORT)) {
-      delay(30);
-      continue;
-    }
-
-    dbClient.print("POST ");
-    dbClient.print(DB_API_PATH);
-    dbClient.println(" HTTP/1.1");
-    dbClient.print("Host: ");
-    dbClient.print(DB_SERVER_HOST);
-    dbClient.print(":");
-    dbClient.println(DB_SERVER_PORT);
-    dbClient.print("Authorization: Bearer ");
-    dbClient.println(DB_API_TOKEN);
-    dbClient.println("Content-Type: application/json");
-    dbClient.print("Content-Length: ");
-    dbClient.println(strlen(body));
-    dbClient.println("Connection: close");
-    dbClient.println();
-    dbClient.print(body);
-    dbClient.flush();
-
-    String statusLine = "";
-    unsigned long startMs = millis();
-    while ((millis() - startMs) < DB_TIMEOUT_MS) {
-      if (dbClient.available()) {
-        statusLine = dbClient.readStringUntil('\n');
-        break;
-      }
-      if (!dbClient.connected()) break;
-      delay(2);
-    }
-    dbClient.stop();
-
-    if (statusLine.indexOf("200") >= 0 || statusLine.indexOf("201") >= 0) {
-      return true;
-    }
-    delay(30);
+static void dropPlcSession() {
+  if (gPlcClient.connected()) {
+    gPlcClient.stop();
   }
-  return false;
-#endif
+  gPlcConnected = false;
+  gPlcSynced = false;
 }
 
-static LastTelemetry measureAndDispatch(int cells, const char* serialNo, const char* sourceTag) {
-  const unsigned long t0 = millis();
-  const int targetCells = (cells == 6) ? 6 : 4;
-  char safeSerial[40];
-  if (serialNo && serialNo[0] != '\0') {
-    strncpy(safeSerial, serialNo, sizeof(safeSerial) - 1);
-    safeSerial[sizeof(safeSerial) - 1] = '\0';
-  } else {
-    snprintf(safeSerial, sizeof(safeSerial), "PACK-%dS-%04lu", targetCells, static_cast<unsigned long>(gLast.seq + 1));
+static bool isLanUp() {
+  return gEthernetReady && (Ethernet.linkStatus() == LinkON);
+}
+
+static void servicePlcHeartbeat(bool force = false) {
+  if (!isLanUp()) {
+    dropPlcSession();
+    return;
   }
+  if (!gPlcSynced) return;
+
+  const unsigned long now = millis();
+  if (!force && (now - gLastHbSentMs) < PLC_HEARTBEAT_INTERVAL_MS) return;
+  if (!force && (now - gLastHbAttemptMs) < 250UL) return;
+
+  gLastHbAttemptMs = now;
+  uint16_t nextHb = static_cast<uint16_t>(gHeartbeatSeq + 1);
+  Mc3eWriteResult res = mc3eWriteDWordsPersistent(
+      gPlcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_D_HEARTBEAT, &nextHb, 1, PLC_IO_TIMEOUT_MS);
+  if (res.ok) {
+    gHeartbeatSeq = nextHb;
+    gLastHbSentMs = now;
+    gPlcConnected = true;
+  } else {
+    gPlcConnected = false;
+  }
+}
+
+static bool syncPlcInitialRegisters() {
+  if (!isLanUp()) {
+    dropPlcSession();
+    return false;
+  }
+
+  const unsigned long now = millis();
+  if ((now - gLastSyncAttemptMs) < PLC_RECONNECT_COOLDOWN_MS) {
+    return false;
+  }
+  gLastSyncAttemptMs = now;
+
+  // 부팅/재연결 시 현재 D800~D804를 읽어 완료 카운터(D801) 및 하트비트(D804) 연속성 유지
+  uint16_t regs[5] = { 0, 0, 0, 0, 0 };
+  Mc3eReadResult res = mc3eReadDWordsPersistent(
+      gPlcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_D_TRIG, regs, 5, PLC_IO_TIMEOUT_MS);
+  if (!res.ok) {
+    gPlcConnected = false;
+    return false;
+  }
+
+  gDoneSeq = regs[1];
+  gHeartbeatSeq = regs[4];
+  gPlcConnected = true;
+  gPlcSynced = true;
+  if (regs[0] == 0) {
+    gPlcState = PLC_STATE_WAIT_TRIGGER;
+  }
+  servicePlcHeartbeat(true);
+  Serial.printf("[PLC] Synced D%d=%u D%d=%u D%d=%u\n",
+                PLC_D_TRIG, regs[0], PLC_D_DONE, gDoneSeq, PLC_D_HEARTBEAT, gHeartbeatSeq);
+  return true;
+}
+
+static VoltageJudgment measurePack4SWithTimeout(uint8_t& outRetries) {
+  const unsigned long t0 = millis();
+  outRetries = 0;
 
   bool sensorOk = gSensorReady || initIna226();
-  if (sensorOk && !probeIna226()) {
-    sensorOk = initIna226();
-  }
-
   float vPack = 0.0f;
-  uint8_t retries = 0;
 
   if (sensorOk) {
-    delay(STABILIZE_MS);
-    vPack = ina226.getBusVoltage_V();
-    while (vPack < OPEN_CONTACT_V && retries < RECONTACT_RETRIES) {
-      ++retries;
-      delay(RECONTACT_DELAY_MS);
-      vPack = ina226.getBusVoltage_V();
+    sensorOk = readInaBusVoltageV(vPack);
+    if (!sensorOk) {
+      sensorOk = initIna226() && readInaBusVoltageV(vPack);
     }
   }
 
-  VoltageJudgment j = evaluatePackVoltage(targetCells, vPack, sensorOk);
-  setRelayOutputs(true, j.isGood);
+  // 최대 CONTACT_WAIT_TIMEOUT_MS(2.0초) 접촉 대기 (대기 중에도 D804 하트비트 유지)
+  while (sensorOk && vPack < OPEN_CONTACT_V && (millis() - t0) < CONTACT_WAIT_TIMEOUT_MS) {
+    ++outRetries;
+    servicePlcHeartbeat(false);
+    delay(30);
+    sensorOk = readInaBusVoltageV(vPack);
+  }
+
+  if (sensorOk && vPack >= OPEN_CONTACT_V) {
+    delay(STABILIZE_MS);
+    float sumV = 0.0f;
+    int validSamples = 0;
+    for (int i = 0; i < 3; ++i) {
+      float sV = 0.0f;
+      if (readInaBusVoltageV(sV)) {
+        sumV += sV;
+        ++validSamples;
+      }
+      if (i < 2) {
+        servicePlcHeartbeat(false);
+        delay(20);
+      }
+    }
+    if (validSamples > 0) {
+      vPack = sumV / static_cast<float>(validSamples);
+    } else {
+      sensorOk = false;
+    }
+  } else {
+    vPack = 0.0f;
+  }
+
+  return evaluatePack4SVoltage(vPack, sensorOk);
+}
+
+static LastTelemetry measureAndDispatch(const char* sourceTag, bool writeToPlc) {
+  const unsigned long t0 = millis();
+  uint8_t retries = 0;
+
+  VoltageJudgment j = measurePack4SWithTimeout(retries);
+
+  bool plcWriteOk = false;
+  if (writeToPlc && isLanUp()) {
+    if (!gPlcSynced) {
+      syncPlcInitialRegisters();
+    }
+    // 순서 엄수: 1) D802(전압 mV), D803(판정) 먼저 쓰기 -> 2) D801(완료 카운터) 마지막에 +1
+    uint16_t resultWords[2] = { j.voltageMv, j.plcJudge };
+    Mc3eWriteResult resVals = mc3eWriteDWordsPersistent(
+        gPlcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_D_VOLT_MV, resultWords, 2, PLC_IO_TIMEOUT_MS);
+    if (resVals.ok) {
+      uint16_t nextDone = static_cast<uint16_t>(gDoneSeq + 1);
+      Mc3eWriteResult resDone = mc3eWriteDWordsPersistent(
+          gPlcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_D_DONE, &nextDone, 1, PLC_IO_TIMEOUT_MS);
+      if (resDone.ok) {
+        gDoneSeq = nextDone;
+        plcWriteOk = true;
+        gPlcConnected = true;
+      } else {
+        gPlcConnected = false;
+      }
+    } else {
+      gPlcConnected = false;
+    }
+    servicePlcHeartbeat(false);
+  }
 
   const uint32_t elapsed = millis() - t0;
-  const uint16_t d200 = static_cast<uint16_t>(j.cells);
-  const uint16_t d201 = j.plcJudge;
-  const uint16_t d202 = j.voltageMv;
-
-  bool dbOk = postMeasurementToDb(j, safeSerial, retries, elapsed, d200, d201, d202);
-  const uint16_t d203 = dbOk ? 1 : 0;
-
-  bool plcOk = true;
-#if PLC_USE_MC3E
-  if (gEthernetReady) {
-    EthernetClient plcClient;
-    uint16_t regs[4] = { d200, d201, d202, d203 };
-    Mc3eWriteResult mcRes = mc3eBatchWriteDWords(
-        plcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_HEAD_D_ADDR, regs, 4, PLC_TIMEOUT_MS);
-    plcOk = mcRes.ok;
-  } else {
-    plcOk = false;
-  }
-#endif
-
   gLast.hasData = true;
   gLast.seq += 1;
-  gLast.cells = j.cells;
   gLast.voltageV = j.voltageV;
   gLast.voltageMv = j.voltageMv;
   gLast.ngCode = j.ngCode;
   gLast.plcJudge = j.plcJudge;
   gLast.isGood = j.isGood;
-  gLast.dbOk = dbOk;
-  gLast.plcMc3eOk = plcOk;
+  gLast.plcWriteOk = plcWriteOk;
   gLast.retryCount = retries;
   gLast.elapsedMs = elapsed;
-  strncpy(gLast.serialNo, safeSerial, sizeof(gLast.serialNo) - 1);
   strncpy(gLast.judgeStr, j.judgeStr, sizeof(gLast.judgeStr) - 1);
   strncpy(gLast.ngLabel, j.ngLabel, sizeof(gLast.ngLabel) - 1);
   strncpy(gLast.source, sourceTag, sizeof(gLast.source) - 1);
 
-  // Machine-readable serial line for PC commissioning monitor
   Serial.printf(
-      "PACK,%d,%u,%u,%s,DB=%d,PLC=%d\n",
-      gLast.cells,
-      gLast.ngCode,
-      gLast.voltageMv,
+      "PACK,4S,%s,mV=%u,JUDGE=%u,DONE=%u,HB=%u,PLC=%d,MS=%lu\n",
       gLast.ngLabel,
-      dbOk ? 1 : 0,
-      plcOk ? 1 : 0);
+      gLast.voltageMv,
+      gLast.plcJudge,
+      gDoneSeq,
+      gHeartbeatSeq,
+      plcWriteOk ? 1 : 0,
+      static_cast<unsigned long>(elapsed));
 
   return gLast;
 }
 
-static String extractQueryParam(const String& reqLine, const char* key) {
-  int qIdx = reqLine.indexOf('?');
-  if (qIdx < 0) return "";
-  int spIdx = reqLine.indexOf(' ', qIdx);
-  String qs = (spIdx > qIdx) ? reqLine.substring(qIdx + 1, spIdx) : reqLine.substring(qIdx + 1);
-  String token = String(key) + "=";
-  int kIdx = qs.indexOf(token);
-  if (kIdx < 0) return "";
-  int start = kIdx + token.length();
-  int amp = qs.indexOf('&', start);
-  return (amp > start) ? qs.substring(start, amp) : qs.substring(start);
-}
+static void servicePlcCycle() {
+  if (!isLanUp()) {
+    dropPlcSession();
+    return;
+  }
 
-static void sendHttpJson(EthernetClient& client, int statusCode, const String& jsonBody) {
-  client.print("HTTP/1.1 ");
-  client.print(statusCode);
-  client.println(statusCode == 200 ? " OK" : " Bad Request");
-  client.println("Content-Type: application/json; charset=utf-8");
-  client.println("Access-Control-Allow-Origin: *");
-  client.print("Content-Length: ");
-  client.println(jsonBody.length());
-  client.println("Connection: close");
-  client.println();
-  client.print(jsonBody);
+  if (!gPlcSynced) {
+    syncPlcInitialRegisters();
+    return;
+  }
+
+  const unsigned long now = millis();
+  if ((now - gLastPollMs) < PLC_POLL_INTERVAL_MS) return;
+  gLastPollMs = now;
+
+  uint16_t trigVal = 0;
+  Mc3eReadResult readRes = mc3eReadDWordsPersistent(
+      gPlcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_D_TRIG, &trigVal, 1, PLC_IO_TIMEOUT_MS);
+  if (!readRes.ok) {
+    gPlcConnected = false;
+    return;
+  }
+  gPlcConnected = true;
+
+  if (gPlcState == PLC_STATE_WAIT_RESET) {
+    if (trigVal == 0) {
+      gPlcState = PLC_STATE_WAIT_TRIGGER;
+    }
+    return;
+  }
+
+  if (trigVal == 1) {
+    LastTelemetry res = measureAndDispatch("PLC_D800", true);
+    if (res.plcWriteOk) {
+      gPlcState = PLC_STATE_WAIT_RESET;
+    }
+  }
 }
 
 static String buildStatusJson() {
-  char buf[512];
-  const char* linkStr = (Ethernet.linkStatus() == LinkON) ? "UP" : "DOWN";
+  float liveV = 0.0f;
+  if (gSensorReady || initIna226()) {
+    readInaBusVoltageV(liveV);
+  }
+  const uint16_t liveMv = static_cast<uint16_t>(lroundf(max(0.0f, liveV) * 1000.0f));
+  const char* linkStr = isLanUp() ? "UP" : "DOWN";
   IPAddress ip = Ethernet.localIP();
+
+  char buf[576];
   snprintf(
       buf,
       sizeof(buf),
-      "{\"device_id\":\"%s\",\"track\":\"B\",\"sensor_ready\":%s,\"eth_ready\":%s,"
-      "\"link\":\"%s\",\"ip\":\"%d.%d.%d.%d\",\"has_data\":%s,\"seq\":%lu,"
-      "\"cells\":%d,\"voltage_mv\":%u,\"voltage_v\":%.3f,\"judge\":\"%s\","
-      "\"ng_code\":%u,\"ng_label\":\"%s\",\"db_ok\":%s,\"plc_ok\":%s}",
+      "{\"device_id\":\"%s\",\"pack_mode\":\"4S_ONLY\",\"sensor_ready\":%s,\"i2c_err\":%d,"
+      "\"eth_ready\":%s,\"link\":\"%s\",\"ip\":\"%d.%d.%d.%d\","
+      "\"plc_ip\":\"%d.%d.%d.%d\",\"plc_port\":%d,\"plc_connected\":%s,\"plc_state\":\"%s\","
+      "\"d801_done\":%u,\"d804_hb\":%u,\"live_voltage_v\":%.3f,\"live_voltage_mv\":%u,"
+      "\"has_data\":%s,\"voltage_mv\":%u,\"judge\":\"%s\",\"ng_label\":\"%s\",\"plc_ok\":%s}",
       DEVICE_ID,
       gSensorReady ? "true" : "false",
+      gLastI2cErr,
       gEthernetReady ? "true" : "false",
       linkStr,
       ip[0], ip[1], ip[2], ip[3],
+      PLC_SERVER_IP[0], PLC_SERVER_IP[1], PLC_SERVER_IP[2], PLC_SERVER_IP[3],
+      PLC_MC3E_PORT,
+      gPlcConnected ? "true" : "false",
+      (gPlcState == PLC_STATE_WAIT_RESET) ? "WAIT_RESET" : "WAIT_TRIG",
+      gDoneSeq,
+      gHeartbeatSeq,
+      liveV,
+      liveMv,
       gLast.hasData ? "true" : "false",
-      static_cast<unsigned long>(gLast.seq),
-      gLast.cells,
       gLast.voltageMv,
-      gLast.voltageV,
       gLast.hasData ? gLast.judgeStr : "IDLE",
-      gLast.ngCode,
       gLast.hasData ? gLast.ngLabel : "IDLE",
-      gLast.dbOk ? "true" : "false",
-      gLast.plcMc3eOk ? "true" : "false");
+      gLast.plcWriteOk ? "true" : "false");
   return String(buf);
 }
 
@@ -329,34 +483,23 @@ static void handleHttpClients() {
   EthernetClient client = httpServer.available();
   if (!client) return;
 
-  String reqLine = "";
   unsigned long startMs = millis();
-  while (client.connected() && (millis() - startMs) < 500) {
-    if (client.available()) {
-      reqLine = client.readStringUntil('\n');
-      reqLine.trim();
-      break;
-    }
+  while (client.connected() && !client.available() && (millis() - startMs) < 50) {
     delay(1);
   }
   while (client.available()) {
     client.read();
   }
 
-  if (reqLine.startsWith("GET /health") || reqLine.startsWith("GET /status")) {
-    sendHttpJson(client, 200, buildStatusJson());
-  } else if (reqLine.startsWith("POST /measure")) {
-    String cStr = extractQueryParam(reqLine, "cells");
-    String sStr = extractQueryParam(reqLine, "serial");
-    int cells = (cStr == "6") ? 6 : 4;
-    measureAndDispatch(cells, sStr.c_str(), "LAN_HTTP");
-    sendHttpJson(client, 200, buildStatusJson());
-  } else if (reqLine.startsWith("POST /relay/clear")) {
-    setRelayOutputs(false, false);
-    sendHttpJson(client, 200, "{\"ok\":true,\"relays\":\"CLEARED\"}");
-  } else {
-    sendHttpJson(client, 200, buildStatusJson());
-  }
+  String json = buildStatusJson();
+  client.println("HTTP/1.1 200 OK");
+  client.println("Content-Type: application/json; charset=utf-8");
+  client.println("Access-Control-Allow-Origin: *");
+  client.print("Content-Length: ");
+  client.println(json.length());
+  client.println("Connection: close");
+  client.println();
+  client.print(json);
   delay(2);
   client.stop();
 }
@@ -368,44 +511,29 @@ static void handleSerialCli() {
   cmd.toUpperCase();
   if (cmd.length() == 0) return;
 
-  if (cmd == "4" || cmd == "4S") {
-    measureAndDispatch(4, "", "SERIAL");
-  } else if (cmd == "6" || cmd == "6S") {
-    measureAndDispatch(6, "", "SERIAL");
+  if (cmd == "4" || cmd == "4S" || cmd == "MEASURE") {
+    measureAndDispatch("SERIAL", isLanUp() && gPlcSynced);
+  } else if (cmd == "READ") {
+    float v = 0.0f;
+    bool ok = (gSensorReady || initIna226()) && readInaBusVoltageV(v);
+    Serial.printf("LIVE,INA=%d,ERR=%d,V=%.3f\n", ok ? 1 : 0, gLastI2cErr, v);
   } else if (cmd == "STATUS" || cmd == "NET") {
     Serial.println(buildStatusJson());
-  } else if (cmd == "CLEAR") {
-    setRelayOutputs(false, false);
-    Serial.println(F("{\"ok\":true,\"relays\":\"CLEARED\"}"));
   } else {
-    Serial.println(F("CMD: 4 | 6 | STATUS | NET | CLEAR"));
+    Serial.println(F("CMD: 4 | MEASURE | READ | STATUS"));
   }
-}
-
-static void handleHardwareTrigger() {
-  int curTrig = digitalRead(PIN_TRIG_IN);
-  unsigned long now = millis();
-  if (gPrevTrigState == HIGH && curTrig == LOW && (now - gLastTrigMs) > 200) {
-    gLastTrigMs = now;
-    int cells = (digitalRead(PIN_PACK_SEL) == HIGH) ? 6 : 4;
-    measureAndDispatch(cells, "", "HW_TRIG");
-  }
-  gPrevTrigState = curTrig;
 }
 
 void setup() {
-  Serial.begin(115200);
-  delay(100);
+  Serial.begin(SERIAL_BAUD_RATE);
+  delay(200);
+  Serial.println();
+  Serial.printf("=== ESP32 Track B (4S / Q03UDV %d.%d.%d.%d:%d / D%d~D%d) ===\n",
+                PLC_SERVER_IP[0], PLC_SERVER_IP[1], PLC_SERVER_IP[2], PLC_SERVER_IP[3],
+                PLC_MC3E_PORT, PLC_D_TRIG, PLC_D_HEARTBEAT);
 
-  pinMode(PIN_GOOD_RELAY, OUTPUT);
-  pinMode(PIN_NG_RELAY, OUTPUT);
-  setRelayOutputs(false, false);
-
-  pinMode(PIN_TRIG_IN, INPUT_PULLUP);
-  pinMode(PIN_PACK_SEL, INPUT_PULLUP);
   pinMode(PIN_READY_LED, OUTPUT);
 
-  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
   initIna226();
   initW5500();
 
@@ -414,8 +542,10 @@ void setup() {
 }
 
 void loop() {
-  handleHardwareTrigger();
+  servicePlcHeartbeat(false);
+  servicePlcCycle();
   handleHttpClients();
   handleSerialCli();
-  delay(5);
+  digitalWrite(PIN_READY_LED, (gSensorReady && isLanUp()) ? HIGH : LOW);
+  delay(2);
 }

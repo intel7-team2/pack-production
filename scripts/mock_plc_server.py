@@ -1,4 +1,4 @@
-"""Standalone MC Protocol 3E Binary Mock PLC TCP Server (default port 1026)."""
+"""Standalone MC Protocol 3E Binary Mock PLC TCP Server (default port 5013)."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def main() -> None:
             logs = srv.get_logs()
             if len(logs) != last_count:
                 last_count = len(logs)
-                regs = srv.get_registers(head_d, 4)
+                regs = srv.get_registers(head_d, 5)
                 print(f"[MOCK-PLC] {regs}", flush=True)
             time.sleep(0.3)
     except KeyboardInterrupt:

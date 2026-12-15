@@ -1,6 +1,6 @@
 #pragma once
 // =============================================================================
-// Pack Voltage Judgment Logic (4S / 6S) — Synced with src/judge.py
+// 4S Pack Voltage Judgment Logic — Synced with src/judge.py
 // =============================================================================
 
 #include <Arduino.h>
@@ -26,9 +26,9 @@ struct VoltageJudgment {
   const char* ngLabel;
 };
 
-inline VoltageJudgment evaluatePackVoltage(int cells, float vPack, bool sensorOk = true) {
+inline VoltageJudgment evaluatePack4SVoltage(float vPack, bool sensorOk = true) {
   VoltageJudgment res{};
-  res.cells = (cells == 6) ? 6 : 4;
+  res.cells = 4;
 
   if (!sensorOk || isnan(vPack) || isinf(vPack) || vPack < 0.0f) {
     res.voltageV = 0.0f;
@@ -41,8 +41,17 @@ inline VoltageJudgment evaluatePackVoltage(int cells, float vPack, bool sensorOk
     return res;
   }
 
-  float minV = (res.cells == 6) ? PACK_6S_MIN_V : PACK_4S_MIN_V;
-  float maxV = (res.cells == 6) ? PACK_6S_MAX_V : PACK_4S_MAX_V;
+  if (vPack < OPEN_CONTACT_V) {
+    res.voltageV = 0.0f;
+    res.voltageMv = 0;
+    res.isGood = false;
+    res.ngCode = NG_CODE_OPEN;
+    res.plcJudge = 2;
+    res.judgeStr = "NG";
+    res.ngLabel = "NG_OPEN";
+    return res;
+  }
+
   long mv = lroundf(vPack * 1000.0f);
   if (mv < 0) mv = 0;
   if (mv > 65535L) mv = 65535L;
@@ -50,19 +59,13 @@ inline VoltageJudgment evaluatePackVoltage(int cells, float vPack, bool sensorOk
   res.voltageV = vPack;
   res.voltageMv = static_cast<uint16_t>(mv);
 
-  if (vPack < OPEN_CONTACT_V) {
-    res.isGood = false;
-    res.ngCode = NG_CODE_OPEN;
-    res.plcJudge = 2;
-    res.judgeStr = "NG";
-    res.ngLabel = "NG_OPEN";
-  } else if (vPack < minV) {
+  if (vPack < PACK_4S_MIN_V) {
     res.isGood = false;
     res.ngCode = NG_CODE_LOW;
     res.plcJudge = 2;
     res.judgeStr = "NG";
     res.ngLabel = "NG_LOW";
-  } else if (vPack > maxV) {
+  } else if (vPack > PACK_4S_MAX_V) {
     res.isGood = false;
     res.ngCode = NG_CODE_HIGH;
     res.plcJudge = 2;

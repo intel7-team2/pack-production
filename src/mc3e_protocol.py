@@ -89,7 +89,7 @@ def parse_mc3e_response(data: bytes) -> tuple[int, list[int]]:
 class RawMc3eTcpClient:
     """Direct socket MC Protocol 3E Binary client (supports full uint16 up to 65535)."""
 
-    def __init__(self, ip: str, port: int = 1026, timeout: float = 2.0):
+    def __init__(self, ip: str, port: int = 5013, timeout: float = 2.0):
         self.ip = ip
         self.port = int(port)
         self.timeout = float(timeout)
@@ -137,7 +137,7 @@ def write_d_via_pymcprotocol(ip: str, port: int, head_device: str, values: list[
 class MockPlcTcpServer:
     """In-process MC Protocol 3E Binary TCP server simulating MELSEC-Q D registers."""
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 1026):
+    def __init__(self, host: str = "127.0.0.1", port: int = 5013):
         self.host = host
         self.requested_port = int(port)
         self._lock = threading.Lock()
@@ -179,7 +179,7 @@ class MockPlcTcpServer:
             self._thread.join(timeout=1.5)
             self._thread = None
 
-    def get_registers(self, head_d: int = 200, count: int = 4) -> dict[str, int]:
+    def get_registers(self, head_d: int = 800, count: int = 5) -> dict[str, int]:
         with self._lock:
             return {f"D{head_d + i}": self._d_regs.get(head_d + i, 0) for i in range(count)}
 

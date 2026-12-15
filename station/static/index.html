@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>배터리 전압측정 스테이션 · Track B (ESP32 + W5500 + INA226)</title>
+  <title>4S 배터리 전압측정 스테이션 · ESP32-32S + WIZ550io + Q03UDV</title>
   <style>
     :root {
       --chassis: #E6E4DF;
@@ -34,7 +34,7 @@
     code, pre, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
     code { background: rgba(20,20,19,0.08); padding: 1px 5px; border-radius: 4px; font-size: 0.86em; }
 
-    .shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); min-height: 100vh; }
+    .shell { display: grid; grid-template-columns: 272px minmax(0, 1fr); min-height: 100vh; }
     .left-rail {
       position: sticky; top: 0; height: 100vh; background: var(--panel);
       border-right: 1px solid var(--hairline-strong); display: flex; flex-direction: column; overflow-y: auto;
@@ -57,7 +57,6 @@
     .led-ok { background: var(--ok); box-shadow: 0 0 6px rgba(52,211,153,0.85); }
     .led-warn { background: var(--warn); box-shadow: 0 0 6px rgba(251,191,36,0.85); }
     .led-ng { background: var(--ng); box-shadow: 0 0 7px rgba(244,63,94,0.9); }
-    .led-accent { background: var(--signal); box-shadow: 0 0 6px rgba(255,77,0,0.85); }
 
     .rail-nav { padding: 10px; display: flex; flex-direction: column; gap: 4px; }
     .nav-btn {
@@ -90,7 +89,6 @@
     .panel-head h1, .panel-head h2 { margin: 2px 0 0; font-size: 1.3rem; font-weight: 800; letter-spacing: -0.02em; }
 
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
     .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
 
     .card {
@@ -133,7 +131,7 @@
       background: var(--oled); color: var(--oled-ink); border: 1.5px solid #262C36;
       border-radius: 8px; padding: 12px 14px;
     }
-    .kpi-val { font-family: var(--font-mono); font-size: 1.45rem; font-weight: 800; margin-top: 4px; }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.4rem; font-weight: 800; margin-top: 4px; }
     .kpi-sub { font-size: 11px; color: var(--oled-muted); margin-top: 2px; }
 
     .pill {
@@ -142,7 +140,6 @@
     }
     .pill-ok { background: rgba(52,211,153,0.18); color: #047857; border: 1px solid rgba(52,211,153,0.5); }
     .pill-ng { background: rgba(244,63,94,0.16); color: #BE123C; border: 1px solid rgba(244,63,94,0.45); }
-    .pill-warn { background: rgba(251,191,36,0.2); color: #B45309; border: 1px solid rgba(251,191,36,0.5); }
     .pill-dark-ok { background: rgba(52,211,153,0.18); color: #6EE7B7; border: 1px solid rgba(52,211,153,0.45); }
     .pill-dark-ng { background: rgba(244,63,94,0.2); color: #FDA4AF; border: 1px solid rgba(244,63,94,0.45); }
 
@@ -164,14 +161,11 @@
       margin: 0; font-family: var(--font-mono); font-size: 11.4px; line-height: 1.5;
       white-space: pre-wrap; word-break: break-all; color: #D1D5DB;
     }
-    .seg { display: inline-flex; background: var(--recess); padding: 3px; border-radius: 6px; border: 1px solid var(--hairline-strong); gap: 3px; }
-    .seg button { border: none; background: transparent; padding: 5px 11px; border-radius: 4px; font-weight: 700; font-size: 12px; cursor: pointer; color: var(--ink-1); }
-    .seg button.active { background: var(--panel); color: var(--ink-0); box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
 
     @media (max-width: 980px) {
       .shell { grid-template-columns: 1fr; }
       .left-rail { position: static; height: auto; }
-      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .grid-2, .grid-4 { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -180,35 +174,38 @@
     <aside class="left-rail">
       <div class="rail-head">
         <div class="brand-row">
-          <span class="brand-title">VOLTAGE STATION</span>
+          <span class="brand-title">4S VOLTAGE STATION</span>
           <span class="ver-badge">TRACK B</span>
         </div>
         <div style="font-size:11.2px; color:var(--ink-1); margin-bottom:9px;">
-          ESP32(LAN) · Arduino(USB) + INA226
+          ESP32-32S · WIZ550io + SZH-MIN057
         </div>
         <div class="rail-tele">
           <div class="tele-row"><span>ESP32 IP</span><span class="tele-val" id="rail-ip">192.168.3.85</span></div>
-          <div class="tele-row"><span>PLC (MC3E)</span><span class="tele-val"><span class="led led-warn" id="rail-plc-led"></span><span id="rail-plc-txt">IDLE</span></span></div>
-          <div class="tele-row"><span>DB INGEST</span><span class="tele-val"><span class="led led-ok"></span>/api/v1/voltage</span></div>
+          <div class="tele-row"><span>Q03UDV PLC</span><span class="tele-val"><span class="led led-warn" id="rail-field-led"></span><span id="rail-field-txt">192.168.3.120:5013</span></span></div>
+          <div class="tele-row"><span>D804 HB</span><span class="tele-val" id="rail-hb">-</span></div>
+          <div class="tele-row"><span>D801 DONE</span><span class="tele-val" id="rail-done">-</span></div>
+          <div class="tele-row"><span>MOCK PLC</span><span class="tele-val"><span class="led led-warn" id="rail-plc-led"></span><span id="rail-plc-txt">STOPPED</span></span></div>
           <div class="tele-row"><span>CONFIG.H</span><span class="tele-val" id="rail-fw-sync">-</span></div>
-          <div class="tele-row"><span>TOTAL / OK</span><span class="tele-val" id="rail-counts">0 / 0</span></div>
+          <div class="tele-row"><span>SIM / OK</span><span class="tele-val" id="rail-counts">0 / 0</span></div>
         </div>
       </div>
 
       <nav class="rail-nav">
-        <button class="nav-btn active" data-tab="tab-overview"><span class="nav-num">01</span>개요 · 환경 진단</button>
-        <button class="nav-btn" data-tab="tab-sim"><span class="nav-num">02</span>실시간 측정 · 시뮬레이터</button>
-        <button class="nav-btn" data-tab="tab-db"><span class="nav-num">03</span>DB 수신기 · 측정 이력</button>
-        <button class="nav-btn" data-tab="tab-plc"><span class="nav-num">04</span>PLC 연동 · MC 3E / 릴레이</button>
+        <button class="nav-btn active" data-tab="tab-overview"><span class="nav-num">01</span>개요 · 실물 실시간 감시</button>
+        <button class="nav-btn" data-tab="tab-sim"><span class="nav-num">02</span>4S 시뮬레이터 · 보드 조회</button>
+        <button class="nav-btn" data-tab="tab-db"><span class="nav-num">03</span>시뮬레이션 이력 · CSV</button>
+        <button class="nav-btn" data-tab="tab-plc"><span class="nav-num">04</span>PLC 연동 · Q03UDV (D800~D804)</button>
         <button class="nav-btn" data-tab="tab-fw"><span class="nav-num">05</span>펌웨어 설정 · config.h</button>
       </nav>
 
       <div class="rail-foot">
-        <div class="engraved" style="margin-bottom:4px;">4S / 6S SPEC (단셀 삭제)</div>
+        <div class="engraved" style="margin-bottom:4px;">4S FIELD SPEC (확정 기준)</div>
         <div class="mono" style="font-size:11px; color:var(--ink-0);">
-          4S: 14.40 ~ 16.80 V<br />
-          6S: 21.60 ~ 25.20 V<br />
-          0V Open: &lt; 1.00 V
+          4S 합격: <span id="rail-spec-range">14.40 ~ 16.80 V</span><br />
+          타임아웃: 2.0초 → 0V / NG<br />
+          PLC: Q03UDV (.120:5013)<br />
+          번지: <span id="rail-spec-regs">D800 ~ D804</span>
         </div>
       </div>
     </aside>
@@ -216,133 +213,153 @@
     <main class="canvas-outer">
       <div class="canvas">
 
-        <!-- TAB 01: OVERVIEW -->
+        <!-- TAB 01: OVERVIEW & LIVE ESP32 -->
         <section id="tab-overview" class="tab-panel active">
           <div class="panel-head">
             <div>
-              <div class="engraved">SECTION 01 · SYSTEM DIAGNOSTICS</div>
-              <h1>배터리 전압측정 스테이션 (ESP32 유선 LAN · 아두이노 USB 겸용)</h1>
+              <div class="engraved">SECTION 01 · FIELD HARDWARE &amp; LIVE DIAGNOSTICS</div>
+              <h1>4S 배터리 전압측정 스테이션 (ESP32-32S · WIZ550io · Q03UDV)</h1>
             </div>
-            <button class="keycap keycap-primary" onclick="refreshAll()">상태 새로고침</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="keycap" id="btn-live-poll" onclick="toggleEsp32LivePoll()">실물 1초 자동감시: OFF</button>
+              <button class="keycap keycap-signal" onclick="pollLiveEsp32()">실물 ESP32 조회</button>
+              <button class="keycap keycap-primary" onclick="refreshAll()">상태 새로고침</button>
+            </div>
+          </div>
+
+          <div class="oled-box" style="margin-bottom:16px;">
+            <div class="oled-bar">
+              <div class="oled-title"><span class="led led-warn" id="live-esp-led"></span>LIVE ESP32 TELEMETRY (<span id="live-esp-route">192.168.3.85 → Q03UDV 192.168.3.120:5013</span>)</div>
+              <span class="pill pill-dark-ng" id="live-esp-badge">OFFLINE / 미조회</span>
+            </div>
+            <div class="oled-inner">
+              <div class="grid-4" style="margin-bottom:0;">
+                <div>
+                  <div class="engraved" style="color:var(--oled-muted);">LIVE VOLTAGE</div>
+                  <div class="kpi-val" id="live-esp-volt" style="color:var(--ok);">-- V</div>
+                  <div class="kpi-sub" id="live-esp-mv">INA226 SW-I2C 20kHz</div>
+                </div>
+                <div>
+                  <div class="engraved" style="color:var(--oled-muted);">Q03UDV LINK</div>
+                  <div class="kpi-val" id="live-esp-plc" style="font-size:1.15rem;">--</div>
+                  <div class="kpi-sub" id="live-esp-plc-state">상태: --</div>
+                </div>
+                <div>
+                  <div class="engraved" style="color:var(--oled-muted);"><span class="lbl-hb">D804</span> HEARTBEAT</div>
+                  <div class="kpi-val" id="live-esp-hb">-</div>
+                  <div class="kpi-sub">1초마다 +1 (3초 정지 감시)</div>
+                </div>
+                <div>
+                  <div class="engraved" style="color:var(--oled-muted);"><span class="lbl-done">D801</span> DONE · LAST</div>
+                  <div class="kpi-val" id="live-esp-done">-</div>
+                  <div class="kpi-sub" id="live-esp-last">마지막 판정: --</div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="grid-4">
             <div class="kpi-card">
-              <div class="engraved" style="color:var(--oled-muted);">TOTAL INSPECTIONS</div>
+              <div class="engraved" style="color:var(--oled-muted);">SIM INSPECTIONS</div>
               <div class="kpi-val" id="kpi-total">0</div>
-              <div class="kpi-sub" id="kpi-split">4S: 0 · 6S: 0</div>
+              <div class="kpi-sub">4S (4구) 전용 시뮬레이션</div>
             </div>
             <div class="kpi-card">
-              <div class="engraved" style="color:var(--oled-muted);">GOOD / NG</div>
+              <div class="engraved" style="color:var(--oled-muted);">SIM GOOD / NG</div>
               <div class="kpi-val"><span style="color:var(--ok)" id="kpi-good">0</span> / <span style="color:var(--ng)" id="kpi-ng">0</span></div>
               <div class="kpi-sub" id="kpi-rate">합격률: 0.0%</div>
             </div>
             <div class="kpi-card">
-              <div class="engraved" style="color:var(--oled-muted);">LATEST PACK</div>
+              <div class="engraved" style="color:var(--oled-muted);">LATEST SIM PACK</div>
               <div class="kpi-val" id="kpi-last-v">-- V</div>
-              <div class="kpi-sub" id="kpi-last-judge">측정 대기 중</div>
+              <div class="kpi-sub" id="kpi-last-judge">시뮬 대기 중</div>
             </div>
             <div class="kpi-card">
               <div class="engraved" style="color:var(--oled-muted);">MOCK PLC (MC 3E)</div>
               <div class="kpi-val" id="kpi-plc-state">STOPPED</div>
-              <div class="kpi-sub" id="kpi-plc-port">Target 192.168.3.70:1026</div>
+              <div class="kpi-sub" id="kpi-plc-port">Target 192.168.3.120:5013</div>
             </div>
           </div>
 
           <div class="grid-2">
             <div class="card">
-              <div class="engraved">MAIN · TRACK B (STANDALONE LAN)</div>
-              <h3>ESP32-DevKitC + W5500 + INA226 단독 유선 구성</h3>
+              <div class="engraved">PRODUCTION SPEC · STANDALONE ETHERNET</div>
+              <h3>실물 현장 구성 · ESP32-32S + WIZ550io + Q03UDV</h3>
               <ul style="padding-left:18px; margin:6px 0 0;">
-                <li><strong>센서 계측</strong>: <code>INA226</code> (0~36V, 1.25mV 단위, I²C <code>0x40</code>, 분압 없음)</li>
-                <li><strong>유선 이더넷</strong>: <code>W5500 [RD121]</code> (VSPI 6선) → 고정 IP <code>192.168.3.85</code></li>
-                <li><strong>DB 직접 전송</strong>: <code>POST /api/v1/voltage</code> + <code>Authorization: Bearer &lt;Token&gt;</code></li>
-                <li><strong>PLC 라인 인터록</strong>: 24V 릴레이(<code>X0=GOOD</code>, <code>X1=NG</code>) + MC 3E Binary(<code>D200~D203</code>)</li>
-                <li><strong>펌웨어</strong>: <code>firmware/esp32_w5500_ina226/esp32_w5500_ina226.ino</code></li>
+                <li><strong>전용 규격</strong>: <strong>4구 (4S) 전용</strong> · 정상 <code id="ov-range">14.40 ~ 16.80 V</code> (2.0초 미접촉 시 <code>0V / NG</code>)</li>
+                <li><strong>전압 센서</strong>: <code>INA226 [SZH-MIN057]</code> (0.01Ω · 20kHz SW-I2C · <strong>초록 VIN/GND만 사용</strong>)</li>
+                <li><strong>유선 LAN</strong>: <code>WIZ550io</code> (<strong>3.3V 전용</strong> · MAC <code id="ov-mac">00:08:DC:85:D7:00</code>) → <code id="ov-ip">192.168.3.85</code></li>
+                <li><strong>대상 PLC</strong>: <code>Q03UDV</code> (<code id="ov-plc">192.168.3.120:5013</code> · MC 3E Binary TCP · <code id="ov-regs">D800~D804</code>)</li>
+                <li><strong>동작 방식</strong>: PC·외부 DB 없이 PLC와 1선 직결 (라인 허브가 PLC에서 읽어감)</li>
               </ul>
             </div>
 
             <div class="card">
-              <div class="engraved">FALLBACK · TRACK A (EMERGENCY USB BRIDGE)</div>
-              <h3>아두이노 우노(R3) / 나노(V3) + INA226 USB 브릿지</h3>
-              <ul style="padding-left:18px; margin:6px 0 0;">
-                <li><strong>언제 사용?</strong>: ESP32 미도착·긴급 대체 시 <strong>선 4가닥 + PC USB</strong>로 즉시 가동</li>
-                <li><strong>하드웨어 배선</strong>: <code>5V→VCC</code>, <code>GND→GND</code>, <code>A4→SDA</code>, <code>A5→SCL</code></li>
-                <li><strong>동작 방식</strong>: 보드는 시리얼(<code>115200</code>)로 전압만 전송 → <strong>PC가 DB(HTTPS)·PLC(MC 3E) 대행</strong></li>
-                <li><strong>사용 방법</strong>: <code>[02 실시간 측정]</code> 탭에서 COM 포트 선택 후 측정 버튼 클릭</li>
-                <li><strong>펌웨어</strong>: <code>firmware/arduino_uno_nano_ina226/arduino_uno_nano_ina226.ino</code></li>
-              </ul>
+              <div class="engraved">PLC HANDSHAKE SEQUENCE</div>
+              <h3>확정 통신 시퀀스 (5워드 매핑)</h3>
+              <table>
+                <thead><tr><th>번지</th><th>방향</th><th>역할</th></tr></thead>
+                <tbody>
+                  <tr><td><code id="ov-r0">D800</code></td><td>PLC → ESP32</td><td>트리거 (<code>1</code>=시작, 읽은 뒤 <code>0</code> 리셋)</td></tr>
+                  <tr><td><code id="ov-r1">D801</code></td><td>ESP32 → PLC</td><td>완료 카운터 (<code>D802/D803</code> 쓴 뒤 마지막 <code>+1</code>)</td></tr>
+                  <tr><td><code id="ov-r2">D802</code></td><td>ESP32 → PLC</td><td>실측 전압 (<code>mV</code> 정수, 예: <code>15840</code>)</td></tr>
+                  <tr><td><code id="ov-r3">D803</code></td><td>ESP32 → PLC</td><td>판정 (<code>1</code>=GOOD, <code>2</code>=NG)</td></tr>
+                  <tr><td><code id="ov-r4">D804</code></td><td>ESP32 → PLC</td><td>하트비트 (1초마다 <code>+1</code>)</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
 
           <div class="card">
-            <div class="engraved">PYTHON RUNTIME &amp; HARDWARE DIAGNOSTICS</div>
-            <h3>로컬 스테이션 · 펌웨어 · COM 포트 환경 진단</h3>
+            <div class="engraved">RUNTIME &amp; CONFIG DIAGNOSTICS</div>
+            <h3>로컬 스테이션 · 펌웨어 동기화 진단</h3>
             <table>
               <tbody id="env-tbody"></tbody>
             </table>
           </div>
         </section>
 
-        <!-- TAB 02: LIVE SIMULATOR & ESP32 -->
+        <!-- TAB 02: 4S SIMULATOR & LIVE ESP32 -->
         <section id="tab-sim" class="tab-panel">
           <div class="panel-head">
             <div>
-              <div class="engraved">SECTION 02 · LIVE MEASUREMENT &amp; DIGITAL TWIN</div>
-              <h2>4구(4S) · 6구(6S) 실시간 측정 시뮬레이터 · ESP32(LAN) / 아두이노(USB)</h2>
+              <div class="engraved">SECTION 02 · 4S DIGITAL TWIN &amp; LIVE ESP32 INSPECTOR</div>
+              <h2>4구 (4S) 전압 측정 시뮬레이터 · 실물 보드 조회</h2>
             </div>
-            <div class="seg" id="sim-pack-seg">
-              <button class="active" data-cells="4" onclick="setSimPack(4)">4구 (4S · 14.4~16.8V)</button>
-              <button data-cells="6" onclick="setSimPack(6)">6구 (6S · 21.6~25.2V)</button>
-            </div>
+            <span class="pill pill-ok" id="sim-spec-pill">4S 전용 · 14.40 ~ 16.80 V</span>
           </div>
 
           <div class="grid-2">
             <div class="card">
-              <div class="engraved">TEST INPUT CONTROLS</div>
-              <h3>가상 INA226 전압 주입 (1.25mV 양자화)</h3>
+              <div class="engraved">SIMULATED INA226 INPUT (1.25mV QUANTIZATION)</div>
+              <h3>가상 4S 전압 주입 &amp; Q03UDV 사이클 테스트</h3>
 
               <div style="display:flex; justify-content:space-between; align-items:center; margin:8px 0 4px;">
-                <span class="mono" style="font-size:12px;">시리얼 번호</span>
-                <span class="mono" style="font-size:13px; font-weight:800; color:var(--accent);" id="sim-v-lbl">16.00 V</span>
+                <span class="mono" style="font-size:12px;">시리얼 번호 (시뮬 이력용)</span>
+                <span class="mono" style="font-size:14px; font-weight:800; color:var(--accent);" id="sim-v-lbl">16.00 V</span>
               </div>
-              <input type="text" id="sim-serial" placeholder="미입력 시 자동 생성 (예: PACK-4S-001)" style="margin-bottom:10px;" />
+              <input type="text" id="sim-serial" placeholder="미입력 시 자동 생성 (예: SIM-4S-0001)" style="margin-bottom:10px;" />
 
-              <input type="range" id="sim-slider" min="0" max="28" step="0.05" value="16.00" style="width:100%; accent-color:var(--accent); margin-bottom:10px;" oninput="onSimSlider(this.value)" />
+              <input type="range" id="sim-slider" min="0" max="22" step="0.05" value="16.00" style="width:100%; accent-color:var(--accent); margin-bottom:10px;" oninput="onSimSlider(this.value)" />
 
               <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
-                <button class="keycap keycap-sm" onclick="presetVolt('good')">정상 (GOOD)</button>
-                <button class="keycap keycap-sm" onclick="presetVolt('low')">저전압 (NG)</button>
-                <button class="keycap keycap-sm" onclick="presetVolt('high')">과전압 (NG)</button>
-                <button class="keycap keycap-sm" onclick="presetVolt('zero')">0V 미접촉</button>
+                <button class="keycap keycap-sm" onclick="presetVolt('good')">정상 16.0V (GOOD)</button>
+                <button class="keycap keycap-sm" onclick="presetVolt('low')">저전압 13.1V (NG)</button>
+                <button class="keycap keycap-sm" onclick="presetVolt('high')">과전압 17.5V (NG)</button>
+                <button class="keycap keycap-sm" onclick="presetVolt('zero')">2초 미접촉 타임아웃 (0V / NG)</button>
                 <button class="keycap keycap-sm" onclick="runSim({sensorOk:false})">센서 오류 (ERR 9)</button>
-                <button class="keycap keycap-sm" onclick="runSim({forceDbFail:true})">DB 실패 테스트 (D203=0)</button>
               </div>
 
               <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                <button class="keycap keycap-primary" onclick="runSim({})">시뮬레이션 1사이클 실행</button>
-                <button class="keycap keycap-signal" onclick="triggerRealEsp32()">실물 ESP32 LAN 측정 요청</button>
-                <button class="keycap" onclick="pingRealEsp32()">ESP32 연결 확인</button>
+                <button class="keycap keycap-primary" onclick="runSim({})">시뮬레이션 1사이클 실행 (D800→D804)</button>
+                <button class="keycap keycap-signal" onclick="pollLiveEsp32()">실물 ESP32 라이브 조회</button>
               </div>
-              <div id="esp32-msg" class="mono" style="font-size:11.5px; margin-top:8px; color:var(--ink-1);"></div>
-
-              <hr style="border:none; border-top:1px solid var(--hairline); margin:12px 0;" />
-              <div class="engraved" style="margin-bottom:4px;">EMERGENCY USB BRIDGE · ARDUINO UNO / NANO (4-WIRE INA226)</div>
-              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
-                <select id="ard-port" style="width:155px;"></select>
-                <input type="text" id="ard-port-manual" placeholder="직접 입력 (예: COM5)" style="width:140px;" />
-                <button class="keycap keycap-sm" onclick="loadArduinoPorts()">포트 새로고침</button>
-              </div>
-              <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                <button class="keycap keycap-primary" onclick="triggerArduinoMeasure()">실물 아두이노(USB) 측정</button>
-                <button class="keycap" onclick="pingArduino()">아두이노 연결 확인</button>
-              </div>
-              <div id="ard-msg" class="mono" style="font-size:11.5px; margin-top:8px; color:var(--ink-1);"></div>
+              <div id="esp32-msg" class="mono" style="font-size:11.5px; margin-top:10px; color:var(--ink-1);"></div>
             </div>
 
             <div class="oled-box" style="margin-bottom:14px;">
               <div class="oled-bar">
-                <div class="oled-title"><span class="led led-ok" id="oled-led"></span>INA226 + W5500 TELEMETRY</div>
+                <div class="oled-title"><span class="led led-ok" id="oled-led"></span>INA226 + WIZ550io + Q03UDV TELEMETRY</div>
                 <span class="pill pill-dark-ok" id="oled-badge">READY</span>
               </div>
               <div class="oled-inner">
@@ -352,35 +369,30 @@
                 </div>
                 <div class="grid-2" style="gap:8px; margin-bottom:10px;">
                   <div style="background:var(--oled-card); padding:8px 10px; border-radius:6px; border:1px solid #262C36;">
-                    <div class="engraved" style="color:var(--oled-muted);">PLC D200~D203</div>
-                    <div class="mono" style="font-size:12px; margin-top:4px;" id="oled-dregs">D200=4 · D201=1 · D202=16000 · D203=1</div>
+                    <div class="engraved" style="color:var(--oled-muted);" id="oled-reg-title">PLC D800~D804</div>
+                    <div class="mono" style="font-size:11.6px; margin-top:4px;" id="oled-dregs">D800=0 · D801=0 · D802=16000 · D803=1 · D804=0</div>
                   </div>
                   <div style="background:var(--oled-card); padding:8px 10px; border-radius:6px; border:1px solid #262C36;">
-                    <div class="engraved" style="color:var(--oled-muted);">24V RELAY (X0 / X1)</div>
-                    <div class="mono" style="font-size:12px; margin-top:4px;" id="oled-relays">X0(GOOD)=ON · X1(NG)=OFF</div>
+                    <div class="engraved" style="color:var(--oled-muted);">PLC TARGET &amp; PROTOCOL</div>
+                    <div class="mono" style="font-size:11.6px; margin-top:4px;" id="oled-plc-target">Q03UDV 192.168.3.120:5013 (MC 3E)</div>
                   </div>
                 </div>
-                <div class="engraved" style="color:var(--oled-muted); margin-bottom:4px;">HTTP BEARER POST PREVIEW</div>
-                <pre class="term" id="oled-http" style="max-height:140px; overflow:auto;">시뮬레이션 버튼을 눌러 DB 전송 패킷을 확인하세요.</pre>
+                <div class="engraved" style="color:var(--oled-muted); margin-bottom:4px;">MC 3E TX/RX PACKET OR LIVE JSON</div>
+                <pre class="term" id="oled-packet" style="max-height:150px; overflow:auto;">시뮬레이션 버튼 또는 실물 ESP32 조회 버튼을 누르면 패킷/상태가 표시됩니다.</pre>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- TAB 03: DB INGEST & HISTORY -->
+        <!-- TAB 03: HISTORY -->
         <section id="tab-db" class="tab-panel">
           <div class="panel-head">
             <div>
-              <div class="engraved">SECTION 03 · BEARER TOKEN DB RECEIVER</div>
-              <h2>DB 수신기 (<code>POST /api/v1/voltage</code>) &amp; 측정 이력</h2>
+              <div class="engraved">SECTION 03 · SIMULATION HISTORY &amp; CSV</div>
+              <h2>4S 시뮬레이션 측정 이력 (로컬 SQLite)</h2>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <select id="flt-pack" style="width:110px;" onchange="loadMeasurements()">
-                <option value="">전체 구수</option>
-                <option value="4S">4S (4구)</option>
-                <option value="6S">6S (6구)</option>
-              </select>
-              <select id="flt-judge" style="width:110px;" onchange="loadMeasurements()">
+              <select id="flt-judge" style="width:120px;" onchange="loadMeasurements()">
                 <option value="">전체 판정</option>
                 <option value="GOOD">GOOD</option>
                 <option value="NG">NG</option>
@@ -398,13 +410,12 @@
                     <th>ID</th>
                     <th>시각</th>
                     <th>시리얼</th>
-                    <th>팩</th>
                     <th class="num">전압(V)</th>
                     <th class="num">mV</th>
                     <th>판정</th>
                     <th>사유</th>
-                    <th>PLC (D200..203)</th>
-                    <th>소스</th>
+                    <th>PLC (완료 / mV / 판정 / HB)</th>
+                    <th>MC3E</th>
                   </tr>
                 </thead>
                 <tbody id="hist-tbody"></tbody>
@@ -417,34 +428,35 @@
         <section id="tab-plc" class="tab-panel">
           <div class="panel-head">
             <div>
-              <div class="engraved">SECTION 04 · MELSEC-Q MC PROTOCOL 3E BINARY &amp; 24V RELAY</div>
-              <h2>PLC 연동 (Mock PLC TCP <span id="plc-hdr-port">1026</span> &amp; <span id="plc-hdr-range">D200~D203</span> 패킷 검사)</h2>
+              <div class="engraved">SECTION 04 · MELSEC Q03UDV MC 3E BINARY (5013)</div>
+              <h2>PLC 연동 · <span id="plc-hdr-ip">192.168.3.120</span>:<span id="plc-hdr-port">5013</span> (<span id="plc-hdr-range">D800~D804</span>)</h2>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="keycap keycap-primary" onclick="startMockPlc()">Mock PLC 시작</button>
               <button class="keycap" onclick="stopMockPlc()">Mock PLC 정지</button>
-              <button class="keycap keycap-signal" onclick="testWritePlc()"><span id="plc-btn-range">D200~D203</span> 쓰기 테스트</button>
+              <button class="keycap keycap-signal" onclick="testWritePlc()"><span id="plc-btn-range">D800~D804</span> 쓰기 테스트</button>
             </div>
           </div>
 
           <div class="grid-2">
             <div class="card">
-              <div class="engraved">LIVE D REGISTERS (<span id="plc-card-range">D200~D203</span>)</div>
-              <h3>레지스터 매핑 및 현재 값</h3>
+              <div class="engraved">LIVE D REGISTERS (<span id="plc-card-range">D800~D804</span>)</div>
+              <h3>Q03UDV 레지스터 맵 및 Mock PLC 현재 값</h3>
               <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
-                <span class="mono" style="font-size:11.5px; font-weight:700;">시작 레지스터:</span>
-                <input type="text" id="plc-quick-head" placeholder="예: D200" style="width:110px;" />
+                <span class="mono" style="font-size:11.5px; font-weight:700;">시작 번지:</span>
+                <input type="text" id="plc-quick-head" placeholder="예: D800" style="width:110px;" />
                 <button class="keycap keycap-sm keycap-primary" onclick="applyQuickHeadDevice()">주소 적용 &amp; config.h 동기화</button>
               </div>
               <table>
                 <thead>
-                  <tr><th>디바이스</th><th>의미</th><th class="num">현재 값</th></tr>
+                  <tr><th>번지</th><th>방향</th><th>의미</th><th class="num">현재 값</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td><code id="plc-lbl-0">D200</code></td><td>공정 모델 (4=4구, 6=6구)</td><td class="num" id="plc-d200">0</td></tr>
-                  <tr><td><code id="plc-lbl-1">D201</code></td><td>최종 판정 (1=GOOD, 2=NG)</td><td class="num" id="plc-d201">0</td></tr>
-                  <tr><td><code id="plc-lbl-2">D202</code></td><td>실측 전압 (mV 정수)</td><td class="num" id="plc-d202">0</td></tr>
-                  <tr><td><code id="plc-lbl-3">D203</code></td><td>DB 기록 성공 (1=성공, 0=실패)</td><td class="num" id="plc-d203">0</td></tr>
+                  <tr><td><code id="plc-lbl-0">D800</code></td><td>PLC→ESP</td><td>측정 트리거 (1=시작, 0=리셋)</td><td class="num" id="plc-val-0">0</td></tr>
+                  <tr><td><code id="plc-lbl-1">D801</code></td><td>ESP→PLC</td><td>완료 카운터 (D802·D803 쓴 뒤 +1)</td><td class="num" id="plc-val-1">0</td></tr>
+                  <tr><td><code id="plc-lbl-2">D802</code></td><td>ESP→PLC</td><td>실측 전압 (mV 정수, 타임아웃=0)</td><td class="num" id="plc-val-2">0</td></tr>
+                  <tr><td><code id="plc-lbl-3">D803</code></td><td>ESP→PLC</td><td>최종 판정 (1=GOOD, 2=NG)</td><td class="num" id="plc-val-3">0</td></tr>
+                  <tr><td><code id="plc-lbl-4">D804</code></td><td>ESP→PLC</td><td>하트비트 (1초마다 +1)</td><td class="num" id="plc-val-4">0</td></tr>
                 </tbody>
               </table>
               <div id="plc-write-msg" class="mono" style="font-size:11.5px; margin-top:8px; color:var(--ink-1);"></div>
@@ -456,7 +468,7 @@
                 <span class="mono" style="font-size:11px;" id="plc-srv-lbl">STOPPED</span>
               </div>
               <div class="oled-inner">
-                <pre class="term" id="plc-hex-log" style="max-height:220px; overflow:auto;">Mock PLC를 시작한 뒤 시뮬레이션이나 쓰기 테스트를 실행하세요.</pre>
+                <pre class="term" id="plc-hex-log" style="max-height:260px; overflow:auto;">Mock PLC를 시작한 뒤 [02 시뮬레이터] 또는 쓰기 테스트를 실행하면 MC 3E Binary 패킷이 표시됩니다.</pre>
               </div>
             </div>
           </div>
@@ -467,7 +479,7 @@
           <div class="panel-head">
             <div>
               <div class="engraved">SECTION 05 · ESP32 CONFIG.H GENERATOR</div>
-              <h2>Track B 펌웨어 설정 &amp; <code>config.h</code> 자동 동기화</h2>
+              <h2>현장 펌웨어 설정 &amp; <code>config.h</code> 동기화</h2>
             </div>
             <div style="display:flex; gap:8px;">
               <button class="keycap" onclick="saveStationConfig()">설정 저장 (config.json)</button>
@@ -477,42 +489,27 @@
 
           <div class="grid-2">
             <div class="card">
-              <div class="engraved">NETWORK · DB · PLC PARAMETERS</div>
-              <h3>Track B 파라미터 편집</h3>
+              <div class="engraved">NETWORK · Q03UDV PLC · 4S SPEC</div>
+              <h3>현장 파라미터 편집</h3>
               <div class="grid-2" style="gap:8px; margin-bottom:8px;">
                 <div><label class="field-lbl">ESP32 고정 IP</label><input type="text" id="cfg-ip" /></div>
+                <div><label class="field-lbl">Gateway</label><input type="text" id="cfg-gw" /></div>
                 <div><label class="field-lbl">MAC 주소</label><input type="text" id="cfg-mac" /></div>
-                <div><label class="field-lbl">DB 서버 Host IP</label><input type="text" id="cfg-db-host" /></div>
-                <div><label class="field-lbl">DB 서버 Port</label><input type="number" id="cfg-db-port" /></div>
-                <div><label class="field-lbl">DB API Bearer Token</label><input type="text" id="cfg-db-token" /></div>
-                <div><label class="field-lbl">PLC IP (MC 3E)</label><input type="text" id="cfg-plc-ip" /></div>
-                <div><label class="field-lbl">PLC Port</label><input type="number" id="cfg-plc-port" /></div>
-                <div><label class="field-lbl">시작 레지스터 (4워드 사용)</label><input type="text" id="cfg-plc-head" placeholder="예: D200" /></div>
-                <div>
-                  <label class="field-lbl">PLC 연동 모드</label>
-                  <select id="cfg-plc-mode">
-                    <option value="BOTH">BOTH (24V 릴레이 + MC 3E)</option>
-                    <option value="RELAY">RELAY (24V 접점만)</option>
-                    <option value="MC3E">MC3E (이더넷 D레지스터만)</option>
-                  </select>
-                </div>
+                <div><label class="field-lbl">PLC IP (Q03UDV)</label><input type="text" id="cfg-plc-ip" /></div>
+                <div><label class="field-lbl">PLC Port (MC 3E)</label><input type="number" id="cfg-plc-port" /></div>
+                <div><label class="field-lbl">시작 레지스터 (5워드)</label><input type="text" id="cfg-plc-head" placeholder="D800" /></div>
+                <div><label class="field-lbl">4S 최소 전압 (V)</label><input type="number" step="0.05" id="cfg-4s-min" /></div>
+                <div><label class="field-lbl">4S 최대 전압 (V)</label><input type="number" step="0.05" id="cfg-4s-max" /></div>
+                <div><label class="field-lbl">미접촉 타임아웃 (초)</label><input type="number" step="0.1" id="cfg-timeout-s" /></div>
+                <div><label class="field-lbl">하트비트 주기 (초)</label><input type="number" step="0.5" id="cfg-hb-s" /></div>
               </div>
-              <h3 style="margin-top:10px;">ESP32-DevKitC 고정 핀맵 (3.3V 안전)</h3>
+              <h3 style="margin-top:12px;">실물 배선 핀맵 (ESP32-32S 38P · 3.3V 전용)</h3>
               <table>
-                <thead><tr><th>모듈</th><th>ESP32 GPIO</th><th>신호 / 비고</th></tr></thead>
+                <thead><tr><th>모듈</th><th>ESP32 GPIO</th><th>신호 / 주의사항</th></tr></thead>
                 <tbody>
-                  <tr><td>INA226 (0x40)</td><td><code>GPIO21 / 22</code></td><td>I²C SDA / SCL (VCC 3.3V)</td></tr>
-                  <tr><td>W5500 [RD121]</td><td><code>18 / 19 / 23 / 5</code></td><td>VSPI SCK / MISO / MOSI / CS (RST=4)</td></tr>
-                  <tr><td>24V 릴레이</td><td><code>GPIO25 / 26</code></td><td>X0=GOOD / X1=NG</td></tr>
-                  <tr><td>현장 접점 (옵션)</td><td><code>GPIO32 / 33</code></td><td>TRIG_IN (LOW 트리거) / PACK_SEL (4S/6S)</td></tr>
-                </tbody>
-              </table>
-              <h3 style="margin-top:12px;">아두이노 우노(R3) / 나노(V3) 긴급 USB 핀맵</h3>
-              <table>
-                <thead><tr><th>INA226 핀</th><th>우노 / 나노 핀</th><th>비고</th></tr></thead>
-                <tbody>
-                  <tr><td><code>VCC / GND</code></td><td><code>5V / GND</code></td><td>USB 전원 (4선 연결)</td></tr>
-                  <tr><td><code>SDA / SCL</code></td><td><code>A4 / A5</code></td><td><code>arduino_uno_nano_ina226.ino</code></td></tr>
+                  <tr><td>INA226 [SZH-MIN057] (0x40)</td><td><code>GPIO21 / 22</code></td><td>SW-I2C 20kHz SDA/SCL (VCC 3.3V · 초록 VIN/GND만 사용)</td></tr>
+                  <tr><td>WIZ550io (3.3V 전용)</td><td><code>18 / 19 / 23 / 5</code></td><td>VSPI SCK / MISO / MOSI / SCSn</td></tr>
+                  <tr><td>WIZ550io 제어선</td><td><code>GPIO16 / GPIO4</code></td><td><code>J2-2:RDY</code> / <code>J2-3:RSTn</code> (5V 연결 절대 금지!)</td></tr>
                 </tbody>
               </table>
             </div>
@@ -523,7 +520,7 @@
                 <span class="pill pill-dark-ok" id="fw-sync-pill">SYNCED</span>
               </div>
               <div class="oled-inner">
-                <pre class="term" id="fw-h-preview" style="max-height:390px; overflow:auto;"></pre>
+                <pre class="term" id="fw-h-preview" style="max-height:420px; overflow:auto;"></pre>
               </div>
             </div>
           </div>
@@ -534,8 +531,8 @@
   </div>
 
   <script>
-    let gCells = 4;
     let gConfig = null;
+    let gLivePollTimer = null;
 
     document.querySelectorAll(".nav-btn").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -546,12 +543,92 @@
       });
     });
 
-    function setSimPack(cells) {
-      gCells = cells;
-      document.querySelectorAll("#sim-pack-seg button").forEach(b => {
-        b.classList.toggle("active", Number(b.dataset.cells) === cells);
-      });
-      presetVolt("good", false);
+    function toggleEsp32LivePoll() {
+      const btn = document.getElementById("btn-live-poll");
+      if (gLivePollTimer) {
+        clearInterval(gLivePollTimer);
+        gLivePollTimer = null;
+        btn.textContent = "실물 1초 자동감시: OFF";
+        btn.classList.remove("keycap-signal");
+      } else {
+        pollLiveEsp32();
+        gLivePollTimer = setInterval(pollLiveEsp32, 1000);
+        btn.textContent = "실물 1초 자동감시: ON";
+        btn.classList.add("keycap-signal");
+      }
+    }
+
+    async function pollLiveEsp32() {
+      const msgEl = document.getElementById("esp32-msg");
+      try {
+        const res = await fetch("/api/esp32/ping", { method: "POST" });
+        const data = await res.json();
+        const badge = document.getElementById("live-esp-badge");
+        const led = document.getElementById("live-esp-led");
+        const railLed = document.getElementById("rail-field-led");
+        const railTxt = document.getElementById("rail-field-txt");
+
+        if (!data.ok || !data.status) {
+          led.className = "led led-ng";
+          badge.className = "pill pill-dark-ng";
+          badge.textContent = "OFFLINE";
+          document.getElementById("live-esp-volt").textContent = "-- V";
+          document.getElementById("live-esp-plc").textContent = "연결 안 됨";
+          document.getElementById("live-esp-plc").style.color = "var(--ng)";
+          document.getElementById("live-esp-plc-state").textContent = data.error || "응답 없음";
+          railLed.className = "led led-ng";
+          railTxt.textContent = "ESP OFFLINE";
+          if (msgEl) msgEl.textContent = `ESP32 미연결 (${data.target || "192.168.3.85"}): ${data.error || ""}`;
+          return;
+        }
+
+        const st = data.status;
+        const liveV = Number(st.live_voltage_v ?? st.voltage_v ?? 0);
+        const liveMv = Number(st.live_voltage_mv ?? st.voltage_mv ?? Math.round(liveV * 1000));
+        const plcOk = Boolean(st.plc_connected);
+        const sensorOk = Boolean(st.sensor_ready);
+
+        led.className = "led " + (sensorOk && plcOk ? "led-ok" : "led-warn");
+        badge.className = "pill " + (plcOk ? "pill-dark-ok" : "pill-dark-ng");
+        badge.textContent = `LINK ${st.link || "?"} · INA ${sensorOk ? "OK" : "ERR"}`;
+
+        document.getElementById("live-esp-volt").textContent = liveV.toFixed(3) + " V";
+        document.getElementById("live-esp-mv").textContent = `${liveMv} mV · ${st.pack_mode || "4S_ONLY"} · i2c_err=${st.i2c_err ?? 0}`;
+        document.getElementById("live-esp-plc").textContent = plcOk ? "CONNECTED" : "DISCONNECTED";
+        document.getElementById("live-esp-plc").style.color = plcOk ? "var(--ok)" : "var(--warn)";
+        document.getElementById("live-esp-plc-state").textContent = `${st.plc_ip || "192.168.3.120"}:${st.plc_port || 5013} · ${st.plc_state || "-"}`;
+
+        const hb = st.d804_hb ?? "-";
+        const done = st.d801_done ?? "-";
+        document.getElementById("live-esp-hb").textContent = hb;
+        document.getElementById("live-esp-done").textContent = done;
+        document.getElementById("live-esp-last").textContent = st.has_data
+          ? `${Number(st.voltage_mv || 0)} mV · ${st.judge || st.ng_label}`
+          : "마지막 판정: 대기(IDLE)";
+
+        document.getElementById("rail-hb").textContent = hb;
+        document.getElementById("rail-done").textContent = done;
+        railLed.className = "led " + (plcOk ? "led-ok" : "led-warn");
+        railTxt.textContent = plcOk ? "Q03UDV OK" : "PLC WAIT";
+
+        const minV = gConfig ? Number(gConfig.packs["4S"].min_v) : 14.4;
+        const maxV = gConfig ? Number(gConfig.packs["4S"].max_v) : 16.8;
+        const isPass = liveV >= minV && liveV <= maxV;
+        document.getElementById("oled-volt").textContent = liveV.toFixed(3) + " V";
+        document.getElementById("oled-volt").style.color = isPass ? "#34D399" : "#FBBF24";
+        document.getElementById("oled-mv").textContent = `${liveMv} mV · LIVE ESP32 (4S)`;
+        document.getElementById("oled-dregs").textContent =
+          `DONE=${done} · MV=${st.voltage_mv ?? 0} · JUDGE=${st.judge || "IDLE"} · HB=${hb}`;
+        document.getElementById("oled-plc-target").textContent =
+          `Q03UDV ${st.plc_ip || "192.168.3.120"}:${st.plc_port || 5013} (${plcOk ? "CONNECTED" : "WAIT"})`;
+        document.getElementById("oled-packet").textContent = JSON.stringify(st, null, 2);
+
+        if (msgEl) {
+          msgEl.textContent = `실물 ESP32 OK | LIVE=${liveV.toFixed(3)}V (${liveMv}mV) | Q03UDV=${plcOk ? "연결됨" : "미연결"} | D804=${hb} | D801=${done}`;
+        }
+      } catch (err) {
+        if (msgEl) msgEl.textContent = "조회 오류: " + err;
+      }
     }
 
     function onSimSlider(val) {
@@ -559,24 +636,24 @@
     }
 
     function presetVolt(kind, autoRun = true) {
-      let v = gCells === 4 ? 16.00 : 24.00;
-      if (kind === "low") v = gCells === 4 ? 13.10 : 20.20;
-      else if (kind === "high") v = gCells === 4 ? 17.50 : 25.90;
-      else if (kind === "zero") v = 0.00;
+      let v = 16.00;
+      let timeoutFlag = false;
+      if (kind === "low") v = 13.10;
+      else if (kind === "high") v = 17.50;
+      else if (kind === "zero") { v = 0.00; timeoutFlag = true; }
       document.getElementById("sim-slider").value = v;
       onSimSlider(v);
-      if (autoRun) runSim({});
+      if (autoRun) runSim({ simulateTimeout: timeoutFlag });
     }
 
     async function runSim(opts = {}) {
       const v = Number(document.getElementById("sim-slider").value);
       const serial = document.getElementById("sim-serial").value.trim();
       const body = {
-        cells: gCells,
         voltage_v: v,
         serial_no: serial,
         sensor_ok: opts.sensorOk !== undefined ? opts.sensorOk : true,
-        force_db_fail: Boolean(opts.forceDbFail),
+        simulate_timeout: Boolean(opts.simulateTimeout),
         send_plc_tcp: true
       };
       const res = await fetch("/api/simulate", {
@@ -597,7 +674,7 @@
 
       document.getElementById("oled-volt").textContent = Number(m.voltage_v).toFixed(3) + " V";
       document.getElementById("oled-volt").style.color = isGood ? "#34D399" : "#F43F5E";
-      document.getElementById("oled-mv").textContent = `${m.voltage_mv} mV · ${m.pack_type}`;
+      document.getElementById("oled-mv").textContent = `${m.voltage_mv} mV · 4S (${m.elapsed_ms} ms)`;
 
       const badge = document.getElementById("oled-badge");
       badge.textContent = m.ng_label;
@@ -606,98 +683,17 @@
 
       const regs = p.registers || {};
       const keys = Object.keys(regs);
+      document.getElementById("oled-reg-title").textContent = `PLC ${keys[0] || "D800"}~${keys[keys.length - 1] || "D804"}`;
       document.getElementById("oled-dregs").textContent = keys.map(k => `${k}=${regs[k]}`).join(" · ");
-      document.getElementById("oled-relays").textContent =
-        `X0(GOOD)=${m.relay_x0 ? "ON" : "OFF"} · X1(NG)=${m.relay_x1 ? "ON" : "OFF"}`;
-      document.getElementById("oled-http").textContent = data.http_preview || "";
-    }
-
-    async function pingRealEsp32() {
-      const el = document.getElementById("esp32-msg");
-      el.textContent = "ESP32 연결 확인 중...";
-      const res = await fetch("/api/esp32/ping", { method: "POST" });
-      const data = await res.json();
-      el.textContent = data.ok
-        ? `연결 성공: ${JSON.stringify(data.status)}`
-        : `미연결 (${data.target}): ${data.error}`;
-    }
-
-    async function triggerRealEsp32() {
-      const el = document.getElementById("esp32-msg");
-      const serial = document.getElementById("sim-serial").value.trim();
-      el.textContent = "실물 ESP32 측정 요청 중...";
-      const res = await fetch("/api/esp32/measure", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cells: gCells, serial_no: serial })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        el.textContent = "오류: " + (data.detail || res.status);
-        return;
-      }
-      el.textContent = `ESP32 응답: ${JSON.stringify(data.status)}`;
-      await refreshAll();
-    }
-
-    function getSelectedArduinoPort() {
-      const manual = document.getElementById("ard-port-manual").value.trim();
-      if (manual) return manual;
-      return document.getElementById("ard-port").value.trim();
-    }
-
-    async function loadArduinoPorts() {
-      const res = await fetch("/api/arduino/ports");
-      const d = await res.json();
-      const sel = document.getElementById("ard-port");
-      const ports = d.ports || [];
-      if (!ports.length) {
-        sel.innerHTML = `<option value="${d.default_port || "COM5"}">${d.default_port || "COM5"} (감지된 포트 없음)</option>`;
-      } else {
-        sel.innerHTML = ports.map(p => `<option value="${p.device}">${p.device} · ${p.description}</option>`).join("");
-      }
-    }
-
-    async function pingArduino() {
-      const el = document.getElementById("ard-msg");
-      const port = getSelectedArduinoPort();
-      el.textContent = `아두이노(${port}) 연결 확인 중...`;
-      const res = await fetch("/api/arduino/ping", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ port })
-      });
-      const data = await res.json();
-      el.textContent = data.ok
-        ? `연결 성공 (${data.port}) | INA226=${data.sensor_ok ? "OK" : "미감지"} (${data.raw})`
-        : `연결 실패 (${data.port}): ${data.error}`;
-    }
-
-    async function triggerArduinoMeasure() {
-      const el = document.getElementById("ard-msg");
-      const port = getSelectedArduinoPort();
-      const serial = document.getElementById("sim-serial").value.trim();
-      el.textContent = `아두이노(${port}) 측정 요청 중...`;
-      const res = await fetch("/api/arduino/measure", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ port, cells: gCells, serial_no: serial, send_plc_tcp: true })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        el.textContent = "오류: " + (data.detail || res.status);
-        return;
-      }
-      renderSimTelemetry(data);
-      el.textContent = `측정 완료 (${data.arduino.raw}) → ${data.measurement.voltage_v}V (${data.measurement.ng_label})`;
-      await refreshAll();
+      document.getElementById("oled-plc-target").textContent =
+        `${p.target} (${p.mc3e_ok ? "MC3E OK" : (p.mc3e_sent ? "MOCK OFF" : "DRY")})`;
+      document.getElementById("oled-packet").textContent =
+        `TX (D802..803 WRITE): ${p.tx_hex || "-"}\nRX: ${p.rx_hex || "(Mock PLC 정지 상태)"}`;
     }
 
     async function loadMeasurements() {
-      const pack = document.getElementById("flt-pack").value;
       const judge = document.getElementById("flt-judge").value;
       const qs = new URLSearchParams({ limit: "80" });
-      if (pack) qs.set("pack_type", pack);
       if (judge) qs.set("judge", judge);
       const res = await fetch("/api/measurements?" + qs.toString());
       const data = await res.json();
@@ -706,19 +702,19 @@
         const pill = r.judge === "GOOD"
           ? `<span class="pill pill-ok">GOOD</span>`
           : `<span class="pill pill-ng">NG</span>`;
+        const plcCol = `완료=${r.plc_d_done} · mV=${r.plc_d_mv} · 판정=${r.plc_d_judge} · HB=${r.plc_d_hb}`;
         return `<tr>
           <td class="mono">${r.id}</td>
           <td class="mono">${r.created_at}</td>
           <td class="mono">${r.serial_no}</td>
-          <td class="mono">${r.pack_type}</td>
           <td class="num">${Number(r.voltage_v).toFixed(3)}</td>
           <td class="num">${r.voltage_mv}</td>
           <td>${pill}</td>
           <td class="mono">${r.ng_label}</td>
-          <td class="mono">[${r.plc_d200}, ${r.plc_d201}, ${r.plc_d202}, ${r.plc_d203}]</td>
-          <td class="mono">${r.source}</td>
+          <td class="mono">${plcCol}</td>
+          <td class="mono">${r.plc_ok ? "OK" : "LOCAL"}</td>
         </tr>`;
-      }).join("") || `<tr><td colspan="10" style="text-align:center; color:var(--ink-1);">측정 기록이 없습니다.</td></tr>`;
+      }).join("") || `<tr><td colspan="9" style="text-align:center; color:var(--ink-1);">시뮬레이션 기록이 없습니다.</td></tr>`;
     }
 
     async function clearMeasurements() {
@@ -731,29 +727,27 @@
       const d = await res.json();
       const running = d.running;
       document.getElementById("kpi-plc-state").textContent = running ? `RUN :${d.port}` : "STOPPED";
-      document.getElementById("kpi-plc-port").textContent = `Target ${d.target_ip}:${d.target_port}`;
+      document.getElementById("kpi-plc-port").textContent = `Field ${d.target_ip}:${d.target_port}`;
       document.getElementById("rail-plc-led").className = "led " + (running ? "led-ok" : "led-warn");
       document.getElementById("rail-plc-txt").textContent = running ? `MOCK :${d.port}` : "STOPPED";
 
       document.getElementById("plc-srv-led").className = "led " + (running ? "led-ok" : "led-warn");
       document.getElementById("plc-srv-lbl").textContent = running ? `LISTENING ${d.host}:${d.port}` : "STOPPED";
 
-      const baseD = Number(String(d.head_device || "D200").replace(/[^0-9]/g, "")) || 200;
-      const rangeStr = `D${baseD}~D${baseD + 3}`;
+      const baseD = Number(String(d.head_device || "D800").replace(/[^0-9]/g, "")) || 800;
+      const rangeStr = `D${baseD}~D${baseD + 4}`;
+      document.getElementById("plc-hdr-ip").textContent = d.target_ip;
       document.getElementById("plc-hdr-port").textContent = d.target_port;
       document.getElementById("plc-hdr-range").textContent = rangeStr;
       document.getElementById("plc-btn-range").textContent = rangeStr;
       document.getElementById("plc-card-range").textContent = rangeStr;
       document.getElementById("plc-quick-head").value = `D${baseD}`;
-      for (let i = 0; i < 4; i++) {
-        document.getElementById(`plc-lbl-${i}`).textContent = `D${baseD + i}`;
-      }
 
       const regs = d.registers || {};
-      document.getElementById("plc-d200").textContent = regs[`D${baseD}`] ?? 0;
-      document.getElementById("plc-d201").textContent = regs[`D${baseD + 1}`] ?? 0;
-      document.getElementById("plc-d202").textContent = regs[`D${baseD + 2}`] ?? 0;
-      document.getElementById("plc-d203").textContent = regs[`D${baseD + 3}`] ?? 0;
+      for (let i = 0; i < 5; i++) {
+        document.getElementById(`plc-lbl-${i}`).textContent = `D${baseD + i}`;
+        document.getElementById(`plc-val-${i}`).textContent = regs[`D${baseD + i}`] ?? 0;
+      }
 
       if (d.logs && d.logs.length) {
         document.getElementById("plc-hex-log").textContent = d.logs.map(l =>
@@ -775,29 +769,6 @@
       await loadPlcStatus();
     }
 
-    async function applyQuickHeadDevice() {
-      if (!gConfig) return;
-      const val = document.getElementById("plc-quick-head").value.trim().toUpperCase();
-      if (!/^D\d+$/.test(val)) {
-        document.getElementById("plc-write-msg").textContent = "형식 오류: D200, D350 형태로 입력하세요.";
-        return;
-      }
-      gConfig.plc.head_device = val;
-      const res = await fetch("/api/config", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(gConfig)
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        document.getElementById("plc-write-msg").textContent = "오류: " + (err.detail || res.status);
-        return;
-      }
-      await fetch("/api/firmware/sync-config", { method: "POST" });
-      await refreshAll();
-      document.getElementById("plc-write-msg").textContent = `시작 레지스터가 ${val}로 변경되고 config.h에 동기화되었습니다.`;
-    }
-
     async function stopMockPlc() {
       await fetch("/api/plc/mock/stop", { method: "POST" });
       document.getElementById("plc-write-msg").textContent = "Mock PLC 정지됨";
@@ -808,7 +779,7 @@
       if (!gConfig) return;
       const val = document.getElementById("plc-quick-head").value.trim().toUpperCase();
       if (!/^D\d+$/.test(val)) {
-        document.getElementById("plc-write-msg").textContent = "형식 오류: D200, D350 형태로 입력하세요.";
+        document.getElementById("plc-write-msg").textContent = "형식 오류: D800 형태로 입력하세요.";
         return;
       }
       gConfig.plc.head_device = val;
@@ -824,43 +795,20 @@
       }
       await fetch("/api/firmware/sync-config", { method: "POST" });
       await refreshAll();
-      document.getElementById("plc-write-msg").textContent = `시작 레지스터가 ${val}로 변경되고 config.h에 동기화되었습니다.`;
+      document.getElementById("plc-write-msg").textContent = `시작 번지가 ${val}로 변경되고 config.h에 동기화되었습니다.`;
     }
 
     async function testWritePlc() {
       const res = await fetch("/api/plc/test-write", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cells: gCells, plc_judge: 1, voltage_mv: gCells === 4 ? 16000 : 24000, db_ok: 1 })
+        body: JSON.stringify({ trig: 0, done: 1, voltage_mv: 15840, plc_judge: 1, heartbeat: 1 })
       });
       const d = await res.json();
       document.getElementById("plc-write-msg").textContent = res.ok
         ? `[${d.target_kind} ${d.target}] 쓰기 성공 ${d.head_device}=${JSON.stringify(d.values)}`
         : `쓰기 실패: ${d.detail}`;
       await loadPlcStatus();
-    }
-
-    async function applyQuickHeadDevice() {
-      if (!gConfig) return;
-      const val = document.getElementById("plc-quick-head").value.trim().toUpperCase();
-      if (!/^D\d+$/.test(val)) {
-        document.getElementById("plc-write-msg").textContent = "형식 오류: D200, D350 형태로 입력하세요.";
-        return;
-      }
-      gConfig.plc.head_device = val;
-      const res = await fetch("/api/config", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(gConfig)
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        document.getElementById("plc-write-msg").textContent = "오류: " + (err.detail || res.status);
-        return;
-      }
-      await fetch("/api/firmware/sync-config", { method: "POST" });
-      await refreshAll();
-      document.getElementById("plc-write-msg").textContent = `시작 레지스터가 ${val}로 변경되고 config.h에 동기화되었습니다.`;
     }
 
     async function loadFirmwarePreview() {
@@ -876,15 +824,16 @@
     async function saveStationConfig() {
       if (!gConfig) return;
       gConfig.device.static_ip = document.getElementById("cfg-ip").value.trim();
+      gConfig.device.gateway = document.getElementById("cfg-gw").value.trim();
+      gConfig.device.dns = gConfig.device.gateway;
       gConfig.device.mac = document.getElementById("cfg-mac").value.trim();
-      gConfig.db.host = document.getElementById("cfg-db-host").value.trim();
-      gConfig.db.port = Number(document.getElementById("cfg-db-port").value);
-      gConfig.db.url = `http://${gConfig.db.host}:${gConfig.db.port}${gConfig.db.path}`;
-      gConfig.db.api_token = document.getElementById("cfg-db-token").value.trim();
       gConfig.plc.ip = document.getElementById("cfg-plc-ip").value.trim();
       gConfig.plc.port = Number(document.getElementById("cfg-plc-port").value);
       gConfig.plc.head_device = document.getElementById("cfg-plc-head").value.trim().toUpperCase();
-      gConfig.plc.mode = document.getElementById("cfg-plc-mode").value;
+      gConfig.packs["4S"].min_v = Number(document.getElementById("cfg-4s-min").value);
+      gConfig.packs["4S"].max_v = Number(document.getElementById("cfg-4s-max").value);
+      gConfig.sensor.contact_timeout_sec = Number(document.getElementById("cfg-timeout-s").value);
+      gConfig.plc.heartbeat_sec = Number(document.getElementById("cfg-hb-s").value);
 
       const res = await fetch("/api/config", {
         method: "PUT",
@@ -910,50 +859,68 @@
       const ov = await res.json();
       gConfig = ov.config;
       const s = ov.stats;
+      const plc = ov.config.plc;
+      const dev = ov.config.device;
+      const p4 = ov.config.packs["4S"];
+      const baseD = Number(String(plc.head_device || "D800").replace(/[^0-9]/g, "")) || 800;
+      const rangeStr = `D${baseD}~D${baseD + 4}`;
+      const rangeSpec = `${Number(p4.min_v).toFixed(2)} ~ ${Number(p4.max_v).toFixed(2)} V`;
 
-      document.getElementById("rail-ip").textContent = ov.config.device.static_ip;
+      document.getElementById("rail-ip").textContent = dev.static_ip;
       document.getElementById("rail-counts").textContent = `${s.total} / ${s.good_count}`;
+      document.getElementById("rail-spec-range").textContent = rangeSpec;
+      document.getElementById("rail-spec-regs").textContent = rangeStr;
+      document.getElementById("live-esp-route").textContent = `${dev.static_ip} → ${plc.model || "Q03UDV"} ${plc.ip}:${plc.port}`;
+
       document.getElementById("kpi-total").textContent = s.total;
-      document.getElementById("kpi-split").textContent = `4S: ${s.count_4s} · 6S: ${s.count_6s}`;
       document.getElementById("kpi-good").textContent = s.good_count;
       document.getElementById("kpi-ng").textContent = s.ng_count;
       document.getElementById("kpi-rate").textContent = `합격률: ${s.pass_rate_pct}%`;
 
       if (s.latest) {
         document.getElementById("kpi-last-v").textContent = Number(s.latest.voltage_v).toFixed(3) + " V";
-        document.getElementById("kpi-last-judge").textContent = `${s.latest.pack_type} · ${s.latest.ng_label}`;
+        document.getElementById("kpi-last-judge").textContent = `4S · ${s.latest.ng_label}`;
       }
 
+      document.getElementById("ov-range").textContent = rangeSpec;
+      document.getElementById("ov-mac").textContent = dev.mac;
+      document.getElementById("ov-ip").textContent = dev.static_ip;
+      document.getElementById("ov-plc").textContent = `${plc.ip}:${plc.port}`;
+      document.getElementById("ov-regs").textContent = rangeStr;
+      document.getElementById("sim-spec-pill").textContent = `4S 전용 · ${rangeSpec}`;
+
+      for (let i = 0; i < 5; i++) {
+        document.getElementById(`ov-r${i}`).textContent = `D${baseD + i}`;
+      }
+      document.querySelectorAll(".lbl-done").forEach(el => { el.textContent = `D${baseD + 1}`; });
+      document.querySelectorAll(".lbl-hb").forEach(el => { el.textContent = `D${baseD + 4}`; });
+
       const env = ov.environment;
-      const ard = ov.arduino || {};
-      const portsText = (ard.detected_ports && ard.detected_ports.length)
-        ? ard.detected_ports.join(", ")
-        : `없음 (기본 ${ard.default_port || "COM5"})`;
       document.getElementById("env-tbody").innerHTML = [
-        ["Python", env.python],
-        ["OS", env.os],
+        ["Python / OS", `${env.python} · ${env.os}`],
         ["FastAPI / pymcprotocol", `${env.fastapi || "missing"} / ${env.pymcprotocol || "missing"}`],
-        ["requests / pyserial", `${env.requests || "missing"} / ${env.pyserial || "missing"}`],
-        ["ESP32 config.h 동기화", ov.firmware_synced ? "일치 (SYNCED)" : "동기화 필요"],
-        ["아두이노 펌웨어 (.ino)", ard.firmware_exists ? "준비됨 (arduino_uno_nano_ina226.ino)" : "미존재"],
-        ["감지된 USB COM 포트", portsText],
-        ["PLC 대상 / 시작 레지스터", `${ov.config.plc.ip}:${ov.config.plc.port} / ${ov.config.plc.head_device} (${ov.config.plc.mode})`]
+        ["ESP32 IP / MAC", `${dev.static_ip} (${dev.mac})`],
+        ["현장 PLC 대상", `${plc.model || "Q03UDV"} · ${plc.ip}:${plc.port} (MC 3E Binary)`],
+        ["PLC 레지스터 맵", `${rangeStr} (트리거/완료/mV/판정/하트비트)`],
+        ["4S 합격 범위 / 타임아웃", `${rangeSpec} / ${Number(ov.config.sensor.contact_timeout_sec || 2.0).toFixed(1)}초`],
+        ["config.h 동기화", ov.firmware_synced ? "일치 (SYNCED)" : "동기화 필요"]
       ].map(([k, v]) => `<tr><td><strong>${k}</strong></td><td class="mono">${v}</td></tr>`).join("");
 
-      document.getElementById("cfg-ip").value = ov.config.device.static_ip;
-      document.getElementById("cfg-mac").value = ov.config.device.mac;
-      document.getElementById("cfg-db-host").value = ov.config.db.host;
-      document.getElementById("cfg-db-port").value = ov.config.db.port;
-      document.getElementById("cfg-db-token").value = ov.config.db.api_token;
-      document.getElementById("cfg-plc-ip").value = ov.config.plc.ip;
-      document.getElementById("cfg-plc-port").value = ov.config.plc.port;
-      document.getElementById("cfg-plc-head").value = ov.config.plc.head_device;
-      document.getElementById("cfg-plc-mode").value = ov.config.plc.mode;
+      document.getElementById("cfg-ip").value = dev.static_ip;
+      document.getElementById("cfg-gw").value = dev.gateway;
+      document.getElementById("cfg-mac").value = dev.mac;
+      document.getElementById("cfg-plc-ip").value = plc.ip;
+      document.getElementById("cfg-plc-port").value = plc.port;
+      document.getElementById("cfg-plc-head").value = plc.head_device;
+      document.getElementById("cfg-4s-min").value = p4.min_v;
+      document.getElementById("cfg-4s-max").value = p4.max_v;
+      document.getElementById("cfg-timeout-s").value = ov.config.sensor.contact_timeout_sec ?? 2.0;
+      document.getElementById("cfg-hb-s").value = plc.heartbeat_sec ?? 1.0;
 
-      await Promise.all([loadMeasurements(), loadPlcStatus(), loadFirmwarePreview(), loadArduinoPorts()]);
+      await Promise.all([loadMeasurements(), loadPlcStatus(), loadFirmwarePreview()]);
     }
 
-    refreshAll();
+    refreshAll().then(() => pollLiveEsp32());
   </script>
 </body>
 </html>

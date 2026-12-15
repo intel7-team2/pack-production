@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>실물 1:1 CAD 배선도 — ESP32-32S (38P) + WIZ550io (3.3V) + INA226 [SZH-MIN057]</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-page: #0b0f17;
+      --bg-panel: #111827;
+      --bg-card: #182234;
+      --bg-canvas: #070b12;
+      --grid-line: rgba(148, 163, 184, 0.08);
+      --grid-major: rgba(148, 163, 184, 0.16);
+      --ink: #f1f5f9;
+      --ink-sub: #94a3b8;
+      --border: #263348;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --font-sans: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+    }
+    :root[data-theme="light"] {
+      --bg-page: #f1f5f9;
+      --bg-panel: #ffffff;
+      --bg-card: #f8fafc;
+      --bg-canvas: #f8fafc;
+      --grid-line: rgba(15, 23, 42, 0.06);
+      --grid-major: rgba(15, 23, 42, 0.12);
+      --ink: #0f172a;
+      --ink-sub: #475569;
+      --border: #cbd5e1;
+      --accent: #0284c7;
+      --danger-bg: #fee2e2;
+      --warn-bg: #fef3c7;
+      --ok-bg: #dcfce7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-page);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.48;
+      font-size: 14px;
+    }
+    code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    code {
+      background: rgba(148, 163, 184, 0.16);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.88em;
+    }
+    button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+
+    /* Header */
+    .hdr {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .hdr-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge {
+      font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700;
+      padding: 3px 9px; border-radius: 999px;
+      background: var(--accent); color: #082f49;
+    }
+    .hdr-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .btn {
+      padding: 6px 11px; border-radius: 7px; font-size: 0.78rem; font-weight: 600;
+      border: 1px solid var(--border); background: var(--bg-card);
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: var(--accent); color: #082f49; border-color: var(--accent); font-weight: 700; }
+
+    .wrap { max-width: 1540px; margin: 0 auto; padding: 14px 16px 36px; display: flex; flex-direction: column; gap: 14px; }
+
+    /* Top 3 Danger Banners */
+    .warn-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .warn-card {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--danger);
+      background: var(--danger-bg);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+    }
+    .warn-card.warn-amber { border-left-color: var(--warn); background: var(--warn-bg); }
+    .warn-card strong { display: block; margin-bottom: 3px; font-size: 0.84rem; }
+
+    /* Main CAD Workspace */
+    .cad-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(330px, 0.85fr);
+      gap: 14px;
+      align-items: start;
+    }
+    .cad-stage {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .cad-toolbar {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+      background: var(--bg-card);
+    }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 5px; }
+    .cad-viewport {
+      position: relative;
+      width: 100%;
+      height: 670px;
+      background: var(--bg-canvas);
+      overflow: hidden;
+      cursor: grab;
+      user-select: none;
+    }
+    .cad-viewport:active { cursor: grabbing; }
+    #cad-svg { width: 100%; height: 100%; display: block; }
+    .cad-hud {
+      position: absolute; top: 10px; left: 10px; pointer-events: none;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .hud-chip {
+      background: rgba(15, 23, 42, 0.88);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      padding: 5px 10px; border-radius: 7px; font-size: 0.74rem;
+      max-width: 440px;
+    }
+    .cad-focus-bar {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-card);
+      font-size: 0.82rem;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+
+    /* Right Checklist Panel */
+    .side-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex; flex-direction: column; gap: 10px;
+      max-height: 785px;
+    }
+    .prog-bar {
+      height: 7px; border-radius: 999px; background: var(--bg-card);
+      border: 1px solid var(--border); overflow: hidden;
+    }
+    .prog-fill { height: 100%; background: var(--ok); width: 0%; transition: width 0.2s ease; }
+    .wire-list {
+      display: flex; flex-direction: column; gap: 6px;
+      overflow-y: auto; padding-right: 4px;
+    }
+    .wire-item {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: grid;
+      grid-template-columns: 22px 12px 1fr;
+      gap: 8px;
+      align-items: start;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.12s;
+    }
+    .wire-item:hover { border-color: var(--accent); transform: translateX(2px); }
+    .wire-item.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); }
+    .wire-item.done { opacity: 0.68; background: var(--ok-bg); }
+    .wire-chk { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--ok); cursor: pointer; }
+    .wire-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; border: 1px solid rgba(255,255,255,0.5); }
+    .wire-title { font-size: 0.81rem; font-weight: 700; display: flex; justify-content: space-between; gap: 6px; }
+    .wire-sub { font-size: 0.73rem; color: var(--ink-sub); margin-top: 2px; }
+
+    /* Bottom Checks & Breadboard Guide */
+    .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .box-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .check-row {
+      display: flex; gap: 9px; align-items: flex-start;
+      padding: 8px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg-card);
+      font-size: 0.8rem;
+    }
+    .check-row input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--ok); }
+
+    @keyframes wirePulse {
+      0%, 100% { stroke-opacity: 1; }
+      50% { stroke-opacity: 0.45; }
+    }
+    .cad-pulse { animation: wirePulse 1s ease-in-out infinite; }
+
+    @media (max-width: 1120px) {
+      .warn-grid, .cad-grid, .bottom-grid { grid-template-columns: 1fr; }
+      .cad-viewport { height: 540px; }
+      .side-panel { max-height: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="hdr">
+    <div class="hdr-title">
+      <span class="badge">1:1 실물 CAD 배선도</span>
+      <strong style="font-size:0.98rem;">ESP32-32S (38핀) + 노란 WIZ550io (3.3V 전용) + 빨간 INA226 [SZH-MIN057]</strong>
+      <span class="mono" style="font-size:0.74rem; color:var(--ink-sub);">가상 부품 0개 · 별도 2P 터미널 없음</span>
+    </div>
+    <div class="hdr-actions">
+      <button type="button" id="btn-face-top" class="btn active">윗면 (부품 실물 방향)</button>
+      <button type="button" id="btn-face-bot" class="btn">뒷면 (납땜 좌우반전)</button>
+      <button type="button" id="btn-reset-view" class="btn">도면 원위치</button>
+      <button type="button" id="btn-theme" class="btn">테마 전환</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Top 3 Critical Warnings -->
+    <section class="warn-grid">
+      <div class="warn-card">
+        <strong>① [파손 금지] 노란 WIZ550io는 3.3V 전용! (5V 연결 즉사)</strong>
+        <code>ESP32 좌19번(5V)</code>에 절대 연결하지 마세요! 반드시 <code>ESP32 좌1번(3V3)</code> → <code>WIZ550io J1-7/8 (3V3D)</code>로만 전원을 넣으세요.
+      </div>
+      <div class="warn-card">
+        <strong>② [화재/단락 금지] 초록 단자(<code>VIN</code>, <code>GND</code>)만 연결 · 파랑 단자(<code>VOUT</code>, <code>GND</code>)는 비움!</strong>
+        내부 <code>0.01Ω (R010)</code> 션트 저항은 <strong>초록 <code>VIN</code> ↔ 파랑 <code>VOUT</code></strong> 사이에 있습니다. 전압만 측정하므로 배터리는 <strong>초록색(<code>VIN</code>=+, <code>GND</code>=-)</strong>에만 물리고, <strong>파란색(<code>VOUT</code>, <code>GND</code>)은 완전히 비워두세요.</strong>
+      </div>
+      <div class="warn-card warn-amber">
+        <strong>③ [실물 확인] 브레드보드 세로열 단락 &amp; SDA/SCL 순서 확인</strong>
+        WIZ550io(J1/J2 2열)를 브레드보드 한쪽 면에 세로로 꽂으면 핀들이 쇼트됩니다! 또한 빨간 보드 하단 핀의 <code>SDA</code>/<code>SCL</code> 글자를 직접 보고 맞추세요.
+      </div>
+    </section>
+
+    <!-- Main CAD Canvas + Wire Checklist -->
+    <section class="cad-grid">
+      <div class="cad-stage">
+        <div class="cad-toolbar">
+          <div class="filter-bar">
+            <button type="button" data-grp="all" class="btn grp-btn active">전체 14선</button>
+            <button type="button" data-grp="power" class="btn grp-btn">전원/GND (4선)</button>
+            <button type="button" data-grp="i2c" class="btn grp-btn">INA226 I²C (2선)</button>
+            <button type="button" data-grp="spi" class="btn grp-btn">WIZ550io SPI·제어 (6선)</button>
+            <button type="button" data-grp="pack" class="btn grp-btn">배터리 입력 (2선)</button>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" id="btn-clear-sel" class="btn">선택 해제</button>
+            <span class="mono" id="zoom-lbl" style="font-size:0.74rem; color:var(--ink-sub);">100%</span>
+          </div>
+        </div>
+
+        <div class="cad-viewport" id="cad-viewport">
+          <svg id="cad-svg" viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div class="cad-hud">
+            <div class="hud-chip mono" id="hud-face">VIEW: TOP (윗면 · 보드 글자가 보이는 방향)</div>
+            <div class="hud-chip" id="hud-hint">선이나 오른쪽 목록을 클릭하면 해당 1가닥만 밝게 강조됩니다 · 휠: 확대/축소 · 드래그: 이동</div>
+          </div>
+        </div>
+
+        <div class="cad-focus-bar">
+          <div id="focus-detail">
+            <strong>현재 선택:</strong> 전체 14개 배선 표시 중 — 오른쪽 목록에서 <strong>W01번부터</strong> 하나씩 클릭하며 납땜하세요.
+          </div>
+          <span class="mono" style="font-size:0.74rem; color:var(--ink-sub);">MAC: 00:08:DC:85:D7:00 · I²C: 0x40</span>
+        </div>
+      </div>
+
+      <aside class="side-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong style="font-size:0.92rem;">W01 ~ W14 순서대로 납땜 체크</strong>
+          <span id="prog-text" class="mono" style="font-size:0.78rem; font-weight:700; color:var(--ok);">0 / 14 완료</span>
+        </div>
+        <div class="prog-bar"><div class="prog-fill" id="prog-fill"></div></div>
+        <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:var(--ink-sub);">
+          <span>항목 클릭: 도면 1선 집중 강조</span>
+          <button type="button" id="btn-reset-chk" style="text-decoration:underline;">체크 초기화</button>
+        </div>
+        <div class="wire-list" id="wire-list"></div>
+      </aside>
+    </section>
+
+    <!-- Bottom: Multimeter Check + Breadboard Warning Diagram -->
+    <section class="bottom-grid">
+      <div class="box-card">
+        <strong style="font-size:0.94rem;">전원(USB / 배터리) 꽂기 전 멀티미터 4단계 필수 검사</strong>
+        <label class="check-row"><input type="checkbox"><span><strong>1. 초록 단자 단락 검사 (가장 중요!):</strong> 멀티미터 저항(Ω) 또는 도통 모드로 빨간 보드의 <strong>초록 <code>VIN</code> ↔ 초록 <code>GND</code></strong> 사이를 찍었을 때 <strong><code>0.01Ω</code>(삐- 소리)이 아니라 수백 <code>kΩ</code></strong>이 나와야 정상입니다.</span></label>
+        <label class="check-row"><input type="checkbox"><span><strong>2. 초록 <code>GND</code> ↔ 하단 <code>GND</code> 핀 도통 확인:</strong> 빨간 보드 상단 초록 <code>GND</code>와 하단 핀헤더 <code>GND</code>가 내부로 연결(삐- 소리)되어 있는지 찍어보세요. (만약 도통 안 되면 두 <code>GND</code>를 점퍼선 1가닥으로 묶어주세요!)</span></label>
+        <label class="check-row"><input type="checkbox"><span><strong>3. 3.3V 전원 쇼트 &amp; 5V 미연결 검사:</strong> <code>ESP32 3V3</code> ↔ <code>GND</code> 간 쇼트(삐- 소리)가 없는지, 그리고 <code>ESP32 5V</code> 핀이 <code>WIZ550io</code>에 절대 연결되지 않았는지 확인하세요.</span></label>
+        <label class="check-row"><input type="checkbox"><span><strong>4. 파란색 단자(<code>VOUT</code>, <code>GND</code>) 빈 상태 확인:</strong> 빨간 <code>SZH-MIN057</code>의 파란색 2칸 나사 단자에 아무 선도 꽂혀있지 않은지 확인하세요.</span></label>
+      </div>
+
+      <div class="box-card">
+        <strong style="font-size:0.94rem;">브레드보드 테스트 시 WIZ550io 단락 방지 가이드</strong>
+        <p style="font-size:0.79rem; color:var(--ink-sub);">
+          브레드보드는 내부에서 <strong>세로 5칸이 한 줄로 연결</strong>되어 있습니다. 노란 WIZ550io의 <code>J1</code>(왼쪽)과 <code>J2</code>(오른쪽)는 폭이 넓지 않거나 양쪽 2열 핀이 같은 세로줄에 걸려 꽂으면 핀들이 서로 쇼트납니다.
+        </p>
+        <svg viewBox="0 0 540 165" style="width:100%; height:auto; background:var(--bg-canvas); border:1px solid var(--border); border-radius:8px;">
+          <!-- Bad -->
+          <rect x="14" y="14" width="246" height="136" rx="6" fill="rgba(239,68,68,0.1)" stroke="#ef4444"/>
+          <text x="137" y="34" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700">✕ 잘못 꽂은 예 (세로열 쇼트!)</text>
+          <rect x="44" y="48" width="186" height="84" rx="4" fill="#1e293b" stroke="#475569"/>
+          <line x1="80" y1="54" x2="80" y2="126" stroke="#ef4444" stroke-width="4" stroke-dasharray="3 2"/>
+          <line x1="102" y1="54" x2="102" y2="126" stroke="#ef4444" stroke-width="4" stroke-dasharray="3 2"/>
+          <line x1="124" y1="54" x2="124" y2="126" stroke="#ef4444" stroke-width="4" stroke-dasharray="3 2"/>
+          <rect x="64" y="64" width="145" height="52" rx="4" fill="#ca8a04" stroke="#facc15" stroke-width="1.8"/>
+          <text x="137" y="88" text-anchor="middle" fill="#0f172a" font-size="10" font-weight="700">WIZ550io (같은 쪽에 꽂음)</text>
+          <text x="137" y="104" text-anchor="middle" fill="#7f1d1d" font-size="9" font-weight="700">J1과 J2가 세로줄로 합선됨!</text>
+
+          <!-- Good -->
+          <rect x="280" y="14" width="246" height="136" rx="6" fill="rgba(34,197,94,0.1)" stroke="#22c55e"/>
+          <text x="403" y="34" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">○ 안전한 연결 (점퍼선 직결 / 만능기판)</text>
+          <rect x="304" y="48" width="198" height="34" rx="4" fill="#1e293b" stroke="#475569"/>
+          <rect x="304" y="98" width="198" height="34" rx="4" fill="#1e293b" stroke="#475569"/>
+          <text x="403" y="94" text-anchor="middle" fill="#94a3b8" font-size="9">▲ 브레드보드 중앙 절연 홈(골) ▲</text>
+          <rect x="330" y="56" width="146" height="68" rx="4" fill="#ca8a04" stroke="#22c55e" stroke-width="1.8"/>
+          <text x="403" y="84" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="700">중앙 홈을 가로질러 꽂거나</text>
+          <text x="403" y="100" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="700">F-F 점퍼선/만능기판 직결</text>
+        </svg>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. REAL HARDWARE PIN DEFINITIONS (ZERO IMAGINARY PARTS)
+    // =========================================================================
+    const ESP_L = [
+      { n: 1,  lbl: "3V3",  role: "3.3V 출력 ★",   use: true  },
+      { n: 2,  lbl: "EN",   role: "리셋",          use: false },
+      { n: 3,  lbl: "VP",   role: "IO36",          use: false },
+      { n: 4,  lbl: "VN",   role: "IO39",          use: false },
+      { n: 5,  lbl: "34",   role: "입력전용",      use: false },
+      { n: 6,  lbl: "35",   role: "입력전용",      use: false },
+      { n: 7,  lbl: "32",   role: "옵션 트리거",   use: false },
+      { n: 8,  lbl: "33",   role: "옵션 4S/6S",    use: false },
+      { n: 9,  lbl: "25",   role: "옵션 GOOD릴레이",use: false },
+      { n: 10, lbl: "26",   role: "옵션 NG릴레이", use: false },
+      { n: 11, lbl: "27",   role: "옵션 LED",      use: false },
+      { n: 12, lbl: "14",   role: "GPIO14",        use: false },
+      { n: 13, lbl: "12",   role: "GPIO12",        use: false },
+      { n: 14, lbl: "GND",  role: "접지",          use: false },
+      { n: 15, lbl: "13",   role: "GPIO13",        use: false },
+      { n: 16, lbl: "D2✕",  role: "내부플래시",    use: false, ban: true },
+      { n: 17, lbl: "D3✕",  role: "내부플래시",    use: false, ban: true },
+      { n: 18, lbl: "CMD✕", role: "내부플래시",    use: false, ban: true },
+      { n: 19, lbl: "5V✕",  role: "WIZ550io 금지!",use: false, ban: true }
+    ];
+
+    const ESP_R = [
+      { n: 1,  lbl: "GND",  role: "접지 ★",        use: true  },
+      { n: 2,  lbl: "23",   role: "MOSI ★",        use: true  },
+      { n: 3,  lbl: "22",   role: "I2C SCL ★",     use: true  },
+      { n: 4,  lbl: "TX0",  role: "UART",          use: false },
+      { n: 5,  lbl: "RX0",  role: "UART",          use: false },
+      { n: 6,  lbl: "21",   role: "I2C SDA ★",     use: true  },
+      { n: 7,  lbl: "GND",  role: "접지 ★",        use: true  },
+      { n: 8,  lbl: "19",   role: "MISO ★",        use: true  },
+      { n: 9,  lbl: "18",   role: "SCLK ★",        use: true  },
+      { n: 10, lbl: "5",    role: "SCSn(CS) ★",    use: true  },
+      { n: 11, lbl: "17",   role: "GPIO17",        use: false },
+      { n: 12, lbl: "16",   role: "WIZ RDY ★",     use: true  },
+      { n: 13, lbl: "4",    role: "WIZ RSTn ★",    use: true  },
+      { n: 14, lbl: "0",    role: "부트",          use: false },
+      { n: 15, lbl: "2",    role: "내장LED",       use: false },
+      { n: 16, lbl: "15",   role: "GPIO15",        use: false },
+      { n: 17, lbl: "D1✕",  role: "내부플래시",    use: false, ban: true },
+      { n: 18, lbl: "D0✕",  role: "내부플래시",    use: false, ban: true },
+      { n: 19, lbl: "CLK✕", role: "내부플래시",    use: false, ban: true }
+    ];
+
+    const WIZ_J1 = [
+      { n: 1, lbl: "GND",  use: true  },
+      { n: 2, lbl: "GND",  use: false },
+      { n: 3, lbl: "MOSI", use: true  },
+      { n: 4, lbl: "MISO", use: true  },
+      { n: 5, lbl: "SCLK", use: true  },
+      { n: 6, lbl: "SCSn", use: true  },
+      { n: 7, lbl: "3V3D", use: true  },
+      { n: 8, lbl: "3V3D", use: false }
+    ];
+
+    const WIZ_J2 = [
+      { n: 1, lbl: "3V3D", use: false },
+      { n: 2, lbl: "RDY",  use: true  },
+      { n: 3, lbl: "RSTn", use: true  },
+      { n: 4, lbl: "NC",   use: false },
+      { n: 5, lbl: "INTn", use: false },
+      { n: 6, lbl: "GND",  use: false }
+    ];
+
+    const INA_HDR = [
+      { lbl: "VCC", x: 132, use: true  },
+      { lbl: "GND", x: 166, use: true  },
+      { lbl: "SDA", x: 200, use: true  },
+      { lbl: "SCL", x: 234, use: true  },
+      { lbl: "ALE", x: 268, use: false }
+    ];
+
+    const espY = (pinNum) => 195 + (pinNum - 1) * 25.5;
+    const j1Y  = (pinNum) => 332 + (pinNum - 1) * 26.5;
+    const j2Y  = (pinNum) => 332 + (pinNum - 1) * 26.5;
+
+    // 14 Orthogonal Wires (W01 ~ W14)
+    const WIRES = [
+      {
+        id: "W01", grp: "power", col: "#ef4444", name: "3.3V 전원 → INA226",
+        fromTxt: "ESP32 왼쪽 위 1번 [3V3]", toTxt: "빨간 INA226 하단 [VCC]",
+        guide: "ESP32 안테나 쪽 왼쪽 맨 위 1번 핀(3V3) → 빨간 SZH-MIN057 하단 VCC 핀",
+        pts: [[475, espY(1)], [368, espY(1)], [368, 514], [132, 514], [132, 446]]
+      },
+      {
+        id: "W02", grp: "power", col: "#dc2626", name: "3.3V 전원 → WIZ550io (5V 금지!)",
+        fromTxt: "ESP32 왼쪽 위 1번 [3V3]", toTxt: "노란 WIZ550io J1-7 [3V3D]",
+        guide: "★5V 연결 시 즉사! ESP32 3V3(좌1)에서 WIZ550io J1 위에서 7번째 3V3D로 연결",
+        pts: [[475, espY(1)], [426, espY(1)], [426, 712], [855, 712], [855, j1Y(7)], [905, j1Y(7)]]
+      },
+      {
+        id: "W03", grp: "power", col: "#94a3b8", name: "공통 GND → INA226",
+        fromTxt: "ESP32 오른쪽 위 1번 [GND]", toTxt: "빨간 INA226 하단 [GND]",
+        guide: "ESP32 안테나 쪽 오른쪽 맨 위 1번 핀(GND) → 빨간 INA226 GND 핀",
+        pts: [[675, espY(1)], [698, espY(1)], [698, 72], [344, 72], [344, 536], [166, 536], [166, 446]]
+      },
+      {
+        id: "W04", grp: "power", col: "#cbd5e1", name: "공통 GND → WIZ550io",
+        fromTxt: "ESP32 오른쪽 7번 [GND]", toTxt: "노란 WIZ550io J1-1 [GND]",
+        guide: "ESP32 오른쪽 위에서 7번째 GND 핀 → 노란 WIZ550io J1 맨 위 1번 GND",
+        pts: [[675, espY(7)], [758, espY(7)], [758, j1Y(1)], [905, j1Y(1)]]
+      },
+      {
+        id: "W05", grp: "i2c", col: "#3b82f6", name: "I²C 데이터 (SDA)",
+        fromTxt: "ESP32 오른쪽 6번 [21]", toTxt: "빨간 INA226 하단 [SDA]",
+        guide: "ESP32 오른쪽 위에서 6번째(21번) → 빨간 보드 실크스크린 [SDA] 글자 확인 후 연결",
+        pts: [[675, espY(6)], [732, espY(6)], [732, 742], [200, 742], [200, 446]]
+      },
+      {
+        id: "W06", grp: "i2c", col: "#f97316", name: "I²C 클럭 (SCL)",
+        fromTxt: "ESP32 오른쪽 3번 [22]", toTxt: "빨간 INA226 하단 [SCL]",
+        guide: "ESP32 오른쪽 위에서 3번째(22번) → 빨간 보드 실크스크린 [SCL] 글자 확인 후 연결",
+        pts: [[675, espY(3)], [712, espY(3)], [712, 766], [234, 766], [234, 446]]
+      },
+      {
+        id: "W07", grp: "spi", col: "#a855f7", name: "SPI MOSI",
+        fromTxt: "ESP32 오른쪽 2번 [23]", toTxt: "노란 WIZ550io J1-3 [MOSI]",
+        guide: "ESP32 오른쪽 위에서 2번째(23번) → WIZ550io 왼쪽 J1 위에서 3번째 MOSI",
+        pts: [[675, espY(2)], [778, espY(2)], [778, j1Y(3)], [905, j1Y(3)]]
+      },
+      {
+        id: "W08", grp: "spi", col: "#22c55e", name: "SPI MISO",
+        fromTxt: "ESP32 오른쪽 8번 [19]", toTxt: "노란 WIZ550io J1-4 [MISO]",
+        guide: "ESP32 오른쪽 위에서 8번째(19번) → WIZ550io 왼쪽 J1 위에서 4번째 MISO",
+        pts: [[675, espY(8)], [798, espY(8)], [798, j1Y(4)], [905, j1Y(4)]]
+      },
+      {
+        id: "W09", grp: "spi", col: "#14b8a6", name: "SPI 클럭 (SCLK)",
+        fromTxt: "ESP32 오른쪽 9번 [18]", toTxt: "노란 WIZ550io J1-5 [SCLK]",
+        guide: "ESP32 오른쪽 위에서 9번째(18번) → WIZ550io 왼쪽 J1 위에서 5번째 SCLK",
+        pts: [[675, espY(9)], [818, espY(9)], [818, j1Y(5)], [905, j1Y(5)]]
+      },
+      {
+        id: "W10", grp: "spi", col: "#eab308", name: "SPI 칩선택 (SCSn)",
+        fromTxt: "ESP32 오른쪽 10번 [5]", toTxt: "노란 WIZ550io J1-6 [SCSn]",
+        guide: "ESP32 오른쪽 위에서 10번째(5번) → WIZ550io 왼쪽 J1 위에서 6번째 SCSn",
+        pts: [[675, espY(10)], [836, espY(10)], [836, j1Y(6)], [905, j1Y(6)]]
+      },
+      {
+        id: "W11", grp: "spi", col: "#06b6d4", name: "하드웨어 리셋 (RSTn)",
+        fromTxt: "ESP32 오른쪽 13번 [4]", toTxt: "노란 WIZ550io J2-3 [RSTn]",
+        guide: "ESP32 오른쪽 위에서 13번째(4번) → WIZ550io 오른쪽 J2 위에서 3번째 RSTn",
+        pts: [[675, espY(13)], [836, espY(13)], [836, 622], [1152, 622], [1152, j2Y(3)], [1095, j2Y(3)]]
+      },
+      {
+        id: "W12", grp: "spi", col: "#ec4899", name: "준비 신호 (RDY)",
+        fromTxt: "ESP32 오른쪽 12번 [16]", toTxt: "노란 WIZ550io J2-2 [RDY]",
+        guide: "ESP32 오른쪽 위에서 12번째(16번) → WIZ550io 오른쪽 J2 위에서 2번째 RDY",
+        pts: [[675, espY(12)], [818, espY(12)], [818, 598], [1132, 598], [1132, j2Y(2)], [1095, j2Y(2)]]
+      },
+      {
+        id: "W13", grp: "pack", col: "#f59e0b", name: "배터리 + → 초록 단자 VIN",
+        fromTxt: "배터리 팩 [PACK+ 빨강선]", toTxt: "빨간 보드 초록단자 [VIN]",
+        guide: "배터리 + 빨강선을 빨간 SZH-MIN057 상단 초록색 나사 단자 [VIN]에 체결 (파란 VOUT은 비움!)",
+        pts: [[136, 128], [136, 268]]
+      },
+      {
+        id: "W14", grp: "pack", col: "#64748b", name: "배터리 - → 초록 단자 GND",
+        fromTxt: "배터리 팩 [PACK- 검정선]", toTxt: "빨간 보드 초록단자 [GND]",
+        guide: "배터리 - 검정선을 빨간 SZH-MIN057 상단 초록색 나사 단자 [GND]에 체결 (하단 GND 핀과 도통 확인!)",
+        pts: [[174, 128], [174, 268]]
+      }
+    ];
+
+    // =========================================================================
+    // 2. STATE & STORAGE
+    // =========================================================================
+    const STORE_KEY = "voltage_cad_done_v1";
+    let doneMap = {};
+    try { doneMap = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) {}
+
+    let state = {
+      face: "top",   // "top" | "bot"
+      grp: "all",    // "all" | "power" | "i2c" | "spi" | "pack"
+      sel: null,     // wire id or null
+      zoom: 1,
+      panX: 0,
+      panY: 0
+    };
+
+    const mx = (x) => (state.face === "bot" ? (1200 - x) : x);
+    const mRect = (x, y, w, h, extra = "") => {
+      const rx = state.face === "bot" ? (1200 - x - w) : x;
+      return `<rect x="${rx}" y="${y}" width="${w}" height="${h}" ${extra}/>`;
+    };
+
+    function renderCad() {
+      const svg = document.getElementById("cad-svg");
+      const isBot = state.face === "bot";
+      document.getElementById("hud-face").textContent = isBot
+        ? "VIEW: BOTTOM (뒷면 · 좌우반전 납땜용 — 글자는 정방향)"
+        : "VIEW: TOP (윗면 · 부품 실크스크린 방향)";
+
+      // Background grid
+      let bg = `<defs>
+        <pattern id="cadGrid" width="25" height="25" patternUnits="userSpaceOnUse">
+          <path d="M 25 0 L 0 0 0 25" fill="none" stroke="var(--grid-line)" stroke-width="1"/>
+        </pattern>
+        <pattern id="cadGridMajor" width="100" height="100" patternUnits="userSpaceOnUse">
+          <rect width="100" height="100" fill="url(#cadGrid)"/>
+          <path d="M 100 0 L 0 0 0 100" fill="none" stroke="var(--grid-major)" stroke-width="1.2"/>
+        </pattern>
+      </defs>
+      <rect width="1200" height="800" fill="url(#cadGridMajor)"/>`;
+
+      // Battery Pack Box (direct wires to green VIN/GND terminal!)
+      let boards = "";
+      boards += mRect(96, 54, 214, 74, `rx="10" fill="rgba(15,118,110,0.22)" stroke="#2dd4bf" stroke-width="2"`);
+      boards += `<text x="${mx(203)}" y="80" text-anchor="middle" fill="#5eead4" font-size="13" font-weight="700">4구(16.8V) / 6구(25.2V) 배터리 팩</text>
+        <text x="${mx(203)}" y="99" text-anchor="middle" fill="var(--ink-sub)" font-size="10.5">초록 단자(VIN / GND)에 직결</text>
+        <circle cx="${mx(136)}" cy="128" r="7" fill="#f59e0b" stroke="#fff" stroke-width="1.5"/>
+        <text x="${mx(136)}" y="117" text-anchor="middle" fill="#fde047" font-size="10" font-weight="700" class="mono">PACK+</text>
+        <circle cx="${mx(174)}" cy="128" r="7" fill="#64748b" stroke="#fff" stroke-width="1.5"/>
+        <text x="${mx(174)}" y="117" text-anchor="middle" fill="#cbd5e1" font-size="10" font-weight="700" class="mono">PACK-</text>`;
+
+      // Red INA226 [SZH-MIN057] with 4-slot Screw Terminals: Green(VIN, GND) + Blue(VOUT, GND)
+      boards += mRect(96, 240, 214, 222, `rx="10" fill="rgba(153,27,27,0.42)" stroke="#f87171" stroke-width="2.2"`);
+      boards += `<text x="${mx(203)}" y="346" text-anchor="middle" fill="#fee2e2" font-size="14" font-weight="700">빨간 INA226</text>
+        <text x="${mx(203)}" y="366" text-anchor="middle" fill="#fde047" font-size="11.5" font-weight="700" class="mono">[SZH-MIN057 · R010]</text>
+        <text x="${mx(203)}" y="385" text-anchor="middle" fill="#fca5a5" font-size="10">0.01Ω (±20A · 초록 VIN↔파랑 VOUT)</text>`;
+      // Green 2P terminal: VIN, GND
+      boards += mRect(114, 248, 82, 40, `rx="5" fill="#15803d" stroke="#86efac" stroke-width="1.8"`);
+      boards += `<circle cx="${mx(136)}" cy="268" r="6.5" fill="#facc15" stroke="#0f172a" stroke-width="1.5"/>
+        <circle cx="${mx(174)}" cy="268" r="6.5" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.5"/>
+        <text x="${mx(136)}" y="302" text-anchor="middle" fill="#fde047" font-size="10" font-weight="700" class="mono">VIN</text>
+        <text x="${mx(174)}" y="302" text-anchor="middle" fill="#cbd5e1" font-size="10" font-weight="700" class="mono">GND</text>
+        <text x="${mx(155)}" y="242" text-anchor="middle" fill="#4ade80" font-size="9.5" font-weight="700">초록(배터리 입력)</text>`;
+      // Blue 2P terminal: VOUT, GND (Unused!)
+      boards += mRect(210, 248, 82, 40, `rx="5" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="3 2"`);
+      boards += `<circle cx="${mx(232)}" cy="268" r="6" fill="#0f172a" stroke="#60a5fa" stroke-width="1.5"/>
+        <circle cx="${mx(270)}" cy="268" r="6" fill="#0f172a" stroke="#60a5fa" stroke-width="1.5"/>
+        <text x="${mx(232)}" y="302" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="700" class="mono">VOUT</text>
+        <text x="${mx(270)}" y="302" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="700" class="mono">GND</text>
+        <text x="${mx(251)}" y="242" text-anchor="middle" fill="#93c5fd" font-size="9.5" font-weight="700">파랑(✕미사용)</text>`;
+      // Shunt indicator VIN <-> VOUT
+      boards += `<text x="${mx(203)}" y="320" text-anchor="middle" fill="#f87171" font-size="9.2" font-weight="700" class="mono">※ VIN↔VOUT 사이 0.01Ω (VOUT 비워둠!)</text>`;
+      // Bottom 5P header
+      INA_HDR.forEach(p => {
+        boards += `<circle cx="${mx(p.x)}" cy="446" r="5.5" fill="${p.use ? '#facc15' : '#334155'}" stroke="#0f172a" stroke-width="1.2"/>
+          <text x="${mx(p.x)}" y="432" text-anchor="middle" fill="${p.use ? '#f8fafc' : '#64748b'}" font-size="9.5" font-weight="700" class="mono">${p.lbl}</text>`;
+      });
+
+      // Black ESP32-32S (38-pin)
+      boards += mRect(475, 108, 200, 586, `rx="10" fill="rgba(15,23,42,0.88)" stroke="#94a3b8" stroke-width="2.2"`);
+      boards += mRect(512, 114, 126, 60, `rx="4" fill="#1e293b" stroke="#64748b"`);
+      boards += `<text x="${mx(575)}" y="142" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-weight="700" class="mono">Wi-Fi 안테나 (위)</text>
+        <text x="${mx(575)}" y="159" text-anchor="middle" fill="#facc15" font-size="9.5" class="mono">ESP32-32S · 38PIN</text>`;
+      boards += mRect(546, 668, 58, 24, `rx="3" fill="#475569" stroke="#cbd5e1"`);
+      boards += `<text x="${mx(575)}" y="684" text-anchor="middle" fill="#f8fafc" font-size="9.5" font-weight="700" class="mono">Micro-USB</text>`;
+
+      ESP_L.forEach(p => {
+        const y = espY(p.n);
+        const px = mx(475), lx = mx(489), rx = mx(518);
+        const col = p.ban ? "#f87171" : (p.use ? "#fde047" : "#64748b");
+        boards += `<circle cx="${px}" cy="${y}" r="5" fill="${p.use ? '#facc15' : (p.ban ? '#7f1d1d' : '#334155')}" stroke="${p.ban ? '#ef4444' : '#0f172a'}" stroke-width="1.2"/>
+          <text x="${lx}" y="${y+3.5}" text-anchor="middle" fill="${col}" font-size="9.5" font-weight="700" class="mono">${p.lbl}</text>
+          <text x="${rx}" y="${y+3.5}" text-anchor="${isBot ? 'end' : 'start'}" fill="${p.use ? '#38bdf8' : '#475569'}" font-size="8.2">${p.n}.${p.role}</text>`;
+      });
+
+      ESP_R.forEach(p => {
+        const y = espY(p.n);
+        const px = mx(675), lx = mx(661), rx = mx(632);
+        const col = p.ban ? "#f87171" : (p.use ? "#fde047" : "#64748b");
+        boards += `<circle cx="${px}" cy="${y}" r="5" fill="${p.use ? '#facc15' : (p.ban ? '#7f1d1d' : '#334155')}" stroke="${p.ban ? '#ef4444' : '#0f172a'}" stroke-width="1.2"/>
+          <text x="${lx}" y="${y+3.5}" text-anchor="middle" fill="${col}" font-size="9.5" font-weight="700" class="mono">${p.lbl}</text>
+          <text x="${rx}" y="${y+3.5}" text-anchor="${isBot ? 'start' : 'end'}" fill="${p.use ? '#38bdf8' : '#475569'}" font-size="8.2">${p.role}.${p.n}</text>`;
+      });
+
+      // Yellow WIZnet WIZ550io
+      boards += mRect(905, 224, 190, 326, `rx="10" fill="rgba(161,98,7,0.48)" stroke="#facc15" stroke-width="2.2"`);
+      boards += mRect(942, 192, 116, 76, `rx="5" fill="#334155" stroke="#cbd5e1" stroke-width="1.8"`);
+      boards += `<text x="${mx(1000)}" y="226" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700" class="mono">RJ45 LAN 포트</text>
+        <text x="${mx(1000)}" y="244" text-anchor="middle" fill="#fde047" font-size="9.5" class="mono">(위쪽 방향)</text>
+        <text x="${mx(1000)}" y="288" text-anchor="middle" fill="#fef08a" font-size="13" font-weight="700">노란 WIZ550io</text>
+        <text x="${mx(1000)}" y="306" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="700" class="mono">★ 3.3V 전용 (5V 금지)</text>
+        <text x="${mx(1000)}" y="534" text-anchor="middle" fill="#fde047" font-size="9" class="mono">MAC 00:08:DC:85:D7:00</text>`;
+
+      WIZ_J1.forEach(p => {
+        const y = j1Y(p.n);
+        boards += `<circle cx="${mx(905)}" cy="${y}" r="5" fill="${p.use ? '#facc15' : '#475569'}" stroke="#0f172a" stroke-width="1.2"/>
+          <text x="${mx(926)}" y="${y+3.5}" text-anchor="middle" fill="${p.use ? '#fef08a' : '#94a3b8'}" font-size="9.2" font-weight="700" class="mono">J1-${p.n}:${p.lbl}</text>`;
+      });
+
+      WIZ_J2.forEach(p => {
+        const y = j2Y(p.n);
+        boards += `<circle cx="${mx(1095)}" cy="${y}" r="5" fill="${p.use ? '#facc15' : '#475569'}" stroke="#0f172a" stroke-width="1.2"/>
+          <text x="${mx(1070)}" y="${y+3.5}" text-anchor="middle" fill="${p.use ? '#67e8f9' : '#94a3b8'}" font-size="9.2" font-weight="700" class="mono">${p.lbl}:J2-${p.n}</text>`;
+      });
+
+      // Wires
+      let wireSvg = "";
+      WIRES.forEach(w => {
+        const grpOk = (state.grp === "all" || state.grp === w.grp);
+        const isSel = (state.sel === w.id);
+        const opacity = state.sel ? (isSel ? 1 : 0.12) : (grpOk ? 0.92 : 0.12);
+        const width = isSel ? 5.2 : 2.8;
+        const d = w.pts.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${mx(pt[0])} ${pt[1]}`).join(" ");
+        const p0 = w.pts[0], p1 = w.pts[w.pts.length - 1];
+        const mid = w.pts[Math.floor(w.pts.length / 2)];
+        wireSvg += `<g data-wid="${w.id}" style="cursor:pointer;" opacity="${opacity}">
+          <path d="${d}" fill="none" stroke="transparent" stroke-width="14"/>
+          <path d="${d}" fill="none" stroke="${w.col}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" class="${isSel ? 'cad-pulse' : ''}"/>
+          <circle cx="${mx(p0[0])}" cy="${p0[1]}" r="${isSel ? 8 : 4.5}" fill="${w.col}" stroke="#fff" stroke-width="1.5"/>
+          <circle cx="${mx(p1[0])}" cy="${p1[1]}" r="${isSel ? 8 : 4.5}" fill="${w.col}" stroke="#fff" stroke-width="1.5"/>
+          <rect x="${mx(mid[0]) - 17}" y="${mid[1] - 9}" width="34" height="17" rx="4" fill="#0f172a" stroke="${w.col}" stroke-width="1.2"/>
+          <text x="${mx(mid[0])}" y="${mid[1] + 3}" text-anchor="middle" fill="#f8fafc" font-size="9.2" font-weight="700" class="mono">${w.id}</text>
+        </g>`;
+      });
+
+      // Zoom/Pan viewport transform
+      svg.innerHTML = `${bg}<g transform="translate(${state.panX},${state.panY}) scale(${state.zoom})">${boards}${wireSvg}</g>`;
+      svg.querySelectorAll("[data-wid]").forEach(el => {
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          selectWire(el.dataset.wid);
+        });
+      });
+    }
+
+    function renderList() {
+      const box = document.getElementById("wire-list");
+      const filtered = WIRES.filter(w => state.grp === "all" || w.grp === state.grp);
+      box.innerHTML = filtered.map(w => {
+        const isDone = !!doneMap[w.id];
+        const isAct = state.sel === w.id;
+        return `<div class="wire-item ${isAct ? 'active' : ''} ${isDone ? 'done' : ''}" data-item="${w.id}">
+          <input type="checkbox" class="wire-chk" data-chk="${w.id}" ${isDone ? 'checked' : ''} aria-label="${w.id} 완료">
+          <span class="wire-dot" style="background:${w.col};"></span>
+          <div>
+            <div class="wire-title">
+              <span><span class="mono">${w.id}</span> · ${w.name}</span>
+            </div>
+            <div class="wire-sub mono">${w.fromTxt} → ${w.toTxt}</div>
+          </div>
+        </div>`;
+      }).join("");
+
+      box.querySelectorAll("[data-item]").forEach(el => {
+        el.addEventListener("click", (e) => {
+          if (e.target.classList.contains("wire-chk")) return;
+          selectWire(el.dataset.item);
+        });
+      });
+      box.querySelectorAll("[data-chk]").forEach(chk => {
+        chk.addEventListener("change", () => {
+          doneMap[chk.dataset.chk] = chk.checked;
+          try { localStorage.setItem(STORE_KEY, JSON.stringify(doneMap)); } catch (e) {}
+          updateProgress();
+          renderList();
+        });
+      });
+      updateProgress();
+    }
+
+    function updateProgress() {
+      const done = WIRES.filter(w => !!doneMap[w.id]).length;
+      document.getElementById("prog-text").textContent = `${done} / ${WIRES.length} 완료`;
+      document.getElementById("prog-fill").style.width = `${Math.round((done / WIRES.length) * 100)}%`;
+    }
+
+    function selectWire(id) {
+      state.sel = (state.sel === id) ? null : id;
+      const w = WIRES.find(x => x.id === state.sel);
+      document.getElementById("focus-detail").innerHTML = w
+        ? `<strong style="color:${w.col};">[${w.id}] ${w.name}:</strong> ${w.guide}`
+        : `<strong>현재 선택:</strong> 전체 14개 배선 표시 중 — 오른쪽 목록에서 <strong>W01번부터</strong> 하나씩 클릭하며 납땜하세요.`;
+      renderCad();
+      renderList();
+    }
+
+    // Events
+    document.getElementById("btn-face-top").addEventListener("click", () => {
+      state.face = "top";
+      document.getElementById("btn-face-top").classList.add("active");
+      document.getElementById("btn-face-bot").classList.remove("active");
+      renderCad();
+    });
+    document.getElementById("btn-face-bot").addEventListener("click", () => {
+      state.face = "bot";
+      document.getElementById("btn-face-bot").classList.add("active");
+      document.getElementById("btn-face-top").classList.remove("active");
+      renderCad();
+    });
+    document.getElementById("btn-theme").addEventListener("click", () => {
+      const r = document.documentElement;
+      r.setAttribute("data-theme", r.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    });
+    document.getElementById("btn-clear-sel").addEventListener("click", () => selectWire(null));
+    document.getElementById("btn-reset-chk").addEventListener("click", () => {
+      doneMap = {};
+      try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+      renderList();
+    });
+    document.querySelectorAll(".grp-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        state.grp = b.dataset.grp;
+        state.sel = null;
+        document.querySelectorAll(".grp-btn").forEach(x => x.classList.toggle("active", x.dataset.grp === state.grp));
+        selectWire(null);
+      });
+    });
+
+    // Pan & Zoom
+    const vp = document.getElementById("cad-viewport");
+    let drag = false, lx = 0, ly = 0;
+    vp.addEventListener("pointerdown", e => { drag = true; lx = e.clientX; ly = e.clientY; });
+    window.addEventListener("pointermove", e => {
+      if (!drag) return;
+      state.panX += (e.clientX - lx) * 1.1;
+      state.panY += (e.clientY - ly) * 1.1;
+      lx = e.clientX; ly = e.clientY;
+      renderCad();
+    });
+    window.addEventListener("pointerup", () => { drag = false; });
+    vp.addEventListener("wheel", e => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      state.zoom = Math.max(0.6, Math.min(2.8, state.zoom * factor));
+      document.getElementById("zoom-lbl").textContent = Math.round(state.zoom * 100) + "%";
+      renderCad();
+    }, { passive: false });
+    document.getElementById("btn-reset-view").addEventListener("click", () => {
+      state.zoom = 1; state.panX = 0; state.panY = 0;
+      document.getElementById("zoom-lbl").textContent = "100%";
+      renderCad();
+    });
+
+    renderCad();
+    renderList();
+  </script>
+</body>
+</html>

@@ -1,6 +1,5 @@
-"""FastAPI station API integration tests using isolated tmp_path storage."""
+"""FastAPI station API integration tests for 4S Q03UDV setup."""
 
-import json
 import shutil
 from pathlib import Path
 
@@ -24,59 +23,49 @@ def test_overview_and_index(tmp_path: Path):
     with _make_client(tmp_path) as client:
         r_html = client.get("/")
         assert r_html.status_code == 200
-        assert "TRACK B" in r_html.text
+        assert "Q03UDV" in r_html.text
+        assert "D800~D804" in r_html.text
 
         r_ov = client.get("/api/overview")
         assert r_ov.status_code == 200
         data = r_ov.json()
         assert data["track"] == "B"
         assert data["firmware_synced"] is True
-        assert data["arduino"]["firmware_exists"] is True
+        assert data["config"]["plc"]["ip"] == "192.168.3.120"
+        assert data["config"]["plc"]["port"] == 5013
+        assert data["config"]["plc"]["head_device"] == "D800"
 
 
-def test_bearer_token_ingest_and_history_csv(tmp_path: Path):
+def test_mock_plc_simulate_and_history_csv(tmp_path: Path):
     with _make_client(tmp_path) as client:
-        payload = {"serial_no": "ESP-001", "pack_type": "6S", "voltage_v": 24.15}
+        r_start = client.post("/api/plc/mock/start", json={"host": "127.0.0.1", "port": 0})
+        assert r_start.status_code == 200
+        assert r_start.json()["port"] > 0
 
-        # Unauthorized without Bearer token
-        r_unauth = client.post("/api/v1/voltage", json=payload)
-        assert r_unauth.status_code == 401
+        r_sim = client.post("/api/simulate", json={"voltage_v": 15.95, "serial_no": "SIM-4S-01"})
+        assert r_sim.status_code == 200
+        sim_data = r_sim.json()
+        assert sim_data["plc"]["mc3e_ok"] is True
+        assert sim_data["plc"]["registers"] == {
+            "D800": 0,
+            "D801": 1,
+            "D802": 15950,
+            "D803": 1,
+            "D804": 1,
+        }
 
-        # Authorized with configured token
-        r_ok = client.post(
-            "/api/v1/voltage",
-            json=payload,
-            headers={"Authorization": "Bearer CHANGE_ME_BEARER_TOKEN"},
-        )
-        assert r_ok.status_code == 201
-        rec = r_ok.json()["record"]
-        assert rec["pack_type"] == "6S"
-        assert rec["judge"] == "GOOD"
-        assert rec["plc_d202"] == 24150
-
-        r_list = client.get("/api/measurements?pack_type=6S&judge=GOOD")
+        r_list = client.get("/api/measurements?judge=GOOD")
         assert r_list.status_code == 200
         assert len(r_list.json()["items"]) == 1
 
         r_csv = client.get("/api/measurements/export.csv")
         assert r_csv.status_code == 200
-        assert "ESP-001" in r_csv.text
+        assert "SIM-4S-01" in r_csv.text
 
-
-def test_mock_plc_and_simulate_flow(tmp_path: Path):
-    with _make_client(tmp_path) as client:
-        # Start Mock PLC on ephemeral port 0 so test never collides with 1026
-        r_start = client.post("/api/plc/mock/start", json={"host": "127.0.0.1", "port": 0})
-        assert r_start.status_code == 200
-        assert r_start.json()["port"] > 0
-
-        r_sim = client.post("/api/simulate", json={"cells": 4, "voltage_v": 15.95, "serial_no": "SIM-API-1"})
-        assert r_sim.status_code == 200
-        sim_data = r_sim.json()
-        assert sim_data["plc"]["mc3e_ok"] is True
-        assert sim_data["plc"]["registers"] == {"D200": 4, "D201": 1, "D202": 15950, "D203": 1}
-
-        r_tw = client.post("/api/plc/test-write", json={"cells": 6, "plc_judge": 2, "voltage_mv": 20100, "db_ok": 1})
+        r_tw = client.post(
+            "/api/plc/test-write",
+            json={"trig": 0, "done": 2, "voltage_mv": 15840, "plc_judge": 1, "heartbeat": 9},
+        )
         assert r_tw.status_code == 200
         assert r_tw.json()["ok"] is True
 
@@ -88,12 +77,13 @@ def test_config_update_and_firmware_sync(tmp_path: Path):
     with _make_client(tmp_path) as client:
         cfg = client.get("/api/config").json()
         cfg["device"]["static_ip"] = "192.168.3.99"
-        cfg["plc"]["head_device"] = "D350"
+        cfg["plc"]["head_device"] = "D850"
+        cfg["packs"]["4S"]["min_v"] = 14.50
         r_put = client.put("/api/config", json=cfg)
         assert r_put.status_code == 200
 
         r_plc = client.get("/api/plc/status")
-        assert r_plc.json()["head_device"] == "D350"
+        assert r_plc.json()["head_device"] == "D850"
 
         r_chk = client.get("/api/firmware/config-h")
         assert r_chk.json()["synced"] is False
@@ -105,4 +95,5 @@ def test_config_update_and_firmware_sync(tmp_path: Path):
         r_chk2 = client.get("/api/firmware/config-h")
         assert r_chk2.json()["synced"] is True
         assert "LOCAL_IP(192, 168, 3, 99)" in r_chk2.json()["on_disk"]
-        assert "#define PLC_HEAD_D_ADDR         350" in r_chk2.json()["on_disk"]
+        assert "#define PLC_HEAD_D_ADDR           850" in r_chk2.json()["on_disk"]
+        assert "#define PACK_4S_MIN_V             14.50f" in r_chk2.json()["on_disk"]

@@ -1,9 +1,8 @@
-"""SQLite persistence & Bearer Token authentication for Track B voltage measurements."""
+"""SQLite persistence for 4S voltage simulation & inspection history."""
 
 from __future__ import annotations
 
 import csv
-import hmac
 import io
 import sqlite3
 import threading
@@ -12,18 +11,8 @@ from pathlib import Path
 from typing import Any
 
 
-def verify_bearer_token(auth_header: str | None, expected_token: str) -> bool:
-    """Validate `Authorization: Bearer <token>` using constant-time comparison."""
-    if not auth_header or not expected_token:
-        return False
-    parts = auth_header.strip().split(" ", 1)
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        return False
-    return hmac.compare_digest(parts[1].strip(), expected_token)
-
-
 class VoltageDatabase:
-    """Thread-safe SQLite store for 4S/6S pack voltage inspection records."""
+    """Thread-safe SQLite store for 4S pack voltage simulation & live inspection logs."""
 
     def __init__(self, db_path: Path | str, max_records: int = 10000):
         self.db_path = Path(db_path)
@@ -39,6 +28,10 @@ class VoltageDatabase:
 
     def _init_schema(self) -> None:
         with self._lock, self._connect() as conn:
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(measurements)").fetchall()}
+            # Drop legacy pre-Q03UDV schema (plc_d200..plc_d203) if present so simulation inserts work cleanly.
+            if cols and "plc_d_trig" not in cols:
+                conn.execute("DROP TABLE measurements")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS measurements (
@@ -55,14 +48,14 @@ class VoltageDatabase:
                     ng_label TEXT NOT NULL,
                     retry_count INTEGER NOT NULL DEFAULT 0,
                     elapsed_ms INTEGER NOT NULL DEFAULT 0,
-                    plc_d200 INTEGER NOT NULL DEFAULT 0,
-                    plc_d201 INTEGER NOT NULL DEFAULT 0,
-                    plc_d202 INTEGER NOT NULL DEFAULT 0,
-                    plc_d203 INTEGER NOT NULL DEFAULT 1,
-                    relay_x0 INTEGER NOT NULL DEFAULT 0,
-                    relay_x1 INTEGER NOT NULL DEFAULT 0,
-                    source TEXT NOT NULL DEFAULT 'ESP32_LAN',
-                    db_ok INTEGER NOT NULL DEFAULT 1
+                    plc_head TEXT NOT NULL DEFAULT 'D800',
+                    plc_d_trig INTEGER NOT NULL DEFAULT 0,
+                    plc_d_done INTEGER NOT NULL DEFAULT 0,
+                    plc_d_mv INTEGER NOT NULL DEFAULT 0,
+                    plc_d_judge INTEGER NOT NULL DEFAULT 0,
+                    plc_d_hb INTEGER NOT NULL DEFAULT 0,
+                    plc_ok INTEGER NOT NULL DEFAULT 0,
+                    source TEXT NOT NULL DEFAULT 'SIMULATOR'
                 )
                 """
             )
@@ -71,26 +64,19 @@ class VoltageDatabase:
     def insert_measurement(self, record: dict[str, Any]) -> dict[str, Any]:
         """Insert a measurement record and enforce max_records retention."""
         now_iso = record.get("created_at") or datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-        cells = int(record["cells"])
-        pack_type = str(record.get("pack_type") or f"{cells}S")
         voltage_mv = int(record["voltage_mv"])
         voltage_v = round(float(record.get("voltage_v", voltage_mv / 1000.0)), 3)
         judge = str(record["judge"])
         ng_code = int(record.get("ng_code", 0 if judge == "GOOD" else 1))
         ng_label = str(record.get("ng_label") or ("GOOD" if judge == "GOOD" else "NG"))
-        plc_d200 = int(record.get("plc_d200", cells))
-        plc_d201 = int(record.get("plc_d201", 1 if judge == "GOOD" else 2))
-        plc_d202 = int(record.get("plc_d202", voltage_mv))
-        plc_d203 = int(record.get("plc_d203", 1))
-        relay_x0 = int(bool(record.get("relay_x0", judge == "GOOD")))
-        relay_x1 = int(bool(record.get("relay_x1", judge != "GOOD")))
+        plc_d_judge = int(record.get("plc_d_judge", 1 if judge == "GOOD" else 2))
 
         row_tuple = (
             now_iso,
             str(record.get("device_id", "VOLT-TRB-01")),
             str(record.get("serial_no", "")),
-            pack_type,
-            cells,
+            str(record.get("pack_type", "4S")),
+            int(record.get("cells", 4)),
             voltage_mv,
             voltage_v,
             judge,
@@ -98,14 +84,14 @@ class VoltageDatabase:
             ng_label,
             int(record.get("retry_count", 0)),
             int(record.get("elapsed_ms", 0)),
-            plc_d200,
-            plc_d201,
-            plc_d202,
-            plc_d203,
-            relay_x0,
-            relay_x1,
-            str(record.get("source", "ESP32_LAN")),
-            int(bool(record.get("db_ok", True))),
+            str(record.get("plc_head", "D800")),
+            int(record.get("plc_d_trig", 0)),
+            int(record.get("plc_d_done", 0)),
+            int(record.get("plc_d_mv", voltage_mv)),
+            plc_d_judge,
+            int(record.get("plc_d_hb", 0)),
+            int(bool(record.get("plc_ok", False))),
+            str(record.get("source", "SIMULATOR")),
         )
 
         with self._lock, self._connect() as conn:
@@ -114,8 +100,8 @@ class VoltageDatabase:
                 INSERT INTO measurements (
                     created_at, device_id, serial_no, pack_type, cells,
                     voltage_mv, voltage_v, judge, ng_code, ng_label,
-                    retry_count, elapsed_ms, plc_d200, plc_d201, plc_d202,
-                    plc_d203, relay_x0, relay_x1, source, db_ok
+                    retry_count, elapsed_ms, plc_head, plc_d_trig, plc_d_done,
+                    plc_d_mv, plc_d_judge, plc_d_hb, plc_ok, source
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 row_tuple,
@@ -138,15 +124,11 @@ class VoltageDatabase:
     def list_measurements(
         self,
         limit: int = 100,
-        pack_type: str | None = None,
         judge: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Query recent measurement records with optional pack_type and judge filters."""
+        """Query recent measurement records with optional judge filter."""
         clauses: list[str] = []
         params: list[Any] = []
-        if pack_type and pack_type.upper() in ("4S", "6S"):
-            clauses.append("pack_type = ?")
-            params.append(pack_type.upper())
         if judge and judge.upper() in ("GOOD", "NG"):
             clauses.append("judge = ?")
             params.append(judge.upper())
@@ -166,9 +148,7 @@ class VoltageDatabase:
                 SELECT
                     COUNT(*) AS total,
                     SUM(CASE WHEN judge = 'GOOD' THEN 1 ELSE 0 END) AS good_count,
-                    SUM(CASE WHEN judge != 'GOOD' THEN 1 ELSE 0 END) AS ng_count,
-                    SUM(CASE WHEN pack_type = '4S' THEN 1 ELSE 0 END) AS count_4s,
-                    SUM(CASE WHEN pack_type = '6S' THEN 1 ELSE 0 END) AS count_6s
+                    SUM(CASE WHEN judge != 'GOOD' THEN 1 ELSE 0 END) AS ng_count
                 FROM measurements
                 """
             ).fetchone()
@@ -182,8 +162,6 @@ class VoltageDatabase:
             "good_count": good_count,
             "ng_count": ng_count,
             "pass_rate_pct": round((good_count / total) * 100.0, 2) if total > 0 else 0.0,
-            "count_4s": int(agg["count_4s"] or 0),
-            "count_6s": int(agg["count_6s"] or 0),
             "latest": dict(latest) if latest is not None else None,
         }
 
@@ -194,8 +172,8 @@ class VoltageDatabase:
         fieldnames = [
             "id", "created_at", "device_id", "serial_no", "pack_type", "cells",
             "voltage_mv", "voltage_v", "judge", "ng_code", "ng_label",
-            "retry_count", "elapsed_ms", "plc_d200", "plc_d201", "plc_d202",
-            "plc_d203", "relay_x0", "relay_x1", "source", "db_ok",
+            "retry_count", "elapsed_ms", "plc_head", "plc_d_trig", "plc_d_done",
+            "plc_d_mv", "plc_d_judge", "plc_d_hb", "plc_ok", "source",
         ]
         writer = csv.DictWriter(out, fieldnames=fieldnames)
         writer.writeheader()
