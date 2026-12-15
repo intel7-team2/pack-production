@@ -17,6 +17,11 @@
   python r1.py --fake-plc --fake-robot --trays-full --scan --cam 0
         셀 QR 스캔 포함 (카메라 앞에 라벨 붙인 셀을 들고 있으면 판정까지 확인)
 
+  python r1.py --robot --plc 192.168.3.150 --scan --hub http://<허브 PC>:8771
+        실제 운전 + logs/r1_events.jsonl을 팩 라인 허브(bridge/stations.py)로 보냄.
+        허브가 꺼져 있어도 로봇은 그대로 돈다. 못 보낸 줄은 허브가 돌아오면 이어서 보낸다.
+        허브가 LAN에 열려 있으면 $env:PACK_HUB_TOKEN 이 필요하다.
+
   --trays-full : 작업자가 +/- 트레이를 16칸 가득 채웠음을 확인했을 때만 붙인다.
                  붙이지 않으면 PLC 값 -> 저장 파일(r1_tray_state.json) 순서로 재고를 복구한다.
 
@@ -501,6 +506,7 @@ def main():
     ap.add_argument("--realsense", action="store_true", help="스캔 카메라를 pyrealsense2로 (D435)")
     ap.add_argument("--fake-plc", action="store_true", help="PLC 없이 1사이클만 실행")
     ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
+    ap.add_argument("--hub", help="팩 라인 허브 주소 (예: http://192.168.3.x:8771). 주면 logs/r1_events.jsonl을 허브로 보냄")
     a = ap.parse_args()
 
     if a.fake_robot:
@@ -526,7 +532,18 @@ def main():
         print(f"셀 QR 스캔 켬: 등록 {len(registry)}셀")
     r1 = R1(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset, scanner=scanner, judge=judge)
     r1.load_trays(trays_full=a.trays_full)
-    r1.run(max_cycles=1 if a.fake_plc else None)
+    hub = None
+    if a.hub:
+        import sys
+        sys.path.insert(0, str(HERE.parent))
+        from bridge.hub_client import HubClient
+        hub = HubClient(a.hub, "R1", LOG_FILE, info={"script": "r1.py", "scan": a.scan}).start()
+        print(f"허브로 보냄: {a.hub} (station R1, {LOG_FILE.name})")
+    try:
+        r1.run(max_cycles=1 if a.fake_plc else None)
+    finally:
+        if hub:
+            hub.stop()
 
 
 if __name__ == "__main__":

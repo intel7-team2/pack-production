@@ -485,6 +485,10 @@ class FakeLineTest(unittest.TestCase):
             finally:
                 b.stop()
                 b.collector.outbox.db.close()
+        placed = [e for e in ev if e["event_type"] == "pack.cell_placed"]
+        self.assertTrue(placed and all(e["payload"].get("phys_cell_id") for e in placed))  # from R1's reports
+        v1 = [e for e in ev if e["event_type"] == "pack.inspected" and e["station_code"] == "PACK-VIS1"]
+        self.assertTrue(v1 and all("confidence" in e["payload"] for e in v1))  # V1 report attached to the PLC edge
         by_pallet = {}
         for e in ev:
             if e["entity"] and e["entity"].startswith("#"):

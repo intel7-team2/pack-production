@@ -8,6 +8,7 @@
 4. 작업하는 폴더의 README (`PLC(R1~R3)/R1`, `R2`, `R3`, `ROBOT`, `hmi`, `3d-housing`, `bridge`)
 
 PLC 번지를 바꾸면 `bridge/config/pack_line.toml`의 태그도 같이 고친다 (브리지는 PLC 6대를 읽기만 한다).
+로봇·비전·전압 프로그램이 PLC가 모르는 값(셀 QR, NG 사유, mV)을 남기면 `bridge/hub_client.py`로 허브에 보낸다. 한 이벤트는 PLC 규칙과 스테이션 보고 중 한 곳에서만 (`bridge/README.md` "스테이션 보고").
 
 ## 열린 통합 작업 (12/9 기준)
 

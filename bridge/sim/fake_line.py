@@ -69,6 +69,18 @@ class FakeLine:
         self.rng = random.Random(fake.get("seed", 7))
         self.tray_next = {"+": 1, "-": 1}
         self.spawned = 0
+        self.hub = None  # StationHub: the fake station PCs report to it the way hub_client.py would
+
+    def report(self, station: str, event_type: str, payload: dict, entity_id: str | None = None) -> None:
+        """What a station program would post. In process: same clock, no HTTP (the client has its own test)."""
+        if self.hub is None or station not in self.hub.stations:
+            return
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        self.hub.heartbeat({"station": station, "info": {"fake": True}})
+        self.hub.ingest({"station": station, "sent_at": now, "reports": [{
+            "report_id": f"fake-{station}-{self.rng.getrandbits(64):016x}", "event_type": event_type,
+            "entity_id": entity_id, "payload": payload, "occurred_at": now}]})
 
     def port_of(self, name: str) -> int:
         return self.base + list(self.line.plcs).index(name)
@@ -106,8 +118,11 @@ class FakeLine:
         self.sleep(0.6)
         self.set("r1.robot_busy", 1)
         self.sleep(2.0)
-        for slot, pos in zip("abcd", self._cells()):
+        for i, (slot, pos) in enumerate(zip("abcd", self._cells())):
             self.set(f"r1.tray_{slot}", pos)
+            self.report("R1", "pack.cell_placed", {"slot": i + 1, "orientation": 1 if slot in "ac" else 2,
+                                                   "tray_pos": pos, "phys_cell_id": f"R0016-{1000 + pos + 16 * (i % 2):06d}",
+                                                   "scan_attempts": 1}, entity_id=str(n))
         self.set("r1.result", 1)
         self.pulse("r1.robot_done")
         self.set("r1.robot_busy", 0)
@@ -119,6 +134,9 @@ class FakeLine:
         self.set("v1.trigger", 1)
         self.sleep(0.8)
         self.set("v1.pass", 0 if stage == "v1" else 1)
+        self.report("V1", "pack.inspected", {"result": "NG" if stage == "v1" else "OK",
+                                             "ng_code": 102 if stage == "v1" else 0,
+                                             "confidence": round(self.rng.uniform(0.8, 0.99), 3)})
         self.pulse("v1.done")
         self.set("v1.trigger", 0)
         self.sleep(0.4)
@@ -137,6 +155,8 @@ class FakeLine:
         self.set("r2.rear", 1)
         self.sleep(0.8)
         self.set("r2.v2_result", 2 if stage == "v2" else 1)
+        self.report("V2", "pack.inspected", {"result": "NG" if stage == "v2" else "OK",
+                                             **({"ng_code": 202} if stage == "v2" else {})})
         self.pulse("r2.v2_done")
         self.set("r2.rear", 0)
         self.sleep(1.5)
@@ -150,6 +170,8 @@ class FakeLine:
         volts = self.rng.randint(1380, 1420) if stage == "vt" else self.rng.randint(1480, 1520)  # 0.01 V
         self.set("vt.voltage", volts)
         self.set("vt.judge", 2 if stage == "vt" else 1)
+        self.report("VT", "pack.voltage", {"pack_voltage_mv": volts * 10, "result": "NG" if stage == "vt" else "OK",
+                                           **({"ng_reason": "low"} if stage == "vt" else {})})
         self.pulse("vt.measured")
         self.set("vt.end_stop", 0)
         self.sleep(1.5)

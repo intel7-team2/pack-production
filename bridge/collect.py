@@ -3,6 +3,8 @@
     [[collector.rule]]    a tag edge on one PLC -> one event (or one per item with `each`)
     [[collector.alarms]]  alarm bits on one PLC -> alarm.raised / alarm.cleared
     pallet tracker        a new pallet -> pack.identified (the DB needs the pack row before anything else)
+    station reports       robot / vision / voltage programs post what the PLC never sees (stations.py);
+                          `attach = "<station>"` on a rule merges the station's report into the PLC event
 
 Events go to a local outbox (SQLite) first; a sender posts them in batches. If the API, the internet or
 the key is missing they wait there and go out later, oldest first. Event ids follow the API rule
@@ -55,6 +57,11 @@ class Outbox:
             seq INTEGER PRIMARY KEY, body TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
             created_at REAL NOT NULL, sent_at REAL, error TEXT)""")
         self.db.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
+        # station reports (stations.py): every report_id once. state direct | held | attached | other | unmatched
+        self.db.execute("""CREATE TABLE IF NOT EXISTS report (
+            report_id TEXT PRIMARY KEY, station TEXT NOT NULL, state TEXT NOT NULL, body TEXT NOT NULL,
+            at REAL NOT NULL, received_at REAL NOT NULL, seq INTEGER)""")
+        self.db.execute("CREATE INDEX IF NOT EXISTS report_held ON report (station, state, at)")
         self.lock = threading.Lock()
 
     def meta(self, key: str, default=None):
@@ -68,10 +75,63 @@ class Outbox:
 
     def add(self, body: dict) -> int:
         with self.lock:
-            seq = (self.db.execute("SELECT coalesce(max(seq), 0) FROM event").fetchone()[0]) + 1
-            self.db.execute("INSERT INTO event (seq, body, created_at) VALUES (?, ?, ?)",
-                            (seq, json.dumps(body, ensure_ascii=False), time.time()))
-            return seq
+            return self._add(body)
+
+    def _add(self, body: dict) -> int:
+        seq = (self.db.execute("SELECT coalesce(max(seq), 0) FROM event").fetchone()[0]) + 1
+        self.db.execute("INSERT INTO event (seq, body, created_at) VALUES (?, ?, ?)",
+                        (seq, json.dumps(body, ensure_ascii=False), time.time()))
+        return seq
+
+    # ---- station reports ------------------------------------------------------
+    def report_seen(self, report_id: str) -> bool:
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM report WHERE report_id = ?", (report_id,)).fetchone() is not None
+
+    def add_report(self, report_id: str, station: str, state: str, body: dict, at: float, received: float,
+                   event: dict | None = None) -> None:
+        """The report and its event (if any) in one transaction: a crash never leaves one without the other."""
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                seq = self._add(event) if event is not None else None
+                self.db.execute("INSERT INTO report VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                (report_id, station, state, json.dumps(body, ensure_ascii=False), at, received, seq))
+                self.db.execute("COMMIT")
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+
+    def take_report(self, station: str, at: float, window_s: float) -> tuple[str, dict, float] | None:
+        with self.lock:
+            row = self.db.execute(
+                "SELECT report_id, body, at FROM report WHERE station = ? AND state = 'held' AND at BETWEEN ? AND ? "
+                "ORDER BY abs(at - ?) LIMIT 1", (station, at - window_s, at + window_s, at)).fetchone()
+            if row is None:
+                return None
+            self.db.execute("UPDATE report SET state = 'attached' WHERE report_id = ?", (row[0],))
+        return row[0], json.loads(row[1]), row[2]
+
+    def held_before(self, received_before: float) -> list[tuple[str, str, dict, float]]:
+        with self.lock:
+            rows = self.db.execute("SELECT report_id, station, body, at FROM report WHERE state = 'held' "
+                                   "AND received_at < ? ORDER BY at", (received_before,)).fetchall()
+        return [(r, st, json.loads(b), at) for r, st, b, at in rows]
+
+    def settle_report(self, report_id: str, state: str, event: dict) -> None:
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                seq = self._add(event)
+                self.db.execute("UPDATE report SET state = ?, seq = ? WHERE report_id = ?", (state, seq, report_id))
+                self.db.execute("COMMIT")
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+
+    def held_counts(self) -> dict[str, int]:
+        with self.lock:
+            return dict(self.db.execute("SELECT station, count(*) FROM report WHERE state = 'held' GROUP BY station"))
 
     def pending(self, limit: int) -> list[tuple[int, dict]]:
         with self.lock:
@@ -102,6 +162,7 @@ class Outbox:
             if left:
                 raise RuntimeError(f"{left} events of the previous run are not sent yet")
             self.db.execute("DELETE FROM event")
+            self.db.execute("DELETE FROM report WHERE state <> 'held'")  # held ones still wait for a rule
 
 
 class ApiClient:
@@ -149,6 +210,9 @@ class Rule:
     map     = { result = { "1" = "OK", "2" = "NG" } }
     payload = { kind = "assembly_vision" }   # literal extras
     each    = [ { slot = 1, tray_pos = "r1.tray_a" }, ... ]   # one event per item; strings are tags
+    attach  = "V1"                           # merge that station's nearest report (stations.py) into the event
+    attach_window_ms = 5000                  #   how far apart the report and the PLC edge may be
+    attach_wait_ms = 3000                    #   how long to wait for the report after the edge
     skip_zero = "tray_pos"                   # with each: skip items whose value is 0 or missing
     enabled = true                           # false: kept in the config, shown as disabled
     """
@@ -169,6 +233,10 @@ class Rule:
         self.skip_zero = cfg.get("skip_zero")
         self.enabled = self.configured = bool(cfg.get("enabled", True))
         self.note = cfg.get("note", "")
+        self.attach = cfg.get("attach")
+        self.attach_window_s = float(cfg.get("attach_window_ms", 5000)) / 1000
+        self.attach_wait_s = float(cfg.get("attach_wait_ms", 3000)) / 1000
+        self.attached = self.attach_missing = 0
         self.pending = None  # (edge snapshot, all snapshots) waiting one scan for fresh values
         self.prev: bool | None = None
         self.fired = 0
@@ -247,6 +315,9 @@ class Collector:
         if tracker is not None:
             tracker.next_no = max(tracker.next_no, int(self.outbox.meta("pallet_no", 0)))
         self.stats = {"events": 0, "posted": 0, "inserted": 0, "duplicates": 0, "values_missing": 0}
+        self.stations = None   # StationHub, set by the app after both exist
+        self.awaiting: list[tuple] = []   # (rule, event bodies, edge time, deadline) waiting for a station report
+        self.expire_s = 1.0
         self.last_error: str | None = None
         self.blocked: str | None = None
         self.health_supported = True
@@ -256,10 +327,14 @@ class Collector:
         self._thread: threading.Thread | None = None
 
     # ---- making events --------------------------------------------------------
-    def _add(self, event_type: str, station: str, entity: str | None, payload: dict, at: float) -> None:
-        self.outbox.add({"event_type": event_type, "station_code": station, "entity": entity,
-                         "payload": payload, "occurred_at": iso(at)})
+    def event_body(self, event_type: str, station: str, entity: str | None, payload: dict, at: float) -> dict:
+        """What the outbox stores. Station reports build theirs here too, then store it with the report."""
         self.stats["events"] += 1
+        return {"event_type": event_type, "station_code": station, "entity": entity,
+                "payload": payload, "occurred_at": iso(at)}
+
+    def _add(self, event_type: str, station: str, entity: str | None, payload: dict, at: float) -> None:
+        self.outbox.add(self.event_body(event_type, station, entity, payload, at))
 
     def _read(self, text: str, snaps) -> int | float | bool | None:
         tag, factor = _expr(text)
@@ -304,14 +379,51 @@ class Collector:
         return None
 
     def _fire(self, r, snaps, at) -> None:
+        bodies = []
         for item in r.each or [None]:
             payload = self._payload(r, snaps, item)
             if r.each and r.skip_zero and payload.get(r.skip_zero) in (None, 0):
                 continue
-            entity = self._entity(r, snaps, payload)
+            entity = self._entity(r, snaps, payload)  # now: the pallet is at the station now, not later
+            bodies.append((entity, payload))
+        if r.attach and self.stations is not None:
+            self.awaiting.append((r, bodies, at, time.monotonic() + r.attach_wait_s))
+            self._settle()
+            return
+        for entity, payload in bodies:
             self._add(r.event_type, r.station, entity, payload, at)
 
+    def _settle(self) -> None:
+        """Rules with attach: send once the station's report is here, or without it after attach_wait_ms."""
+        if not self.awaiting:
+            return
+        now, left = time.monotonic(), []
+        for r, bodies, at, deadline in self.awaiting:
+            detail = self.stations.take(r.attach, at, r.attach_window_s)
+            # wait only for a station that is up; an offline one would delay every event by attach_wait_ms
+            if detail is None and now < deadline and self.stations.online(r.attach):
+                left.append((r, bodies, at, deadline))
+                continue
+            if detail is None:
+                r.attach_missing += 1
+            else:
+                r.attached += 1
+            for entity, payload in bodies:
+                p = dict(payload)
+                if detail is None:
+                    p["station_report"] = f"none from {r.attach}"
+                else:
+                    for k, v in detail["payload"].items():
+                        if k not in p:
+                            p[k] = v
+                        elif _norm(p[k]) != _norm(v):
+                            p[f"station_{k}"] = v  # the PLC value stays; a disagreement stays visible
+                    p.update(report_id=detail["report_id"], station_lag_s=detail["lag_s"])
+                self._add(r.event_type, r.station, entity, p, at)
+        self.awaiting = left
+
     def observe(self, snaps) -> None:
+        self._settle()
         if self.tracker is not None:
             self.tracker.observe(snaps)
             while self.tracker.events:
@@ -393,9 +505,13 @@ class Collector:
         return ent
 
     def _event(self, seq: int, b: dict) -> dict:
+        payload = b["payload"]
+        ref = payload.get("pack_id")
+        if isinstance(ref, str) and ref.startswith("#"):  # a station report naming the tracked pallet
+            payload = {**payload, "pack_id": self._entity_id(ref)}
         return {"event_id": event_uuid(self.run_id, seq), "run_id": self.run_id, "seq": seq,
                 "source": self.line.name, "station_code": b["station_code"], "event_type": b["event_type"],
-                "entity_id": self._entity_id(b.get("entity")), "payload": b["payload"],
+                "entity_id": self._entity_id(b.get("entity")), "payload": payload,
                 "occurred_at": b["occurred_at"]}
 
     def _post(self, batch: list[tuple[int, dict]]) -> int:
@@ -447,6 +563,8 @@ class Collector:
                 "detail": {"source": "pack bridge", "plc_links": links,
                            "plcs_offline": sorted(n for n, v in links.items() if v != "ONLINE"),
                            "tracker": {k: v for k, v in (self.tracker.stats.items() if self.tracker else [])},
+                           "stations": ({s["name"]: s["online"] for s in self.stations.status()["stations"]}
+                                        if self.stations is not None else {}),
                            "inserted": self.stats["inserted"], "duplicates": self.stats["duplicates"],
                            "last_error": self.last_error}}
         try:
@@ -477,11 +595,14 @@ class Collector:
 
     # ---- loop -----------------------------------------------------------------
     def _loop(self) -> None:
-        last_send = last_health = 0.0
+        last_send = last_health = last_expire = 0.0
         while not self._stop.is_set():
             try:
                 self.observe(self.line.snapshots())
                 self.loops += 1
+                if self.stations is not None and time.monotonic() - last_expire >= self.expire_s:
+                    last_expire = time.monotonic()
+                    self.stations.expire()
                 if time.monotonic() - last_send >= self.flush_s:
                     last_send = time.monotonic()
                     self.send()
@@ -498,7 +619,8 @@ class Collector:
                 "blocked": self.blocked, "last_error": self.last_error,
                 "rules": [{"name": r.name, "event": r.event_type, "when": ("!" if r.falling else "") + r.when,
                            "station": r.station, "enabled": r.enabled, "configured": r.configured,
-                           "fired": r.fired, "note": r.note}
+                           "fired": r.fired, "note": r.note, "attach": r.attach,
+                           "attached": r.attached, "attach_missing": r.attach_missing}
                           for r in self.rules],
                 "alarms_active": [{"plc": g.plc, **g.bits[d], "device": str(d)}
                                   for g in self.alarms for d in sorted(g.active)]}

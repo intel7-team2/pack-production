@@ -64,12 +64,26 @@ class PalletTracker:
         self.events: collections.deque = collections.deque()   # (kind, zone, no, at) for the collector
         self.done: collections.deque = collections.deque(maxlen=20)
         self.stats = {"created": 0, "released": 0, "lost": 0, "phantom": 0, "overflow": 0, "resets": 0}
+        # (wall time, pallet at the station) per zone, after every change: station reports that arrive late
+        # (a station PC replaying its spool) are put on the pallet that was there when they happened
+        self.history: dict[str, collections.deque] = {z.name: collections.deque(maxlen=2000) for z in self.zones}
 
     def at(self, zone: str) -> int | None:
         """The pallet number at the station of this zone (the oldest one there), or None."""
         with self.lock:
             z = self.by_name.get(zone)
             return z.pallets[0] if z and z.pallets else None
+
+    def at_time(self, zone: str, ts: float) -> int | None:
+        """The pallet at the station of this zone at wall time ts (None: empty, unknown zone, or too old)."""
+        with self.lock:
+            for at, no in reversed(self.history.get(zone, ())):
+                if at <= ts:
+                    return no
+            return None
+
+    def _mark(self, z: Zone, at: float) -> None:
+        self.history[z.name].append((at, z.pallets[0] if z.pallets else None))
 
     def observe(self, snaps) -> None:
         now = time.monotonic()
@@ -97,6 +111,7 @@ class PalletTracker:
                 prev = self.zones[i - 1]
                 if prev.pallets:
                     no = prev.pallets.popleft()
+                    self._mark(prev, at)
                 else:  # an edge with nothing upstream: a pallet put on by hand, or a doubled edge
                     self.stats["phantom"] += 1
                     self.events.append(("phantom", z.name, None, at))
@@ -112,12 +127,15 @@ class PalletTracker:
                 gone = z.pallets.popleft()
                 self.stats["lost"] += 1
                 self.events.append(("lost", z.name, gone, at))
+            self._mark(z, at)
             self.events.append(("entered", z.name, no, at))
 
     def reset(self) -> None:
         with self.lock:
+            now = time.time()
             for z in self.zones:
                 z.pallets.clear()
+                self._mark(z, now)
             self.stats["resets"] += 1
 
     def status(self) -> dict:

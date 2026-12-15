@@ -7,6 +7,7 @@
     GET /tags          tag table
     GET /tracker       pallet zones
     GET /collector     rules, outbox, recent events
+    GET /stations      robot / vision / voltage programs that report to the hub (stations.py)
     POST /tracker/reset  clear all zones (line empty). Refused from browsers other than the page itself.
 
 Binds to 127.0.0.1 by default; `[live] host = "0.0.0.0"` opens it to the line LAN (read-only except reset).
@@ -142,7 +143,8 @@ class LiveApi:
                     if path == "/":
                         return api.send_file(self, STATIC / "overview.html", "text/html; charset=utf-8")
                     routes = {"/overview.json": api.overview, "/health": api.health, "/snapshot": api.snapshot,
-                              "/tags": api.tags, "/tracker": api.tracker, "/collector": api.collector}
+                              "/tags": api.tags, "/tracker": api.tracker, "/collector": api.collector,
+                              "/stations": api.stations}
                     if path not in routes:
                         return api.send(self, 404, {"error": "not found", "paths": ["/"] + sorted(routes)})
                     body = routes[path]()
@@ -203,6 +205,10 @@ class LiveApi:
             return {"enabled": False}
         return {**c.status(), "recent": c.outbox.recent(30)}
 
+    def stations(self) -> dict:
+        s = self.bridge.stations
+        return s.status() if s else {"enabled": False}
+
     def overview(self) -> dict:
         b = self.bridge
         values, units = {}, {}
@@ -224,7 +230,7 @@ class LiveApi:
                                    "value": s.value(t) if s.link is Link.ONLINE else None} for t in show]})
         return {"line": b.line.name, "fake": b.fake, "now": time.time(), "plcs": plcs, "values": values, "units": units, "stations": self.watch.status(),
                 "diagram": self.diagram,
-                "tracker": self.tracker(), "collector": self.collector()}
+                "tracker": self.tracker(), "collector": self.collector(), "hub": self.stations()}
 
     # ---- plumbing -------------------------------------------------------------
     def send(self, h, status: int, body) -> None:

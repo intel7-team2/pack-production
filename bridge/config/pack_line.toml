@@ -554,6 +554,7 @@ entity = "zone:v1"
 values = { result = "v1.pass" }
 map = { result = { "1" = "OK", "0" = "NG" } }
 payload = { kind = "assembly_vision" }
+attach = "V1"            # 비전1 PC가 보낸 ng_code·신뢰도·증거 사진 경로를 이 이벤트에 붙인다 ([stations])
 note = ".140 12/9 확정 번지"
 
 [[collector.rule]]
@@ -626,6 +627,63 @@ bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENC
 plc = "vt"
 station = "PACK-VT"
 bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" } }
+
+# ---- 스테이션 보고 (bridge/stations.py) ------------------------------------------------------
+# 로봇·비전·전압 프로그램은 PLC 핸드셰이크를 지금처럼 직접 한다 (허브가 죽어도 라인은 돈다).
+# 그리고 PLC가 모르는 것(셀 QR, NG 사유, 증거 사진, 실제 mV)을 bridge/hub_client.py로 여기에 보낸다.
+#   direct       이 이벤트는 스테이션 보고가 원본. entity는 그 시각 zone에 있던 팔레트로 바뀐다
+#   keep_entity  direct 중 entity를 그대로 두는 것 (셀 ID). payload pack_id만 팔레트로 바뀐다
+#   payload      스테이션이 빠뜨린 키에 넣는 기본값
+#   규칙의 attach = "<이름>"  PLC 엣지가 이벤트, 스테이션 보고는 값만 붙음 (ng_code, confidence ...)
+# 한 이벤트는 한 곳에서만: 켜진 규칙과 같은 (event, station_code)를 direct에 두면 브리지가 시작하지 않는다.
+# 다른 PC에서 보내려면 host = "0.0.0.0" 그리고 $env:PACK_HUB_TOKEN (스테이션도 같은 값).
+[stations]
+enabled = true
+host = "127.0.0.1"
+port = 8771
+hold_s = 30              # 규칙이 가져가지 않은 attach 보고는 이 뒤에 station.report로 따로 보낸다
+online_s = 15
+
+[[stations.station]]
+name = "R1"
+station_code = "PACK-R1"
+zone = "r1"
+direct = ["pack.cell_placed", "pack.cell_scan_failed", "pack.cell_rejected", "phys_cell.registered"]
+keep_entity = ["pack.cell_rejected", "phys_cell.registered"]
+note = "ROBOT/r1.py --hub: logs/r1_events.jsonl을 따라 보냄. phys_cell_id는 PLC에 없다 → PLC cell_placed 규칙 대신"
+
+[[stations.station]]
+name = "V1"
+station_code = "PACK-VIS1"
+zone = "v1"
+note = "vision-ai PC. 판정은 .140 M461·M121 규칙이 원본, 이 보고는 attach (ng_code 101~103, confidence, evidence)"
+
+[[stations.station]]
+name = "V2"
+station_code = "PACK-VIS2"
+zone = "v2"
+direct = ["pack.inspected"]
+payload = { kind = "lid_vision" }
+note = "vision-v2 PC. .130 V2 번지 미확인 (V2 PC는 임시 PLC .70에 씀) → 확정 전까지 보고가 원본. 확정되면 lid 규칙을 켜고 attach로"
+
+[[stations.station]]
+name = "VT"
+station_code = "PACK-VT"
+zone = "vt"
+direct = ["pack.voltage"]
+note = "전압 스테이션 (voltage-station). .120 측정 번지가 없어 보고가 원본: pack_voltage_mv, result, ng_reason low/high/open"
+
+[[stations.station]]
+name = "R2"
+station_code = "PACK-R2"
+zone = "r2"
+note = "r2.py 기록(r2_lids.jsonl)은 이벤트 모양이 아니다. 보내는 것은 station.report로 남는다"
+
+[[stations.station]]
+name = "R3"
+station_code = "PACK-R3"
+zone = "r3"
+note = "r3.py 기록(r3_sorted.jsonl)은 이벤트 모양이 아니다. .110 R3 핸드셰이크가 들어가면 pack.sorted 규칙"
 
 # ---- 라인 그림 (화면 맨 위) -------------------------------------------------------------------
 # 12/10 스케치 기준 개략도. 축척 아님. 구간은 PLC 단위로 나눴다 (컨베이어 실제 개수·길이와 다를 수 있음).
