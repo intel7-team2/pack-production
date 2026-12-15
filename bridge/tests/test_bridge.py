@@ -445,12 +445,12 @@ class ConfigTest(unittest.TestCase):
             cfg["live"]["port"] = 0  # any free port: never collide with a bridge running on 8770
             b = Bridge(cfg, driver_factory=lambda pc: MemoryDriver())
             self.addCleanup(b.live.server.server_close)
-            self.assertEqual(list(b.line.plcs), ["entry", "r1", "v1", "r2", "vt", "main"])
+            self.assertEqual(list(b.line.plcs), ["r1", "v1", "r2", "vt", "main"])
             self.assertEqual(len(b.tracker.zones), 7)
             ov = b.live.overview()  # what the page polls; built without starting the server
             self.assertIn("r1.robot_busy", ov["values"])
             self.assertEqual(ov["units"]["vt.voltage"], "0.01 V")
-            self.assertEqual(len(ov["diagram"]["segment"]), 7)
+            self.assertEqual(len(ov["diagram"]["segment"]), 6)
             on = {r.name for r in b.collector.rules if r.enabled}
             self.assertIn("pack.lidded", on)
             self.assertNotIn("pack.cell_placed", on)  # .150 handshake not in the ladder yet
@@ -462,7 +462,7 @@ class ConfigTest(unittest.TestCase):
             cfg = tomllib.load(f)
         line = Line(cfg, lambda pc: MemoryDriver())
         d = check_diagram(cfg["diagram"], line, cfg["tracker"])  # shipped config is clean
-        self.assertEqual(len(d["segment"]), 7)
+        self.assertEqual(len(d["segment"]), 6)
         cfg["diagram"]["segment"][1]["station"]["busy"] = "r1.robot_bsy"
         cfg["diagram"]["segment"][2]["zones"][0]["name"] = "nope"
         with self.assertRaises(ValueError) as e:
