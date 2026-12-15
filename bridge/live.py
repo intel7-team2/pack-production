@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .core import Link
+from .httpbody import TIMEOUT_S, content_length, drain
 from .mes import Mes
 
 log = logging.getLogger("bridge.live")
@@ -142,6 +143,7 @@ class LiveApi:
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            timeout = TIMEOUT_S
 
             def log_message(self, *a):  # quiet: the page polls twice a second
                 pass
@@ -166,33 +168,42 @@ class LiveApi:
 
             def do_POST(self):
                 path = self.path.split("?", 1)[0].rstrip("/")
+                n = content_length(self.headers)
+
+                def refuse(status, body):
+                    drain(self, n, 1 << 20)     # read the body first, or Windows resets instead of answering
+                    api.send(self, status, body)
                 try:
                     origin = self.headers.get("Origin")
                     host = self.headers.get("Host", "")
                     if origin is not None and origin.split("//", 1)[-1] != host:
-                        return api.send(self, 403, {"error": "cross-origin requests are not accepted"})
-                    if path == "/mes/restart":
-                        api.mes.restart()
-                        return api.send(self, 200, {"ok": True})
+                        return refuse(403, {"error": "cross-origin requests are not accepted"})
+                    if n is None:
+                        return refuse(411, {"error": "Content-Length required"})
+                    if n > 4096:
+                        return refuse(413, {"error": "body too large"})
                     if path == "/mes/replan":
                         if self.client_address[0] not in ("127.0.0.1", "::1"):
-                            return api.send(self, 403, {"error": "재계획은 브리지 PC에서만"})
+                            return refuse(403, {"error": "재계획은 브리지 PC에서만"})
                         try:
-                            n = int(self.headers.get("Content-Length") or 0)
-                            body = json.loads(self.rfile.read(max(0, min(n, 4096))) or b"{}")
+                            body = json.loads(self.rfile.read(n) or b"{}")
                             job, trigger = str(body["job_id"]), str(body.get("trigger", "manual"))
                             if not JOB_ID.fullmatch(job):
                                 raise ValueError(job)
                         except (ValueError, KeyError, TypeError, AttributeError):
                             return api.send(self, 400, {"error": "body: {\"job_id\": ..., \"trigger\": ...}"})
                         return api.send(self, *api.mes.replan(job, trigger))
+                    drain(self, n, 4096)            # the other POSTs take no body
+                    if path == "/mes/restart":
+                        api.mes.restart()
+                        return api.send(self, 200, {"ok": True})
                     if path != "/tracker/reset" or api.bridge.tracker is None:
                         return api.send(self, 404, {"error": "not found"})
                     api.bridge.tracker.reset()
                     log.info("tracker reset from %s", self.client_address[0])
                     api.send(self, 200, api.tracker())
-                except (BrokenPipeError, ConnectionResetError):
-                    pass
+                except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                    self.close_connection = True
 
         self.server = ThreadingHTTPServer((cfg.get("host", "127.0.0.1"), int(cfg.get("port", 8770))), Handler)
         self.server.daemon_threads = True
