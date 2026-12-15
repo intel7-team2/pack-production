@@ -118,7 +118,7 @@ def log_event(event_type, payload, entity_id=None):
              "event_type": event_type, "entity_id": entity_id, "payload": payload,
              "occurred_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds")}
     try:
-        EVENT_FILE.parent.mkdir(exist_ok=True)
+        EVENT_FILE.parent.mkdir(parents=True, exist_ok=True)
         with EVENT_FILE.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event, ensure_ascii=False, default=str) + "\n")
     except Exception as e:  # noqa: BLE001
@@ -155,7 +155,7 @@ class R1QRStation(Station):
 
     # ---- 트레이 칸
     def save_trays(self):
-        STATE_FILE.parent.mkdir(exist_ok=True)
+        STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
         STATE_FILE.write_text(json.dumps(self.next_cell), encoding="utf-8")
 
     def show_trays(self):
@@ -291,6 +291,14 @@ def main():
     ap.add_argument("--pick-down", type=float, default=r1_qr.PICK_DOWN,
                     help=f"트레이 칸에서 티칭 좌표보다 더 내려가는 깊이 mm (기본 {r1_qr.PICK_DOWN})")
     a = ap.parse_args()
+
+    global EVENT_FILE, STATE_FILE
+    if a.fake_plc or a.fake_robot or a.fake_qr:
+        # 시험 기록·트레이 칸이 실제 것과 섞이면 DB에 가짜 셀이 들어가고 실제 운전이 엉뚱한 칸부터 집는다
+        fake = EVENT_FILE.parent / "fake"
+        EVENT_FILE, STATE_FILE = fake / EVENT_FILE.name, fake / STATE_FILE.name
+        r1_qr.LOG_FILE = fake / r1_qr.LOG_FILE.name
+        print(f"가짜 장비 시험: 기록·트레이 칸은 {fake} (실제 것과 따로)")
 
     for n in (a.yellow_start, a.blue_start):
         if n and not 1 <= n <= TRAY_CELLS:

@@ -421,7 +421,7 @@ class R1(Station):
             "occurred_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         }
         try:
-            LOG_FILE.parent.mkdir(exist_ok=True)
+            LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
             with LOG_FILE.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(event, ensure_ascii=False, default=str) + "\n")
         except Exception as e:  # noqa: BLE001 - 기록 실패로 사이클을 멈추지 않는다
@@ -514,6 +514,11 @@ def main():
     ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
     ap.add_argument("--hub", help="팩 라인 허브 주소 (예: http://192.168.3.x:8771). 주면 logs/r1_events.jsonl을 허브로 보냄")
     a = ap.parse_args()
+
+    global LOG_FILE
+    if a.fake_plc or a.fake_robot:   # 시험 기록이 실제 허브 스풀에 섞이면 DB에 가짜 셀이 들어간다
+        LOG_FILE = LOG_FILE.parent / "fake" / LOG_FILE.name
+        print(f"가짜 장비 시험: 기록은 {LOG_FILE} (실제 허브 스풀과 따로)")
 
     if a.fake_robot:
         robot = FakeRobot()
