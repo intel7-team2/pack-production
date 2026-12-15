@@ -262,7 +262,7 @@ class Camera:
 
 
 def save_frame(cv2, frame, name):
-    LOG_FILE.parent.mkdir(exist_ok=True)
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     f = LOG_FILE.parent / f"{name}_{datetime.now():%m%d_%H%M%S}.jpg"
     cv2.imwrite(str(f), frame)
     print(f"  화면 저장: {f}")
@@ -470,7 +470,7 @@ class R1QR:
 
 
 def log(tray, idx, code, result, place_slot=None):
-    LOG_FILE.parent.mkdir(exist_ok=True)
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     event = {"event": "r1.cell_qr", "tray": tray, "tray_pos": idx, "qr": code,
              "result": result, "place_slot": place_slot,
              "time": datetime.now().isoformat(timespec="seconds")}

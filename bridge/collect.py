@@ -157,14 +157,41 @@ class Outbox:
             rows = dict(self.db.execute("SELECT sent, count(*) FROM event GROUP BY sent").fetchall())
         return {"pending": rows.get(0, 0), "sent": rows.get(1, 0), "dead": rows.get(-1, 0)}
 
-    def reset(self) -> None:
-        """New run: seq starts again at 1 (event ids are per run)."""
+    def dead(self, limit: int = 1000) -> list[dict]:
         with self.lock:
-            left = self.db.execute("SELECT count(*) FROM event WHERE sent = 0").fetchone()[0]
-            if left:
-                raise RuntimeError(f"{left} events of the previous run are not sent yet")
-            self.db.execute("DELETE FROM event")
-            self.db.execute("DELETE FROM report WHERE state <> 'held'")  # held ones still wait for a rule
+            rows = self.db.execute("SELECT seq, body, error, created_at FROM event WHERE sent = -1 ORDER BY seq LIMIT ?",
+                                   (limit,)).fetchall()
+        return [{"seq": s, **json.loads(b), "error": e, "created_at": c} for s, b, e, c in rows]
+
+    def retry_dead(self) -> int:
+        """Refused events back to pending (after the API or schema is fixed). Same seq, so the same event_id:
+        resending is safe."""
+        with self.lock:
+            return self.db.execute("UPDATE event SET sent = 0, error = NULL WHERE sent = -1").rowcount
+
+    def reset(self, run_id: int | None = None) -> None:
+        """New run: seq starts again at 1 (event ids are per run). Refused events are kept in a file first."""
+        with self.lock:
+            # one transaction: a `bridge.outbox retry` from another process can't slip in between check and delete
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                left = self.db.execute("SELECT count(*) FROM event WHERE sent = 0").fetchone()[0]
+                if left:
+                    raise RuntimeError(f"{left} events of the previous run are not sent yet")
+                dead = self.db.execute("SELECT seq, body, error FROM event WHERE sent = -1 ORDER BY seq").fetchall()
+                if dead:
+                    f = self.path.parent / f"dead_run{run_id or 0}_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"
+                    with f.open("a", encoding="utf-8") as out:
+                        for seq, body, error in dead:
+                            out.write(json.dumps({"run_id": run_id, "seq": seq, "error": error, **json.loads(body)},
+                                                 ensure_ascii=False) + "\n")
+                    log.warning("run %s: %d refused events kept in %s", run_id, len(dead), f)
+                self.db.execute("DELETE FROM event")
+                self.db.execute("DELETE FROM report WHERE state <> 'held'")  # held ones still wait for a rule
+                self.db.execute("COMMIT")
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
 
 
 class ApiClient:
@@ -721,7 +748,7 @@ class Collector:
             log.warning("run %d end failed: %s", self.run_id, e)
             return
         if status in (200, 409):
-            self.outbox.reset()
+            self.outbox.reset(self.run_id)
             for k, v in (("run_id", None), ("counters", {}), ("pallet_no", 0)):
                 self.outbox.set_meta(k, v)
             self.run_id, self.counters = None, {}

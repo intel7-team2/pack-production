@@ -172,7 +172,7 @@ function render(d) {
       <td class="mono hide-sm">${esc(r.when)}</td><td>${r.fired}</td>
       <td><span class="pill ${!r.enabled ? "warn" : r.configured ? "on" : "fake"}" title="${r.configured ? "" : "설정에서는 꺼짐. 가짜 라인에서만 켜짐"}">${!r.enabled ? "꺼짐" : r.configured ? "켜짐" : "가짜만"}</span></td></tr>`).join("");
     const ob = c.outbox;
-    $("cstats").innerHTML = `<span>run ${c.run_id ?? "–"}</span><span>대기 ${ob.pending}</span><span>보냄 ${ob.sent}</span><span>거절 ${ob.dead}</span>
+    $("cstats").innerHTML = `<span>run ${c.run_id ?? "–"}</span><span>대기 ${ob.pending}</span><span>보냄 ${ob.sent}</span><span${ob.dead ? ` style="color:var(--bad)" title="DB가 거절한 이벤트. 이유: py -3 -m bridge.outbox list, 고친 뒤: py -3 -m bridge.outbox retry"` : ""}>거절 ${ob.dead}</span>
       <span>${c.sending ? (c.key_set ? "DB 전송 중" : "키 없음 · 아웃박스에만") : "DB 전송 꺼짐"}</span>${c.last_error ? `<span style="color:var(--bad)">${esc(c.last_error)}</span>` : ""}`;
     $("events").innerHTML = (c.recent || []).map(e => {
       const p = Object.entries(e.payload || {}).filter(([k]) => !["kind", "pack_id_source", "zone"].includes(k))
