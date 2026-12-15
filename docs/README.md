@@ -26,6 +26,8 @@ docs/
   robot-control.md       로봇 R1~R3 제어 작업 목록, PLC 신호, Indy7 파이썬 코드
 ```
 
+- [CellPacktory 발표 자료](presentation/README.md) — 발표 초안, 스토리보드, 시연 촬영 계획
+
 ## 규칙
 
 - 문서는 `docs/`에만. 루트에 파일 늘리지 않기.
