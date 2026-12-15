@@ -1,7 +1,7 @@
 """V1 (top cell polarity) MC 3E Binary PLC bridge: backoff reconnect, 1Hz heartbeat, NG log rotation.
 
 This PC only runs V1. V2 (side lid) runs on its own PC (pack-production-vision-v2) with its own
-bridge, port and heartbeat / sys_ready bits.
+bridge, port and heartbeat. On .140 (configs/config.json): trigger M460, PASS bit M121, done M461, heartbeat M465.
 """
 
 from __future__ import annotations
@@ -147,6 +147,13 @@ def write_result_then_done(plc: Any, devs: dict[str, str], res: int, ng: int) ->
     plc.batchwrite_bitunits(headdevice=devs["v1_done"], values=[1])
 
 
+def clear_done(plc: Any, devs: dict[str, str]) -> None:
+    """DONE off, and the PASS bit to NG: nothing left for the ladder to read as a verdict."""
+    plc.batchwrite_bitunits(headdevice=devs["v1_done"], values=[0])
+    if devs.get("v1_pass"):
+        plc.batchwrite_bitunits(headdevice=devs["v1_pass"], values=[0])
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="V1 Vision-PLC MC 3E Binary Bridge")
     ap.add_argument("--config", default="configs/config.json")
@@ -210,6 +217,9 @@ def main() -> None:
                     cli.connect(cfg["plc"]["ip"], int(cfg["plc"]["port"]))
                     plc = cli
                     retry = 0
+                    # .140 reads M461 + M121 as levels, not an edge: a DONE left on from before a link drop or
+                    # restart would pass the next pack on the old verdict. Start every connection from DONE off.
+                    clear_done(plc, devs)
                     if devs.get("sys_ready"):
                         plc.batchwrite_bitunits(headdevice=devs["sys_ready"], values=[1])
                     print(f"[PLC] 연결 완료 ({cfg['plc']['ip']}:{cfg['plc']['port']})", flush=True)
@@ -261,8 +271,8 @@ def main() -> None:
                             hub.report("pack.inspected", payload)
                         except Exception as e:
                             print(f"[HUB] {e}", flush=True)
-                elif p1 == 1 and t1 == 0:
-                    plc.batchwrite_bitunits(headdevice=devs["v1_done"], values=[0])
+                elif t1 == 0 and p1 == 1:
+                    clear_done(plc, devs)
 
                 p1 = t1
                 time.sleep(0.02)

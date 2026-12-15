@@ -6,7 +6,7 @@ from pathlib import Path
 
 from src.hub_client import HubClient
 from src.judges import RES_PASS
-from src.vision_plc_bridge import write_result_then_done
+from src.vision_plc_bridge import clear_done, write_result_then_done
 
 
 class _RecordingPLC:
@@ -50,3 +50,13 @@ def test_v1_on_plc140_writes_pass_bit_then_done_only() -> None:
         plc = _RecordingPLC()
         write_result_then_done(plc, devs, res, 0 if res == RES_PASS else 101)
         assert plc.ops == [("B", "M121", [bit]), ("B", "M461", [1])]
+
+
+def test_v1_clear_done_leaves_no_verdict_for_the_ladder() -> None:
+    """.140 reads M461 + M121 as levels: on connect and when the trigger falls both go to 0."""
+    import json
+
+    devs = json.loads((Path(__file__).resolve().parents[1] / "configs" / "config.json").read_text(encoding="utf-8"))["plc"]["devices"]
+    plc = _RecordingPLC()
+    clear_done(plc, devs)
+    assert plc.ops == [("B", "M461", [0]), ("B", "M121", [0])]
