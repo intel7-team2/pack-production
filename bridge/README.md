@@ -164,6 +164,8 @@ hub.report("pack.inspected", {"result": "NG", "ng_code": 102, "confidence": 0.91
 | `pack.voltage` | `.120 D801` **값이 바뀔 때** (`when = "~vt.esp_count"`), `D802` mV, `D803` 판정 | **꺼짐**: ESP32 연결·시험 뒤 켠다 |
 | `pack.sorted` | `.110 M443` ↑, `D441` | **꺼짐**: R3 핸드셰이크는 12/15 래더에 들어감, 실물 시험 끝나면 켠다 |
 
+| `station.cycle` | `[[collector.cycle]]` 스테이션마다 시작 ↑ (로봇 BUSY, 비전 트리거, 전압 실린더) → 완료 ↑ | 켜짐 (12/15). `cycle_ms` 작업 시간, `interval_ms` 완료 간격, `pallet_no`. MES 계획 대비 실적용 (battery-db `14_mes_plan.sql`). 14가 없으면 DB는 `event_log`에만 둔다 |
+
 규칙 `when`: `"tag"` 0→1, `"!tag"` 1→0, `"~tag"` 워드 값이 바뀔 때 (완료 카운터. 허브 시작·재연결 직후의 값은 이벤트가 아니다).
 
 번지가 확정되면 `pack_line.toml`에서 태그를 고치고 규칙의 `enabled = false`를 지운다. 그 이벤트를 스테이션이 `direct`로 보내고 있으면 `direct`에서 빼고 `attach`로 바꾼다 (안 그러면 시작 거부).
@@ -191,6 +193,8 @@ py -3 -m unittest discover -s bridge/tests -t . -v
 PLC·네트워크·DB 없이 돈다: MC 드라이버(실제 TCP로 가짜 PLC), PLC 하나 끊김, 같은 번지 다른 PLC, 팔레트 추적(놓침·유령·채터링·링크 끊김), 규칙(펼치기·맵·배율), 알람, API 전송(재전송·거절), 설정 파일, 가짜 라인 전체 흐름.
 
 ## 다음
+
+- MES 계획 대비 실적: 첫 실물 운전(12/16~17)의 `station.cycle`로 표준 시간을 잡는다. 시작 신호가 래더에 없는 곳(R1 `M402`, R3 `M442` 실물 미시험)은 `interval_ms`만 남는다. battery-db `docs/mes-plan.md`.
 
 - MES 작업 내려받기 (`D110` 작업 번호, `D100` 목표): **허브가 PLC에 쓰는 방식은 하지 않는다** (라인 독립 원칙). HMI에서 넣고 허브는 읽기만 하는 쪽이 기본. 꼭 내려보내야 하면 팀 결정 후, 래더가 그 값 없이도 도는(지난 값 유지) 조건으로. battery-db `docs/erp-mes-line-map.md`.
 - 비전 V1·V2, 전압 스테이션 프로그램에 `hub_client.py` 넣기 (각 브랜치 담당). 브랜치별 에이전트 안내: `docs/station-agents/`.

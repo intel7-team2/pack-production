@@ -63,6 +63,7 @@ def small_cfg() -> dict:
         "tag": [
             {"plc": "a", "name": "in", "device": "X100"},
             {"plc": "a", "name": "done", "device": "M403"},
+            {"plc": "a", "name": "busy", "device": "M402"},
             {"plc": "a", "name": "res", "device": "D401", "kind": "word"},
             {"plc": "a", "name": "pa", "device": "D410", "kind": "word"},
             {"plc": "a", "name": "pb", "device": "D411", "kind": "word"},
@@ -220,12 +221,12 @@ class TrackerTest(unittest.TestCase):
 
 
 class CollectorTest(unittest.TestCase):
-    def make(self, rules, alarms=()):
+    def make(self, rules, alarms=(), cycles=()):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.ml = MemLine(small_cfg(), alarm_devices({"collector": {"alarms": list(alarms)}}))
         self.t = PalletTracker(self.ml.line, small_cfg()["tracker"])
-        cfg = {"rule": rules, "alarms": list(alarms), "outbox_path": f"{self.tmp.name}/o.sqlite3", "send": False}
+        cfg = {"rule": rules, "alarms": list(alarms), "cycle": list(cycles), "outbox_path": f"{self.tmp.name}/o.sqlite3", "send": False}
         self.c = Collector(self.ml.line, cfg, self.t)
         self.addCleanup(self.c.outbox.db.close)
         self.c.observe(self.ml.scan())
@@ -288,6 +289,33 @@ class CollectorTest(unittest.TestCase):
         self.make([{"event": "pack.sorted", "when": "b.vdone", "station": "PACK-R3", "enabled": False}])
         self.step("b.M461", 1)
         self.assertEqual(self.events(), [])
+
+    def test_station_cycle_times_from_start_and_done_edges(self):
+        self.make([], cycles=[{"station": "PACK-R1", "start": "a.busy", "done": "a.done", "zone": "za"}])
+        self.step("a.M403", 1)              # DONE seen with no start and no earlier DONE: nothing to measure
+        self.step("a.M403", 0)
+        self.assertEqual(self.events(), [])
+        self.step("a.X100", 1)              # pallet #1 arrives
+        self.step("a.M402", 1)
+        time.sleep(0.05)
+        self.step("a.M402", 0)
+        self.step("a.M403", 1)
+        ev = [e for e in self.events() if e["event_type"] == "station.cycle"]
+        self.assertEqual(len(ev), 1)
+        p = ev[0]["payload"]
+        self.assertGreaterEqual(p["cycle_ms"], 50)
+        self.assertGreater(p["interval_ms"], p["cycle_ms"])   # since the first DONE
+        self.assertEqual((ev[0]["entity"], p["pallet_no"], p["station"]), ("#1", 1, "PACK-R1"))
+        self.assertEqual(self.c.status()["cycles"][0]["count"], 1)
+
+    def test_link_drop_forgets_a_half_seen_cycle(self):
+        self.make([], cycles=[{"station": "PACK-R1", "start": "a.busy", "done": "a.done"}])
+        self.step("a.M402", 1)
+        self.ml.drivers["a"].fail = True
+        self.step("a.M402", 0)
+        self.ml.drivers["a"].fail = False
+        self.step("a.M403", 1)               # start was before the drop: no cycle_ms, no earlier DONE
+        self.assertEqual([e for e in self.events() if e["event_type"] == "station.cycle"], [])
 
     def test_alarm_raise_and_clear_with_plc_as_entity(self):
         self.make([], [{"plc": "b", "station": "PACK-VIS1", "bits": {"M300": {"code": "A-SYS-01", "priority": "EMERGENCY"}}}])
@@ -517,6 +545,9 @@ class FakeLineTest(unittest.TestCase):
             for k in ("pack.lidded", "pack.voltage", "pack.sorted"):
                 self.assertIn(k, kinds)
         self.assertTrue(any(e["event_type"] == "tray.loaded" for e in ev))
+        cyc = [e for e in ev if e["event_type"] == "station.cycle"]
+        timed = {e["station_code"] for e in cyc if e["payload"]["cycle_ms"]}
+        self.assertLessEqual({"PACK-R1", "PACK-R2", "PACK-R3"}, timed, cyc)   # robots: BUSY rise -> DONE rise
         self.assertEqual(b.tracker.stats["lost"] + b.tracker.stats["phantom"], 0)
 
 

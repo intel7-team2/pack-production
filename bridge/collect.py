@@ -284,6 +284,57 @@ class AlarmGroup:
         self.active: set[Device] = set()
 
 
+class Cycle:
+    """
+    Station cycle times for the MES (battery-db 14_mes_plan.sql). One station.cycle event per DONE rise:
+      cycle_ms     start rise -> DONE rise (null when the start was not seen: bridge started mid-cycle, link drop)
+      interval_ms  previous DONE rise -> this one (the station's real pace, waiting included)
+    [[collector.cycle]]
+    station = "PACK-R1"
+    start   = "r1.robot_busy"     # rise = work starts (robot BUSY, vision trigger, voltage cylinder)
+    done    = "r1.robot_done"     # rise = work ends
+    zone    = "r1"                # tracker zone: which pallet it was (optional)
+    The DB keeps these in event_log only ('skip' in 08) until 14 is applied; the line never waits on them.
+    """
+
+    def __init__(self, cfg: dict, line: Line):
+        self.station = cfg["station"]
+        self.start_tag, self.done_tag = cfg["start"], cfg["done"]
+        self.zone = cfg.get("zone")
+        self.enabled = bool(cfg.get("enabled", True))
+        line.resolve(self.start_tag)
+        line.resolve(self.done_tag)
+        self.prev_start: bool | None = None
+        self.prev_done: bool | None = None
+        self.started_at: float | None = None
+        self.last_done_at: float | None = None
+        self.count = 0
+
+    def observe(self, line: Line, snaps) -> dict | None:
+        """The event payload when DONE rose on this scan, else None."""
+        sp, _ = line.resolve(self.start_tag)
+        dp, _ = line.resolve(self.done_tag)
+        s, d = snaps[sp.name], snaps[dp.name]
+        if s.link is not Link.ONLINE or d.link is not Link.ONLINE:
+            self.prev_start = self.prev_done = self.started_at = self.last_done_at = None
+            return None
+        start, done = bool(line.value(self.start_tag, snaps)), bool(line.value(self.done_tag, snaps))
+        out = None
+        if self.prev_start is False and start:
+            self.started_at = s.at
+        if self.prev_done is False and done and self.enabled:
+            cycle = None
+            if self.started_at is not None and d.at > self.started_at:
+                cycle = round((d.at - self.started_at) * 1000)
+            interval = None if self.last_done_at is None else round((d.at - self.last_done_at) * 1000)
+            self.last_done_at, self.started_at = d.at, None
+            if cycle is not None or interval is not None:
+                self.count += 1
+                out = {"cycle_ms": cycle, "interval_ms": interval, "at": d.at}
+        self.prev_start, self.prev_done = start, done
+        return out
+
+
 def alarm_devices(cfg: dict) -> dict[str, set[Device]]:
     """Alarm bits each PLC must poll even without a tag name (Line needs them before the collector exists)."""
     out: dict[str, set[Device]] = {}
@@ -300,6 +351,7 @@ class Collector:
             for r in self.rules:
                 r.enabled = True
         self.alarms = [AlarmGroup(g, line) for g in cfg.get("alarms", [])]
+        self.cycles = [Cycle(c, line) for c in cfg.get("cycle", [])]
         self.outbox = Outbox(cfg.get("outbox_path", "bridge/logs/outbox.sqlite3"))
         self.url = os.environ.get("BATTERY_API_URL") or cfg.get("api_url", "")
         key = os.environ.get("BATTERY_API_KEY", "")
@@ -462,6 +514,17 @@ class Collector:
                 r.fired += 1
                 r.pending = (s, snaps)
             r.prev = on
+        for c in self.cycles:
+            got = c.observe(self.line, snaps)
+            if got is not None:
+                at = got.pop("at")
+                payload = {**got, "station": c.station}
+                entity = None
+                if c.zone and self.tracker is not None:
+                    no = self.tracker.at(c.zone)
+                    if no is not None:
+                        payload["pallet_no"], entity = no, f"#{no}"
+                self._add("station.cycle", c.station, entity, payload, at)
         for g in self.alarms:
             s = snaps[g.plc]
             if s.link is not Link.ONLINE:
@@ -631,6 +694,8 @@ class Collector:
                            "fired": r.fired, "note": r.note, "attach": r.attach,
                            "attached": r.attached, "attach_missing": r.attach_missing}
                           for r in self.rules],
+                "cycles": [{"station": c.station, "start": c.start_tag, "done": c.done_tag, "count": c.count,
+                            "enabled": c.enabled} for c in self.cycles],
                 "alarms_active": [{"plc": g.plc, **g.bits[d], "device": str(d)}
                                   for g in self.alarms for d in sorted(g.active)]}
 
