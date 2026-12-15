@@ -68,6 +68,7 @@ class FakeLine:
         self._stop = threading.Event()
         self.rng = random.Random(fake.get("seed", 7))
         self.tray_next = {"+": 1, "-": 1}
+        self.esp_count = 0
         self.spawned = 0
         self.hub = None  # StationHub: the fake station PCs report to it the way hub_client.py would
 
@@ -102,11 +103,11 @@ class FakeLine:
         self._stop.wait(s / self.speed)
 
     def _cells(self) -> list[int]:
-        """Tray positions for slots A~D: A, C from the + tray, B, D from the - tray (12 per tray)."""
+        """Tray positions for slots A~D: A, C from the + tray, B, D from the - tray (16 per tray, 12/14)."""
         out = []
         for sign in "+-+-":
             pos = self.tray_next[sign]
-            self.tray_next[sign] = pos % 12 + 1
+            self.tray_next[sign] = pos % 16 + 1
             out.append(pos)
         return out
 
@@ -155,6 +156,7 @@ class FakeLine:
         self.set("r2.rear", 1)
         self.sleep(0.8)
         self.set("r2.v2_result", 2 if stage == "v2" else 1)
+        self.set("r2.v2_ng_code", 202 if stage == "v2" else 0)
         self.report("V2", "pack.inspected", {"result": "NG" if stage == "v2" else "OK",
                                              **({"ng_code": 202} if stage == "v2" else {})})
         self.pulse("r2.v2_done")
@@ -170,8 +172,11 @@ class FakeLine:
         volts = self.rng.randint(1380, 1420) if stage == "vt" else self.rng.randint(1480, 1520)  # 0.01 V
         self.set("vt.voltage", volts)
         self.set("vt.judge", 2 if stage == "vt" else 1)
-        self.report("VT", "pack.voltage", {"pack_voltage_mv": volts * 10, "result": "NG" if stage == "vt" else "OK",
-                                           **({"ng_reason": "low"} if stage == "vt" else {})})
+        # ESP32 writes mV and judge, then bumps its completion counter (12/15: no PC in between)
+        self.set("vt.esp_mv", volts * 10)
+        self.set("vt.esp_judge", 2 if stage == "vt" else 1)
+        self.esp_count = (self.esp_count + 1) % 32768
+        self.set("vt.esp_count", self.esp_count)
         self.pulse("vt.measured")
         self.set("vt.end_stop", 0)
         self.sleep(1.5)

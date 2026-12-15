@@ -1,7 +1,7 @@
 # 팩 라인 브리지 설정 (12/10 초안, se4nchoi)
 #
 # 번지는 저장소의 PLC 작업 기록에서 옮겼다 (12/3 ~ 12/10). note = 출처와 상태.
-# R1 · R3 · 전압은 아직 래더에 없는 번지가 있다 → 그 규칙은 enabled = false. 담당자가 확정하면 켠다.
+# 12/15: PLC 담당 점검 결과 반영 (.110·.120·.150·.160, .140, .130). 실물 시험 전인 규칙(R3 분류, 전압)은 enabled = false.
 # 이 브리지는 PLC를 읽기만 한다 (read_only). 래더·로봇·비전 번지에 쓰지 않는다.
 #
 #   python -m bridge --config bridge/config/pack_line.toml          # 실물 PLC
@@ -12,8 +12,9 @@ line = "PACK"
 
 [defaults]                 # 모든 [[plc]]에 적용
 backend = "mc"
-port = 5020                # ★ 수집기용 MC 포트: 아직 없음. PLC마다 이더넷 설정에 "MC 프로토콜, 바이너리, TCP" 포트를
-                           #   하나 더 열어야 한다 (로봇 5010~5012, 비전·전압 포트와 따로). 정해지면 PLC별로 고친다
+port = 5020                # 수집기(허브)용 MC 포트: TCP · MC 프로토콜 · 바이너리. 로봇·비전·전압 포트와 따로 (12/15)
+                           #   .110 열림 (12/15). .120 · .140 · .150 · .160 같은 번호로 열 예정.
+                           #   .130은 5020을 비전2 PC가 쓰고 있어 허브는 5021 (아래 [[plc]] r2, 담당 확인)
 scan_ms = 100
 timeout_s = 2.0
 read_only = true
@@ -24,6 +25,7 @@ name = "entry"
 host = "192.168.3.160"
 label = "입구 컨베이어"
 station = "PACK-R1"
+note = "12/15: 라인 연동 뺌 (.150 ↔ .160 B205·B20B 삭제), 단독 운전. 화면 표시용으로만 읽는다"
 
 [[plc]]
 name = "r1"
@@ -40,6 +42,7 @@ station = "PACK-VIS1"
 [[plc]]
 name = "r2"
 host = "192.168.3.130"
+port = 5021                # 5020은 비전2 PC가 씀 (12/15 .130 점검). 허브 전용 슬롯 번호는 .130 담당이 열고 확정
 label = "R2 뚜껑 · 비전 2"
 station = "PACK-R2"
 
@@ -56,7 +59,7 @@ label = "메인 · R3 분류 · 배출"
 station = "PACK-R3"
 
 # ---- 태그 (label이 있는 것만 라인 화면 카드에 나온다) ----------------------------------------
-# .160 입구 (R1 README 12/3)
+# .160 입구 (R1 README 12/3). 12/15부터 단독 운전 (라인 연동 없음)
 [[tag]]
 plc = "entry"
 name = "conveyor"
@@ -103,9 +106,9 @@ note = "12/3"
 [[tag]]
 plc = "r1"
 name = "cells_done"
-device = "X1000"
-label = "4셀 완료 입력 (예비)"
-note = "12/14: 수동·시험 모드 재이송만. 12/4에는 핸드셰이크 대신 썼다"
+device = "X107"
+label = "수동 재이송 (예비)"
+note = "12/15: X1000 → X107. 로봇 READY(M400)가 꺼져 있을 때만 스토퍼 내림"
 
 [[tag]]
 plc = "r1"
@@ -143,7 +146,7 @@ name = "robot_done"
 device = "M403"
 writer = "robot"
 label = "R1 DONE"
-note = "12/14 래더 반영: DONE↑이면 스토퍼 내림 (재이송)"
+note = "12/14 래더 반영: DONE↑이면 스토퍼 내림 (재이송). DONE 안 오면 스토퍼 계속 잡음 (시간 초과 알람 90초 추가 예정)"
 
 [[tag]]
 plc = "r1"
@@ -200,7 +203,13 @@ kind = "word"
 writer = "robot"
 note = "r1.py"
 
-# .140 비전 1 (PLC140_IO_HMI_1209.md, 12/9 확정표)
+[[tag]]
+plc = "r1"
+name = "release_v1"
+device = "M204"
+note = "12/15: B203 = M204, .140으로 보냄 (1초 펄스)"
+
+# .140 비전 1 (PLC140_IO_HMI_1209.md, 12/9 확정표. 12/15 점검: 태그 10개 래더와 일치)
 [[tag]]
 plc = "v1"
 name = "running"
@@ -263,7 +272,7 @@ note = "12/9 1 = PASS, 0 = NG"
 plc = "v1"
 name = "alarm_timeout"
 device = "M306"
-note = "12/9 비전1 응답 타임아웃"
+note = "12/9 비전1 응답 타임아웃 (T12 8초). 12/15: 알람 중에도 스토퍼 유지로 고칠 예정"
 
 [[tag]]
 plc = "v1"
@@ -273,7 +282,14 @@ kind = "word"
 label = "단계"
 note = "12/9"
 
-# .130 R2 · 비전 2 (PLC130_IO_HMI_1209.md, 12/9 현장 검증)
+[[tag]]
+plc = "v1"
+name = "bypass"
+device = "M506"
+label = "비전1 우회 (시험)"
+note = "12/15 로컬 시험본: 비전 미연결 2초 자동 우회. 기본 OFF, 실운전 OFF. Git 12/14 래더에는 없음"
+
+# .130 R2 · 비전 2 (PLC130_IO_HMI_1209.md 12/9 현장 검증, PLC_130_1215.csv 12/15 점검: 태그 13개 일치)
 [[tag]]
 plc = "r2"
 name = "running"
@@ -360,7 +376,8 @@ plc = "r2"
 name = "v2_done"
 device = "M463"
 writer = "vision"
-note = "pack-collection 초안 번지, 미확인"
+label = "비전2 완료"
+note = "12/15 확정"
 
 [[tag]]
 plc = "r2"
@@ -368,9 +385,94 @@ name = "v2_result"
 device = "D256"
 kind = "word"
 writer = "vision"
-note = "HMI 비전2 종합 판정, 쓰는 곳 미확인"
+label = "비전2 판정"
+note = "12/15 확정: 1 = PASS, 2 = NG"
+[[tag]]
+plc = "r2"
+name = "v2_ng_code"
+device = "D257"
+kind = "word"
+writer = "vision"
+note = "12/15 확정: 비전2 NG 코드"
 
-# .120 전압 (PLC120_번지표_1210.md)
+[[tag]]
+plc = "r2"
+name = "v2_busy"
+device = "M464"
+writer = "vision"
+note = "12/15 확정"
+
+[[tag]]
+plc = "r2"
+name = "v2_heartbeat"
+device = "M465"
+writer = "vision"
+note = "12/15: 비전2 PC 1Hz 토글. 래더 감시(5초 고착) 추가 예정"
+
+[[tag]]
+plc = "r2"
+name = "v2_ready"
+device = "M466"
+writer = "vision"
+note = "12/15 확정"
+
+[[tag]]
+plc = "r2"
+name = "v2_pass"
+device = "M122"
+writer = "vision"
+note = "12/15 확정"
+
+[[tag]]
+plc = "r2"
+name = "robot_error"
+device = "M424"
+writer = "robot"
+note = "12/15"
+
+[[tag]]
+plc = "r2"
+name = "error_code"
+device = "D420"
+kind = "word"
+writer = "robot"
+note = "12/15"
+
+[[tag]]
+plc = "r2"
+name = "front_stopper"
+device = "Y121"
+label = "앞 스토퍼"
+note = "12/15"
+
+[[tag]]
+plc = "r2"
+name = "rear_stopper"
+device = "Y20"
+label = "뒤 스토퍼"
+note = "12/15"
+
+[[tag]]
+plc = "r2"
+name = "bypass_alone"
+device = "M505"
+note = "12/15 시험 스위치: 단독. 실운전 OFF"
+
+[[tag]]
+plc = "r2"
+name = "bypass_robot"
+device = "M507"
+note = "12/15 시험 스위치: 로봇 생략. 실운전 OFF"
+
+[[tag]]
+plc = "r2"
+name = "bypass_v2"
+device = "M508"
+note = "12/15 시험 스위치: 비전2 생략. 실운전 OFF"
+
+
+# .120 전압 (PLC120_번지표_1210.md, 12/15 점검). 측정은 아직 T2 5초 가상 + 판정 고정 1.
+# ESP32가 .120에 직접 씀 (MC 5013): D800 트리거(PLC) · D801 완료 카운터 · D802 mV · D803 판정 · D804 하트비트
 [[tag]]
 plc = "vt"
 name = "running"
@@ -411,7 +513,7 @@ plc = "vt"
 name = "measured"
 device = "M134"
 label = "측정 완료"
-note = "12/10 지금은 T2 5초 가상 측정"
+note = "12/10 지금은 T2 5초 가상 측정. ESP32 연결 때 핸드셰이크로 바뀜"
 
 [[tag]]
 plc = "vt"
@@ -420,16 +522,70 @@ device = "D158"
 kind = "word"
 unit = "0.01 V"
 label = "팩 전압"
-note = "HMI 번지, 아두이노 연결 전 (보드 미도착)"
+note = "HMI 번지 (0.01 V). 측정 원본은 ESP32 D802 (mV)"
 
 [[tag]]
 plc = "vt"
 name = "judge"
 device = "D306"
 kind = "word"
-note = "HMI 팩 전압 판정, 연결 전"
+note = "HMI 팩 전압 판정"
+[[tag]]
+plc = "vt"
+name = "judge_out"
+device = "D312"
+kind = "word"
+note = "12/15: .110으로 보내는 판정"
 
-# .110 메인 · R3 · 배출 (PLC110_서보회수_정리_1210.md: 설계만, 래더 입력 전)
+[[tag]]
+plc = "vt"
+name = "r2_ng"
+device = "M138"
+note = "12/15: R2 NG 팩"
+
+[[tag]]
+plc = "vt"
+name = "esp_trigger"
+device = "D800"
+kind = "word"
+note = "12/15: 측정 트리거 (PLC → ESP32)"
+
+[[tag]]
+plc = "vt"
+name = "esp_count"
+device = "D801"
+kind = "word"
+writer = "meter"
+note = "12/15: ESP32 완료 카운터. 바뀔 때 pack.voltage"
+
+[[tag]]
+plc = "vt"
+name = "esp_mv"
+device = "D802"
+kind = "word"
+unit = "mV"
+writer = "meter"
+label = "팩 전압 (ESP32)"
+note = "12/15: mV"
+
+[[tag]]
+plc = "vt"
+name = "esp_judge"
+device = "D803"
+kind = "word"
+writer = "meter"
+note = "12/15: 1 GOOD, 2 NG"
+
+[[tag]]
+plc = "vt"
+name = "esp_heartbeat"
+device = "D804"
+kind = "word"
+writer = "meter"
+note = "12/15: ESP32 하트비트"
+
+
+# .110 메인 · R3 · 배출 (12/15 점검: R3 핸드셰이크 래더에 들어감, 실물 시험 전)
 [[tag]]
 plc = "main"
 name = "running"
@@ -449,7 +605,7 @@ plc = "main"
 name = "exit"
 device = "X102"
 label = "끝 센서 (회수 입구)"
-note = "12/10"
+note = "12/15 래더에 있음"
 
 [[tag]]
 plc = "main"
@@ -464,7 +620,7 @@ name = "robot_busy"
 device = "M442"
 writer = "robot"
 label = "R3 BUSY"
-note = "r3.py, .110 래더에 넣을 예정"
+note = "12/15 래더 들어감 (시험 전)"
 
 [[tag]]
 plc = "main"
@@ -472,7 +628,55 @@ name = "robot_done"
 device = "M443"
 writer = "robot"
 label = "R3 DONE"
-note = "r3.py, .110 래더에 넣을 예정"
+note = "12/15 래더 들어감 (시험 전). DONE↑ → 스토퍼 내림"
+[[tag]]
+plc = "main"
+name = "robot_ready"
+device = "M440"
+writer = "robot"
+note = "12/15"
+
+[[tag]]
+plc = "main"
+name = "robot_start"
+device = "M441"
+note = "12/15: M124 · D312>0 · M440 · /M443 · /M444"
+
+[[tag]]
+plc = "main"
+name = "robot_error"
+device = "M444"
+writer = "robot"
+note = "12/15"
+
+[[tag]]
+plc = "main"
+name = "error_code"
+device = "D440"
+kind = "word"
+writer = "robot"
+note = "12/15"
+
+[[tag]]
+plc = "main"
+name = "judge"
+device = "D312"
+kind = "word"
+note = "12/15: .120에서 받아 저장한 판정"
+
+[[tag]]
+plc = "main"
+name = "front_stopper"
+device = "Y120"
+label = "앞 스토퍼"
+note = "12/15"
+
+[[tag]]
+plc = "main"
+name = "stopper_down"
+device = "M104"
+note = "12/15"
+
 
 [[tag]]
 plc = "main"
@@ -488,7 +692,7 @@ name = "rack_count"
 device = "D720"
 kind = "word"
 label = "랙 적재 수"
-note = "12/10 설계"
+note = "12/15 래더에 있음"
 
 [[tag]]
 plc = "main"
@@ -496,7 +700,7 @@ name = "tray_plus_ok"
 device = "M220"
 writer = "hmi"
 label = "+ 트레이 교체 확인"
-note = "HMI R1 (.110에 연결, R1 README 12/4)"
+note = "HMI R1이 .110에 직접 쓰는 비트 (래더에는 없음). R1 HMI 연결 전까지 안 켜짐 (12/15)"
 
 [[tag]]
 plc = "main"
@@ -567,7 +771,7 @@ each = [
 ]
 skip_zero = "tray_pos"
 enabled = false
-note = ".150 핸드셰이크(M400~) 래더 미반영"
+note = "R1 스테이션 보고(QR 포함)가 원본이라 계속 끔. 보고가 없을 때 비교용"
 
 [[collector.rule]]
 event = "pack.inspected"
@@ -594,19 +798,21 @@ name = "pack.inspected (lid)"
 when = "r2.v2_done"
 station = "PACK-VIS2"
 entity = "zone:v2"
-values = { result = "r2.v2_result" }
+values = { result = "r2.v2_result", ng_code = "r2.v2_ng_code" }
+map = { result = { "1" = "OK", "2" = "NG" } }
 payload = { kind = "lid_vision" }
-enabled = false
-note = "비전2 완료·판정 번지 미확인"
+attach = "V2"            # 비전2 PC 보고(ng_code 세부, 증거 사진)를 붙인다
+note = "12/15 .130 번지 확정 (M463 완료, D256 1 PASS / 2 NG, D257 NG 코드)"
 
 [[collector.rule]]
 event = "pack.voltage"
-when = "vt.measured"
+when = "~vt.esp_count"
 station = "PACK-VT"
 entity = "zone:vt"
-values = { pack_voltage_mv = "vt.voltage*10", result = "vt.judge" }
+values = { pack_voltage_mv = "vt.esp_mv", result = "vt.esp_judge" }
+map = { result = { "1" = "OK", "2" = "NG" } }
 enabled = false
-note = "측정은 아직 타이머, 전압값 없음"
+note = "12/15: ESP32가 .120에 직접 씀 → PC 보고 대신 PLC 규칙. D801이 바뀔 때 D802 mV · D803 판정. ESP32 연결·시험 뒤 켠다"
 
 [[collector.rule]]
 event = "pack.sorted"
@@ -615,7 +821,7 @@ station = "PACK-R3"
 entity = "zone:r3"
 values = { result = "main.r3_result" }
 enabled = false
-note = "R3 핸드셰이크 .110에 넣기 전"
+note = "12/15 .110 R3 핸드셰이크 래더에 들어감. 실물 시험 끝나면 켠다 (PLC 담당 요청)"
 
 [[collector.rule]]
 event = "tray.loaded"
@@ -639,12 +845,12 @@ note = "트레이 QR이 없어 브리지가 ID를 만든다. 12/14부터 라벨 
 [[collector.alarms]]
 plc = "v1"
 station = "PACK-VIS1"
-bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-TO", what = "비전1 응답 타임아웃 (T12 8초)", priority = "HIGH" } }
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-TO", what = "비전1 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M506 = { code = "A-V1-BYPASS", what = "비전1 자동 우회 켜짐 (시험): 이 동안 지나간 팩은 판정 없음", priority = "HIGH" } }
 
 [[collector.alarms]]
 plc = "r2"
 station = "PACK-R2"
-bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M309 = { code = "A-V2-TO", what = "비전2 응답 타임아웃 (T12 8초)", priority = "HIGH" } }
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M309 = { code = "A-V2-TO", what = "비전2 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M307 = { code = "A-R2-307", what = "R2 알람 M307 (12/15 점검, 의미 확인)", priority = "HIGH" }, M308 = { code = "A-R2-308", what = "R2 알람 M308 (12/15 점검, 의미 확인)", priority = "HIGH" }, M517 = { code = "A-R2-517", what = "R2 알람 M517 (12/15 점검, 의미 확인)", priority = "HIGH" }, M518 = { code = "A-R2-518", what = "R2 로봇 에러·응답 시간 초과", priority = "HIGH" }, M505 = { code = "A-R2-BYPASS-ALONE", what = "시험 스위치 단독 켜짐", priority = "HIGH" }, M507 = { code = "A-R2-BYPASS-ROBOT", what = "시험 스위치 로봇 생략 켜짐: 이 동안 팩은 뚜껑 없음", priority = "HIGH" }, M508 = { code = "A-R2-BYPASS-V2", what = "시험 스위치 비전2 생략 켜짐: 이 동안 팩은 판정 없음", priority = "HIGH" } }
 
 [[collector.alarms]]
 plc = "vt"
@@ -685,16 +891,13 @@ note = "vision-ai PC. 판정은 .140 M461·M121 규칙이 원본, 이 보고는 
 name = "V2"
 station_code = "PACK-VIS2"
 zone = "v2"
-direct = ["pack.inspected"]
-payload = { kind = "lid_vision" }
-note = "vision-v2 PC. .130 V2 번지 미확인 (V2 PC는 임시 PLC .70에 씀) → 확정 전까지 보고가 원본. 확정되면 lid 규칙을 켜고 attach로"
+note = "vision-v2 PC. 12/15 .130 번지 확정 → 판정은 lid 규칙(M463·D256·D257)이 원본, 이 보고는 attach"
 
 [[stations.station]]
 name = "VT"
 station_code = "PACK-VT"
 zone = "vt"
-direct = ["pack.voltage"]
-note = "전압 스테이션 (voltage-station). .120 측정 번지가 없어 보고가 원본: pack_voltage_mv, result, ng_reason low/high/open"
+note = "12/15: ESP32가 .120에 직접 써서 pack.voltage는 PLC 규칙이 원본. PC가 보내는 것은 station.report로만 남는다"
 
 [[stations.station]]
 name = "R2"
@@ -759,7 +962,8 @@ conveyor = "r2.conveyor"
 hmi = "R2"
 sensors = [{ tag = "r2.front", at = 0.5 }]
 zones = [{ name = "r2", at = 0.5 }]
-station = { kind = "robot", label = "R2", at = 0.5, busy = "r2.robot_busy", done = "r2.robot_done", result = "r2.result", result_map = { 1 = "덮음", 2 = "NG" } }
+stoppers = [{ tag = "r2.front_stopper", at = 0.62 }]
+station = { kind = "robot", label = "R2", at = 0.5, busy = "r2.robot_busy", done = "r2.robot_done", error = "r2.robot_error", result = "r2.result", result_map = { 1 = "덮음", 2 = "NG" } }
 
 [[diagram.segment]]
 key = "v2"
@@ -769,7 +973,8 @@ width = 1.0
 conveyor = "r2.conveyor"
 sensors = [{ tag = "r2.rear", at = 0.6 }]
 zones = [{ name = "v2", at = 0.6 }]
-station = { kind = "camera", label = "비전2", at = 0.6, busy = "r2.v2_trigger", done = "r2.v2_done", result = "r2.v2_result" }
+stoppers = [{ tag = "r2.rear_stopper", at = 0.75 }]
+station = { kind = "camera", label = "비전2", at = 0.6, busy = "r2.v2_trigger", done = "r2.v2_done", result = "r2.v2_result", result_map = { 1 = "PASS", 2 = "NG" } }
 
 [[diagram.segment]]
 key = "vt"
@@ -779,7 +984,7 @@ width = 1.3
 conveyor = "vt.conveyor"
 sensors = [{ tag = "vt.rear", at = 0.55 }, { tag = "vt.end_stop", at = 0.94 }]
 zones = [{ name = "vt", at = 0.55 }]
-station = { kind = "meter", label = "전압", at = 0.55, busy = "vt.cylinder", done = "vt.measured", value = "vt.voltage" }
+station = { kind = "meter", label = "전압", at = 0.55, busy = "vt.cylinder", done = "vt.measured", value = "vt.esp_mv" }
 
 [[diagram.segment]]
 key = "main"
@@ -790,7 +995,8 @@ conveyor = "main.conveyor"
 hmi = "R3"
 sensors = [{ tag = "main.front", at = 0.35 }, { tag = "main.exit", at = 0.9 }]
 zones = [{ name = "r3", at = 0.35 }, { name = "out", at = 0.9 }]
-station = { kind = "robot", label = "R3", at = 0.35, busy = "main.robot_busy", done = "main.robot_done", result = "main.r3_result", result_map = { 1 = "OK", 2 = "NG" } }
+stoppers = [{ tag = "main.front_stopper", at = 0.45 }]
+station = { kind = "robot", label = "R3", at = 0.35, busy = "main.robot_busy", done = "main.robot_done", error = "main.robot_error", result = "main.r3_result", result_map = { 1 = "OK", 2 = "NG" } }
 counters = [{ tag = "main.rack_count", label = "랙", at = 0.9 }]
 
 # ---- 라인 화면 · API ------------------------------------------------------------------------

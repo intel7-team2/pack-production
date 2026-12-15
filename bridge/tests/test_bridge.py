@@ -272,6 +272,18 @@ class CollectorTest(unittest.TestCase):
         self.assertIsNone(e["entity"])
         self.assertIn("pack_missing", e["payload"])
 
+    def test_changed_counter_fires_once_per_change_not_at_start(self):
+        # .120 ESP32: a completion counter (D801 here D158) instead of a DONE bit
+        self.make([{"event": "pack.voltage", "when": "~b.volt", "station": "PACK-VT", "entity": "zone:zb",
+                    "values": {"r": "b.ok"}}])
+        self.c.observe(self.ml.scan())     # make() saw the first value (the start): no event
+        self.assertEqual(self.events(), [])
+        self.step("b.D158", 8)
+        self.step("b.D158", 8)             # same value again: nothing
+        self.step("b.D158", 9)
+        self.assertEqual([e["event_type"] for e in self.events()], ["pack.voltage", "pack.voltage"])
+        self.assertEqual(self.c.status()["rules"][0]["when"], "~b.volt")
+
     def test_disabled_rule_does_not_fire(self):
         self.make([{"event": "pack.sorted", "when": "b.vdone", "station": "PACK-R3", "enabled": False}])
         self.step("b.M461", 1)
@@ -485,6 +497,11 @@ class FakeLineTest(unittest.TestCase):
             finally:
                 b.stop()
                 b.collector.outbox.db.close()
+        v2 = [e for e in ev if e["event_type"] == "pack.inspected" and e["station_code"] == "PACK-VIS2"]
+        self.assertTrue(v2 and all(e["payload"]["kind"] == "lid_vision" and e["payload"]["result"] in ("OK", "NG")
+                                   for e in v2))  # 12/15: from the .130 rule, V2 report attached
+        vt = [e for e in ev if e["event_type"] == "pack.voltage"]
+        self.assertTrue(vt and all(13000 < e["payload"]["pack_voltage_mv"] < 16000 for e in vt))  # ESP32 D802, mV
         placed = [e for e in ev if e["event_type"] == "pack.cell_placed"]
         self.assertTrue(placed and all(e["payload"].get("phys_cell_id") for e in placed))  # from R1's reports
         v1 = [e for e in ev if e["event_type"] == "pack.inspected" and e["station_code"] == "PACK-VIS1"]
