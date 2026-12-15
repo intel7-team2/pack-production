@@ -172,19 +172,26 @@ class Outbox:
     def reset(self, run_id: int | None = None) -> None:
         """New run: seq starts again at 1 (event ids are per run). Refused events are kept in a file first."""
         with self.lock:
-            left = self.db.execute("SELECT count(*) FROM event WHERE sent = 0").fetchone()[0]
-            if left:
-                raise RuntimeError(f"{left} events of the previous run are not sent yet")
-            dead = self.db.execute("SELECT seq, body, error FROM event WHERE sent = -1 ORDER BY seq").fetchall()
-            if dead:
-                f = self.path.parent / f"dead_run{run_id or 0}_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"
-                with f.open("a", encoding="utf-8") as out:
-                    for seq, body, error in dead:
-                        out.write(json.dumps({"run_id": run_id, "seq": seq, "error": error, **json.loads(body)},
-                                             ensure_ascii=False) + "\n")
-                log.warning("run %s: %d refused events kept in %s", run_id, len(dead), f)
-            self.db.execute("DELETE FROM event")
-            self.db.execute("DELETE FROM report WHERE state <> 'held'")  # held ones still wait for a rule
+            # one transaction: a `bridge.outbox retry` from another process can't slip in between check and delete
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                left = self.db.execute("SELECT count(*) FROM event WHERE sent = 0").fetchone()[0]
+                if left:
+                    raise RuntimeError(f"{left} events of the previous run are not sent yet")
+                dead = self.db.execute("SELECT seq, body, error FROM event WHERE sent = -1 ORDER BY seq").fetchall()
+                if dead:
+                    f = self.path.parent / f"dead_run{run_id or 0}_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"
+                    with f.open("a", encoding="utf-8") as out:
+                        for seq, body, error in dead:
+                            out.write(json.dumps({"run_id": run_id, "seq": seq, "error": error, **json.loads(body)},
+                                                 ensure_ascii=False) + "\n")
+                    log.warning("run %s: %d refused events kept in %s", run_id, len(dead), f)
+                self.db.execute("DELETE FROM event")
+                self.db.execute("DELETE FROM report WHERE state <> 'held'")  # held ones still wait for a rule
+                self.db.execute("COMMIT")
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
 
 
 class ApiClient:

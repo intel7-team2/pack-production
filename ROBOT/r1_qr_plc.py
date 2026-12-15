@@ -293,12 +293,14 @@ def main():
     a = ap.parse_args()
 
     global EVENT_FILE, STATE_FILE
-    if a.fake_plc or a.fake_robot or a.fake_qr:
-        # 시험 기록·트레이 칸이 실제 것과 섞이면 DB에 가짜 셀이 들어가고 실제 운전이 엉뚱한 칸부터 집는다
-        fake = EVENT_FILE.parent / "fake"
-        EVENT_FILE, STATE_FILE = fake / EVENT_FILE.name, fake / STATE_FILE.name
+    fake = EVENT_FILE.parent / "fake"
+    if a.fake_plc or a.fake_robot or a.fake_qr:   # 시험 기록이 허브 스풀에 섞이면 DB에 가짜 셀이 들어간다
+        EVENT_FILE = fake / EVENT_FILE.name
         r1_qr.LOG_FILE = fake / r1_qr.LOG_FILE.name
-        print(f"가짜 장비 시험: 기록·트레이 칸은 {fake} (실제 것과 따로)")
+        print(f"가짜 장비 시험: 기록은 {fake} (실제 허브 스풀과 따로)")
+    if a.fake_robot:   # 로봇이 실제로 집으면 (가짜 QR·PLC여도) 트레이 칸은 실제로 비므로 실제 파일에 남긴다
+        STATE_FILE = fake / STATE_FILE.name
+        print(f"가짜 로봇: 트레이 칸도 {fake}")
 
     for n in (a.yellow_start, a.blue_start):
         if n and not 1 <= n <= TRAY_CELLS:

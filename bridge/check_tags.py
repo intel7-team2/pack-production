@@ -8,6 +8,11 @@ For each [[plc]], the newest dated folder under PLC(R1~R3)/*/<host>/ is read:
     and does the ladder write a device that the config says a robot or PC writes (AGENTS.md: one writer)?
 A moved address doesn't fail loudly in the bridge (it reads 0 and records nothing), so run this after
 every ladder change. Exit code 1 when something needs a look. Reads files only, never a PLC.
+
+Limits: write detection knows coil instructions (OUT/SET/RST/PLS/PLF/INC/DEC/ALT, ZRST for its whole range),
+digit-specified bits (K4M400 = M400..M415) and the destination of MOV-like ones. Block moves (BMOV/FMOV)
+count only their first destination device, and BSET/BRST are not seen. PLCs whose snapshot has no program
+export (only .gxw) are checked against comments only: export the instruction list (Step No.) too.
 """
 from __future__ import annotations
 
@@ -23,6 +28,8 @@ from .devices import Device
 
 DATE_DIR = re.compile(r"\d{4}-\d{2}-\d{2}$")
 COIL = {"OUT", "SET", "RST", "PLS", "PLF", "INC", "INCP", "DEC", "DECP", "ALT", "ALTP"}
+RANGE = {"ZRST", "ZRSTP"}
+DIGITS = re.compile(r"^K([1-8])([MXYBL])([0-9A-F]+)$")
 TO_LAST = re.compile(r"^(D?MOVP?|BMOVP?|FMOVP?|[+\-*/]P?|D[+\-*/]P?|BCDP?|BINP?|WANDP?|WORP?)$")
 
 
@@ -37,6 +44,16 @@ def device(text: str) -> Device | None:
         return Device.parse(text)
     except (ValueError, KeyError):
         return None
+
+
+def devices(text: str) -> list[Device]:
+    """One operand as devices: K4M400 is the 16 bits M400..M415."""
+    m = DIGITS.match(text.strip().upper())
+    if m:
+        first = device(m.group(2) + m.group(3))
+        return [first.offset(i) for i in range(4 * int(m.group(1)))] if first else []
+    d = device(text)
+    return [d] if d else []
 
 
 def latest_snapshot(root: Path, host: str) -> Path | None:
@@ -63,10 +80,15 @@ def read_snapshot(folder: Path):
         op, args = None, []
 
         def close():
-            if op and args:
-                target = args[0] if op in COIL else args[-1] if TO_LAST.match(op) else None
-                if target is not None:
-                    writes.setdefault(target, op)
+            if not (op and args):
+                return
+            if op in RANGE and len(args) >= 2 and args[0][0].bank == args[-1][0].bank:
+                lo, hi = args[0][0], args[-1][0]
+                targets = [Device(lo.bank, i) for i in range(lo.index, hi.index + 1)]
+            else:
+                targets = args[0] if op in COIL else args[-1] if TO_LAST.match(op) else []
+            for t in targets:
+                writes.setdefault(t, op)
 
         for r in rows:
             if len(r) <= io_col:
@@ -74,9 +96,9 @@ def read_snapshot(folder: Path):
             if r[ins]:
                 close()
                 op, args = r[ins].upper(), []
-            if d := device(r[io_col]):
-                used.add(d)
-                args.append(d)
+            if ds := devices(r[io_col]):
+                used.update(ds)
+                args.append(ds)
         close()
     return comments, used, writes, programs
 

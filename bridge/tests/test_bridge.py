@@ -713,10 +713,6 @@ class FakeLineTest(unittest.TestCase):
         self.assertEqual(b.tracker.stats["lost"] + b.tracker.stats["phantom"], 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CheckTagsTest(unittest.TestCase):
     def test_flags_moved_tags_and_ladder_writing_a_robot_device(self):
         from bridge.check_tags import check
@@ -728,13 +724,17 @@ class CheckTagsTest(unittest.TestCase):
                                          .encode("utf-16"))
             (snap / "p.csv").write_text('"P"\n"Step No."\t"Line Statement"\t"Instruction"\t"I/O(Device)"\n'
                                         '"0"\t""\t"LD"\t"X100"\n"1"\t""\t"SET"\t"M400"\n'
-                                        '"2"\t""\t"MOV"\t"K1"\n""\t""\t""\t"D400"\n', encoding="utf-8-sig")
+                                        '"2"\t""\t"MOV"\t"K1"\n""\t""\t""\t"D400"\n'
+                                        '"4"\t""\t"ZRST"\t"M440"\n""\t""\t""\t"M444"\n'
+                                        '"6"\t""\t"MOV"\t"K0"\n""\t""\t""\t"K1M450"\n', encoding="utf-8-sig")
             cfg = {"plc": [{"name": "r9", "host": "10.0.0.9"}],
                    "tag": [{"plc": "r9", "name": "entry", "device": "X100"},
                            {"plc": "r9", "name": "ready", "device": "M400", "writer": "robot"},
                            {"plc": "r9", "name": "code", "device": "D400", "writer": "robot"},
                            {"plc": "r9", "name": "result", "device": "D401", "writer": "robot"},
-                           {"plc": "r9", "name": "moved", "device": "M999"}]}
+                           {"plc": "r9", "name": "moved", "device": "M999"},
+                           {"plc": "r9", "name": "r3_busy", "device": "M442", "writer": "robot"},
+                           {"plc": "r9", "name": "r3_bit", "device": "M453", "writer": "robot"}]}
             out = io.StringIO()
             self.assertEqual(check(cfg, Path(tmp), out), 1)
             text = out.getvalue()
@@ -743,7 +743,9 @@ class CheckTagsTest(unittest.TestCase):
         self.assertIn("· result", text)
         self.assertIn("moved                  M999   not in the program, no comment", text)
         self.assertNotIn("entry", text)
-        self.assertIn("! 3 to look at", text)
+        self.assertIn("r3_busy                M442   ladder writes it (ZRST)", text)
+        self.assertIn("r3_bit                 M453   ladder writes it (MOV)", text)
+        self.assertIn("! 5 to look at", text)
 
     def test_repo_config_matches_the_latest_ladders(self):
         from bridge.check_tags import check
@@ -774,3 +776,7 @@ class OutboxDeadTest(unittest.TestCase):
             self.assertEqual(len(kept), 1)
             rows = [json.loads(x) for x in kept[0].read_text(encoding="utf-8").splitlines()]
             self.assertEqual([(r["run_id"], r["seq"], r["error"]) for r in rows], [(17, 2, "again"), (17, 3, "again")])
+
+
+if __name__ == "__main__":
+    unittest.main()
