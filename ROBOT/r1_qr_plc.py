@@ -1,4 +1,4 @@
-"""R1 셀 투입 + 셀 QR (Indy7, 흡착 툴) - .150 PLC 연동판
+"""R1 셀 투입 + 셀 QR (Indy7, 공압 그리퍼) - .150 PLC 연동판
 
 r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' 자리를 .150 PLC 핸드셰이크로 바꿨다.
 좌표, 속도, 카메라 설정은 모두 r1_qr.py에서 가져온다. 좌표를 고칠 때는 r1_qr.py만 고치면 된다.
@@ -7,7 +7,7 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
 한 사이클 = 하우징 1개 = 셀 4개
   슬롯 A: 노랑(+) -> Place1   슬롯 B: 파랑(-) -> Place1
   슬롯 C: 노랑(+) -> Place2   슬롯 D: 파랑(-) -> Place2
-  셀마다 트레이에서 흡착 -> 카메라 앞 QR -> 슬롯에 놓기 (r1_qr.py의 pick / scan / place 그대로)
+  셀마다 트레이에서 잡기 -> 카메라 앞 QR -> 슬롯에 놓기 (r1_qr.py의 pick / scan / place 그대로)
   QR을 못 읽어 셀을 되돌리면(r1_qr.QR_TIMEOUT을 숫자로 줬을 때만) 같은 색 다음 칸으로 다시 집는다.
   트레이 칸은 색마다 따로 센다 (1 -> 16). 남은 칸은 logs/r1_qr_plc_tray.json에 저장해 다시 켜도 이어 간다.
 
@@ -15,7 +15,7 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
   M101 운전 중 (이 비트가 1일 때만 새 사이클)
   X101 하우징 감지   Y20 스토퍼 (M202 = 하우징 잡음)
   핸드셰이크  M400 READY  M401 START  M402 BUSY  M403 DONE  M404 ERROR
-             D400 에러 코드 (1 흡착 실패, 2 트레이 빔, 3 타임아웃, 9 로봇)
+             D400 에러 코드 (1 잡기 실패, 2 트레이 빔, 3 타임아웃, 9 로봇)
              D401 결과 (1 셀 4개 투입 완료)
              D410~D413 슬롯 A~D에 넣은 셀의 트레이 칸 번호 (DB가 DONE 뒤에 읽는다)
   .150 래더 (12/14):  START = M101 · M202 · T1 · M400 · M403(b) · M404(b)
@@ -28,7 +28,7 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
     D206 투입 완료 수량   D207 지금 집는 칸   D208 / D209 노랑(+) / 파랑(-) 남은 칸
   HMI 수동 버튼 (M203 수동 권한 = 운전 정지 중에만)
     M220 노랑(+) 트레이 교체 완료 -> 1번 칸부터   M221 파랑(-) 트레이 교체 완료
-    M222 흡착 끄기   M223 흡착 켜기   M227 홈으로 복귀
+    M222 그리퍼 열기   M223 그리퍼 닫기   M227 홈으로 복귀   (번지 이름은 흡착 때의 VAC_OFF/VAC_ON 그대로)
     M228 재개: ERROR를 풀고 멈춘 슬롯부터 다시 (트레이 교체 뒤 누른다)
   프로그램을 다시 켜도 ERROR가 남아 있으면 풀고, 멈춘 슬롯(D201)부터 이어 간다 (놓인 셀 위에 또 놓지 않게)
 
@@ -74,8 +74,8 @@ if __name__ == "__main__":
 
 import r1_qr                                   # common.py 경로도 r1_qr.py가 잡아 준다
 from r1_qr import (R1QR, Camera, FakeCamera, ROBOT_IP, HOME, PLACES, ROWS, COLS,
-                   VAC_DO, BLOW_DO, BLOW_TIME, VAC_DI, print_tray_info, log)
-from common import PLC, FakePLC, Indy7, FakeRobot, Station, StationError, fmt
+                   make_robot, print_tray_info, log)
+from common import PLC, FakePLC, FakeRobot, Station, StationError, fmt
 
 # ======================================================== PLC 번지 (.150)
 PLC_IP = "192.168.3.150"
@@ -139,7 +139,7 @@ class R1QRStation(Station):
     step_dev = STEP
     run_dev = RUN
     emg_dev = None           # .150에는 비상정지 번지가 아직 없음 (X104는 정지)
-    retreat_on_error = True  # 에러면 위로 빠진 뒤 HOME (흡착은 유지)
+    retreat_on_error = True  # 에러면 위로 빠진 뒤 HOME (그리퍼는 닫은 채)
     retreat_lift = r1_qr.RETREAT_LIFT
 
     def __init__(self, plc, robot, camera, speed_scale, next_cell):
@@ -183,7 +183,7 @@ class R1QRStation(Station):
         for attempt in range(1, QR_RETRY + 1):
             idx = self.take_cell(tray)
             self.plc.set_word(CUR_CELL, idx)
-            p = self.qr.pick(tray, idx)                 # 흡착 실패면 StationError(1)
+            p = self.qr.pick(tray, idx)                 # 잡기 실패면 StationError(1)
             code = self.qr.scan()
             if code is None:
                 self.qr.put_back(p)
@@ -226,7 +226,7 @@ class R1QRStation(Station):
         super().move_j(pose, speed)
 
     def retreat(self):
-        # 에러·HMI 홈 버튼: r1_qr.py와 같은 높이 규칙으로 위로 빠진 뒤 HOME (흡착 유지)
+        # 에러·HMI 홈 버튼: r1_qr.py와 같은 높이 규칙으로 위로 빠진 뒤 HOME (그리퍼 닫은 채)
         self.qr.retreat()
 
     def buttons(self):
@@ -303,9 +303,7 @@ def main():
     if a.fake_robot:
         robot = FakeRobot()
     else:
-        print(f"로봇 {a.robot} 연결")
-        robot = Indy7(a.robot, tool="vacuum", vac_do=VAC_DO, blow_do=BLOW_DO,
-                      blow_time=BLOW_TIME, vac_di=VAC_DI)
+        robot = make_robot(a.robot)
 
     if a.fake_plc:
         plc = make_fake_plc()

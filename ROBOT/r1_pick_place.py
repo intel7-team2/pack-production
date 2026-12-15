@@ -1,4 +1,4 @@
-"""R1 셀 픽 -> 카메라 앞 -> 플레이스 (QR 판독 없이, Indy7, 흡착 툴, PLC 없이 단독)
+"""R1 셀 픽 -> 카메라 앞 -> 플레이스 (QR 판독 없이, Indy7, 공압 그리퍼, PLC 없이 단독)
 
 r1_qr.py에서 QR 판독만 뺀 것. 집은 셀을 카메라 앞(QR_POSE)까지는 가져갔다가, 읽지 않고 플레이스 자리에 놓는다.
 (카메라가 없어도 되고, 180도 돌려 다시 보는 동작도 없다)
@@ -29,8 +29,8 @@ import time
 
 import r1_qr
 from r1_qr import (R1QR, ROBOT_IP, QR_POSE, QR_SETTLE, SPEED_CARRY, ROWS, COLS, print_tray_info,
-                   VAC_DO, BLOW_DO, BLOW_TIME, VAC_DI, place_pose, log)
-from common import Indy7, FakeRobot, fmt
+                   make_robot, place_pose, log)
+from common import FakeRobot, fmt
 
 
 class R1PickPlace(R1QR):
@@ -75,9 +75,7 @@ def main():
     if a.fake_robot:
         robot = FakeRobot()
     else:
-        print(f"로봇 {a.robot} 연결")
-        robot = Indy7(a.robot, tool="vacuum", vac_do=VAC_DO, blow_do=BLOW_DO,
-                      blow_time=BLOW_TIME, vac_di=VAC_DI)
+        robot = make_robot(a.robot)
 
     print_tray_info()
 
