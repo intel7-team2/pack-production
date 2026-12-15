@@ -40,9 +40,12 @@ import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .httpbody import TIMEOUT_S, content_length, drain
+
 log = logging.getLogger("bridge.stations")
 
 MAX_BODY = 2 * 1024 * 1024
+DRAIN_CAP = 2 * MAX_BODY  # a refused body is read (64 KiB at a time, not kept) up to this; larger ones close the connection
 MAX_REPORTS = 500
 STATION_REPORT = "station.report"
 
@@ -282,6 +285,7 @@ class StationHub:
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            timeout = TIMEOUT_S
 
             def log_message(self, *a):
                 pass
@@ -308,20 +312,26 @@ class StationHub:
                 except (BrokenPipeError, ConnectionResetError):
                     pass
 
+            def _refuse(self, n, status: int, body) -> None:
+                drain(self, n, DRAIN_CAP)        # read the body first, or Windows resets instead of answering
+                self._send(status, body)
+
             def do_POST(self):
                 try:
                     path = self.path.split("?", 1)[0].rstrip("/")
+                    n = content_length(self.headers)
                     if path not in ("/station/reports", "/station/heartbeat"):
-                        return self._send(404, {"error": "not found"})
+                        return self._refuse(n, 404, {"error": "not found"})
                     if self.headers.get("Origin") is not None:
-                        return self._send(403, {"error": "browsers may not post station reports"})
+                        return self._refuse(n, 403, {"error": "browsers may not post station reports"})
                     if not self._authorized():
-                        return self._send(401, {"error": "Authorization: Bearer <PACK_HUB_TOKEN>"})
-                    n = int(self.headers.get("Content-Length") or 0)
-                    if n <= 0 or n > MAX_BODY:
-                        return self._send(413 if n > MAX_BODY else 400, {"error": "body size"})
+                        return self._refuse(n, 401, {"error": "Authorization: Bearer <PACK_HUB_TOKEN>"})
+                    if n is None:
+                        return self._refuse(n, 411, {"error": "Content-Length required"})
+                    if n == 0 or n > MAX_BODY:
+                        return self._refuse(n, 413 if n else 400, {"error": "body size"})
                     try:
-                        body = json.loads(self.rfile.read(n))
+                        body = json.loads(self.rfile.read(n))   # only an accepted request reads its body
                     except ValueError:
                         return self._send(400, {"error": "body is not JSON"})
                     if not isinstance(body, dict):
@@ -333,8 +343,8 @@ class StationHub:
                     except Exception:
                         log.exception("station report failed")
                         self._send(500, {"error": "hub could not store the reports; resend later"})
-                except (BrokenPipeError, ConnectionResetError):
-                    pass
+                except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                    self.close_connection = True
 
         self.server = ThreadingHTTPServer((self.host, self.port), Handler)
         self.server.daemon_threads = True

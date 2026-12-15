@@ -11,7 +11,7 @@ from pathlib import Path
 
 from bridge.collect import Collector
 from bridge.hub_client import HubClient
-from bridge.stations import StationHub
+from bridge.stations import MAX_BODY, StationHub
 from bridge.tests.test_bridge import MemLine, small_cfg, wait
 from bridge.tracker import PalletTracker
 
@@ -261,6 +261,7 @@ class ClientTest(unittest.TestCase):
             f.write(self.r1_line(1))
             f.write(self.r1_line(2))
         self.assertTrue(wait(lambda: len(self.placed()) == 2), hub.last_error)
+        self.assertTrue(wait(lambda: hub.stats["sent"] == 2))   # acknowledged and offset saved, not just stored
         hub.stop()
         self.assertTrue(self.hub.online("R1"))
         with self.spool.open("a") as f:  # written while the client was off
@@ -270,6 +271,39 @@ class ClientTest(unittest.TestCase):
         hub.stop()
         self.assertEqual(sorted(e["payload"]["slot"] for e in self.placed()), [1, 2, 3])
         self.assertEqual(hub.stats["duplicates"], 0)
+
+    def raw_post(self, head: str, body: bytes = b"", read_timeout=3.0) -> bytes:
+        import socket
+        with socket.create_connection(("127.0.0.1", self.hub.port), timeout=read_timeout) as so:
+            so.sendall(head.encode() + b"\r\n\r\n" + body)
+            out = b""
+            try:
+                while chunk := so.recv(65536):
+                    out += chunk
+                    if b"\r\n\r\n" in out:
+                        break
+            except OSError:
+                pass
+            return out
+
+    def test_refusals_answer_instead_of_resetting(self):
+        big = MAX_BODY + 10
+        h = f"POST /station/reports HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-token-123\r\nContent-Length: {big}"
+        self.assertIn(b" 413 ", self.raw_post(h, b"x" * big))
+        h = "POST /station/reports HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer wrong\r\nContent-Length: 5000"
+        self.assertIn(b" 401 ", self.raw_post(h, b"x" * 5000))
+        h = "POST /station/reports HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-token-123\r\nTransfer-Encoding: chunked"
+        self.assertIn(b" 411 ", self.raw_post(h, b"5\r\nhello\r\n0\r\n\r\n"))
+        h = "POST /station/reports HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-token-123\r\nContent-Length: -3"
+        self.assertIn(b" 411 ", self.raw_post(h))
+
+    def test_a_client_that_stops_sending_is_dropped(self):
+        self.hub.server.RequestHandlerClass.timeout = 0.3
+        h = "POST /station/reports HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer wrong\r\nContent-Length: 8000000"
+        t0 = time.monotonic()
+        out = self.raw_post(h, b"x" * 100, read_timeout=5)   # header promises 8 MB, sends 100 bytes
+        self.assertLess(time.monotonic() - t0, 4)
+        self.assertNotIn(b" 200 ", out)
 
     def test_report_api_wrong_token_and_hub_down(self):
         bad = HubClient(self.url, "R1", self.spool, token="wrong", interval_s=0.05)
