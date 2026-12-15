@@ -106,6 +106,8 @@ GRIP_TIME = 0.4     # 흡착이 잡히거나 풀리기를 기다리는 시간 s
 RETREAT_LIFT = 90   # HOME으로 가기 전에 위로 똑바로 빠지는 높이 mm (최소. 트레이·플레이스의 셀 위로 지나가게)
 RETREAT_SAFE_Z = 300  # HOME으로 갈 때 이 높이보다 낮으면 먼저 똑바로 올라간다 (z + RETREAT_LIFT와 이 값 중 큰 높이까지)
                       # 이 높이보다 위(카메라 앞 등)면 바로 HOME. 시작할 때·한 벌 끝·Ctrl+C·에러 모두 같음
+TRAVEL_Z = 300      # 트레이·카메라·플레이스 사이를 옮겨 갈 때 최소 높이 mm (12/15: HOME -> 노랑 1번 대각선 이동 충돌)
+                    # 지금 자리에서 똑바로 올라감 -> 이 높이(또는 지금/목표 중 높은 쪽)에서 수평 이동 -> 똑바로 내려감
 
 SPEED_FAST = 50     # 빈 손 이동
 SPEED_CARRY = 30    # 셀 들고 이동
@@ -280,6 +282,20 @@ class R1QR:
     def move_l(self, pose, speed):
         self.robot.move_l(pose, self.sp(speed))
 
+    def travel(self, pose, speed):
+        """pose로 가되 대각선으로 내려가지 않는다: 똑바로 올라감 -> 수평 이동 -> 똑바로 내려감
+        (IndyDCP3 move_j도 실제로는 직선 이동이라, 바로 가면 트레이·셀·지그에 부딪힌다)"""
+        cur = self.robot.pose()
+        if cur is None:
+            self.move_j(pose, speed)
+            return
+        z = max(cur[2], pose[2], TRAVEL_Z)
+        if cur[2] < z - 1:
+            self.move_l((cur[0], cur[1], z, *cur[3:]), speed)          # 지금 자리에서 똑바로 위로
+        self.move_j((pose[0], pose[1], z, *pose[3:]), speed)           # 높은 곳에서 수평으로
+        if z - pose[2] > 1:
+            self.move_l(pose, speed)                                    # 목표 위에서 똑바로 아래로
+
     def grip(self, on):
         self.robot.grip(on)
         time.sleep(GRIP_TIME)
@@ -289,7 +305,7 @@ class R1QR:
         p = cell_pose(tray, idx)
         print(f"  {tray} {idx}번 칸 집기 {fmt(p)}")
         self.grip(False)
-        self.move_j(up(p, LIFT), SPEED_FAST)
+        self.travel(up(p, LIFT), SPEED_FAST)
         self.move_l(p, SPEED_PICK)
         self.grip(True)
         self.move_l(up(p, LIFT), SPEED_PICK)          # 칸에서 똑바로 빼기
@@ -300,20 +316,20 @@ class R1QR:
 
     def put_back(self, p):
         print("  QR 못 읽음 -> 원래 칸에 되돌려 놓기")
-        self.move_j(up(p, LIFT), SPEED_CARRY)
+        self.travel(up(p, LIFT), SPEED_CARRY)
         self.move_l(p, SPEED_PLACE)
         self.grip(False)
         self.move_l(up(p, LIFT), SPEED_PICK)
 
     def scan(self):
-        self.move_j(QR_POSE, SPEED_CARRY)
+        self.travel(QR_POSE, SPEED_CARRY)
         print(f"  카메라 앞 {QR_WAIT:.0f}초 대기")
         time.sleep(QR_WAIT)
         print("  QR 읽는 중 (읽힐 때까지)")
         return self.cam.read(QR_TIMEOUT)
 
     def place(self, q):
-        self.move_j(up(q, PLACE_LIFT), SPEED_CARRY)
+        self.travel(up(q, PLACE_LIFT), SPEED_CARRY)
         self.move_l(up(q, SLOW_MARGIN), SPEED_CARRY)
         self.move_l(q, SPEED_PLACE)
         self.grip(False)

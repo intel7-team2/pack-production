@@ -42,7 +42,7 @@ class R1PickPlace(R1QR):
 
     def one_cell(self, tray, idx):
         self.pick(tray, idx)
-        self.move_j(QR_POSE, SPEED_CARRY)       # 카메라 앞까지만 (판독 없음)
+        self.travel(QR_POSE, SPEED_CARRY)       # 카메라 앞까지만 (판독 없음)
         time.sleep(QR_SETTLE)
         slot = 1 if idx % 2 else 2
         q = place_pose(tray, idx)
