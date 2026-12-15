@@ -531,6 +531,16 @@
   </div>
 
   <script>
+    // Changes are accepted only on the station PC itself (403 elsewhere): say so instead of silently doing nothing.
+    const _fetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const res = await _fetch(...args);
+      if (res.status === 403) {
+        const d = await res.clone().json().catch(() => ({}));
+        alert(d.detail || "이 PC에서는 바꿀 수 없습니다");
+      }
+      return res;
+    };
     let gConfig = null;
     let gLivePollTimer = null;
 
