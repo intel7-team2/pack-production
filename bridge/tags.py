@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from .devices import Device
 
 KINDS = {"bit": 1, "word": 1, "int": 1, "dword": 2}
-WRITERS = {"plc", "bridge", "robot", "vision", "hmi"}  # who writes the device; the pack bridge only reads
+WRITERS = {"plc", "bridge", "robot", "vision", "meter", "hmi"}  # who writes the device; the pack bridge only reads
 
 
 @dataclass(frozen=True)

@@ -202,7 +202,8 @@ def _expr(text: str) -> tuple[str, float]:
 
 class Rule:
     """
-    when    = "r2.robot_done"            # 0 -> 1 ("!tag" for 1 -> 0)
+    when    = "r2.robot_done"            # 0 -> 1 ("!tag" for 1 -> 0, "~tag" when a word's value changes:
+                                         #   a completion counter such as .120 D801. Not on start or reconnect)
     event   = "pack.lidded"
     station = "PACK-R2"
     entity  = "zone:r2" | "tag:<plc.tag>" | "counter:<name>" | "none"
@@ -221,7 +222,8 @@ class Rule:
         self.cfg = cfg
         self.name = cfg.get("name") or cfg["event"]
         self.falling = cfg["when"].startswith("!")
-        self.when = cfg["when"].lstrip("!")
+        self.changed = cfg["when"].startswith("~")
+        self.when = cfg["when"].lstrip("!~")
         self.event_type = cfg["event"]
         self.station = cfg["station"]
         self.entity = cfg.get("entity", "none")
@@ -238,7 +240,7 @@ class Rule:
         self.attach_wait_s = float(cfg.get("attach_wait_ms", 3000)) / 1000
         self.attached = self.attach_missing = 0
         self.pending = None  # (edge snapshot, all snapshots) waiting one scan for fresh values
-        self.prev: bool | None = None
+        self.prev = None   # bool for edges, the last value for "~"
         self.fired = 0
         names = [self.when] + [t for t, _ in self.values.values()]
         names += [v for item in self.each for v in item.values() if isinstance(v, str)]
@@ -448,6 +450,13 @@ class Collector:
             if s.link is not Link.ONLINE:
                 r.prev = None
                 continue
+            if r.changed:
+                v = s.value(tag)
+                if r.prev is not None and v != r.prev and r.enabled:
+                    r.fired += 1
+                    r.pending = (s, snaps)
+                r.prev = v
+                continue
             on = bool(s.value(tag)) != r.falling
             if r.prev is False and on and r.enabled:
                 r.fired += 1
@@ -617,7 +626,7 @@ class Collector:
         return {"api_configured": bool(self.url), "key_set": bool(self.api), "sending": self.send_enabled,
                 "run_id": self.run_id, "purpose": self.purpose, "outbox": self.outbox.counts(), **self.stats,
                 "blocked": self.blocked, "last_error": self.last_error,
-                "rules": [{"name": r.name, "event": r.event_type, "when": ("!" if r.falling else "") + r.when,
+                "rules": [{"name": r.name, "event": r.event_type, "when": ("!" if r.falling else "~" if r.changed else "") + r.when,
                            "station": r.station, "enabled": r.enabled, "configured": r.configured,
                            "fired": r.fired, "note": r.note, "attach": r.attach,
                            "attached": r.attached, "attach_missing": r.attach_missing}
