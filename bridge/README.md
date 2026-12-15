@@ -74,6 +74,8 @@ $env:BATTERY_API_KEY = '<write:pack 키>'
 | `collect.py` | 신호 엣지 → 이벤트 → 아웃박스 → `POST /events` |
 | `stations.py` | 스테이션 보고 받기 (`:8771`): 팔레트에 붙이기, direct / attach, 중복·시계 보정 |
 | `hub_client.py` | 스테이션 쪽 한 파일 클라이언트 (스풀 파일, 재전송, 하트비트) |
+| `outbox.py` | DB가 거절한 이벤트 보기·다시 보내기: `py -3 -m bridge.outbox list` / `retry`. 끝난 run의 거절분은 `logs/dead_run*.jsonl` |
+| `check_tags.py` | 설정 번지를 최신 래더 스냅숏(`PLC(R1~R3)/`)과 비교: `py -3 -m bridge.check_tags`. 래더를 바꾸면 실행 |
 | `sim/fake_line.py` | 가짜 라인: PLC마다 MC 서버 + 팔레트 흐름 + 가짜 스테이션 보고 |
 | `static/overview.html` | 라인 화면 |
 

@@ -1,6 +1,7 @@
 """python -m unittest discover -s bridge/tests -t . -v   (no PLC, no network, no DB needed)"""
 from __future__ import annotations
 
+import io
 import json
 import tempfile
 import threading
@@ -22,6 +23,7 @@ from bridge.sim.fake_line import MemModel
 from bridge.tracker import PalletTracker
 
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "pack_line.toml"
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def wait(cond, timeout=3.0):
@@ -713,3 +715,62 @@ class FakeLineTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CheckTagsTest(unittest.TestCase):
+    def test_flags_moved_tags_and_ladder_writing_a_robot_device(self):
+        from bridge.check_tags import check
+        with tempfile.TemporaryDirectory() as tmp:
+            snap = Path(tmp) / "R9" / "10.0.0.9" / "2026-12-15"
+            snap.mkdir(parents=True)
+            (Path(tmp) / "R9" / "10.0.0.9" / "2026-12-01").mkdir()          # older: ignored
+            (snap / "c.csv").write_bytes('"COMMENT"\n"디바이스명"\t"코멘트"\n"M400"\t"READY"\n"X100"\t"센서"\n'
+                                         .encode("utf-16"))
+            (snap / "p.csv").write_text('"P"\n"Step No."\t"Line Statement"\t"Instruction"\t"I/O(Device)"\n'
+                                        '"0"\t""\t"LD"\t"X100"\n"1"\t""\t"SET"\t"M400"\n'
+                                        '"2"\t""\t"MOV"\t"K1"\n""\t""\t""\t"D400"\n', encoding="utf-8-sig")
+            cfg = {"plc": [{"name": "r9", "host": "10.0.0.9"}],
+                   "tag": [{"plc": "r9", "name": "entry", "device": "X100"},
+                           {"plc": "r9", "name": "ready", "device": "M400", "writer": "robot"},
+                           {"plc": "r9", "name": "code", "device": "D400", "writer": "robot"},
+                           {"plc": "r9", "name": "result", "device": "D401", "writer": "robot"},
+                           {"plc": "r9", "name": "moved", "device": "M999"}]}
+            out = io.StringIO()
+            self.assertEqual(check(cfg, Path(tmp), out), 1)
+            text = out.getvalue()
+        self.assertIn("ready                  M400   ladder writes it (SET)", text)
+        self.assertIn("code                   D400   ladder writes it (MOV)", text)
+        self.assertIn("· result", text)
+        self.assertIn("moved                  M999   not in the program, no comment", text)
+        self.assertNotIn("entry", text)
+        self.assertIn("! 3 to look at", text)
+
+    def test_repo_config_matches_the_latest_ladders(self):
+        from bridge.check_tags import check
+        with open(CONFIG, "rb") as f:
+            cfg = tomllib.load(f)
+        out = io.StringIO()
+        self.assertEqual(check(cfg, ROOT / "PLC(R1~R3)", out), 0, out.getvalue())
+
+
+class OutboxDeadTest(unittest.TestCase):
+    def test_refused_events_can_be_retried_and_survive_a_new_run_in_a_file(self):
+        from bridge.collect import Outbox
+        with tempfile.TemporaryDirectory() as tmp:
+            box = Outbox(f"{tmp}/o.sqlite3")
+            for i in range(3):
+                box.add({"event_type": "pack.voltage", "station_code": "PACK-VT", "payload": {"i": i},
+                         "occurred_at": "2026-12-15T00:00:00+00:00"})
+            box.mark([1], 1)
+            box.mark([2, 3], -1, '{"detail": "unknown station"}')
+            self.assertEqual([e["seq"] for e in box.dead()], [2, 3])
+            self.assertEqual(box.retry_dead(), 2)
+            self.assertEqual(box.counts(), {"pending": 2, "sent": 1, "dead": 0})
+            box.mark([2, 3], -1, "again")
+            box.reset(run_id=17)
+            self.assertEqual(box.counts(), {"pending": 0, "sent": 0, "dead": 0})
+            box.db.close()
+            kept = list(Path(tmp).glob("dead_run17_*.jsonl"))
+            self.assertEqual(len(kept), 1)
+            rows = [json.loads(x) for x in kept[0].read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([(r["run_id"], r["seq"], r["error"]) for r in rows], [(17, 2, "again"), (17, 3, "again")])
