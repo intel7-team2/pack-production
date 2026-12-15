@@ -13,20 +13,13 @@ line = "PACK"
 [defaults]                 # 모든 [[plc]]에 적용
 backend = "mc"
 port = 5020                # 수집기(허브)용 MC 포트: TCP · MC 프로토콜 · 바이너리. 로봇·비전·전압 포트와 따로 (12/15)
-                           #   .110 열림 (12/15). .120 · .140 · .150 · .160 같은 번호로 열 예정.
+                           #   .110 열림 (12/15). .120 · .140 · .150 같은 번호로 열 예정.
                            #   .130은 5020을 비전2 PC가 쓰고 있어 허브는 5021 (아래 [[plc]] r2, 담당 확인)
 scan_ms = 100
 timeout_s = 2.0
 read_only = true
 
-# ---- PLC 6대 (왼쪽 → 오른쪽, 12/10 스케치) ------------------------------------------------
-[[plc]]
-name = "entry"
-host = "192.168.3.160"
-label = "입구 컨베이어"
-station = "PACK-R1"
-note = "12/15: 라인 연동 뺌 (.150 ↔ .160 B205·B20B 삭제), 단독 운전. 화면 표시용으로만 읽는다"
-
+# ---- PLC 5대 (왼쪽 → 오른쪽). .160 입구 컨베이어는 12/15부터 안 써서 뺐다: 라인은 .150 입구 센서 X100에서 출발 ----
 [[plc]]
 name = "r1"
 host = "192.168.3.150"
@@ -59,28 +52,19 @@ label = "메인 · R3 분류 · 배출"
 station = "PACK-R3"
 
 # ---- 태그 (label이 있는 것만 라인 화면 카드에 나온다) ----------------------------------------
-# .160 입구 (R1 README 12/3). 12/15부터 단독 운전 (라인 연동 없음)
-[[tag]]
-plc = "entry"
-name = "conveyor"
-device = "Y120"
-label = "컨베이어"
-note = "12/3 실물 확인"
-
-[[tag]]
-plc = "entry"
-name = "start"
-device = "X100"
-label = "시작 입력"
-note = "12/3"
-
-# .150 R1 (12/14 래더, ROBOT/r1_qr_plc.py 머리말 기준. 로봇 PC와 MC 5010 확인, 사이클 미시험)
 [[tag]]
 plc = "r1"
 name = "running"
 device = "M101"
 label = "R1 운전 중"
 note = "12/14 (12/4는 M0). 1일 때만 새 사이클"
+
+[[tag]]
+plc = "r1"
+name = "entry"
+device = "X100"
+label = "입구 센서"
+note = "12/15: 라인 출발. 사람이 하우징을 올리면 컨베이어가 돈다 (.160 대신)"
 
 [[tag]]
 plc = "r1"
@@ -961,22 +945,13 @@ note = "r3.py 기록(r3_sorted.jsonl)은 이벤트 모양이 아니다. .110 R3 
 #   zones   팔레트 추적 구역 ([tracker]) 을 그 위치에 그림
 
 [[diagram.segment]]
-key = "entry"
-label = "입구"
-plc = "entry"
-width = 0.9
-conveyor = "entry.conveyor"
-hmi = "R0"
-sensors = [{ tag = "entry.start", at = 0.35 }]
-
-[[diagram.segment]]
 key = "r1"
 label = "R1 셀 삽입"
 plc = "r1"
 width = 1.4
 conveyor = "r1.conveyor"
 hmi = "R1"
-sensors = [{ tag = "r1.housing", at = 0.55 }]
+sensors = [{ tag = "r1.entry", at = 0.1 }, { tag = "r1.housing", at = 0.55 }]
 stoppers = [{ tag = "r1.stopper", at = 0.66 }]
 zones = [{ name = "r1", at = 0.55 }]
 fixtures = [{ label = "셀 +", at = 0.25 }, { label = "셀 −", at = 0.85 }]
