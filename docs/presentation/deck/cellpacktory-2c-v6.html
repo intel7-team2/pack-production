@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>CellPacktory 2C 발표</title>
+<style>*{box-sizing:border-box}
+html,body{margin:0;background:#111821;font-family:'Segoe UI','Malgun Gothic','Apple SD Gothic Neo',sans-serif}
+.slide{width:1600px;height:900px;position:relative;overflow:hidden;background:#fff;color:#1B2A41}
+.slide.dark{background:#1B2A41;color:#fff}
+
+/* modes: present (default) = one scaled slide; all = stacked; single = capture */
+body.present .slide{display:none;position:absolute;left:50%;top:50%;transform-origin:0 0}
+body.present .slide.on{display:block}
+body.all .slide{margin:24px auto}
+body.single{background:#fff}
+body.all #navbtn,body.single #navbtn,body.single #nav{display:none}
+
+.kicker{position:absolute;left:90px;top:58px;font-size:20px;font-weight:700;color:#22B573;letter-spacing:1px}
+h1{position:absolute;left:90px;top:86px;margin:0;font-size:56px;font-weight:800;letter-spacing:-1px}
+.sub{position:absolute;left:90px;top:164px;font-size:24px;color:#4C5967}
+.pg{position:absolute;right:64px;bottom:34px;font-size:16px;color:#9AA6B2}
+.dark .pg{color:#53677E}
+.src{position:absolute;left:90px;bottom:34px;font-size:15px;color:#8794A1}
+.logo{position:absolute}
+.wip{position:absolute;right:90px;top:62px;padding:8px 18px;border-radius:999px;background:#FFF3CC;color:#7A5B00;font-size:18px;font-weight:700}
+
+.slot{position:absolute;border:3px dashed #A9B8C7;background:#F3F6F9;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#53677E;text-align:center;padding:12px}
+.slot b{font-size:15px;letter-spacing:3px;color:#22B573}.slot span{font-size:24px;font-weight:700}.slot i{font-style:normal;font-size:17px;color:#7E8D9C}
+.slot.dark{background:#22344F;border-color:#53677E;color:#C7D3DE}.slot.dark i{color:#8FA0B3}
+.capture .slot{visibility:hidden}
+.jump{position:absolute;display:block;cursor:pointer;border-radius:12px}
+body.present .jump:hover{background:rgba(34,181,115,.08)}
+
+.cover-t{position:absolute;left:90px;top:290px;font-size:84px;font-weight:800;letter-spacing:-2px}
+.cover-s{position:absolute;left:94px;top:410px;font-size:32px;color:#C7D3DE}
+.cover-m{position:absolute;left:94px;top:480px;font-size:22px;color:#8FA0B3}
+
+.ov{position:absolute;left:90px;top:330px;width:820px;display:flex;align-items:center;gap:14px}
+.ovb{flex:1;height:230px;border-radius:18px;background:#F2F5F3;padding:26px 22px;display:flex;flex-direction:column;gap:6px}
+.ovb b{font-size:44px;font-weight:800;color:#4C5967}.ovb span{font-size:22px;font-weight:700}.ovb i{font-style:normal;font-size:18px;color:#4C5967;margin-top:auto}
+.ovb.on{background:#1B2A41;color:#fff}.ovb.on b{color:#22B573}.ovb.on i{color:#C7D3DE}
+.ova{font-size:34px;color:#22B573;font-weight:700}
+.ovdb{position:absolute;left:90px;top:590px;width:820px;height:76px;border-radius:14px;border:2px solid #C7D3DE;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#4C5967}
+.toc{position:absolute;left:1010px;top:240px;width:500px;display:flex;flex-direction:column;gap:14px}
+.toc div{height:104px;display:grid;grid-template-columns:84px 1fr;row-gap:4px;align-content:center;padding-left:8px}
+.toc b{grid-row:span 2;font-size:46px;font-weight:800;color:#22B573}.toc span{font-size:32px;font-weight:800}.toc i{font-style:normal;font-size:19px;color:#4C5967}
+
+.card{position:absolute;border-radius:22px;background:#F2F5F3;padding:44px 40px;display:flex;flex-direction:column}
+.card.navy{background:#1B2A41;color:#fff;justify-content:center}
+.big{font-size:120px;font-weight:800;letter-spacing:-3px;line-height:1}.big small{font-size:48px;letter-spacing:0}
+.cl{font-size:24px;color:#4C5967;margin-top:26px;line-height:1.45}
+.card .pill{margin-top:auto;align-self:flex-start}
+.pill{display:inline-block;padding:12px 22px;border-radius:999px;background:#E3E9E6;font-size:20px;font-weight:700;color:#1B2A41}
+.pill.g{background:#22B573;color:#fff}
+.q{font-size:44px;font-weight:800;line-height:1.35}
+
+.roles{position:absolute;left:1000px;top:240px;width:510px;display:flex;flex-direction:column;gap:20px}
+.roles div{height:132px;border-radius:16px;background:#F2F5F3;padding:22px 26px;display:grid;grid-template-columns:1fr auto;align-content:center;row-gap:6px}
+.roles b{font-size:26px}.roles span{grid-column:1;font-size:19px;color:#4C5967}
+.roles em{grid-column:2;grid-row:1/span 2;align-self:center;font-style:normal;font-size:18px;color:#8794A1;border:2px dashed #A9B8C7;border-radius:10px;padding:8px 16px}
+
+.flow7{position:absolute;left:90px;top:650px;width:1420px;display:flex;align-items:center;justify-content:space-between}
+.flow7>div:not(.a){width:170px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
+.flow7 b{width:60px;height:60px;border-radius:50%;background:#1B2A41;color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px}
+.flow7 span{font-size:27px;font-weight:800}.flow7 i{font-style:normal;font-size:18px;color:#4C5967}
+.a{font-size:30px;color:#22B573;font-weight:700}
+.arr{position:absolute;font-size:48px;color:#22B573;font-weight:700}
+
+/* station strip (process slides) */
+.strip{position:absolute;left:90px;top:222px;width:1420px;height:70px;display:flex;align-items:center;justify-content:space-between}
+.strip div{height:58px;padding:0 20px;border-radius:999px;background:#F2F5F3;color:#8794A1;display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700}
+.strip div b{width:30px;height:30px;border-radius:50%;background:#C7D3DE;color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px}
+.strip div.done{color:#1B2A41}.strip div.done b{background:#1B2A41}
+.strip div.now{background:#22B573;color:#fff}.strip div.now b{background:#fff;color:#22B573}
+.strip span{color:#A9B8C7;font-size:22px}
+
+.side{position:absolute;left:930px;top:330px;width:580px;height:500px;display:flex;flex-direction:column;gap:30px}
+.pack{display:flex;align-items:center;gap:24px}
+.pack svg text{font-family:'Segoe UI','Malgun Gothic',sans-serif}
+.pc{font-size:19px;color:#4C5967;font-weight:700}
+.bl{display:flex;flex-direction:column;gap:22px;flex:1;padding-top:6px}
+.bl div{display:flex;flex-direction:column;gap:4px;padding-left:18px;position:relative}
+.bl div::before{content:"";position:absolute;left:0;top:10px;width:8px;height:8px;border-radius:50%;background:#22B573}
+.bl b{font-size:24px;font-weight:800}.bl span{font-size:19px;color:#4C5967;line-height:1.4}
+.arch-bl{position:absolute;left:1120px;top:250px;width:390px;gap:30px}
+.side .bl{gap:18px;padding-top:0}.side .bl b{font-size:25px}.side .bl span{font-size:20px}
+
+/* cell boxes */
+.boxes{position:absolute;left:650px;top:330px;width:860px;display:flex;gap:30px}
+.cbox{flex:1;border-radius:18px;padding:18px 22px;background:#F2F5F3}
+.cbox.plus{border:3px solid #22B573}.cbox.minus{border:3px solid #C7D3DE}
+.ct{font-size:24px;font-weight:800;margin-bottom:10px}.ct i{font-style:normal;font-size:18px;color:#4C5967;font-weight:400;margin-left:6px}
+.kit{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;margin-bottom:8px;background:#fff}
+.kit em{font-style:normal;width:90px;font-size:18px;font-weight:700;color:#4C5967}
+.kit span{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800}
+.plus .kit span{background:#22B573;color:#fff}.minus .kit span{background:#E3E9E6;color:#1B2A41}
+.chips{position:absolute;display:flex;gap:20px}.chips div{padding:16px 24px;border-radius:14px;background:#F2F5F3;font-size:21px;color:#4C5967}.chips b{color:#1B2A41;margin-right:12px}
+
+.tline{position:absolute;left:1180px;top:240px;width:330px;display:flex;flex-direction:column}
+.tline div{display:flex;gap:18px;padding:15px 0;border-bottom:1px solid #DFE6E2;font-size:21px}
+.tline b{width:58px;color:#22B573;font-variant-numeric:tabular-nums}
+
+.legend{position:absolute;right:90px;top:176px;display:flex;gap:10px}
+.st{display:inline-block;padding:7px 18px;border-radius:999px;font-size:19px;font-weight:700}
+.st.ok{background:#22B573;color:#fff}.st.adj{background:#F4C542;color:#1B2A41}.st.ng{background:#D9534F;color:#fff}.st.tbd{background:#E3E9E6;color:#4C5967}
+.tb{position:absolute;border-collapse:collapse}
+.tb th{text-align:left;font-size:19px;color:#4C5967;font-weight:700;padding:14px 18px;border-bottom:3px solid #1B2A41}
+.tb td{font-size:22px;padding:24px 18px;border-bottom:1px solid #DFE6E2;vertical-align:middle}
+.tb td.m{color:#4C5967;font-size:20px}
+.tb.lg td{font-size:24px;padding:22px 18px}
+.blank{height:44px;border:2px dashed #C7D3DE;border-radius:10px}
+
+.dif{position:absolute;left:90px;top:240px;width:1420px;display:flex;flex-direction:column;gap:20px}
+.dr{display:flex;align-items:center;gap:16px}
+.dc{flex:1;height:120px;border-radius:16px;background:#F2F5F3;padding:18px 24px;font-size:23px;font-weight:700}
+.dc i{display:block;font-style:normal;font-size:16px;color:#4C5967;font-weight:700;letter-spacing:2px}
+.dc.e{background:#fff;border:2px dashed #C7D3DE}.dc.e.g{border-color:#22B573}.dc.e.g i{color:#22B573}
+.learn{position:absolute;left:90px;top:690px;width:1420px;height:140px;border-radius:16px;border:2px dashed #1B2A41;padding:18px 24px}
+.learn i{font-style:normal;font-size:16px;font-weight:700;letter-spacing:2px;color:#1B2A41}
+
+.trace{position:absolute;left:90px;top:240px;width:1420px;display:flex;align-items:center;gap:16px}
+.trace>div:not(.a){flex:1;height:110px;border-radius:16px;background:#F2F5F3;display:flex;flex-direction:column;justify-content:center;padding:0 26px}
+.trace b{font-size:26px}.trace i{font-style:normal;font-size:18px;color:#4C5967;margin-top:4px}
+.trace .dash{background:#fff!important;border:3px dashed #22B573}
+.plan{position:absolute;left:90px;top:810px;font-size:22px;font-weight:700;color:#22B573}
+.notes{display:none}
+
+/* navigator */
+#navbtn{position:fixed;left:16px;bottom:16px;z-index:10;border:0;border-radius:999px;padding:8px 14px;background:rgba(27,42,65,.75);color:#fff;font-size:14px;cursor:pointer;opacity:.35}
+#navbtn:hover{opacity:1}
+#nav{position:fixed;inset:0;z-index:20;background:rgba(10,16,24,.6);display:none;align-items:center;justify-content:center}
+#nav.open{display:flex}
+.navin{background:#fff;border-radius:16px;padding:22px 26px;width:520px;max-height:85vh;overflow:auto;font-size:16px;color:#1B2A41}
+.navh{font-weight:800;font-size:18px;margin-bottom:10px}.navh i{font-style:normal;font-weight:400;font-size:13px;color:#8794A1;margin-left:8px}
+#navlist{list-style:none;margin:0;padding:0}
+#navlist li{display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer}
+#navlist li:hover{background:#F2F5F3}#navlist li.cur{background:#E8F6EF}
+#navlist li b{width:28px;color:#22B573;text-align:right}#navlist li em{font-style:normal;color:#8794A1;font-size:13px;margin-left:auto}
+#navlist li .w{font-size:12px;background:#FFF3CC;color:#7A5B00;border-radius:999px;padding:2px 8px}
+
+/* v5: purpose */
+.steps3{position:absolute;left:90px;top:240px;width:1420px;display:flex;align-items:center;gap:12px}
+.s3{flex:1;height:420px;border-radius:22px;background:#F2F5F3;padding:40px 36px;display:flex;flex-direction:column;gap:14px}
+.s3 em{font-style:normal;width:52px;height:52px;border-radius:50%;background:#1B2A41;color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800}
+.s3 b{font-size:48px;font-weight:800;margin-top:10px}.s3 span{font-size:24px;color:#4C5967;line-height:1.45}
+.s3 i{margin-top:auto;font-style:normal;font-size:20px;font-weight:700;color:#1B8F5B}
+.s3.nx{background:#fff;border:3px dashed #22B573}.s3.nx em{background:#22B573}
+.s3a{font-size:36px;color:#22B573;font-weight:800}
+.scope{position:absolute;top:690px;height:56px;border-radius:999px;background:#1B2A41;color:#fff;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800}
+.scope.nx{background:#fff;color:#1B8F5B;border:3px dashed #22B573}
+/* solve */
+.solh{position:absolute;left:90px;top:228px;width:1420px;display:grid;grid-template-columns:520px 60px 620px 220px;font-size:18px;font-weight:700;color:#4C5967}
+.solh span:nth-child(2){grid-column:3}.solh span:nth-child(3){grid-column:4;padding-left:20px}
+.sol{position:absolute;left:90px;top:265px;width:1420px;display:flex;flex-direction:column;gap:18px}
+.sr{display:grid;grid-template-columns:520px 60px 620px 220px;align-items:center;height:118px}
+.sp{height:100%;border-radius:16px;background:#F2F5F3;display:flex;align-items:center;padding:0 28px;font-size:25px;font-weight:800}
+.ss{height:100%;border-radius:16px;background:#1B2A41;color:#fff;display:flex;align-items:center;padding:0 28px;font-size:24px;font-weight:700}
+.sr .a{text-align:center}
+.sw{margin-left:20px;padding:10px 16px;border-radius:999px;border:2px solid #22B573;color:#1B8F5B;font-size:18px;font-weight:800;text-align:center}
+/* schedule */
+.tl-line{position:absolute;left:120px;top:478px;width:1360px;height:4px;background:#C7D3DE;border-radius:2px}
+.ms{position:absolute;top:340px;width:170px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.ms b{font-size:28px;font-weight:800;height:44px}.ms b.q{color:#A9B8C7;border:2px dashed #A9B8C7;border-radius:10px;padding:0 10px;font-size:24px;height:40px;line-height:36px}
+.ms .dot{margin-top:72px;width:28px;height:28px;border-radius:50%;background:#1B2A41;border:5px solid #fff;box-shadow:0 0 0 3px #1B2A41}
+.ms i{margin-top:20px;font-style:normal;font-size:19px;color:#4C5967;line-height:1.4}
+.ms.now .dot{background:#22B573;box-shadow:0 0 0 3px #22B573}.ms.now b{color:#1B8F5B}
+.ms.fut .dot{background:#fff;box-shadow:0 0 0 3px #A9B8C7}
+.ms em{position:absolute;top:-46px;font-style:normal;padding:6px 14px;border-radius:999px;background:#22B573;color:#fff;font-size:16px;font-weight:800}
+.phase{position:absolute;top:700px;height:54px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:800;border:3px solid #fff}
+.phase.p0{background:#E3E9E6;color:#1B2A41}.phase.p1{background:#C7D3DE;color:#1B2A41}.phase.p2{background:#1B2A41;color:#fff}.phase.p3{background:#fff;border:3px dashed #22B573;color:#1B8F5B}
+/* live demo */
+.demo{position:absolute;left:90px;top:240px;width:930px;display:flex;flex-direction:column;gap:14px}
+.demo div{height:104px;border-radius:16px;background:#F2F5F3;display:grid;grid-template-columns:64px 1fr auto auto;grid-template-rows:auto auto;column-gap:18px;align-items:center;padding:0 24px}
+.demo b{grid-row:span 2;width:48px;height:48px;border-radius:50%;background:#1B2A41;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px}
+.demo span{font-size:25px;font-weight:800;align-self:end}.demo i{grid-column:2;font-style:normal;font-size:18px;color:#4C5967;align-self:start}
+.demo em{grid-column:3;grid-row:1/span 2;font-style:normal;font-size:16px;color:#8794A1;border:2px dashed #A9B8C7;border-radius:10px;padding:6px 14px}
+.demo u{grid-column:4;grid-row:1/span 2;text-decoration:none;font-size:22px;font-weight:800;color:#1B8F5B;width:70px;text-align:right}
+/* metrics */
+.mtiles{position:absolute;left:90px;top:240px;width:1420px;display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.mtiles>div{height:270px;border-radius:20px;background:#F2F5F3;padding:28px 30px;display:flex;flex-direction:column;gap:8px}
+.mv{display:flex;align-items:flex-end;gap:12px;height:96px}
+.blank-v{display:inline-block;width:170px;height:84px;border:3px dashed #A9B8C7;border-radius:14px}
+.mv small{font-size:28px;font-weight:800;color:#4C5967}
+.mtiles b{font-size:27px;font-weight:800;margin-top:8px}.mtiles i{font-style:normal;font-size:18px;color:#4C5967;line-height:1.4}
+/* roadmap */
+.tb.rm td{font-size:21px;padding:22px 14px}.tb.rm th{padding:14px}
+.tb.rm b.n{width:40px;height:40px;border-radius:50%;background:#1B2A41;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:19px}
+.tb.rm tr.hl td{background:#E8F6EF}.tb.rm tr.hl b.n{background:#22B573}
+.rmsum{position:absolute;left:90px;top:745px;width:1420px;display:flex;align-items:center;gap:24px}
+.rmsum span{padding:12px 22px;border-radius:999px;background:#1B2A41;color:#fff;font-size:21px;font-weight:800}
+.rmsum b{font-size:24px;color:#1B8F5B}
+
+/* v6: gantt */
+.gantt{position:absolute;left:90px;top:225px;width:1420px;height:600px}
+.gh span{position:absolute;top:0;font-size:17px;font-weight:700;color:#4C5967;transform:translateX(-50%)}
+.gw{position:absolute;top:32px;bottom:0;width:1px;background:#DFE6E2}
+.gr{position:absolute;left:0;width:1420px;height:46px;display:flex;align-items:center}
+.gr b{width:220px;font-size:20px;font-weight:700}
+.gb{position:absolute;height:28px;border-radius:8px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.gb.dsg,.glg .dsg{background:#C7D3DE;color:#1B2A41}
+.gb.ctl,.glg .ctl{background:#1B2A41;color:#fff}
+.gb.judge,.glg .judge{background:#22B573;color:#fff}
+.gb.data,.glg .data{background:#E8F6EF;color:#1B8F5B;border:2px solid #22B573}
+.gb.fut,.glg .fut{background:#fff;color:#8794A1;border:2px dashed #A9B8C7}
+.gm{position:absolute;width:24px;height:24px;background:#fff;border:3px dashed #A9B8C7;transform:translateX(-12px) rotate(45deg)}
+.gq{position:absolute;font-size:17px;font-weight:700;color:#A9B8C7}
+.gt{position:absolute;top:30px;bottom:18px;width:3px;background:#22B573}
+.gt em{position:absolute;bottom:-34px;left:-26px;font-style:normal;padding:4px 12px;border-radius:999px;background:#22B573;color:#fff;font-size:14px;font-weight:800;white-space:nowrap}
+.glg{position:absolute;right:90px;top:170px;display:flex;gap:10px}
+.glg span{padding:6px 14px;border-radius:999px;font-size:16px;font-weight:700}
+/* v6: system 3-way */
+.sys3{position:absolute;left:90px;top:245px;width:1420px;height:520px;display:flex;align-items:stretch;gap:14px}
+.sc{flex:1;border-radius:22px;padding:32px 34px;display:flex;flex-direction:column;gap:22px}
+.sc.ctl{background:#1B2A41;color:#fff}.sc.judge{background:#22B573;color:#fff}.sc.data{background:#E8F6EF;color:#1B2A41;border:3px solid #22B573}
+.sch{display:flex;align-items:center;gap:16px}.sch b{font-size:44px;font-weight:800}
+.si{border-radius:14px;padding:20px 22px;background:rgba(255,255,255,.12)}
+.sc.data .si{background:#fff}
+.si span{display:block;font-size:27px;font-weight:800}.si i{font-style:normal;font-size:19px;opacity:.85}
+.sya{width:90px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.sya span{font-size:40px;font-weight:800;color:#4C5967}.sya i{font-style:normal;font-size:16px;font-weight:700;color:#4C5967;text-align:center}
+</style></head>
+<body>
+<section class="slide dark" id="s1" data-title="표지" data-sec="">
+<img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1NDgiIGhlaWdodD0iMTA0IiB2aWV3Qm94PSIwIDAgNTQ4IDEwNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIGRlc2MiPg0KICA8dGl0bGUgaWQ9InRpdGxlIj5DZWxsUGFja3Rvcnk8L3RpdGxlPg0KICA8ZGVzYyBpZD0iZGVzYyI+QSBjaGFtZmVyZWQgZm91ci1jZWxsIGJhdHRlcnkgaG91c2luZyB3aXRoIGFsdGVybmF0aW5nIHRlcm1pbmFscywgZm9sbG93ZWQgYnkgdGhlIENlbGxQYWNrdG9yeSB3b3JkbWFyayB3aXRoIGEgcGFpciBvZiBiYXR0ZXJ5LXNoYXBlZCBsZXR0ZXJzLjwvZGVzYz4NCiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNS41IDUuOTQpIHNjYWxlKC43OCkiPjxwYXRoIGQ9Ik0yOCA4SDc2TDk2IDI4Vjc2TDc2IDk2SDI4TDggNzZWMjhaIiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPg0KICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjY4IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iNjgiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICA8Y2lyY2xlIGN4PSI2OCIgY3k9IjY4IiByPSIxMiIgZmlsbD0iIzIyQjU3MyIvPg0KICAgIDxwYXRoIGQ9Ik0zMS41IDM2SDQwLjVNMzYgMzEuNVY0MC41TTYzLjUgMzZINzIuNU0zMS41IDY4SDQwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPg0KICAgIDxwYXRoIGQ9Ik02My41IDY4SDcyLjVNNjggNjMuNVY3Mi41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxQjJBNDEiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L2c+DQogICAgPGcgZmlsbD0iI0ZGRkZGRiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTQgLTYpIj4NCiAgICAgIDxwYXRoIGQ9Ik0zMC40NywyNy41NEMzNS41NSwyNy41NCwzOS43NiwyOC4yNiw0My4xLDI5LjdMNDMuMSwzOC4zNEMzOS41NiwzNi4yNCAzNS42NiwzNS4xOSAzMS4zOCwzNS4xOSAyNS43LDM1LjE5IDIxLjA5LDM3LjAxIDE3LjU2LDQwLjY1IDE0LjAzLDQ0LjI5IDEyLjI3LDQ5LjE1IDEyLjI3LDU1LjIzIDEyLjI3LDYxLjAxIDEzLjkyLDY1LjYyIDE3LjIxLDY5LjA1IDIwLjUxLDcyLjQ4IDI0Ljg0LDc0LjIgMzAuMjEsNzQuMiAzNS4xNyw3NC4yIDM5LjQ3LDczLjAyIDQzLjEsNzAuNjhMNDMuMSw3OC43NEMzOS4xNSw4MC43OSAzNC4yMyw4MS44MSAyOC4zNCw4MS44MSAyMC43Myw4MS44MSAxNC42Miw3OS40MSAxMC4wMyw3NC42IDUuNDQsNjkuNzkgMy4xNSw2My40OCAzLjE1LDU1LjY2IDMuMTUsNDcuMjcgNS43Myw0MC40OCAxMC44OSwzNS4zIDE2LjA2LDMwLjEzIDIyLjU4LDI3LjU0IDMwLjQ3LDI3LjU0eiBNNjcuNjQsNDguODJDNjUuMiw0OC44MiA2My4xMyw0OS43MSA2MS40Myw1MS40OSA1OS43NCw1My4yNyA1OC42OSw1NS42IDU4LjMsNTguNDhMNzUuNjYsNTguNDhDNzUuNjQsNTUuNDMgNzQuOTIsNTMuMDYgNzMuNSw1MS4zNiA3Mi4wOCw0OS42NyA3MC4xMyw0OC44MiA2Ny42NCw0OC44MnogTTY3Ljc1LDQyLjU1QzcyLjg4LDQyLjU1IDc2Ljg0LDQ0LjIgNzkuNjUsNDcuNSA4Mi40Niw1MC43OSA4My44Niw1NS4zNyA4My44Niw2MS4yM0w4My44Niw2NC40OSA1OC4zLDY0LjQ5QzU4LjQsNjcuOTYgNTkuNDcsNzAuNjMgNjEuNTEsNzIuNTEgNjMuNTUsNzQuMzkgNjYuMzUsNzUuMzMgNjkuOTEsNzUuMzMgNzMuOTEsNzUuMzMgNzcuNTksNzQuMTMgODAuOTMsNzEuNzRMODAuOTMsNzguNTlDNzcuNTIsODAuNzQgNzMsODEuODEgNjcuMzgsODEuODEgNjEuODcsODEuODEgNTcuNTQsODAuMTEgNTQuNCw3Ni43IDUxLjI2LDczLjMgNDkuNyw2OC41MSA0OS43LDYyLjMzIDQ5LjcsNTYuNDkgNTEuNDIsNTEuNzQgNTQuODgsNDguMDcgNTguMzMsNDQuMzkgNjIuNjIsNDIuNTUgNjcuNzUsNDIuNTV6Ii8+DQogICAgICA8cmVjdCB4PSI5MSIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiLz4NCiAgICAgIDxyZWN0IHg9Ijk3IiB5PSIyMyIgd2lkdGg9IjEwIiBoZWlnaHQ9IjciIHJ4PSIxLjUiLz4NCiAgICAgIDxyZWN0IHg9IjEyMiIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiIGZpbGw9IiMyMkI1NzMiLz4NCiAgICAgIDxyZWN0IHg9IjEyOCIgeT0iMjMiIHdpZHRoPSIxMCIgaGVpZ2h0PSI3IiByeD0iMS41IiBmaWxsPSIjMjJCNTczIi8+DQogICAgICA8cGF0aCBkPSJNMTI3IDU1TDEzMiA2MkwxNDAgNDYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4NCiAgICAgIDxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE0NyAwKSIgZD0iTTE1LjE2LDM1LjZMMTUuMTYsNTQuNzkgMjAuOCw1NC43OUMyNC41NCw1NC43OSAyNy4zOCw1My45MiAyOS4zMyw1Mi4xOSAzMS4yOSw1MC40NSAzMi4yNiw0OC4wMSAzMi4yNiw0NC44NiAzMi4yNiwzOC42OCAyOC42NywzNS42IDIxLjUsMzUuNkwxNS4xNiwzNS42eiBNNi40OCwyOC40MkwyMi40MSwyOC40MkMyOC40NCwyOC40MiAzMy4xMiwyOS44MiAzNi40NCwzMi42MyAzOS43NiwzNS40NCA0MS40MiwzOS4zOSA0MS40Miw0NC41IDQxLjQyLDQ5LjYgMzkuNjksNTMuNzcgMzYuMjIsNTcuMDIgMzIuNzUsNjAuMjcgMjguMDYsNjEuODkgMjIuMTYsNjEuODlMMTUuMTYsNjEuODkgMTUuMTYsODAuOTMgNi40OCw4MC45MyA2LjQ4LDI4LjQyeiBNNjcuNzgsNjIuNTFMNTkuOTEsNjMuNjFDNTcuNDcsNjMuOTMgNTUuNjMsNjQuNTIgNTQuNCw2NS4zOSA1My4xNyw2Ni4yNSA1Mi41NSw2Ny43NyA1Mi41NSw2OS45NSA1Mi41NSw3MS41MyA1My4xMiw3Mi44MyA1NC4yNSw3My44NSA1NS4zOSw3NC44NiA1Ni45MSw3NS4zNyA1OC44MSw3NS4zNyA2MS40LDc1LjM3IDYzLjU0LDc0LjQ2IDY1LjI0LDcyLjY0IDY2Ljk0LDcwLjgyIDY3Ljc4LDY4LjUzIDY3Ljc4LDY1Ljc3TDY3Ljc4LDYyLjUxeiBNNjEuNzgsNDIuNTVDNzEuMjUsNDIuNTUsNzUuOTksNDcuMjIsNzUuOTksNTYuNTRMNzUuOTksODAuOTMgNjcuNzUsODAuOTMgNjcuNzUsNzUuMDcgNjcuNiw3NS4wN0M2NS4wMSw3OS41NyA2MS4yMiw4MS44MSA1Ni4yMSw4MS44MSA1Mi41Myw4MS44MSA0OS42NCw4MC44MSA0Ny41NSw3OC44MSA0NS40Niw3Ni44MSA0NC40Miw3NC4xNiA0NC40Miw3MC44NiA0NC40Miw2My43OCA0OC41LDU5LjY2IDU2LjY1LDU4LjQ4TDY3Ljc4LDU2LjkxQzY3Ljc4LDUxLjU2IDY1LjI1LDQ4Ljg5IDYwLjE3LDQ4Ljg5IDU1LjcsNDguODkgNTEuNjcsNTAuNDMgNDguMDgsNTMuNUw0OC4wOCw0Ni4wN0M1Mi4wNCw0My43Myw1Ni42LDQyLjU1LDYxLjc4LDQyLjU1eiBNMTA0LjE4LDQyLjU1QzEwNy42LDQyLjU1LDExMC42Miw0My4xNSwxMTMuMjMsNDQuMzVMMTEzLjIzLDUyLjI2QzExMC42Miw1MC4zMSAxMDcuODMsNDkuMzMgMTA0Ljg4LDQ5LjMzIDEwMS4yOSw0OS4zMyA5OC4zNSw1MC41NCA5Ni4wNSw1Mi45NyA5My43Niw1NS40IDkyLjYxLDU4LjU4IDkyLjYxLDYyLjUxIDkyLjYxLDY2LjM5IDkzLjY5LDY5LjQ2IDk1Ljg1LDcxLjcgOTguMDEsNzMuOTUgMTAwLjkxLDc1LjA3IDEwNC41NSw3NS4wNyAxMDcuNiw3NS4wNyAxMTAuNDgsNzMuOTkgMTEzLjE5LDcxLjgxTDExMy4xOSw3OS4yMUMxMTAuMTksODAuOTUgMTA2LjY0LDgxLjgxIDEwMi41NCw4MS44MSA5Ni45Nyw4MS44MSA5Mi40OCw4MC4wNyA4OS4wNiw3Ni41OSA4NS42NCw3My4xMSA4My45Myw2OC42IDgzLjkzLDYzLjA2IDgzLjkzLDU2Ljg5IDg1Ljc3LDUxLjkyIDg5LjQ0LDQ4LjE4IDkzLjEyLDQ0LjQzIDk4LjAzLDQyLjU1IDEwNC4xOCw0Mi41NXogTTEyMS42MiwyNS40MkwxMzAuMTUsMjUuNDIgMTMwLjE1LDYwLjYxIDEzMC4zLDYwLjYxIDE0NC4wNyw0My40MyAxNTQuMjgsNDMuNDMgMTM4Ljc5LDYxLjUyIDE1NS42NCw4MC45MyAxNDQuODcsODAuOTMgMTMwLjMsNjIuOTIgMTMwLjE1LDYyLjkyIDEzMC4xNSw4MC45MyAxMjEuNjIsODAuOTMgMTIxLjYyLDI1LjQyeiBNMTcxLjI3LDMyLjM0TDE3MS4yNyw0My40MyAxODAuMjUsNDMuNDMgMTgwLjI1LDUwLjEgMTcxLjI3LDUwLjEgMTcxLjI3LDY4Ljg1QzE3MS4yNyw3MS4wNyAxNzEuNjgsNzIuNjYgMTcyLjQ4LDczLjYxIDE3My4yOSw3NC41NiAxNzQuNjMsNzUuMDQgMTc2LjUxLDc1LjA0IDE3Ny45NSw3NS4wNCAxNzkuMiw3NC42MiAxODAuMjUsNzMuNzlMMTgwLjI1LDgwLjUzQzE3OC41OSw4MS4zNiAxNzYuNCw4MS43OCAxNzMuNjksODEuNzggMTY2LjQxLDgxLjc4IDE2Mi43OCw3OC4yOCAxNjIuNzgsNzEuM0wxNjIuNzgsNTAuMSAxNTYuNTEsNTAuMSAxNTYuNTEsNDMuNDMgMTYyLjc4LDQzLjQzIDE2Mi43OCwzNC43NSAxNzEuMjcsMzIuMzR6IE0yMDQuMTYsNDkuMzNDMjAwLjg0LDQ5LjMzIDE5OC4yMSw1MC40OSAxOTYuMjksNTIuODEgMTk0LjM2LDU1LjEzIDE5My4zOSw1OC4zMyAxOTMuMzksNjIuNCAxOTMuMzksNjYuMzMgMTk0LjM3LDY5LjQzIDE5Ni4zMiw3MS42OSAxOTguMjcsNzMuOTQgMjAwLjg5LDc1LjA3IDIwNC4xNiw3NS4wNyAyMDcuNSw3NS4wNyAyMTAuMDcsNzMuOTYgMjExLjg3LDcxLjc0IDIxMy42Niw2OS41MiAyMTQuNTYsNjYuMzYgMjE0LjU2LDYyLjI2IDIxNC41Niw1OC4xMyAyMTMuNjYsNTQuOTQgMjExLjg3LDUyLjcgMjEwLjA3LDUwLjQ1IDIwNy41LDQ5LjMzIDIwNC4xNiw0OS4zM3ogTTIwNC42Nyw0Mi41NUMyMTAuNTMsNDIuNTUgMjE1LjEsNDQuMjggMjE4LjM3LDQ3LjcyIDIyMS42NCw1MS4xNiAyMjMuMjcsNTUuOTMgMjIzLjI3LDYyLjA0IDIyMy4yNyw2OC4wMiAyMjEuNTEsNzIuODEgMjE3Ljk4LDc2LjQxIDIxNC40Niw4MC4wMSAyMDkuNzEsODEuODEgMjAzLjc2LDgxLjgxIDE5Ny45Nyw4MS44MSAxOTMuMzUsODAuMDYgMTg5Ljg5LDc2LjU2IDE4Ni40NCw3My4wNSAxODQuNzEsNjguNDEgMTg0LjcxLDYyLjYyIDE4NC43MSw1Ni4zMiAxODYuNTEsNTEuNCAxOTAuMTEsNDcuODYgMTkzLjcyLDQ0LjMyIDE5OC41Nyw0Mi41NSAyMDQuNjcsNDIuNTV6IE0yNTAuMTUsNDIuNzdDMjUxLjY5LDQyLjc3LDI1Mi44Niw0My4wMSwyNTMuNjcsNDMuNDdMMjUzLjY3LDUxLjUzQzI1Mi42NCw1MC43MiAyNTEuMTcsNTAuMzIgMjQ5LjI0LDUwLjMyIDI0Ni43Miw1MC4zMiAyNDQuNjIsNTEuNDUgMjQyLjk0LDUzLjcyIDI0MS4yNSw1NS45OSAyNDAuNDEsNTkuMDggMjQwLjQxLDYyLjk5TDI0MC40MSw4MC45MyAyMzEuOTIsODAuOTMgMjMxLjkyLDQzLjQzIDI0MC40MSw0My40MyAyNDAuNDEsNTEuMTYgMjQwLjU2LDUxLjE2QzI0MS4zOSw0OC41MiAyNDIuNjYsNDYuNDcgMjQ0LjM5LDQ0Ljk5IDI0Ni4xMSw0My41MSAyNDguMDMsNDIuNzcgMjUwLjE1LDQyLjc3eiBNMjU3LjM3LDQzLjQzTDI2Ni43OCw0My40MyAyNzUuNzIsNzAuNjhDMjc1LjgxLDcxLjAyLDI3Ni4wMyw3MS45MiwyNzYuMzgsNzMuMzlMMjc2LjU2LDczLjM5QzI3Ni42OCw3Mi44MywyNzYuOSw3MS45NSwyNzcuMjIsNzAuNzVMMjg2LjU5LDQzLjQzIDI5NS4xNiw0My40MyAyNzguMjQsODYuOTRDMjc0LjczLDk0LjcgMjY5LjgsOTguNTggMjYzLjQ1LDk4LjU4IDI2MS42Nyw5OC41OCAyNjAuMTgsOTguNDMgMjU4Ljk4LDk4LjExTDI1OC45OCw5MS4wNEMyNjAuMzIsOTEuNDggMjYxLjU0LDkxLjcgMjYyLjY0LDkxLjcgMjY1LjgyLDkxLjcgMjY4LjE5LDkwLjE0IDI2OS43NSw4Ny4wMUwyNzIuMjcsODAuODYgMjU3LjM3LDQzLjQzeiIvPg0KICAgIDwvZz4NCjwvc3ZnPg0K" style="left:90px;top:80px;width:420px">
+<div class="cover-t">실물 팩 조립 라인</div>
+<div class="cover-s">셀 선별 이력에서 팩 검사 기록까지</div>
+<div class="cover-m">인텔 과정 B 프로젝트 · 2C</div>
+<div class="slot dark" data-slot="팀원 카드" style="left:90px;top:650px;width:720px;height:150px"><b>이미지 자리</b><span>팀원 카드</span><i>이름 · 담당 · 팀장 표시</i></div>
+<div class="slot dark" data-slot="완성 팩 실물 사진" style="left:900px;top:120px;width:610px;height:680px"><b>이미지 자리</b><span>완성 팩 실물 사진</span><i>4S 하우징, 뚜껑 덮은 상태</i></div><div class="pg">1</div><aside class="notes">0:00–0:15 (15초)
+팩 실물을 들고 시작합니다. 이 팩의 어느 슬롯에 어떤 셀이 들어갔고 어떤 검사를 거쳤는지, 팩 하나로 보여드리겠습니다.
+시연에서 쓸 팩 ID는 영상(또는 실물)과 시험 DB에서 같은 값으로 맞춥니다.</aside></section>
+<section class="slide " id="s2" data-title="목차" data-sec="">
+<h1 style="top:80px">목차</h1>
+<div class="sub" style="top:156px">2A → 2C → 2B · 공용 DB</div>
+<div class="ov">
+  <div class="ovb"><b>2A</b><span>Cellect</span><i>셀 검사 · 선별 · 키트</i></div>
+  <div class="ova">→</div>
+  <div class="ovb on"><b>2C</b><span>CellPacktory</span><i>실물 팩 조립 · 검사</i></div>
+  <div class="ova">→</div>
+  <div class="ovb"><b>2B</b><span>후공정</span><i>디지털 트윈</i></div>
+</div>
+<div class="ovdb">공용 DB · 셀 이력 · 팩 이력</div>
+<div class="toc"><div><b>01</b><span>개요</span><i>Why · 목적 · 해결 · Team · 일정</i></div><div><b>02</b><span>시스템</span><i>시스템 구성 · 아키텍처</i></div><div><b>03</b><span>실물 공정</span><i>공정 · 셀 박스 · R1 → R3</i></div><div><b>04</b><span>운영 · 시연</span><i>모니터링 · 실물 시연</i></div><div><b>05</b><span>결과와 다음</span><i>결과 · 회고 · NEXT</i></div></div>
+<a class="jump" data-to="3" style="left:1010px;top:240px;width:500px;height:104px"></a><a class="jump" data-to="8" style="left:1010px;top:358px;width:500px;height:104px"></a><a class="jump" data-to="10" style="left:1010px;top:476px;width:500px;height:104px"></a><a class="jump" data-to="16" style="left:1010px;top:594px;width:500px;height:104px"></a><a class="jump" data-to="18" style="left:1010px;top:712px;width:500px;height:104px"></a>
+<img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1NDgiIGhlaWdodD0iMTA0IiB2aWV3Qm94PSIwIDAgNTQ4IDEwNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIGRlc2MiPg0KICA8dGl0bGUgaWQ9InRpdGxlIj5DZWxsUGFja3Rvcnk8L3RpdGxlPg0KICA8ZGVzYyBpZD0iZGVzYyI+QSBjaGFtZmVyZWQgZm91ci1jZWxsIGJhdHRlcnkgaG91c2luZyB3aXRoIGFsdGVybmF0aW5nIHRlcm1pbmFscywgZm9sbG93ZWQgYnkgdGhlIENlbGxQYWNrdG9yeSB3b3JkbWFyayB3aXRoIGEgcGFpciBvZiBiYXR0ZXJ5LXNoYXBlZCBsZXR0ZXJzLjwvZGVzYz4NCiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNS41IDUuOTQpIHNjYWxlKC43OCkiPjxwYXRoIGQ9Ik0yOCA4SDc2TDk2IDI4Vjc2TDc2IDk2SDI4TDggNzZWMjhaIiBmaWxsPSJub25lIiBzdHJva2U9IiMxQjJBNDEiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPg0KICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFCMkE0MSIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjY4IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFCMkE0MSIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iNjgiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFCMkE0MSIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICA8Y2lyY2xlIGN4PSI2OCIgY3k9IjY4IiByPSIxMiIgZmlsbD0iIzIyQjU3MyIvPg0KICAgIDxwYXRoIGQ9Ik0zMS41IDM2SDQwLjVNMzYgMzEuNVY0MC41TTYzLjUgMzZINzIuNU0zMS41IDY4SDQwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFCMkE0MSIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPg0KICAgIDxwYXRoIGQ9Ik02My41IDY4SDcyLjVNNjggNjMuNVY3Mi41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxQjJBNDEiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L2c+DQogICAgPGcgZmlsbD0iIzFCMkE0MSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTQgLTYpIj4NCiAgICAgIDxwYXRoIGQ9Ik0zMC40NywyNy41NEMzNS41NSwyNy41NCwzOS43NiwyOC4yNiw0My4xLDI5LjdMNDMuMSwzOC4zNEMzOS41NiwzNi4yNCAzNS42NiwzNS4xOSAzMS4zOCwzNS4xOSAyNS43LDM1LjE5IDIxLjA5LDM3LjAxIDE3LjU2LDQwLjY1IDE0LjAzLDQ0LjI5IDEyLjI3LDQ5LjE1IDEyLjI3LDU1LjIzIDEyLjI3LDYxLjAxIDEzLjkyLDY1LjYyIDE3LjIxLDY5LjA1IDIwLjUxLDcyLjQ4IDI0Ljg0LDc0LjIgMzAuMjEsNzQuMiAzNS4xNyw3NC4yIDM5LjQ3LDczLjAyIDQzLjEsNzAuNjhMNDMuMSw3OC43NEMzOS4xNSw4MC43OSAzNC4yMyw4MS44MSAyOC4zNCw4MS44MSAyMC43Myw4MS44MSAxNC42Miw3OS40MSAxMC4wMyw3NC42IDUuNDQsNjkuNzkgMy4xNSw2My40OCAzLjE1LDU1LjY2IDMuMTUsNDcuMjcgNS43Myw0MC40OCAxMC44OSwzNS4zIDE2LjA2LDMwLjEzIDIyLjU4LDI3LjU0IDMwLjQ3LDI3LjU0eiBNNjcuNjQsNDguODJDNjUuMiw0OC44MiA2My4xMyw0OS43MSA2MS40Myw1MS40OSA1OS43NCw1My4yNyA1OC42OSw1NS42IDU4LjMsNTguNDhMNzUuNjYsNTguNDhDNzUuNjQsNTUuNDMgNzQuOTIsNTMuMDYgNzMuNSw1MS4zNiA3Mi4wOCw0OS42NyA3MC4xMyw0OC44MiA2Ny42NCw0OC44MnogTTY3Ljc1LDQyLjU1QzcyLjg4LDQyLjU1IDc2Ljg0LDQ0LjIgNzkuNjUsNDcuNSA4Mi40Niw1MC43OSA4My44Niw1NS4zNyA4My44Niw2MS4yM0w4My44Niw2NC40OSA1OC4zLDY0LjQ5QzU4LjQsNjcuOTYgNTkuNDcsNzAuNjMgNjEuNTEsNzIuNTEgNjMuNTUsNzQuMzkgNjYuMzUsNzUuMzMgNjkuOTEsNzUuMzMgNzMuOTEsNzUuMzMgNzcuNTksNzQuMTMgODAuOTMsNzEuNzRMODAuOTMsNzguNTlDNzcuNTIsODAuNzQgNzMsODEuODEgNjcuMzgsODEuODEgNjEuODcsODEuODEgNTcuNTQsODAuMTEgNTQuNCw3Ni43IDUxLjI2LDczLjMgNDkuNyw2OC41MSA0OS43LDYyLjMzIDQ5LjcsNTYuNDkgNTEuNDIsNTEuNzQgNTQuODgsNDguMDcgNTguMzMsNDQuMzkgNjIuNjIsNDIuNTUgNjcuNzUsNDIuNTV6Ii8+DQogICAgICA8cmVjdCB4PSI5MSIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiLz4NCiAgICAgIDxyZWN0IHg9Ijk3IiB5PSIyMyIgd2lkdGg9IjEwIiBoZWlnaHQ9IjciIHJ4PSIxLjUiLz4NCiAgICAgIDxyZWN0IHg9IjEyMiIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiIGZpbGw9IiMyMkI1NzMiLz4NCiAgICAgIDxyZWN0IHg9IjEyOCIgeT0iMjMiIHdpZHRoPSIxMCIgaGVpZ2h0PSI3IiByeD0iMS41IiBmaWxsPSIjMjJCNTczIi8+DQogICAgICA8cGF0aCBkPSJNMTI3IDU1TDEzMiA2MkwxNDAgNDYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4NCiAgICAgIDxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE0NyAwKSIgZD0iTTE1LjE2LDM1LjZMMTUuMTYsNTQuNzkgMjAuOCw1NC43OUMyNC41NCw1NC43OSAyNy4zOCw1My45MiAyOS4zMyw1Mi4xOSAzMS4yOSw1MC40NSAzMi4yNiw0OC4wMSAzMi4yNiw0NC44NiAzMi4yNiwzOC42OCAyOC42NywzNS42IDIxLjUsMzUuNkwxNS4xNiwzNS42eiBNNi40OCwyOC40MkwyMi40MSwyOC40MkMyOC40NCwyOC40MiAzMy4xMiwyOS44MiAzNi40NCwzMi42MyAzOS43NiwzNS40NCA0MS40MiwzOS4zOSA0MS40Miw0NC41IDQxLjQyLDQ5LjYgMzkuNjksNTMuNzcgMzYuMjIsNTcuMDIgMzIuNzUsNjAuMjcgMjguMDYsNjEuODkgMjIuMTYsNjEuODlMMTUuMTYsNjEuODkgMTUuMTYsODAuOTMgNi40OCw4MC45MyA2LjQ4LDI4LjQyeiBNNjcuNzgsNjIuNTFMNTkuOTEsNjMuNjFDNTcuNDcsNjMuOTMgNTUuNjMsNjQuNTIgNTQuNCw2NS4zOSA1My4xNyw2Ni4yNSA1Mi41NSw2Ny43NyA1Mi41NSw2OS45NSA1Mi41NSw3MS41MyA1My4xMiw3Mi44MyA1NC4yNSw3My44NSA1NS4zOSw3NC44NiA1Ni45MSw3NS4zNyA1OC44MSw3NS4zNyA2MS40LDc1LjM3IDYzLjU0LDc0LjQ2IDY1LjI0LDcyLjY0IDY2Ljk0LDcwLjgyIDY3Ljc4LDY4LjUzIDY3Ljc4LDY1Ljc3TDY3Ljc4LDYyLjUxeiBNNjEuNzgsNDIuNTVDNzEuMjUsNDIuNTUsNzUuOTksNDcuMjIsNzUuOTksNTYuNTRMNzUuOTksODAuOTMgNjcuNzUsODAuOTMgNjcuNzUsNzUuMDcgNjcuNiw3NS4wN0M2NS4wMSw3OS41NyA2MS4yMiw4MS44MSA1Ni4yMSw4MS44MSA1Mi41Myw4MS44MSA0OS42NCw4MC44MSA0Ny41NSw3OC44MSA0NS40Niw3Ni44MSA0NC40Miw3NC4xNiA0NC40Miw3MC44NiA0NC40Miw2My43OCA0OC41LDU5LjY2IDU2LjY1LDU4LjQ4TDY3Ljc4LDU2LjkxQzY3Ljc4LDUxLjU2IDY1LjI1LDQ4Ljg5IDYwLjE3LDQ4Ljg5IDU1LjcsNDguODkgNTEuNjcsNTAuNDMgNDguMDgsNTMuNUw0OC4wOCw0Ni4wN0M1Mi4wNCw0My43Myw1Ni42LDQyLjU1LDYxLjc4LDQyLjU1eiBNMTA0LjE4LDQyLjU1QzEwNy42LDQyLjU1LDExMC42Miw0My4xNSwxMTMuMjMsNDQuMzVMMTEzLjIzLDUyLjI2QzExMC42Miw1MC4zMSAxMDcuODMsNDkuMzMgMTA0Ljg4LDQ5LjMzIDEwMS4yOSw0OS4zMyA5OC4zNSw1MC41NCA5Ni4wNSw1Mi45NyA5My43Niw1NS40IDkyLjYxLDU4LjU4IDkyLjYxLDYyLjUxIDkyLjYxLDY2LjM5IDkzLjY5LDY5LjQ2IDk1Ljg1LDcxLjcgOTguMDEsNzMuOTUgMTAwLjkxLDc1LjA3IDEwNC41NSw3NS4wNyAxMDcuNiw3NS4wNyAxMTAuNDgsNzMuOTkgMTEzLjE5LDcxLjgxTDExMy4xOSw3OS4yMUMxMTAuMTksODAuOTUgMTA2LjY0LDgxLjgxIDEwMi41NCw4MS44MSA5Ni45Nyw4MS44MSA5Mi40OCw4MC4wNyA4OS4wNiw3Ni41OSA4NS42NCw3My4xMSA4My45Myw2OC42IDgzLjkzLDYzLjA2IDgzLjkzLDU2Ljg5IDg1Ljc3LDUxLjkyIDg5LjQ0LDQ4LjE4IDkzLjEyLDQ0LjQzIDk4LjAzLDQyLjU1IDEwNC4xOCw0Mi41NXogTTEyMS42MiwyNS40MkwxMzAuMTUsMjUuNDIgMTMwLjE1LDYwLjYxIDEzMC4zLDYwLjYxIDE0NC4wNyw0My40MyAxNTQuMjgsNDMuNDMgMTM4Ljc5LDYxLjUyIDE1NS42NCw4MC45MyAxNDQuODcsODAuOTMgMTMwLjMsNjIuOTIgMTMwLjE1LDYyLjkyIDEzMC4xNSw4MC45MyAxMjEuNjIsODAuOTMgMTIxLjYyLDI1LjQyeiBNMTcxLjI3LDMyLjM0TDE3MS4yNyw0My40MyAxODAuMjUsNDMuNDMgMTgwLjI1LDUwLjEgMTcxLjI3LDUwLjEgMTcxLjI3LDY4Ljg1QzE3MS4yNyw3MS4wNyAxNzEuNjgsNzIuNjYgMTcyLjQ4LDczLjYxIDE3My4yOSw3NC41NiAxNzQuNjMsNzUuMDQgMTc2LjUxLDc1LjA0IDE3Ny45NSw3NS4wNCAxNzkuMiw3NC42MiAxODAuMjUsNzMuNzlMMTgwLjI1LDgwLjUzQzE3OC41OSw4MS4zNiAxNzYuNCw4MS43OCAxNzMuNjksODEuNzggMTY2LjQxLDgxLjc4IDE2Mi43OCw3OC4yOCAxNjIuNzgsNzEuM0wxNjIuNzgsNTAuMSAxNTYuNTEsNTAuMSAxNTYuNTEsNDMuNDMgMTYyLjc4LDQzLjQzIDE2Mi43OCwzNC43NSAxNzEuMjcsMzIuMzR6IE0yMDQuMTYsNDkuMzNDMjAwLjg0LDQ5LjMzIDE5OC4yMSw1MC40OSAxOTYuMjksNTIuODEgMTk0LjM2LDU1LjEzIDE5My4zOSw1OC4zMyAxOTMuMzksNjIuNCAxOTMuMzksNjYuMzMgMTk0LjM3LDY5LjQzIDE5Ni4zMiw3MS42OSAxOTguMjcsNzMuOTQgMjAwLjg5LDc1LjA3IDIwNC4xNiw3NS4wNyAyMDcuNSw3NS4wNyAyMTAuMDcsNzMuOTYgMjExLjg3LDcxLjc0IDIxMy42Niw2OS41MiAyMTQuNTYsNjYuMzYgMjE0LjU2LDYyLjI2IDIxNC41Niw1OC4xMyAyMTMuNjYsNTQuOTQgMjExLjg3LDUyLjcgMjEwLjA3LDUwLjQ1IDIwNy41LDQ5LjMzIDIwNC4xNiw0OS4zM3ogTTIwNC42Nyw0Mi41NUMyMTAuNTMsNDIuNTUgMjE1LjEsNDQuMjggMjE4LjM3LDQ3LjcyIDIyMS42NCw1MS4xNiAyMjMuMjcsNTUuOTMgMjIzLjI3LDYyLjA0IDIyMy4yNyw2OC4wMiAyMjEuNTEsNzIuODEgMjE3Ljk4LDc2LjQxIDIxNC40Niw4MC4wMSAyMDkuNzEsODEuODEgMjAzLjc2LDgxLjgxIDE5Ny45Nyw4MS44MSAxOTMuMzUsODAuMDYgMTg5Ljg5LDc2LjU2IDE4Ni40NCw3My4wNSAxODQuNzEsNjguNDEgMTg0LjcxLDYyLjYyIDE4NC43MSw1Ni4zMiAxODYuNTEsNTEuNCAxOTAuMTEsNDcuODYgMTkzLjcyLDQ0LjMyIDE5OC41Nyw0Mi41NSAyMDQuNjcsNDIuNTV6IE0yNTAuMTUsNDIuNzdDMjUxLjY5LDQyLjc3LDI1Mi44Niw0My4wMSwyNTMuNjcsNDMuNDdMMjUzLjY3LDUxLjUzQzI1Mi42NCw1MC43MiAyNTEuMTcsNTAuMzIgMjQ5LjI0LDUwLjMyIDI0Ni43Miw1MC4zMiAyNDQuNjIsNTEuNDUgMjQyLjk0LDUzLjcyIDI0MS4yNSw1NS45OSAyNDAuNDEsNTkuMDggMjQwLjQxLDYyLjk5TDI0MC40MSw4MC45MyAyMzEuOTIsODAuOTMgMjMxLjkyLDQzLjQzIDI0MC40MSw0My40MyAyNDAuNDEsNTEuMTYgMjQwLjU2LDUxLjE2QzI0MS4zOSw0OC41MiAyNDIuNjYsNDYuNDcgMjQ0LjM5LDQ0Ljk5IDI0Ni4xMSw0My41MSAyNDguMDMsNDIuNzcgMjUwLjE1LDQyLjc3eiBNMjU3LjM3LDQzLjQzTDI2Ni43OCw0My40MyAyNzUuNzIsNzAuNjhDMjc1LjgxLDcxLjAyLDI3Ni4wMyw3MS45MiwyNzYuMzgsNzMuMzlMMjc2LjU2LDczLjM5QzI3Ni42OCw3Mi44MywyNzYuOSw3MS45NSwyNzcuMjIsNzAuNzVMMjg2LjU5LDQzLjQzIDI5NS4xNiw0My40MyAyNzguMjQsODYuOTRDMjc0LjczLDk0LjcgMjY5LjgsOTguNTggMjYzLjQ1LDk4LjU4IDI2MS42Nyw5OC41OCAyNjAuMTgsOTguNDMgMjU4Ljk4LDk4LjExTDI1OC45OCw5MS4wNEMyNjAuMzIsOTEuNDggMjYxLjU0LDkxLjcgMjYyLjY0LDkxLjcgMjY1LjgyLDkxLjcgMjY4LjE5LDkwLjE0IDI2OS43NSw4Ny4wMUwyNzIuMjcsODAuODYgMjU3LjM3LDQzLjQzeiIvPg0KICAgIDwvZz4NCjwvc3ZnPg0K" style="left:90px;top:760px;width:260px"><div class="pg">2</div><aside class="notes">0:15–0:25 (10초)
+개요, 시스템, 실물 공정, 운영과 시연, 결과 순서입니다. 왼쪽이 전체 흐름입니다. 2A에서 선별한 셀이 키트로 넘어오고, 2C가 실물 팩으로 조립·검사한 뒤 2B 후공정으로 넘깁니다. 이력은 공용 DB 하나에 쌓입니다.
+(목차 항목을 누르면 그 장으로 갑니다.)</aside></section>
+<section class="slide " id="s3" data-title="Why" data-sec="01 개요"><div class="kicker">01 개요</div><h1>Why</h1><div class="sub">배터리 이력 요구</div>
+<div class="card" style="left:90px;top:250px;width:440px;height:480px">
+  <div class="big">1.2<small> TWh</small></div>
+  <div class="cl">2025년 세계 전기차<br>배터리 탑재량</div>
+  <div class="pill g">전년 대비 약 30% ↑</div>
+</div>
+<div class="card" style="left:580px;top:250px;width:440px;height:480px">
+  <div class="big" style="font-size:76px;line-height:1.1">배터리<br>여권</div>
+  <div class="cl">EU 배터리 규정<br>(EU) 2023/1542 제77조</div>
+  <div class="pill">배터리마다 전자 이력 기록</div>
+</div>
+<div class="card navy" style="left:1070px;top:250px;width:440px;height:480px">
+  <div class="q">이 팩에<br>어떤 셀이<br>들어갔고,<br>어떤 검사를<br>거쳤나?</div>
+</div>
+<div class="src">자료: IEA, Global EV Outlook 2026 · EU 배터리 규정 (EU) 2023/1542 제77조</div><div class="pg">3</div><aside class="notes">0:25–1:10 (45초)
+IEA 수치는 2025년 세계 전기차에 탑재된 배터리 용량의 합입니다. 전기차가 배터리의 대규모 적용처라는 점만 짚습니다.
+EU 배터리 여권은 적용 대상 배터리에 이력 기록을 요구하는 사례입니다.
+저희 범위는 팩 ID로 셀과 검사 기록을 조회하는 것입니다. 이상이 나오면 어느 공정, 어느 셀을 먼저 볼지가 핵심입니다.
+출처: https://www.iea.org/reports/global-ev-outlook-2026/electric-vehicle-batteries
+https://eur-lex.europa.eu/eli/reg/2023/1542/oj</aside></section>
+<section class="slide " id="s4" data-title="목적" data-sec="01 개요"><div class="kicker">01 개요</div><h1>목적</h1><div class="sub">자동화에서 지능화로</div>
+<div class="steps3">
+  <div class="s3"><em>1</em><b>자동화</b><span>로봇과 PLC가<br>셀을 넣고 검사</span><i>실물 팩 라인</i></div>
+  <div class="s3a">→</div>
+  <div class="s3"><em>2</em><b>연결</b><span>셀 · 팩 기록이<br>DB 하나에</span><i>팩 ID로 셀 조회</i></div>
+  <div class="s3a">→</div>
+  <div class="s3 nx"><em>3</em><b>지능화</b><span>쌓인 기록으로<br>불량 예측</span><i>다음 단계</i></div>
+</div>
+<div class="scope" style="left:90px;width:950px">이번 프로젝트</div>
+<div class="scope nx" style="left:1070px;width:440px">NEXT</div><div class="pg">4</div><aside class="notes">1:10–1:45 (35초)
+이걸 스마트팩토리 단계로 보면 이렇습니다.
+보통 자동화 라인은 로봇과 PLC가 정해진 일을 반복하는 데서 끝납니다. 팩은 나오는데, 그 안에 뭐가 들어갔는지는 안 남습니다.
+저희는 실물 라인을 자동화하고, 거기서 나오는 기록을 2A 셀 기록과 같은 DB에 붙였습니다. 여기까지가 이번 프로젝트입니다.
+그 기록으로 불량을 미리 잡는 지능화는 마지막에 다음 단계로 말씀드리겠습니다.</aside></section>
+<section class="slide " id="s5" data-title="해결" data-sec="01 개요"><div class="kicker">01 개요</div><h1>해결</h1><div class="sub">팩 하나에 대한 질문 세 개</div>
+<div class="solh"><span>질문</span><span>저희 라인에서</span><span>어디서</span></div>
+<div class="sol"><div class="sr"><div class="sp">어떤 셀이 들어갔나</div><div class="a">→</div><div class="ss">R1이 셀 QR을 읽고 슬롯마다 기록</div><div class="sw">R1</div></div><div class="sr"><div class="sp">그 셀은 어떤 검사를 받았나</div><div class="a">→</div><div class="ss">셀 QR이 곧 2A 셀 ID, 2A 검사값을 바로 조회</div><div class="sw">2A · DB</div></div><div class="sr"><div class="sp">조립은 제대로 됐나</div><div class="a">→</div><div class="ss">뚜껑 앞뒤로 비전 검사, 마지막에 팩 전압</div><div class="sw">Vision · 전압</div></div></div><div class="pg">5</div><aside class="notes">1:45–2:30 (45초)
+앞에서 던진 질문을 셋으로 나눠 보면 이렇습니다.
+어떤 셀이 들어갔는지는 R1이 셀을 넣기 전에 QR을 읽어서 남깁니다.
+그 셀이 어떤 검사를 받았는지는, 셀 QR에 2A 셀 ID를 그대로 써 놨기 때문에 2A 검사값을 바로 찾을 수 있습니다.
+조립이 잘 됐는지는 뚜껑 덮기 전과 후에 비전으로 보고, 마지막에 팩 전압을 잽니다.</aside></section>
+<section class="slide " id="s6" data-title="Team" data-sec="01 개요"><div class="kicker">01 개요</div><h1>Team</h1><div class="sub">2C 실물 팩 조립 · 검사</div>
+<div class="slot" data-slot="라인 전경 (위에서 본 사진)" style="left:90px;top:240px;width:860px;height:590px"><b>이미지 자리</b><span>라인 전경 (위에서 본 사진)</span><i>담당 구역을 색 박스로 표시</i></div>
+<div class="roles">
+  <div><b>PLC · 이송</b><span>팔레트 정지 · 송출</span><em>이름</em></div>
+  <div><b>로봇 · 치공구</b><span>셀 · 뚜껑 조립 · 적재</span><em>이름</em></div>
+  <div><b>비전 · 전압</b><span>조립 상태 · 팩 판정</span><em>이름</em></div>
+  <div><b>HMI · DB</b><span>공정 상태 · 팩 이력</span><em>이름</em></div>
+</div><div class="pg">6</div><aside class="notes">2:30–2:55 (25초)
+2C 안의 네 구역을 사진 위에서 짚습니다. (최종본: 실제 분장표로 이름을 채웁니다.)
+출처: pack-production/docs/README.md</aside></section>
+<section class="slide " id="s7" data-title="일정" data-sec="01 개요"><div class="kicker">01 개요</div><h1>일정</h1><div class="sub">11/20 착수 · 12/15 현재</div>
+<div class="gantt">
+  <div class="gh"><span style="left:230px">11/16</span><span style="left:421.66666666666663px">11/23</span><span style="left:613.3333333333333px">11/30</span><span style="left:805px">12/7</span><span style="left:996.6666666666666px">12/14</span><span style="left:1188.3333333333333px">12/21</span></div>
+  <div class="gw" style="left:230px"></div><div class="gw" style="left:421.66666666666663px"></div><div class="gw" style="left:613.3333333333333px"></div><div class="gw" style="left:805px"></div><div class="gw" style="left:996.6666666666666px"></div><div class="gw" style="left:1188.3333333333333px"></div>
+  <div class="gr" style="top:50px"><b>공정 설계</b><span class="gb dsg" style="left:339.5238095238095px;width:547.6190476190476px"></span></div><div class="gr" style="top:100px"><b>3D 하우징</b><span class="gb dsg" style="left:668.0952380952381px;width:246.42857142857142px"></span></div><div class="gr" style="top:150px"><b>PLC 래더</b><span class="gb ctl" style="left:695.4761904761905px;width:328.57142857142856px"></span></div><div class="gr" style="top:200px"><b>로봇 R1–R3</b><span class="gb ctl" style="left:695.4761904761905px;width:355.95238095238096px"></span></div><div class="gr" style="top:250px"><b>HMI</b><span class="gb ctl" style="left:668.0952380952381px;width:383.33333333333337px"></span></div><div class="gr" style="top:300px"><b>비전 V1 · V2</b><span class="gb judge" style="left:695.4761904761905px;width:355.95238095238096px"></span></div><div class="gr" style="top:350px"><b>전압 측정</b><span class="gb judge" style="left:722.8571428571429px;width:328.57142857142856px"></span></div><div class="gr" style="top:400px"><b>셀 QR · 라벨</b><span class="gb judge" style="left:887.1428571428571px;width:136.9047619047619px"></span></div><div class="gr" style="top:450px"><b>브리지 · DB</b><span class="gb data" style="left:668.0952380952381px;width:383.33333333333337px"></span></div><div class="gr" style="top:500px"><b>현장 통합 시험</b><span class="gb fut" style="left:1051.4285714285713px;width:164.2857142857143px">날짜 확인</span></div>
+  <div class="gr" style="top:550px"><b>최종 발표</b><span class="gm" style="left:1243.095238095238px"></span><span class="gq" style="left:1273.095238095238px">__/__</span></div>
+  <div class="gt" style="left:1037.7380952380952px"><em>오늘</em></div>
+</div>
+<div class="glg"><span class="dsg">설계</span><span class="ctl">제어</span><span class="judge">판단</span><span class="data">데이터</span><span class="fut">예정</span></div>
+<div class="src">막대: pack-production · battery-db 커밋 기록 기준</div><div class="pg">7</div><aside class="notes">2:55–3:30 (35초)
+11월 20일 공정 설계로 시작했고, 12월 초부터 제어, 판단, 데이터 쪽을 같이 진행했습니다. 막대는 저장소 커밋 날짜 기준입니다.
+지금은 12월 15일이고, 남은 건 현장 통합 시험과 최종 발표입니다.
+(통합 시험 기간과 최종 발표 날짜를 확인해서 채워 주세요. 지금 막대와 마름모 위치는 임시입니다.)</aside></section>
+<section class="slide " id="s8" data-title="시스템 구성" data-sec="02 시스템"><div class="kicker">02 시스템</div><h1>시스템 구성</h1><div class="sub">제어 · 판단 · 데이터</div>
+<div class="sys3">
+  <div class="sc ctl"><div class="sch"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h3"/><circle cx="15.5" cy="15.5" r="1"/></svg><b>제어</b></div><div class="si"><span>PLC 6대</span><i>컨베이어 · 스토퍼 · 인터록</i></div><div class="si"><span>로봇 R1–R3</span><i>셀 투입 · 뚜껑 · 분류</i></div><div class="si"><span>HMI</span><i>운전 · 알람</i></div></div>
+  <div class="sya"><span>⇄</span><i>신호 · 판정</i></div>
+  <div class="sc judge"><div class="sch"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/></svg><b>판단</b></div><div class="si"><span>QR 판독</span><i>실물 셀 확인</i></div><div class="si"><span>Vision 1 · 2</span><i>셀 · 뚜껑 OK/NG</i></div><div class="si"><span>전압 측정</span><i>팩 OK/NG</i></div></div>
+  <div class="sya"><span>→</span><i>기록</i></div>
+  <div class="sc data"><div class="sch"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><b>데이터</b></div><div class="si"><span>Python 브리지</span><i>PLC 읽기 · 결과 수집</i></div><div class="si"><span>battery-db</span><i>2A 셀 · 팩 이력</i></div><div class="si"><span>Grafana</span><i>대시보드</i></div></div>
+</div><div class="pg">8</div><aside class="notes">3:30–4:10 (40초)
+시스템은 크게 셋입니다.
+제어는 라인을 움직이는 쪽입니다. PLC 6대가 컨베이어와 스토퍼를 잡고, 로봇 3대가 셀과 뚜껑을 다루고, HMI로 운전합니다.
+판단은 OK인지 NG인지 정하는 쪽입니다. R1의 QR 판독, 비전 두 대, 전압 측정이 여기 들어갑니다. 판정은 PLC로 돌아가서 R3가 분류합니다.
+데이터는 이 모든 걸 기록하는 쪽입니다. Python 브리지가 모아서 battery-db에 넣고, 2A 셀 기록과 이어집니다. Grafana로 봅니다.
+다음 장은 이 셋이 실제로 어떻게 연결되는지입니다.</aside></section>
+<section class="slide " id="s9" data-title="아키텍처" data-sec="02 시스템"><div class="kicker">02 시스템</div><h1>아키텍처</h1><div class="sub">2C 상세 연결</div>
+<div style="position:absolute;left:90px;top:225px"><svg class="arch" width="1000" height="620" viewBox="0 0 1000 620">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#4C5967"/></marker></defs>
+<rect x="0" y="0" width="1000" height="170" rx="20" fill="#EEF2F6"/><text x="22" y="40" font-size="22" font-weight="800" fill="#1B2A41">①</text><text x="22" y="68" font-size="19" font-weight="800" fill="#1B2A41">라인</text><text x="22" y="92" font-size="14" fill="#4C5967">필수</text>
+<rect x="0" y="190" width="1000" height="170" rx="20" fill="#F2F5F3"/><text x="22" y="230" font-size="22" font-weight="800" fill="#1B2A41">②</text><text x="22" y="258" font-size="19" font-weight="800" fill="#1B2A41">스테이션</text><text x="22" y="282" font-size="14" fill="#4C5967">필수 · Python</text>
+<rect x="0" y="380" width="1000" height="240" rx="20" fill="#E8F6EF"/><text x="22" y="420" font-size="22" font-weight="800" fill="#1B8F5B">③</text><text x="22" y="448" font-size="19" font-weight="800" fill="#1B2A41">기록</text><text x="22" y="472" font-size="14" fill="#4C5967">꺼져도 라인은 돎</text>
+<rect x="220" y="35" width="560" height="100" rx="16" fill="#1B2A41"/><svg x="236" y="66" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h3"/><circle cx="15.5" cy="15.5" r="1"/></svg><text x="286" y="81" font-size="21" font-weight="800" fill="#fff">PLC 6대</text><text x="286" y="106" font-size="15" fill="#fff" opacity=".75">래더 · 센서 · 컨베이어 · 스토퍼</text>
+<rect x="840" y="35" width="145" height="100" rx="16" fill="#fff" stroke="#DFE6E2" stroke-width="2"/><svg x="856" y="66" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#1B2A41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><text x="906" y="81" font-size="21" font-weight="800" fill="#1B2A41">HMI</text><text x="906" y="106" font-size="15" fill="#1B2A41" opacity=".75">터치 패널</text>
+<line x1="782" y1="85" x2="836" y2="85" stroke="#4C5967" stroke-width="3"  marker-end="url(#ah)" marker-start="url(#ah)"/>
+<rect x="230" y="225" width="175" height="100" rx="16" fill="#fff" stroke="#DFE6E2" stroke-width="2"/><svg x="246" y="256" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#1B2A41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h10M9 21v-5"/><circle cx="9" cy="14.5" r="1.8"/><path d="M10.3 13.2 15 8"/><circle cx="16" cy="7" r="1.6"/><path d="M17.4 6.2 20 4M17 8.5l2.5 2"/></svg><text x="296" y="271" font-size="21" font-weight="800" fill="#1B2A41">로봇</text><text x="296" y="296" font-size="15" fill="#1B2A41" opacity=".75">R1 · R2 · R3</text>
+<rect x="420" y="225" width="175" height="100" rx="16" fill="#fff" stroke="#DFE6E2" stroke-width="2"/><svg x="436" y="256" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#1B2A41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/></svg><text x="486" y="271" font-size="21" font-weight="800" fill="#1B2A41">비전</text><text x="486" y="296" font-size="15" fill="#1B2A41" opacity=".75">V1 · V2</text>
+<rect x="610" y="225" width="175" height="100" rx="16" fill="#fff" stroke="#DFE6E2" stroke-width="2"/><svg x="626" y="256" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#1B2A41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><text x="676" y="271" font-size="21" font-weight="800" fill="#1B2A41">전압</text><text x="676" y="296" font-size="15" fill="#1B2A41" opacity=".75">측정 · 판정</text>
+<line x1="317" y1="223" x2="317" y2="138" stroke="#4C5967" stroke-width="3"  marker-end="url(#ah)" marker-start="url(#ah)"/><line x1="507" y1="223" x2="507" y2="138" stroke="#4C5967" stroke-width="3"  marker-end="url(#ah)" marker-start="url(#ah)"/><line x1="697" y1="223" x2="697" y2="138" stroke="#4C5967" stroke-width="3"  marker-end="url(#ah)" marker-start="url(#ah)"/>
+<text x="712" y="186" font-size="15" font-weight="700" fill="#4C5967" text-anchor="start">핸드셰이크 (MC)</text>
+<line x1="205" y1="135" x2="205" y2="438" stroke="#1B8F5B" stroke-width="3" stroke-dasharray="8 7" marker-end="url(#ah)" />
+<text x="215" y="375" font-size="15" font-weight="700" fill="#1B8F5B" text-anchor="start">읽기만</text>
+<line x1="317" y1="327" x2="300" y2="438" stroke="#1B8F5B" stroke-width="3" stroke-dasharray="8 7" marker-end="url(#ah)" /><line x1="507" y1="327" x2="360" y2="438" stroke="#1B8F5B" stroke-width="3" stroke-dasharray="8 7" marker-end="url(#ah)" /><line x1="697" y1="327" x2="400" y2="438" stroke="#1B8F5B" stroke-width="3" stroke-dasharray="8 7" marker-end="url(#ah)" />
+<text x="560" y="400" font-size="15" font-weight="700" fill="#1B8F5B" text-anchor="start">결과 보고 (hub_client)</text>
+<rect x="190" y="440" width="280" height="120" rx="16" fill="#22B573"/><svg x="206" y="481" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><path d="M5.6 6.4 9.8 10M18.4 6.4 14.2 10M5.6 17.6 9.8 14M18.4 17.6 14.2 14"/></svg><text x="256" y="496" font-size="21" font-weight="800" fill="#fff">Python 브리지</text><text x="256" y="521" font-size="15" fill="#fff" opacity=".75">라인 허브 · 팔레트 추적</text>
+<line x1="472" y1="500" x2="498" y2="500" stroke="#4C5967" stroke-width="3"  marker-end="url(#ah)" />
+<text x="485" y="488" font-size="15" font-weight="700" fill="#4C5967" text-anchor="middle">API</text>
+<rect x="500" y="440" width="240" height="120" rx="16" fill="#fff" stroke="#DFE6E2" stroke-width="2"/><svg x="516" y="481" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#1B2A41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><text x="566" y="496" font-size="21" font-weight="800" fill="#1B2A41">battery-db</text><text x="566" y="521" font-size="15" fill="#1B2A41" opacity=".75">PostgreSQL</text>
+<line x1="742" y1="500" x2="798" y2="500" stroke="#4C5967" stroke-width="3"  marker-end="url(#ah)" />
+<text x="770" y="488" font-size="15" font-weight="700" fill="#4C5967" text-anchor="middle">SQL</text>
+<rect x="800" y="440" width="180" height="120" rx="16" fill="#fff" stroke="#DFE6E2" stroke-width="2"/><svg x="816" y="481" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#1B2A41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg><text x="866" y="496" font-size="21" font-weight="800" fill="#1B2A41">Grafana</text><text x="866" y="521" font-size="15" fill="#1B2A41" opacity=".75">대시보드</text>
+<text x="330" y="595" font-size="15" fill="#4C5967" text-anchor="middle">+ 라인 화면 (웹)</text>
+</svg></div>
+<div class="slot" data-slot="PLC 래더 · HMI" style="left:1120px;top:225px;width:390px;height:185px"><b>이미지 자리</b><span>PLC 래더 · HMI</span><i>GX Works2 · 터치 패널</i></div>
+<div class="slot" data-slot="스테이션 프로그램" style="left:1120px;top:430px;width:390px;height:185px"><b>이미지 자리</b><span>스테이션 프로그램</span><i>R1 QR 판독 · 비전 판정 화면</i></div>
+<div class="slot" data-slot="브리지 라인 화면" style="left:1120px;top:635px;width:390px;height:185px"><b>이미지 자리</b><span>브리지 라인 화면</span><i>PLC 값 · 팔레트 번호</i></div><div class="pg">9</div><aside class="notes">4:10–5:00 (50초)
+위에서부터 세 층입니다.
+① PLC 래더가 라인을 운전하고, HMI 터치 패널로 조작합니다.
+② 로봇, 비전, 전압 스테이션은 각자 Python 프로그램이 PLC와 직접 신호를 주고받습니다.
+③ Python 브리지가 PLC 6대를 읽기만 하고, 스테이션이 보낸 결과(셀 QR, NG 사유, 전압값)를 그 시각의 팔레트에 붙여 API로 battery-db에 보냅니다. Grafana는 DB를 읽어 대시보드로 보여 줍니다.
+③이 꺼져도 ①②는 그대로 돕니다. 잃는 것은 기록의 빈칸이지 생산이 아닙니다.
+(현재: 브리지는 가짜 라인으로만 시험했고 실물 PLC 연결은 아직입니다. 팩 Grafana 대시보드는 준비 중입니다.)
+출처: pack-production/bridge/README.md, battery-db/docs/architecture-proposal.md</aside></section>
+<section class="slide " id="s10" data-title="공정" data-sec="03 실물 공정"><div class="kicker">03 실물 공정</div><h1>공정</h1><div class="sub">팔레트 정지 위치별 7개 스테이션</div>
+<div class="slot" data-slot="라인 전경 사진" style="left:90px;top:230px;width:1420px;height:380px"><b>이미지 자리</b><span>라인 전경 사진</span><i>스테이션 번호 1–7 라벨을 얹을 자리</i></div>
+<div class="flow7"><div><b>1</b><span>투입</span><i>팔레트 진입</i></div><div class="a">→</div><div><b>2</b><span>R1</span><i>셀 투입</i></div><div class="a">→</div><div><b>3</b><span>Vision 1</span><i>셀 확인</i></div><div class="a">→</div><div><b>4</b><span>R2</span><i>뚜껑 장착</i></div><div class="a">→</div><div><b>5</b><span>Vision 2</span><i>뚜껑 확인</i></div><div class="a">→</div><div><b>6</b><span>전압</span><i>팩 전압</i></div><div class="a">→</div><div><b>7</b><span>R3</span><i>OK/NG 적재</i></div></div><div class="pg">10</div><aside class="notes">5:00–5:30 (30초)
+팩은 팔레트 하나에 실려 7개 위치에 차례로 멈춥니다. 다음 장부터 이 순서대로 한 스테이션씩 따라갑니다.
+출처: pack-production/docs/process.md, docs/robot-control.md</aside></section>
+<section class="slide " id="s11" data-title="셀 박스" data-sec="03 실물 공정"><div class="kicker">03 실물 공정</div><h1>셀 박스</h1><div class="sub">2A 키트 → R1 옆 +/− 박스</div><div class="strip"><div class="done"><b>1</b>투입</div><span>→</span><div class="now"><b>2</b>R1</div><span>→</span><div class=""><b>3</b>Vision 1</div><span>→</span><div class=""><b>4</b>R2</div><span>→</span><div class=""><b>5</b>Vision 2</div><span>→</span><div class=""><b>6</b>전압</div><span>→</span><div class=""><b>7</b>R3</div></div>
+<div class="slot" data-slot="2A 키트 포장 화면" style="left:90px;top:330px;width:470px;height:500px"><b>이미지 자리</b><span>2A 키트 포장 화면</span><i>키트 ID · 4셀 묶음</i></div>
+<div class="arr" style="left:582px;top:540px">→</div>
+<div class="boxes"><div class="cbox plus"><div class="ct">+ 셀 박스 <i>16셀</i></div>
+<div class="kit"><em>키트 1</em><span>+</span><span>+</span><span>+</span><span>+</span></div><div class="kit"><em>키트 2</em><span>+</span><span>+</span><span>+</span><span>+</span></div><div class="kit"><em>키트 3</em><span>+</span><span>+</span><span>+</span><span>+</span></div><div class="kit"><em>키트 4</em><span>+</span><span>+</span><span>+</span><span>+</span></div></div><div class="cbox minus"><div class="ct">− 셀 박스 <i>16셀</i></div>
+<div class="kit"><em>키트 1</em><span>−</span><span>−</span><span>−</span><span>−</span></div><div class="kit"><em>키트 2</em><span>−</span><span>−</span><span>−</span><span>−</span></div><div class="kit"><em>키트 3</em><span>−</span><span>−</span><span>−</span><span>−</span></div><div class="kit"><em>키트 4</em><span>−</span><span>−</span><span>−</span><span>−</span></div></div></div>
+<div class="chips" style="left:650px;top:760px"><div><b>2A 키트</b>4셀 박스 · run 16 A등급</div><div><b>셀 QR</b>2A 셀 ID (R0016-…)</div></div><div class="pg">11</div><aside class="notes">5:30–6:05 (35초)
+2A에서 포장한 키트 하나는 셀 4개 묶음입니다. 이 키트 4개가 R1 옆의 + 박스 16칸, 다른 4개가 − 박스 16칸이 됩니다. 박스마다 셀 방향이 정해져 있어서 R1은 +와 −를 번갈아 집습니다.
+시연용 셀은 run 16 A등급 키트로 고정했고, 셀 QR에는 2A 셀 ID를 그대로 씁니다. 그래서 셀 하나를 읽으면 2A 검사 이력까지 바로 이어집니다.
+(키트가 박스 안에 놓이는 실제 배치는 현장 사진으로 맞춥니다.)
+출처: pack-production/docs/process.md "결정된 것", qr/README.md</aside></section>
+<section class="slide " id="s12" data-title="R1" data-sec="03 실물 공정"><div class="kicker">03 실물 공정</div><h1>R1</h1><div class="sub">픽업 · QR 판독 · 슬롯 투입</div><div class="strip"><div class="done"><b>1</b>투입</div><span>→</span><div class="now"><b>2</b>R1</div><span>→</span><div class=""><b>3</b>Vision 1</div><span>→</span><div class=""><b>4</b>R2</div><span>→</span><div class=""><b>5</b>Vision 2</div><span>→</span><div class=""><b>6</b>전압</div><span>→</span><div class=""><b>7</b>R3</div></div><div class="slot" data-slot="R1 QR 판독 장면" style="left:90px;top:330px;width:780px;height:500px"><b>이미지 자리</b><span>R1 QR 판독 장면</span><i>셀 ID 말풍선 라벨</i></div>
+  <div class="side"><div class="pack"><svg width="200" height="200" viewBox="0 0 270 270"><rect x="10" y="10" width="240" height="240" rx="36" fill="#fff" stroke="#1B2A41" stroke-width="5"/><circle cx="70" cy="70" r="44" fill="#22B573"/><text x="70" y="82" text-anchor="middle" font-size="34" font-weight="800" fill="#fff">A<tspan font-size="24">+</tspan></text><circle cx="190" cy="70" r="44" fill="#E3E9E6"/><text x="190" y="82" text-anchor="middle" font-size="34" font-weight="800" fill="#1B2A41">B<tspan font-size="24">−</tspan></text><circle cx="70" cy="190" r="44" fill="#E3E9E6"/><text x="70" y="202" text-anchor="middle" font-size="34" font-weight="800" fill="#1B2A41">D<tspan font-size="24">−</tspan></text><circle cx="190" cy="190" r="44" fill="#22B573"/><text x="190" y="202" text-anchor="middle" font-size="34" font-weight="800" fill="#fff">C<tspan font-size="24">+</tspan></text></svg><div class="pc">팩 상태 · 셀 4개 투입</div></div><div class="bl"><div><b>픽업</b><span>+/− 박스, 레시피 순서</span></div><div><b>QR 판독</b><span>최대 90° 회전 · 실패 시 미판독 트레이</span></div><div><b>투입</b><span>A+ · B− · C+ · D−</span></div><div><b>기록</b><span>팩 ID · 슬롯 · 셀 ID</span></div></div></div><div class="pg">12</div><aside class="notes">6:05–6:50 (45초)
+팔레트 QR로 팩 ID를 잡고, 박스에서 집은 셀은 카메라 앞에서 QR을 읽습니다. 라벨이 앞뒤 두 장이라 최대 90°만 돌리면 읽힙니다. 못 읽으면 버리지 않고 미판독 트레이로 보내고, 같은 박스의 다음 칸을 집습니다.
+읽은 셀은 A(+) B(−) C(+) D(−) 순서로 넣고, 어느 셀이 어느 슬롯에 들어갔는지 남깁니다.
+출처: pack-production/docs/process.md "셀 ID 확인"</aside></section>
+<section class="slide " id="s13" data-title="Vision 1" data-sec="03 실물 공정"><div class="kicker">03 실물 공정</div><h1>Vision 1</h1><div class="sub">뚜껑 닫기 전 셀 확인</div><div class="strip"><div class="done"><b>1</b>투입</div><span>→</span><div class="done"><b>2</b>R1</div><span>→</span><div class="now"><b>3</b>Vision 1</div><span>→</span><div class=""><b>4</b>R2</div><span>→</span><div class=""><b>5</b>Vision 2</div><span>→</span><div class=""><b>6</b>전압</div><span>→</span><div class=""><b>7</b>R3</div></div><div class="slot" data-slot="Vision 1 화면" style="left:90px;top:330px;width:780px;height:500px"><b>이미지 자리</b><span>Vision 1 화면</span><i>셀 판정 표시</i></div>
+  <div class="side"><div class="pack"><svg width="200" height="200" viewBox="0 0 270 270"><rect x="10" y="10" width="240" height="240" rx="36" fill="#fff" stroke="#1B2A41" stroke-width="5"/><circle cx="70" cy="70" r="44" fill="#22B573"/><text x="70" y="82" text-anchor="middle" font-size="34" font-weight="800" fill="#fff">A<tspan font-size="24">+</tspan></text><circle cx="102" cy="38" r="15" fill="#1B2A41"/><path d="M95 38l5 5 9-10" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/><circle cx="190" cy="70" r="44" fill="#E3E9E6"/><text x="190" y="82" text-anchor="middle" font-size="34" font-weight="800" fill="#1B2A41">B<tspan font-size="24">−</tspan></text><circle cx="222" cy="38" r="15" fill="#1B2A41"/><path d="M215 38l5 5 9-10" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/><circle cx="70" cy="190" r="44" fill="#E3E9E6"/><text x="70" y="202" text-anchor="middle" font-size="34" font-weight="800" fill="#1B2A41">D<tspan font-size="24">−</tspan></text><circle cx="102" cy="158" r="15" fill="#1B2A41"/><path d="M95 158l5 5 9-10" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/><circle cx="190" cy="190" r="44" fill="#22B573"/><text x="190" y="202" text-anchor="middle" font-size="34" font-weight="800" fill="#fff">C<tspan font-size="24">+</tspan></text><circle cx="222" cy="158" r="15" fill="#1B2A41"/><path d="M215 158l5 5 9-10" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg><div class="pc">팩 상태 · 셀 4개 확인</div></div><div class="bl"><div><b>보는 것</b><span>셀 유무 · 극성 · 들뜸</span></div><div><b>빈칸 NG</b><span>라인 위 재작업</span></div><div><b>방향 NG</b><span>R3에서 NG 적재</span></div></div></div><div class="pg">13</div><aside class="notes">6:50–7:15 (25초)
+뚜껑을 덮으면 셀을 볼 수 없어서, 여기서 셀 유무와 극성, 들뜸을 마지막으로 확인합니다.
+출처: pack-production/docs/process.md "판정 규칙"</aside></section>
+<section class="slide " id="s14" data-title="R2 · Vision 2" data-sec="03 실물 공정"><div class="kicker">03 실물 공정</div><h1>R2 · Vision 2</h1><div class="sub">뚜껑 장착 · 확인</div><div class="strip"><div class="done"><b>1</b>투입</div><span>→</span><div class="done"><b>2</b>R1</div><span>→</span><div class="done"><b>3</b>Vision 1</div><span>→</span><div class="now"><b>4</b>R2</div><span>→</span><div class="now"><b>5</b>Vision 2</div><span>→</span><div class=""><b>6</b>전압</div><span>→</span><div class=""><b>7</b>R3</div></div><div class="slot" data-slot="R2 뚜껑 장착 · Vision 2 화면" style="left:90px;top:330px;width:780px;height:500px"><b>이미지 자리</b><span>R2 뚜껑 장착 · Vision 2 화면</span><i>뚜껑 판정 표시</i></div>
+  <div class="side"><div class="pack"><svg width="200" height="200" viewBox="0 0 270 270"><rect x="10" y="10" width="240" height="240" rx="36" fill="#fff" stroke="#1B2A41" stroke-width="5"/><circle cx="70" cy="70" r="44" fill="#22B573"/><text x="70" y="82" text-anchor="middle" font-size="34" font-weight="800" fill="#fff">A<tspan font-size="24">+</tspan></text><circle cx="190" cy="70" r="44" fill="#E3E9E6"/><text x="190" y="82" text-anchor="middle" font-size="34" font-weight="800" fill="#1B2A41">B<tspan font-size="24">−</tspan></text><circle cx="70" cy="190" r="44" fill="#E3E9E6"/><text x="70" y="202" text-anchor="middle" font-size="34" font-weight="800" fill="#1B2A41">D<tspan font-size="24">−</tspan></text><circle cx="190" cy="190" r="44" fill="#22B573"/><text x="190" y="202" text-anchor="middle" font-size="34" font-weight="800" fill="#fff">C<tspan font-size="24">+</tspan></text><rect x="22" y="22" width="216" height="216" rx="28" fill="#1B2A41" opacity="0.88"/><text x="130" y="140" text-anchor="middle" font-size="30" font-weight="800" fill="#fff">뚜껑</text></svg><div class="pc">팩 상태 · 뚜껑 장착</div></div><div class="bl"><div><b>R2</b><span>자석 뚜껑 장착 (용접 대신)</span></div><div><b>Vision 2</b><span>뚜껑 유무 · 방향 · 들뜸 · 기울기</span></div></div></div><div class="pg">14</div><aside class="notes">7:15–7:40 (25초)
+실제 팩의 용접 대신 자석 뚜껑을 덮습니다. 뚜껑 방향이 틀리면 전압 측정 위치가 어긋나서 Vision 2가 방향과 기울기를 확인합니다.
+출처: pack-production/docs/robot-control.md R2</aside></section>
+<section class="slide " id="s15" data-title="전압 · R3" data-sec="03 실물 공정"><div class="kicker">03 실물 공정</div><h1>전압 · R3</h1><div class="sub">팩 판정 · OK/NG 적재</div><div class="strip"><div class="done"><b>1</b>투입</div><span>→</span><div class="done"><b>2</b>R1</div><span>→</span><div class="done"><b>3</b>Vision 1</div><span>→</span><div class="done"><b>4</b>R2</div><span>→</span><div class="done"><b>5</b>Vision 2</div><span>→</span><div class="now"><b>6</b>전압</div><span>→</span><div class="now"><b>7</b>R3</div></div><div class="slot" data-slot="전압 측정 · R3 적재 장면" style="left:90px;top:330px;width:780px;height:500px"><b>이미지 자리</b><span>전압 측정 · R3 적재 장면</span></div>
+  <div class="side"><div class="pack"><svg width="200" height="200" viewBox="0 0 270 270"><rect x="10" y="10" width="240" height="240" rx="36" fill="#fff" stroke="#1B2A41" stroke-width="5"/><circle cx="70" cy="70" r="44" fill="#22B573"/><text x="70" y="82" text-anchor="middle" font-size="34" font-weight="800" fill="#fff">A<tspan font-size="24">+</tspan></text><circle cx="190" cy="70" r="44" fill="#E3E9E6"/><text x="190" y="82" text-anchor="middle" font-size="34" font-weight="800" fill="#1B2A41">B<tspan font-size="24">−</tspan></text><circle cx="70" cy="190" r="44" fill="#E3E9E6"/><text x="70" y="202" text-anchor="middle" font-size="34" font-weight="800" fill="#1B2A41">D<tspan font-size="24">−</tspan></text><circle cx="190" cy="190" r="44" fill="#22B573"/><text x="190" y="202" text-anchor="middle" font-size="34" font-weight="800" fill="#fff">C<tspan font-size="24">+</tspan></text><rect x="22" y="22" width="216" height="216" rx="28" fill="#1B2A41" opacity="0.88"/><text x="130" y="140" text-anchor="middle" font-size="30" font-weight="800" fill="#fff">뚜껑</text><rect x="150" y="214" width="110" height="46" rx="23" fill="#22B573"/><text x="205" y="245" text-anchor="middle" font-size="24" font-weight="800" fill="#fff">OK</text></svg><div class="pc">팩 상태 · 판정 · 적재</div></div><div class="bl"><div><b>전압</b><span>실린더 프로브 · 아두이노 측정</span></div><div><b>판정</b><span>기준 안 OK · 밖 NG</span></div><div><b>R3</b><span>OK / NG 트레이로 적재</span></div></div></div><div class="pg">15</div><aside class="notes">7:40–8:10 (30초)
+전압은 로봇이 아니라 라인 위에서 실린더 프로브와 아두이노로 잽니다. PLC가 판정하고 R3는 그 결과대로 팩을 OK 또는 NG 트레이로 옮깁니다.
+출처: pack-production/docs/robot-control.md "측정 스테이션과 R3 분류"</aside></section>
+<section class="slide " id="s16" data-title="모니터링" data-sec="04 운영 · 시연"><div class="kicker">04 운영 · 시연</div><h1>모니터링</h1><div class="sub">HMI · 라인 화면 · Grafana · 팩 조회</div>
+<div class="slot" data-slot="HMI 화면 (사진)" style="left:90px;top:230px;width:695px;height:290px"><b>이미지 자리</b><span>HMI 화면 (사진)</span><i>현장 터치 패널</i></div>
+<div class="slot" data-slot="브리지 라인 화면" style="left:815px;top:230px;width:695px;height:290px"><b>이미지 자리</b><span>브리지 라인 화면</span><i>PLC 값 · 팔레트 번호 실시간</i></div>
+<div class="slot" data-slot="Grafana 대시보드" style="left:90px;top:545px;width:695px;height:290px"><b>이미지 자리</b><span>Grafana 대시보드</span><i>수율 · NG율 · 알람 (팩 대시보드 준비 중)</i></div>
+<div class="slot" data-slot="팩 ID 조회" style="left:815px;top:545px;width:695px;height:290px"><b>이미지 자리</b><span>팩 ID 조회</span><i>A–D 슬롯 · 셀 ID · 2A 이력</i></div><div class="pg">16</div><aside class="notes">8:10–8:40 (30초)
+같은 팩을 네 화면에서 봅니다. HMI는 현장 조작, 라인 화면은 브리지가 읽은 PLC 값과 팔레트 번호, Grafana는 누적 지표, 팩 조회는 한 팩의 셀 이력입니다.
+(캡처 확보 후 채웁니다.)</aside></section>
+<section class="slide " id="s17" data-title="실물 시연" data-sec="04 운영 · 시연"><div class="kicker">04 운영 · 시연</div><h1>실물 시연</h1><div class="sub">팩 하나 · 투입부터 DB 조회까지</div>
+<div class="demo"><div><b>1</b><span>투입 · HMI</span><i>팔레트 진입 · HMI 상태 변경</i><em>이름</em><u>20초</u></div><div><b>2</b><span>R1</span><i>셀 QR 판독 → 슬롯 투입 (카메라 확대)</i><em>이름</em><u>40초</u></div><div><b>3</b><span>Vision 1 · R2 · Vision 2</span><i>셀 확인 → 뚜껑 → 뚜껑 확인</i><em>이름</em><u>30초</u></div><div><b>4</b><span>전압 · R3</span><i>팩 판정 → OK/NG 적재</i><em>이름</em><u>20초</u></div><div><b>5</b><span>DB 조회</span><i>같은 팩 ID → A–D 셀 · 2A 이력</i><em>이름</em><u>30초</u></div></div>
+<div class="slot" data-slot="백업 영상 60–90초" style="left:1060px;top:240px;width:450px;height:253px"><b>이미지 자리</b><span>백업 영상 60–90초</span><i>라인이 멈추면 재생</i></div>
+<div class="bl" style="position:absolute;left:1060px;top:530px;width:450px">
+  <div><b>미리</b><span>팩 ID 고정 · 조회 화면 열어 두기</span></div>
+  <div><b>화면</b><span>R1 카메라 확대를 화면에 같이</span></div>
+</div><div class="pg">17</div><aside class="notes">8:40–11:10 (150초)
+(실물 시연, 약 2분 20초. 표의 '이름' 칸에 진행 담당을 채웁니다.)
+발표자는 라인 앞으로 이동합니다. 팔레트 하나를 투입하고, 그 팩이 R1에서 셀 4개를 받는 장면을 카메라로 확대해 보여 줍니다. 검사와 뚜껑, 전압 판정, R3 적재까지 따라간 뒤, 같은 팩 ID를 DB에서 조회해 슬롯별 셀과 2A 이력을 엽니다.
+라인이 멈추면 바로 백업 영상으로 넘어갑니다.</aside></section>
+<section class="slide " id="s18" data-title="검증 기준" data-sec="05 결과와 다음" data-wip="1"><div class="kicker">05 결과와 다음</div><h1>검증 기준</h1><div class="sub">계획 기준 → 조정 기준</div><div class="wip">작성 중 · 팀 취합 후 채움</div>
+<table class="tb" style="left:90px;top:250px;width:1420px">
+<tr><th style="width:250px">항목</th><th>계획 기준</th><th>왜</th><th>조정 기준</th><th>왜 바꿨나</th></tr>
+<tr><td><b>R1 셀 투입</b></td><td><div class="blank"></div></td><td><div class="blank"></div></td><td><div class="blank"></div></td><td><div class="blank"></div></td></tr><tr><td><b>검사 (비전 · 전압)</b></td><td><div class="blank"></div></td><td><div class="blank"></div></td><td><div class="blank"></div></td><td><div class="blank"></div></td></tr><tr><td><b>R3 분류</b></td><td><div class="blank"></div></td><td><div class="blank"></div></td><td><div class="blank"></div></td><td><div class="blank"></div></td></tr><tr><td><b>팩 이력 추적</b></td><td><div class="blank"></div></td><td><div class="blank"></div></td><td><div class="blank"></div></td><td><div class="blank"></div></td></tr>
+</table><div class="pg">18</div><aside class="notes">11:10–11:30 (20초)
+(작성 중: 계획서의 검증 기준과, 바뀐 경우 왜 바꿨는지를 팀에서 모아 채웁니다.)</aside></section>
+<section class="slide " id="s19" data-title="결과 수치" data-sec="05 결과와 다음" data-wip="1"><div class="kicker">05 결과와 다음</div><h1>결과 수치</h1><div class="sub">측정 지표 · 정의 · 값</div><div class="wip">작성 중 · 팀 취합 후 채움</div>
+<div class="mtiles"><div><div class="mv"><span class="blank-v"></span><small>%</small></div><b>셀 추적률</b><i>4셀 모두 실물 셀 ID와 2A 셀 ID가 연결된 팩 비율</i></div><div><div class="mv"><span class="blank-v"></span><small>%</small></div><b>QR 1회 판독률</b><i>첫 시도에 읽힌 셀 / R1이 집은 셀</i></div><div><div class="mv"><span class="blank-v"></span><small>초</small></div><b>사이클 타임</b><i>투입 센서 → R3 적재, 팩 1개</i></div><div><div class="mv"><span class="blank-v"></span><small>n / n</small></div><b>NG 검출</b><i>일부러 넣은 불량 중 잡아낸 수 (빈칸 · 뒤집힌 셀 · 뚜껑)</i></div><div><div class="mv"><span class="blank-v"></span><small>%</small></div><b>기록 누락률</b><i>PLC 완료 신호 대비 DB에 없는 이벤트</i></div><div><div class="mv"><span class="blank-v"></span><small>n / n</small></div><b>라인 독립</b><i>브리지 · DB를 끈 상태에서 정상 사이클 수</i></div></div>
+<div class="src">값: battery-db 이벤트 · 현장 시험 기록 (통합 시험 후 채움)</div><div class="pg">19</div><aside class="notes">11:30–12:15 (45초)
+(작성 중: 통합 시험에서 잰 값으로 채웁니다. 시험하지 못한 지표는 빼고, 숫자는 DB 조회 결과를 그대로 씁니다.)
+위 줄은 추적, 판독, 속도입니다. 아래 줄은 검사가 불량을 잡는지, 기록이 빠지지 않는지, 기록 장치가 꺼져도 라인이 도는지입니다.
+측정 방법: 셀 추적률·판독률·누락률은 battery-db 이벤트 조회, 사이클 타임은 투입과 적재 이벤트 시각 차, NG 검출과 라인 독립은 현장 시험 기록.</aside></section>
+<section class="slide " id="s20" data-title="검증 결과" data-sec="05 결과와 다음" data-wip="1"><div class="kicker">05 결과와 다음</div><h1>검증 결과</h1><div class="sub">12/15 저장소 · 시험 기록 기준</div><div class="wip">작성 중 · 팀 취합 후 채움</div>
+<div class="legend"><span class="st ok">달성</span><span class="st adj">조정</span><span class="st ng">미달</span><span class="st tbd">확인 예정</span></div>
+<table class="tb" style="left:90px;top:270px;width:1420px">
+<tr><th style="width:300px">항목</th><th style="width:200px">상태</th><th style="width:460px">결과</th><th>내용</th></tr>
+<tr><td><b>R2 뚜껑 공정</b></td><td><span class="st ok">달성</span></td><td>PLC ↔ 로봇 신호 주고받기</td><td class="m">12/9 현장 검증</td></tr><tr><td><b>R1 셀 투입</b></td><td><span class="st tbd">확인 예정</span></td><td>가상 사이클 슬롯 기록 4/4</td><td class="m">실물은 로봇 PC ↔ PLC 통신까지</td></tr><tr><td><b>허브 · 팩 조회</b></td><td><span class="st tbd">확인 예정</span></td><td>가상 라인 스테이션 보고</td><td class="m">실물 팩 조회 화면 확보 예정</td></tr><tr><td><b>R3 분류 · 전체 라인</b></td><td><span class="st tbd">확인 예정</span></td><td>미시험</td><td class="m">로봇 완료 신호를 타이머로 대신하는 중</td></tr>
+</table>
+<div class="src">자료: pack-production/AGENTS.md · bridge/README.md · 12/14 R1 가상 사이클 기록</div><div class="pg">20</div><aside class="notes">12:15–12:40 (25초)
+(작성 중: 현장 통합 시험 뒤 '확인 예정'을 달성 / 조정 / 미달 중 하나로 바꿉니다.)
+현장 확인과 가상 확인을 나눠 읽습니다. R2는 PLC와 로봇의 신호 주고받기를 현장에서 확인했습니다.
+R1 가상 시험: 팩 번호 1401, A:+1 B:−1 C:+2 D:−2, 투입 기록 4건, 결과 OK. 시연용 실물 팩 ID는 아닙니다.</aside></section>
+<section class="slide " id="s21" data-title="회고" data-sec="05 결과와 다음" data-wip="1"><div class="kicker">05 결과와 다음</div><h1>회고</h1><div class="sub">어려웠던 점 · 배운 점</div><div class="wip">작성 중 · 팀 취합 후 채움</div>
+<div class="dif"><div class="dr"><div class="dc e"><i>증상</i></div><div class="a">→</div><div class="dc e"><i>원인</i></div><div class="a">→</div><div class="dc e g"><i>조치</i></div></div><div class="dr"><div class="dc e"><i>증상</i></div><div class="a">→</div><div class="dc e"><i>원인</i></div><div class="a">→</div><div class="dc e g"><i>조치</i></div></div><div class="dr"><div class="dc e"><i>증상</i></div><div class="a">→</div><div class="dc e"><i>원인</i></div><div class="a">→</div><div class="dc e g"><i>조치</i></div></div></div>
+<div class="learn"><i>배운 점</i></div><div class="pg">21</div><aside class="notes">12:40–13:15 (35초)
+(작성 중: 팀원별 내용을 모아 채웁니다.)
+후보 1. QR 판독 — 증상: 같은 라벨도 놓침 / 원인: 셀 곡면 · 회전으로 판독 각도가 바뀜 / 조치: 거리 · 조명 · 자세 고정, 라벨 1.5 cm, 앞뒤 두 장.
+후보 2. 기록 수집 — 증상: 기록 · 통신 장애가 장비를 멈출 수 있음 / 원인: 제어와 기록이 같은 경로 / 조치: PLC가 제어, 허브는 읽기만.
+출처: pack-production/qr/README.md, bridge/README.md</aside></section>
+<section class="slide " id="s22" data-title="NEXT" data-sec="05 결과와 다음"><div class="kicker">05 결과와 다음</div><h1>NEXT</h1><div class="sub">리소스 · 기간 · 추가 개발</div>
+<table class="tb rm" style="left:90px;top:240px;width:1420px">
+<tr><th style="width:70px"></th><th style="width:210px">단계</th><th style="width:520px">추가 개발</th><th style="width:110px">인원</th><th style="width:120px">기간</th><th>결과</th></tr>
+<tr><td><b class="n">1</b></td><td><b>라인 완성</b></td><td>R1 · R3 실물 사이클, 브리지 실물 연결</td><td>2명</td><td>1주</td><td class="m">전체 사이클 자동 운전 · 팩 이력</td></tr><tr><td><b class="n">2</b></td><td><b>추적 서비스</b></td><td>LOT 역추적 API · Grafana 품질 대시보드</td><td>1명</td><td>2주</td><td class="m">NG 셀 LOT → 영향받은 팩 즉시 조회</td></tr><tr><td><b class="n">3</b></td><td><b>MES 연동</b></td><td>주문 → 작업 지시 → 4S/6S 레시피</td><td>2명</td><td>3주</td><td class="m">주문 단위 생산 · 이력</td></tr><tr class="hl"><td><b class="n">4</b></td><td><b>지능화</b></td><td>셀 데이터 + 팩 전압 NG 예측 · 비전 AI 분류</td><td>2명</td><td>4–6주</td><td class="m">검사 전 위험 팩 선별</td></tr>
+</table>
+<div class="rmsum"><span>약 3개월 · 2–3명</span><b>자동화 · 연결 (이번) → 지능화 (NEXT)</b></div>
+<div class="src">인원 · 기간은 현재 팀 속도 기준 추정</div><div class="pg">22</div><aside class="notes">13:15–14:10 (55초)
+2–3명이 약 3개월을 더 쓴다면 이렇게 진행하겠습니다.
+1단계 1주: 남은 R1·R3 실물 사이클과 브리지 실물 연결을 끝내 전체 사이클과 팩 이력을 완성합니다.
+2단계 2주: NG 셀의 LOT로 영향받은 팩을 바로 찾는 역추적 API와 품질 대시보드를 만듭니다.
+3단계 3주: 주문부터 작업 지시, 4셀/6셀 레시피까지 MES와 연결합니다.
+4단계 4–6주: 쌓인 2A 셀 데이터와 팩 전압으로 NG를 미리 예측하고, 비전은 AI 불량 분류로 바꿉니다. 처음에 말씀드린 지능화 단계입니다.
+(인원·기간은 추정입니다. 팀 상황에 맞게 고쳐 주세요.)</aside></section>
+<section class="slide dark" id="s23" data-title="감사합니다" data-sec="">
+<div class="cover-t" style="top:300px;font-size:110px">감사합니다</div>
+<div class="cover-s" style="top:450px">Q&amp;A</div>
+<img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1NDgiIGhlaWdodD0iMTA0IiB2aWV3Qm94PSIwIDAgNTQ4IDEwNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIGRlc2MiPg0KICA8dGl0bGUgaWQ9InRpdGxlIj5DZWxsUGFja3Rvcnk8L3RpdGxlPg0KICA8ZGVzYyBpZD0iZGVzYyI+QSBjaGFtZmVyZWQgZm91ci1jZWxsIGJhdHRlcnkgaG91c2luZyB3aXRoIGFsdGVybmF0aW5nIHRlcm1pbmFscywgZm9sbG93ZWQgYnkgdGhlIENlbGxQYWNrdG9yeSB3b3JkbWFyayB3aXRoIGEgcGFpciBvZiBiYXR0ZXJ5LXNoYXBlZCBsZXR0ZXJzLjwvZGVzYz4NCiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNS41IDUuOTQpIHNjYWxlKC43OCkiPjxwYXRoIGQ9Ik0yOCA4SDc2TDk2IDI4Vjc2TDc2IDk2SDI4TDggNzZWMjhaIiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPg0KICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjY4IiBjeT0iMzYiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICAgIDxjaXJjbGUgY3g9IjM2IiBjeT0iNjgiIHI9IjEwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzLjIiLz4NCiAgICA8Y2lyY2xlIGN4PSI2OCIgY3k9IjY4IiByPSIxMiIgZmlsbD0iIzIyQjU3MyIvPg0KICAgIDxwYXRoIGQ9Ik0zMS41IDM2SDQwLjVNMzYgMzEuNVY0MC41TTYzLjUgMzZINzIuNU0zMS41IDY4SDQwLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPg0KICAgIDxwYXRoIGQ9Ik02My41IDY4SDcyLjVNNjggNjMuNVY3Mi41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxQjJBNDEiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L2c+DQogICAgPGcgZmlsbD0iI0ZGRkZGRiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTQgLTYpIj4NCiAgICAgIDxwYXRoIGQ9Ik0zMC40NywyNy41NEMzNS41NSwyNy41NCwzOS43NiwyOC4yNiw0My4xLDI5LjdMNDMuMSwzOC4zNEMzOS41NiwzNi4yNCAzNS42NiwzNS4xOSAzMS4zOCwzNS4xOSAyNS43LDM1LjE5IDIxLjA5LDM3LjAxIDE3LjU2LDQwLjY1IDE0LjAzLDQ0LjI5IDEyLjI3LDQ5LjE1IDEyLjI3LDU1LjIzIDEyLjI3LDYxLjAxIDEzLjkyLDY1LjYyIDE3LjIxLDY5LjA1IDIwLjUxLDcyLjQ4IDI0Ljg0LDc0LjIgMzAuMjEsNzQuMiAzNS4xNyw3NC4yIDM5LjQ3LDczLjAyIDQzLjEsNzAuNjhMNDMuMSw3OC43NEMzOS4xNSw4MC43OSAzNC4yMyw4MS44MSAyOC4zNCw4MS44MSAyMC43Myw4MS44MSAxNC42Miw3OS40MSAxMC4wMyw3NC42IDUuNDQsNjkuNzkgMy4xNSw2My40OCAzLjE1LDU1LjY2IDMuMTUsNDcuMjcgNS43Myw0MC40OCAxMC44OSwzNS4zIDE2LjA2LDMwLjEzIDIyLjU4LDI3LjU0IDMwLjQ3LDI3LjU0eiBNNjcuNjQsNDguODJDNjUuMiw0OC44MiA2My4xMyw0OS43MSA2MS40Myw1MS40OSA1OS43NCw1My4yNyA1OC42OSw1NS42IDU4LjMsNTguNDhMNzUuNjYsNTguNDhDNzUuNjQsNTUuNDMgNzQuOTIsNTMuMDYgNzMuNSw1MS4zNiA3Mi4wOCw0OS42NyA3MC4xMyw0OC44MiA2Ny42NCw0OC44MnogTTY3Ljc1LDQyLjU1QzcyLjg4LDQyLjU1IDc2Ljg0LDQ0LjIgNzkuNjUsNDcuNSA4Mi40Niw1MC43OSA4My44Niw1NS4zNyA4My44Niw2MS4yM0w4My44Niw2NC40OSA1OC4zLDY0LjQ5QzU4LjQsNjcuOTYgNTkuNDcsNzAuNjMgNjEuNTEsNzIuNTEgNjMuNTUsNzQuMzkgNjYuMzUsNzUuMzMgNjkuOTEsNzUuMzMgNzMuOTEsNzUuMzMgNzcuNTksNzQuMTMgODAuOTMsNzEuNzRMODAuOTMsNzguNTlDNzcuNTIsODAuNzQgNzMsODEuODEgNjcuMzgsODEuODEgNjEuODcsODEuODEgNTcuNTQsODAuMTEgNTQuNCw3Ni43IDUxLjI2LDczLjMgNDkuNyw2OC41MSA0OS43LDYyLjMzIDQ5LjcsNTYuNDkgNTEuNDIsNTEuNzQgNTQuODgsNDguMDcgNTguMzMsNDQuMzkgNjIuNjIsNDIuNTUgNjcuNzUsNDIuNTV6Ii8+DQogICAgICA8cmVjdCB4PSI5MSIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiLz4NCiAgICAgIDxyZWN0IHg9Ijk3IiB5PSIyMyIgd2lkdGg9IjEwIiBoZWlnaHQ9IjciIHJ4PSIxLjUiLz4NCiAgICAgIDxyZWN0IHg9IjEyMiIgeT0iMjkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MiIgcng9IjQiIGZpbGw9IiMyMkI1NzMiLz4NCiAgICAgIDxyZWN0IHg9IjEyOCIgeT0iMjMiIHdpZHRoPSIxMCIgaGVpZ2h0PSI3IiByeD0iMS41IiBmaWxsPSIjMjJCNTczIi8+DQogICAgICA8cGF0aCBkPSJNMTI3IDU1TDEzMiA2MkwxNDAgNDYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4NCiAgICAgIDxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE0NyAwKSIgZD0iTTE1LjE2LDM1LjZMMTUuMTYsNTQuNzkgMjAuOCw1NC43OUMyNC41NCw1NC43OSAyNy4zOCw1My45MiAyOS4zMyw1Mi4xOSAzMS4yOSw1MC40NSAzMi4yNiw0OC4wMSAzMi4yNiw0NC44NiAzMi4yNiwzOC42OCAyOC42NywzNS42IDIxLjUsMzUuNkwxNS4xNiwzNS42eiBNNi40OCwyOC40MkwyMi40MSwyOC40MkMyOC40NCwyOC40MiAzMy4xMiwyOS44MiAzNi40NCwzMi42MyAzOS43NiwzNS40NCA0MS40MiwzOS4zOSA0MS40Miw0NC41IDQxLjQyLDQ5LjYgMzkuNjksNTMuNzcgMzYuMjIsNTcuMDIgMzIuNzUsNjAuMjcgMjguMDYsNjEuODkgMjIuMTYsNjEuODlMMTUuMTYsNjEuODkgMTUuMTYsODAuOTMgNi40OCw4MC45MyA2LjQ4LDI4LjQyeiBNNjcuNzgsNjIuNTFMNTkuOTEsNjMuNjFDNTcuNDcsNjMuOTMgNTUuNjMsNjQuNTIgNTQuNCw2NS4zOSA1My4xNyw2Ni4yNSA1Mi41NSw2Ny43NyA1Mi41NSw2OS45NSA1Mi41NSw3MS41MyA1My4xMiw3Mi44MyA1NC4yNSw3My44NSA1NS4zOSw3NC44NiA1Ni45MSw3NS4zNyA1OC44MSw3NS4zNyA2MS40LDc1LjM3IDYzLjU0LDc0LjQ2IDY1LjI0LDcyLjY0IDY2Ljk0LDcwLjgyIDY3Ljc4LDY4LjUzIDY3Ljc4LDY1Ljc3TDY3Ljc4LDYyLjUxeiBNNjEuNzgsNDIuNTVDNzEuMjUsNDIuNTUsNzUuOTksNDcuMjIsNzUuOTksNTYuNTRMNzUuOTksODAuOTMgNjcuNzUsODAuOTMgNjcuNzUsNzUuMDcgNjcuNiw3NS4wN0M2NS4wMSw3OS41NyA2MS4yMiw4MS44MSA1Ni4yMSw4MS44MSA1Mi41Myw4MS44MSA0OS42NCw4MC44MSA0Ny41NSw3OC44MSA0NS40Niw3Ni44MSA0NC40Miw3NC4xNiA0NC40Miw3MC44NiA0NC40Miw2My43OCA0OC41LDU5LjY2IDU2LjY1LDU4LjQ4TDY3Ljc4LDU2LjkxQzY3Ljc4LDUxLjU2IDY1LjI1LDQ4Ljg5IDYwLjE3LDQ4Ljg5IDU1LjcsNDguODkgNTEuNjcsNTAuNDMgNDguMDgsNTMuNUw0OC4wOCw0Ni4wN0M1Mi4wNCw0My43Myw1Ni42LDQyLjU1LDYxLjc4LDQyLjU1eiBNMTA0LjE4LDQyLjU1QzEwNy42LDQyLjU1LDExMC42Miw0My4xNSwxMTMuMjMsNDQuMzVMMTEzLjIzLDUyLjI2QzExMC42Miw1MC4zMSAxMDcuODMsNDkuMzMgMTA0Ljg4LDQ5LjMzIDEwMS4yOSw0OS4zMyA5OC4zNSw1MC41NCA5Ni4wNSw1Mi45NyA5My43Niw1NS40IDkyLjYxLDU4LjU4IDkyLjYxLDYyLjUxIDkyLjYxLDY2LjM5IDkzLjY5LDY5LjQ2IDk1Ljg1LDcxLjcgOTguMDEsNzMuOTUgMTAwLjkxLDc1LjA3IDEwNC41NSw3NS4wNyAxMDcuNiw3NS4wNyAxMTAuNDgsNzMuOTkgMTEzLjE5LDcxLjgxTDExMy4xOSw3OS4yMUMxMTAuMTksODAuOTUgMTA2LjY0LDgxLjgxIDEwMi41NCw4MS44MSA5Ni45Nyw4MS44MSA5Mi40OCw4MC4wNyA4OS4wNiw3Ni41OSA4NS42NCw3My4xMSA4My45Myw2OC42IDgzLjkzLDYzLjA2IDgzLjkzLDU2Ljg5IDg1Ljc3LDUxLjkyIDg5LjQ0LDQ4LjE4IDkzLjEyLDQ0LjQzIDk4LjAzLDQyLjU1IDEwNC4xOCw0Mi41NXogTTEyMS42MiwyNS40MkwxMzAuMTUsMjUuNDIgMTMwLjE1LDYwLjYxIDEzMC4zLDYwLjYxIDE0NC4wNyw0My40MyAxNTQuMjgsNDMuNDMgMTM4Ljc5LDYxLjUyIDE1NS42NCw4MC45MyAxNDQuODcsODAuOTMgMTMwLjMsNjIuOTIgMTMwLjE1LDYyLjkyIDEzMC4xNSw4MC45MyAxMjEuNjIsODAuOTMgMTIxLjYyLDI1LjQyeiBNMTcxLjI3LDMyLjM0TDE3MS4yNyw0My40MyAxODAuMjUsNDMuNDMgMTgwLjI1LDUwLjEgMTcxLjI3LDUwLjEgMTcxLjI3LDY4Ljg1QzE3MS4yNyw3MS4wNyAxNzEuNjgsNzIuNjYgMTcyLjQ4LDczLjYxIDE3My4yOSw3NC41NiAxNzQuNjMsNzUuMDQgMTc2LjUxLDc1LjA0IDE3Ny45NSw3NS4wNCAxNzkuMiw3NC42MiAxODAuMjUsNzMuNzlMMTgwLjI1LDgwLjUzQzE3OC41OSw4MS4zNiAxNzYuNCw4MS43OCAxNzMuNjksODEuNzggMTY2LjQxLDgxLjc4IDE2Mi43OCw3OC4yOCAxNjIuNzgsNzEuM0wxNjIuNzgsNTAuMSAxNTYuNTEsNTAuMSAxNTYuNTEsNDMuNDMgMTYyLjc4LDQzLjQzIDE2Mi43OCwzNC43NSAxNzEuMjcsMzIuMzR6IE0yMDQuMTYsNDkuMzNDMjAwLjg0LDQ5LjMzIDE5OC4yMSw1MC40OSAxOTYuMjksNTIuODEgMTk0LjM2LDU1LjEzIDE5My4zOSw1OC4zMyAxOTMuMzksNjIuNCAxOTMuMzksNjYuMzMgMTk0LjM3LDY5LjQzIDE5Ni4zMiw3MS42OSAxOTguMjcsNzMuOTQgMjAwLjg5LDc1LjA3IDIwNC4xNiw3NS4wNyAyMDcuNSw3NS4wNyAyMTAuMDcsNzMuOTYgMjExLjg3LDcxLjc0IDIxMy42Niw2OS41MiAyMTQuNTYsNjYuMzYgMjE0LjU2LDYyLjI2IDIxNC41Niw1OC4xMyAyMTMuNjYsNTQuOTQgMjExLjg3LDUyLjcgMjEwLjA3LDUwLjQ1IDIwNy41LDQ5LjMzIDIwNC4xNiw0OS4zM3ogTTIwNC42Nyw0Mi41NUMyMTAuNTMsNDIuNTUgMjE1LjEsNDQuMjggMjE4LjM3LDQ3LjcyIDIyMS42NCw1MS4xNiAyMjMuMjcsNTUuOTMgMjIzLjI3LDYyLjA0IDIyMy4yNyw2OC4wMiAyMjEuNTEsNzIuODEgMjE3Ljk4LDc2LjQxIDIxNC40Niw4MC4wMSAyMDkuNzEsODEuODEgMjAzLjc2LDgxLjgxIDE5Ny45Nyw4MS44MSAxOTMuMzUsODAuMDYgMTg5Ljg5LDc2LjU2IDE4Ni40NCw3My4wNSAxODQuNzEsNjguNDEgMTg0LjcxLDYyLjYyIDE4NC43MSw1Ni4zMiAxODYuNTEsNTEuNCAxOTAuMTEsNDcuODYgMTkzLjcyLDQ0LjMyIDE5OC41Nyw0Mi41NSAyMDQuNjcsNDIuNTV6IE0yNTAuMTUsNDIuNzdDMjUxLjY5LDQyLjc3LDI1Mi44Niw0My4wMSwyNTMuNjcsNDMuNDdMMjUzLjY3LDUxLjUzQzI1Mi42NCw1MC43MiAyNTEuMTcsNTAuMzIgMjQ5LjI0LDUwLjMyIDI0Ni43Miw1MC4zMiAyNDQuNjIsNTEuNDUgMjQyLjk0LDUzLjcyIDI0MS4yNSw1NS45OSAyNDAuNDEsNTkuMDggMjQwLjQxLDYyLjk5TDI0MC40MSw4MC45MyAyMzEuOTIsODAuOTMgMjMxLjkyLDQzLjQzIDI0MC40MSw0My40MyAyNDAuNDEsNTEuMTYgMjQwLjU2LDUxLjE2QzI0MS4zOSw0OC41MiAyNDIuNjYsNDYuNDcgMjQ0LjM5LDQ0Ljk5IDI0Ni4xMSw0My41MSAyNDguMDMsNDIuNzcgMjUwLjE1LDQyLjc3eiBNMjU3LjM3LDQzLjQzTDI2Ni43OCw0My40MyAyNzUuNzIsNzAuNjhDMjc1LjgxLDcxLjAyLDI3Ni4wMyw3MS45MiwyNzYuMzgsNzMuMzlMMjc2LjU2LDczLjM5QzI3Ni42OCw3Mi44MywyNzYuOSw3MS45NSwyNzcuMjIsNzAuNzVMMjg2LjU5LDQzLjQzIDI5NS4xNiw0My40MyAyNzguMjQsODYuOTRDMjc0LjczLDk0LjcgMjY5LjgsOTguNTggMjYzLjQ1LDk4LjU4IDI2MS42Nyw5OC41OCAyNjAuMTgsOTguNDMgMjU4Ljk4LDk4LjExTDI1OC45OCw5MS4wNEMyNjAuMzIsOTEuNDggMjYxLjU0LDkxLjcgMjYyLjY0LDkxLjcgMjY1LjgyLDkxLjcgMjY4LjE5LDkwLjE0IDI2OS43NSw4Ny4wMUwyNzIuMjcsODAuODYgMjU3LjM3LDQzLjQzeiIvPg0KICAgIDwvZz4NCjwvc3ZnPg0K" style="left:90px;top:730px;width:340px">
+<div class="slot dark" data-slot="마지막 장면 한 장" style="left:900px;top:120px;width:610px;height:680px"><b>이미지 자리</b><span>마지막 장면 한 장</span><i>라인 전경이나 완성 팩</i></div><div class="pg">23</div><aside class="notes">14:10–15:00 Q&amp;A (시연 전환 · 발표자 교대 포함)
+</aside></section>
+<button id="navbtn" title="장 목록 (G)">☰ <span id="pgn"></span></button>
+<div id="nav"><div class="navin"><div class="navh">장 목록 <i>클릭해서 이동 · Esc 닫기</i></div><ol id="navlist"></ol></div></div>
+<script>// deck viewer: present mode (default), ?all=1 stacked, ?s=N single (capture)
+(() => {
+  const q = new URLSearchParams(location.search);
+  const slides = [...document.querySelectorAll(".slide")];
+  const body = document.body;
+  if (q.get("capture")) body.classList.add("capture");
+  if (q.get("s")) {
+    const n = +q.get("s");
+    slides.forEach((el, i) => { if (i + 1 !== n) el.remove(); });
+    body.classList.add("single");
+    return;
+  }
+  if (q.get("all")) { body.classList.add("all"); return; }
+
+  body.classList.add("present");
+  const nav = document.getElementById("nav");
+  const list = document.getElementById("navlist");
+  const pgn = document.getElementById("pgn");
+  let cur = 0;
+
+  const fit = () => {
+    const k = Math.min(innerWidth / 1600, innerHeight / 900);
+    slides.forEach((el) => { el.style.transform = `scale(${k}) translate(-50%,-50%)`; });
+  };
+  const show = (i) => {
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((el, k) => el.classList.toggle("on", k === cur));
+    [...list.children].forEach((li, k) => li.classList.toggle("cur", k === cur));
+    pgn.textContent = `${cur + 1} / ${slides.length}`;
+    history.replaceState(null, "", "#" + (cur + 1));
+  };
+  slides.forEach((el, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<b>${i + 1}</b><span>${el.dataset.title}</span>${el.dataset.wip ? '<span class="w">작성 중</span>' : ""}<em>${el.dataset.sec || ""}</em>`;
+    li.onclick = (e) => { e.stopPropagation(); show(i); nav.classList.remove("open"); };
+    list.appendChild(li);
+  });
+  const toggleNav = () => nav.classList.toggle("open");
+  document.getElementById("navbtn").onclick = (e) => { e.stopPropagation(); toggleNav(); };
+  nav.onclick = (e) => { e.stopPropagation(); if (e.target === nav) nav.classList.remove("open"); };
+
+  document.addEventListener("click", (e) => {
+    const j = e.target.closest(".jump");
+    if (j) return show(+j.dataset.to - 1);
+    show(cur + 1);
+  });
+  document.addEventListener("contextmenu", (e) => { e.preventDefault(); show(cur - 1); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") return nav.classList.remove("open");
+    if (e.key === "g" || e.key === "G") return toggleNav();
+    if (nav.classList.contains("open")) return;
+    if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); show(cur + 1); }
+    if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); show(cur - 1); }
+    if (e.key === "Home") show(0);
+    if (e.key === "End") show(slides.length - 1);
+  });
+  addEventListener("resize", fit);
+  fit();
+  show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+})();
+</script>
+</body></html>

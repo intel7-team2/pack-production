@@ -86,7 +86,7 @@ ${slot(900, 120, 610, 680, "완성 팩 실물 사진", "4S 하우징, 뚜껑 덮
 팩 실물을 들고 시작합니다. 이 팩의 어느 슬롯에 어떤 셀이 들어갔고 어떤 검사를 거쳤는지, 팩 하나로 보여드리겠습니다.
 시연에서 쓸 팩 ID는 영상(또는 실물)과 시험 DB에서 같은 값으로 맞춥니다.`, { cls: "dark", sec: "" });
 
-const TOC = [["01", "개요", "목적 · 문제와 해결 · 일정 · Team", "목적"], ["02", "시스템", "시스템 구성 · 아키텍처", "시스템 구성"], ["03", "실물 공정", "공정 · 셀 박스 · R1 → R3", "공정"], ["04", "운영 · 시연", "모니터링 · 실물 시연", "모니터링"], ["05", "결과와 다음", "결과 · 회고 · NEXT", "검증 기준"]];
+const TOC = [["01", "개요", "Why · 목적 · 해결 · Team · 일정", "Why"], ["02", "시스템", "시스템 구성 · 아키텍처", "시스템 구성"], ["03", "실물 공정", "공정 · 셀 박스 · R1 → R3", "공정"], ["04", "운영 · 시연", "모니터링 · 실물 시연", "모니터링"], ["05", "결과와 다음", "결과 · 회고 · NEXT", "검증 기준"]];
 add("목차", `
 <h1 style="top:80px">목차</h1>
 <div class="sub" style="top:156px">2A → 2C → 2B · 공용 DB</div>
@@ -105,22 +105,22 @@ ${TOC.map(([, , , to], k) => jump("@" + to, 1010, 240 + k * 118, 500, 104)).join
 개요, 시스템, 실물 공정, 운영과 시연, 결과 순서입니다. 왼쪽이 전체 흐름입니다. 2A에서 선별한 셀이 키트로 넘어오고, 2C가 실물 팩으로 조립·검사한 뒤 2B 후공정으로 넘깁니다. 이력은 공용 DB 하나에 쌓입니다.
 (목차 항목을 누르면 그 장으로 갑니다.)`, { sec: "" });
 
-add("목적", `${head("01 개요", "목적", "스마트팩토리 · 자동화에서 지능화로")}
+add("목적", `${head("01 개요", "목적", "자동화에서 지능화로")}
 <div class="steps3">
-  <div class="s3"><em>1</em><b>자동화</b><span>로봇 · PLC가<br>정해진 동작 반복</span><i>실물 팩 조립 · 검사 라인</i></div>
+  <div class="s3"><em>1</em><b>자동화</b><span>로봇과 PLC가<br>셀을 넣고 검사</span><i>실물 팩 라인</i></div>
   <div class="s3a">→</div>
-  <div class="s3"><em>2</em><b>연결</b><span>설비 · 공정 데이터가<br>한 DB로</span><i>팩 · 셀 · 검사 이력</i></div>
+  <div class="s3"><em>2</em><b>연결</b><span>셀 · 팩 기록이<br>DB 하나에</span><i>팩 ID로 셀 조회</i></div>
   <div class="s3a">→</div>
-  <div class="s3 nx"><em>3</em><b>지능화</b><span>데이터로<br>판단 · 예측</span><i>이력 추적 → 품질 예측</i></div>
+  <div class="s3 nx"><em>3</em><b>지능화</b><span>쌓인 기록으로<br>불량 예측</span><i>다음 단계</i></div>
 </div>
 <div class="scope" style="left:90px;width:950px">이번 프로젝트</div>
 <div class="scope nx" style="left:1070px;width:440px">NEXT</div>`,
-`스마트팩토리를 세 단계로 봅니다.
-기존 자동화 라인은 로봇과 PLC가 정해진 동작을 반복합니다. 무엇을 만들었고 그 안에 어떤 셀이 들어갔는지는 남지 않습니다.
-저희는 1단계 실물 자동화 라인을 만들고, 2단계로 설비 데이터를 공용 DB에 연결했습니다. 팩 하나마다 셀과 검사 이력이 남습니다.
-3단계 지능화, 즉 이 데이터로 판단하고 예측하는 것은 마지막 NEXT에서 말씀드립니다.`, { sec: "01 개요" });
+`이걸 스마트팩토리 단계로 보면 이렇습니다.
+보통 자동화 라인은 로봇과 PLC가 정해진 일을 반복하는 데서 끝납니다. 팩은 나오는데, 그 안에 뭐가 들어갔는지는 안 남습니다.
+저희는 실물 라인을 자동화하고, 거기서 나오는 기록을 2A 셀 기록과 같은 DB에 붙였습니다. 여기까지가 이번 프로젝트입니다.
+그 기록으로 불량을 미리 잡는 지능화는 마지막에 다음 단계로 말씀드리겠습니다.`, { sec: "01 개요" });
 
-add("Why", `${head("01 개요", "Why", "실제 문제 · 팩 속 셀 이력")}
+add("Why", `${head("01 개요", "Why", "배터리 이력 요구")}
 <div class="card" style="left:90px;top:250px;width:440px;height:480px">
   <div class="big">1.2<small> TWh</small></div>
   <div class="cl">2025년 세계 전기차<br>배터리 탑재량</div>
@@ -143,38 +143,48 @@ EU 배터리 여권은 적용 대상 배터리에 이력 기록을 요구하는 
 https://eur-lex.europa.eu/eli/reg/2023/1542/oj`, { sec: "01 개요" });
 
 const sol = [
-  ["팩 속 셀을 모름", "셀 QR 판독 · 슬롯별 기록", "R1"],
-  ["셀 검사 이력과 팩이 끊김", "실물 셀 QR = 2A 셀 ID · 공용 DB", "셀 박스 · DB"],
-  ["조립 불량이 다음 공정으로", "셀 · 뚜껑 비전, 팩 전압 판정", "Vision · 전압 · R3"],
-  ["기록 장치가 라인을 멈출 위험", "운전과 기록 분리 · 브리지는 읽기만", "브리지"],
+  ["어떤 셀이 들어갔나", "R1이 셀 QR을 읽고 슬롯마다 기록", "R1"],
+  ["그 셀은 어떤 검사를 받았나", "셀 QR이 곧 2A 셀 ID, 2A 검사값을 바로 조회", "2A · DB"],
+  ["조립은 제대로 됐나", "뚜껑 앞뒤로 비전 검사, 마지막에 팩 전압", "Vision · 전압"],
 ];
-add("해결", `${head("01 개요", "해결", "실제 문제 → 우리 방법")}
-<div class="solh"><span>문제</span><span>해결</span><span>어디서</span></div>
+add("해결", `${head("01 개요", "해결", "팩 하나에 대한 질문 세 개")}
+<div class="solh"><span>질문</span><span>저희 라인에서</span><span>어디서</span></div>
 <div class="sol">${sol.map(([p, s, w]) => `<div class="sr"><div class="sp">${p}</div><div class="a">→</div><div class="ss">${s}</div><div class="sw">${w}</div></div>`).join("")}</div>`,
-`풀려고 한 실제 문제는 네 가지입니다.
-첫째, 완성된 팩 안에 어떤 셀이 들어갔는지 모릅니다. R1이 셀 QR을 읽고 슬롯별로 기록합니다.
-둘째, 셀을 검사한 기록과 팩이 따로 놉니다. 실물 셀 QR에 2A 셀 ID를 그대로 써서 공용 DB에서 이어집니다.
-셋째, 조립 불량이 다음 공정으로 넘어갑니다. 뚜껑 전후 비전과 팩 전압으로 판정하고 R3가 분류합니다.
-넷째, 기록을 붙이다가 라인이 멈추면 안 됩니다. 운전과 기록을 나누고, 브리지는 PLC를 읽기만 합니다.`, { sec: "01 개요" });
+`앞에서 던진 질문을 셋으로 나눠 보면 이렇습니다.
+어떤 셀이 들어갔는지는 R1이 셀을 넣기 전에 QR을 읽어서 남깁니다.
+그 셀이 어떤 검사를 받았는지는, 셀 QR에 2A 셀 ID를 그대로 써 놨기 때문에 2A 검사값을 바로 찾을 수 있습니다.
+조립이 잘 됐는지는 뚜껑 덮기 전과 후에 비전으로 보고, 마지막에 팩 전압을 잽니다.`, { sec: "01 개요" });
 
-const ms = [
-  ["11/20", "공정 설계 착수", "done"],
-  ["12/2", "HMI · 하우징<br>셀 배정 결정", "done"],
-  ["12/4", "PLC 래더<br>로봇 코드", "done"],
-  ["12/9", "R2 현장 검증<br>QR 스캔 결정", "done"],
-  ["12/14", "R1 연동<br>셀 라벨", "done"],
-  ["12/15", "라인 브리지", "now"],
-  ["", "현장 통합 시험", "fut"],
-  ["", "최종 발표", "fut"],
+// Gantt from commit history (pack-production, battery-db). Future bars dashed, dates to confirm.
+const G0 = Date.UTC(2026, 10, 16); // 11/16 (Mon)
+const GDAYS = 42; // to 12/27
+const gx = (m, d) => ((Date.UTC(2026, m - 1, d) - G0) / 864e5) * (1150 / GDAYS);
+const gantt = [
+  ["공정 설계", "dsg", [11, 20], [12, 9]],
+  ["3D 하우징", "dsg", [12, 2], [12, 10]],
+  ["PLC 래더", "ctl", [12, 3], [12, 14]],
+  ["로봇 R1–R3", "ctl", [12, 3], [12, 15]],
+  ["HMI", "ctl", [12, 2], [12, 15]],
+  ["비전 V1 · V2", "judge", [12, 3], [12, 15]],
+  ["전압 측정", "judge", [12, 4], [12, 15]],
+  ["셀 QR · 라벨", "judge", [12, 10], [12, 14]],
+  ["브리지 · DB", "data", [12, 2], [12, 15]],
+  ["현장 통합 시험", "fut", [12, 16], [12, 21]],
 ];
-const mx = (k) => 150 + k * 186;
-add("일정", `${head("01 개요", "일정", "11/20 착수 → 통합 시험 → 최종 발표")}
-<div class="tl-line"></div>
-${ms.map(([d, t, st], k) => `<div class="ms ${st}" style="left:${mx(k) - 85}px">${d ? `<b>${d}</b>` : `<b class="q">__/__</b>`}<span class="dot"></span><i>${t}</i>${st === "now" ? '<em>오늘</em>' : ""}</div>`).join("")}
-${[["설계", 0, 1], ["제작 · 코드", 1, 3], ["현장 연동", 3, 6], ["통합 · 발표", 6, 7]].map(([n, a, b], k) => `<div class="phase p${k}" style="left:${mx(a)}px;width:${mx(b) - mx(a)}px">${n}</div>`).join("")}`,
-`11월 20일 공정 설계로 시작했습니다. 12월 초에 HMI, 3D 하우징, 래더와 로봇 코드를 만들고, 9일부터 현장에서 로봇과 PLC를 하나씩 붙였습니다. 오늘 기준 라인 브리지까지 왔고, 남은 것은 현장 통합 시험과 최종 발표입니다.
-(통합 시험 날짜와 최종 발표 날짜를 채워 주세요.)
-출처: pack-production 커밋 기록, docs/process.md`, { sec: "01 개요" });
+const weeks = [[11, 16], [11, 23], [11, 30], [12, 7], [12, 14], [12, 21]];
+add("일정", `${head("01 개요", "일정", "11/20 착수 · 12/15 현재")}
+<div class="gantt">
+  <div class="gh">${weeks.map(([m, d]) => `<span style="left:${230 + gx(m, d)}px">${m}/${d}</span>`).join("")}</div>
+  ${weeks.map(([m, d]) => `<div class="gw" style="left:${230 + gx(m, d)}px"></div>`).join("")}
+  ${gantt.map(([n, c, a, b], k) => `<div class="gr" style="top:${50 + k * 50}px"><b>${n}</b><span class="gb ${c}" style="left:${230 + gx(...a)}px;width:${gx(...b) - gx(...a) + 1150 / GDAYS}px">${c === "fut" ? "날짜 확인" : ""}</span></div>`).join("")}
+  <div class="gr" style="top:${50 + gantt.length * 50}px"><b>최종 발표</b><span class="gm" style="left:${230 + gx(12, 23)}px"></span><span class="gq" style="left:${230 + gx(12, 23) + 30}px">__/__</span></div>
+  <div class="gt" style="left:${230 + gx(12, 15) + 1150 / GDAYS / 2}px"><em>오늘</em></div>
+</div>
+<div class="glg"><span class="dsg">설계</span><span class="ctl">제어</span><span class="judge">판단</span><span class="data">데이터</span><span class="fut">예정</span></div>
+<div class="src">막대: pack-production · battery-db 커밋 기록 기준</div>`,
+`11월 20일 공정 설계로 시작했고, 12월 초부터 제어, 판단, 데이터 쪽을 같이 진행했습니다. 막대는 저장소 커밋 날짜 기준입니다.
+지금은 12월 15일이고, 남은 건 현장 통합 시험과 최종 발표입니다.
+(통합 시험 기간과 최종 발표 날짜를 확인해서 채워 주세요. 지금 막대와 마름모 위치는 임시입니다.)`, { sec: "01 개요" });
 
 add("Team", `${head("01 개요", "Team", "2C 실물 팩 조립 · 검사")}
 ${slot(90, 240, 860, 590, "라인 전경 (위에서 본 사진)", "담당 구역을 색 박스로 표시")}
@@ -246,7 +256,7 @@ const arch = `<svg class="arch" width="1000" height="620" viewBox="0 0 1000 620"
 <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#4C5967"/></marker></defs>
 ${band(0, 170, "#EEF2F6", "①", "라인", "필수", "#1B2A41")}
 ${band(190, 170, "#F2F5F3", "②", "스테이션", "필수 · Python", "#1B2A41")}
-${band(380, 240, "#E8F6EF", "③", "기록", "덧붙임", "#1B8F5B")}
+${band(380, 240, "#E8F6EF", "③", "기록", "꺼져도 라인은 돎", "#1B8F5B")}
 ${node(220, 35, 560, 100, "plc", "PLC 6대", "래더 · 센서 · 컨베이어 · 스토퍼", "#1B2A41", "#fff")}
 ${node(840, 35, 145, 100, "monitor", "HMI", "터치 패널", "#fff", "#1B2A41")}
 ${line(782, 85, 836, 85, false, true)}
@@ -268,14 +278,11 @@ ${lbl(770, 488, "SQL", "middle")}
 ${node(800, 440, 180, 120, "chart", "Grafana", "대시보드", "#fff", "#1B2A41")}
 <text x="330" y="595" font-size="15" fill="#4C5967" text-anchor="middle">+ 라인 화면 (웹)</text>
 </svg>`;
-add("아키텍처", `${head("02 시스템", "아키텍처", "2C 상세 · 라인 · 스테이션 · 기록")}
+add("아키텍처", `${head("02 시스템", "아키텍처", "2C 상세 연결")}
 <div style="position:absolute;left:90px;top:225px">${arch}</div>
-<div class="bl arch-bl">
-  <div><b>① 라인</b><span>PLC 래더 운전 · HMI 조작</span></div>
-  <div><b>② 스테이션</b><span>로봇 · 비전 · 전압 Python<br>PLC와 직접 핸드셰이크</span></div>
-  <div><b>③ 기록</b><span>브리지: PLC 읽기 + 스테이션 보고<br>→ 팔레트별 이벤트 → DB → Grafana</span></div>
-</div>
-<div class="pill g" style="position:absolute;left:1120px;top:735px;font-size:20px">③이 꺼져도 ①②는 그대로</div>`,
+${slot(1120, 225, 390, 185, "PLC 래더 · HMI", "GX Works2 · 터치 패널")}
+${slot(1120, 430, 390, 185, "스테이션 프로그램", "R1 QR 판독 · 비전 판정 화면")}
+${slot(1120, 635, 390, 185, "브리지 라인 화면", "PLC 값 · 팔레트 번호")}`,
 `6:45–7:45 (60초)
 위에서부터 세 층입니다.
 ① PLC 래더가 라인을 운전하고, HMI 터치 패널로 조작합니다.
@@ -285,42 +292,21 @@ add("아키텍처", `${head("02 시스템", "아키텍처", "2C 상세 · 라인
 (현재: 브리지는 가짜 라인으로만 시험했고 실물 PLC 연결은 아직입니다. 팩 Grafana 대시보드는 준비 중입니다.)
 출처: pack-production/bridge/README.md, battery-db/docs/architecture-proposal.md`, { sec: "02 시스템" });
 
-const blk = (x, w, fill, fg, title, sub, lines, tag = "") =>
-  `<rect x="${x}" y="0" width="${w}" height="300" rx="22" fill="${fill}"/>
-  <text x="${x + 30}" y="60" font-size="40" font-weight="800" fill="${fill === "#1B2A41" ? "#22B573" : "#4C5967"}">${title}</text>
-  <text x="${x + 30}" y="98" font-size="20" font-weight="700" fill="${fg}">${sub}</text>
-  ${lines.map((l, k) => `<text x="${x + 30}" y="${158 + k * 40}" font-size="19" fill="${fg}" opacity=".85">${l}</text>`).join("")}
-  ${tag ? `<rect x="${x + w - 150}" y="28" width="122" height="38" rx="19" fill="#22B573"/><text x="${x + w - 89}" y="54" font-size="17" font-weight="800" fill="#fff" text-anchor="middle">${tag}</text>` : ""}`;
-const sys = `<svg width="1420" height="610" viewBox="0 0 1420 610">
-<defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#4C5967"/></marker></defs>
-${blk(0, 400, "#F2F5F3", "#1B2A41", "2A", "Cellect · 전공정 디지털 트윈", ["Factory I/O + PLC", "셀 검사 · 등급", "키트(4셀) 포장"])}
-${blk(510, 400, "#1B2A41", "#fff", "2C", "CellPacktory · 실물 팩 라인", ["PLC 6대 · HMI", "Indy7 로봇 3대 · 비전 2 · 전압", "Python 스테이션 · 브리지"], "이번 발표")}
-${blk(1020, 400, "#F2F5F3", "#1B2A41", "2B", "후공정 디지털 트윈", ["후공정 동작"])}
-<line x1="402" y1="150" x2="506" y2="150" stroke="#4C5967" stroke-width="3" marker-end="url(#ah2)"/>
-<text x="455" y="135" font-size="16" font-weight="700" fill="#4C5967" text-anchor="middle">셀 · 셀 ID</text>
-<line x1="912" y1="150" x2="1016" y2="150" stroke="#4C5967" stroke-width="3" stroke-dasharray="8 7" marker-end="url(#ah2)"/>
-<text x="965" y="135" font-size="16" font-weight="700" fill="#4C5967" text-anchor="middle">팩 ID</text>
-<text x="965" y="178" font-size="14" fill="#8794A1" text-anchor="middle">연계 예정</text>
-${[200, 710, 1150].map((x) => `<line x1="${x}" y1="302" x2="${x > 1100 ? 1060 : x}" y2="426" stroke="#1B8F5B" stroke-width="3" stroke-dasharray="8 7" marker-end="url(#ah2)"/>`).join("")}
-<text x="216" y="372" font-size="16" font-weight="700" fill="#1B8F5B">이력</text>
-<text x="726" y="372" font-size="16" font-weight="700" fill="#1B8F5B">이력</text>
-<rect x="0" y="430" width="1110" height="140" rx="22" fill="#E8F6EF"/>
-${icon("db", 34, 470, 60, "#1B8F5B")}
-<text x="120" y="492" font-size="30" font-weight="800" fill="#1B2A41">battery-db</text>
-<text x="120" y="530" font-size="19" fill="#4C5967">공용 DB · PostgreSQL · API · 셀 · 팩 · 검사 이력</text>
-<line x1="1112" y1="500" x2="1176" y2="500" stroke="#4C5967" stroke-width="3" marker-end="url(#ah2)"/>
-<rect x="1180" y="430" width="240" height="140" rx="22" fill="#fff" stroke="#DFE6E2" stroke-width="2"/>
-${icon("chart", 1206, 474, 48, "#1B2A41")}
-<text x="1268" y="496" font-size="24" font-weight="800" fill="#1B2A41">Grafana</text>
-<text x="1268" y="526" font-size="17" fill="#4C5967">대시보드</text>
-</svg>`;
-add("시스템 구성", `${head("02 시스템", "시스템 구성", "2A · 2C · 2B · 공용 DB")}
-<div style="position:absolute;left:90px;top:230px">${sys}</div>`,
-`이 프로젝트는 세 라인과 공용 DB 하나로 이루어집니다.
-2A는 Factory I/O와 PLC로 만든 전공정 디지털 트윈입니다. 셀을 검사하고 등급을 매겨 4셀 키트로 포장합니다.
-2C가 오늘 발표하는 실물 라인입니다. PLC 6대와 HMI, Indy7 로봇 3대, 비전 2대, 전압 측정, 그리고 Python 스테이션 프로그램과 브리지로 구성됩니다.
-2B는 후공정 디지털 트윈입니다. 2C 팩 ID와의 연계는 예정입니다.
-세 라인 모두 이력을 공용 battery-db에 남기고, Grafana로 봅니다. 다음 장에서 2C 안을 자세히 봅니다.`, { sec: "02 시스템" });
+const sysCol = (cls, ic, name, items) =>
+  `<div class="sc ${cls}"><div class="sch">${`<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[ic]}</svg>`}<b>${name}</b></div>${items.map(([k, v]) => `<div class="si"><span>${k}</span><i>${v}</i></div>`).join("")}</div>`;
+add("시스템 구성", `${head("02 시스템", "시스템 구성", "제어 · 판단 · 데이터")}
+<div class="sys3">
+  ${sysCol("ctl", "plc", "제어", [["PLC 6대", "컨베이어 · 스토퍼 · 인터록"], ["로봇 R1–R3", "셀 투입 · 뚜껑 · 분류"], ["HMI", "운전 · 알람"]])}
+  <div class="sya"><span>⇄</span><i>신호 · 판정</i></div>
+  ${sysCol("judge", "camera", "판단", [["QR 판독", "실물 셀 확인"], ["Vision 1 · 2", "셀 · 뚜껑 OK/NG"], ["전압 측정", "팩 OK/NG"]])}
+  <div class="sya"><span>→</span><i>기록</i></div>
+  ${sysCol("data", "db", "데이터", [["Python 브리지", "PLC 읽기 · 결과 수집"], ["battery-db", "2A 셀 · 팩 이력"], ["Grafana", "대시보드"]])}
+</div>`,
+`시스템은 크게 셋입니다.
+제어는 라인을 움직이는 쪽입니다. PLC 6대가 컨베이어와 스토퍼를 잡고, 로봇 3대가 셀과 뚜껑을 다루고, HMI로 운전합니다.
+판단은 OK인지 NG인지 정하는 쪽입니다. R1의 QR 판독, 비전 두 대, 전압 측정이 여기 들어갑니다. 판정은 PLC로 돌아가서 R3가 분류합니다.
+데이터는 이 모든 걸 기록하는 쪽입니다. Python 브리지가 모아서 battery-db에 넣고, 2A 셀 기록과 이어집니다. Grafana로 봅니다.
+다음 장은 이 셋이 실제로 어떻게 연결되는지입니다.`, { sec: "02 시스템" });
 
 add("모니터링", `${head("04 운영 · 시연", "모니터링", "HMI · 라인 화면 · Grafana · 팩 조회")}
 ${slot(90, 230, 695, 290, "HMI 화면 (사진)", "현장 터치 패널")}
@@ -428,9 +414,9 @@ ${slot(900, 120, 610, 680, "마지막 장면 한 장", "라인 전경이나 완�
 `13:10–15:00 Q&A (1분 50초: 시연 전환 · 발표자 교대 포함)`, { cls: "dark", sec: "" });
 
 // ---------- order, timing, jumps ----------
-const ORDER = ["표지", "목차", "목적", "Why", "해결", "일정", "Team", "시스템 구성", "아키텍처", "공정", "셀 박스", "R1", "Vision 1", "R2 · Vision 2", "전압 · R3", "모니터링", "실물 시연", "검증 기준", "결과 수치", "검증 결과", "회고", "NEXT", "감사합니다"];
+const ORDER = ["표지", "목차", "Why", "목적", "해결", "Team", "일정", "시스템 구성", "아키텍처", "공정", "셀 박스", "R1", "Vision 1", "R2 · Vision 2", "전압 · R3", "모니터링", "실물 시연", "검증 기준", "결과 수치", "검증 결과", "회고", "NEXT", "감사합니다"];
 // seconds per slide; the last slide (no entry) takes what is left of 15:00 for Q&A
-const DUR = { 표지: 15, 목차: 10, 목적: 40, Why: 45, 해결: 45, 일정: 30, Team: 25, "시스템 구성": 40, 아키텍처: 50, 공정: 30, "셀 박스": 35, R1: 45, "Vision 1": 25, "R2 · Vision 2": 25, "전압 · R3": 30, 모니터링: 30, "실물 시연": 150, "검증 기준": 20, "결과 수치": 45, "검증 결과": 25, 회고: 35, NEXT: 55 };
+const DUR = { 표지: 15, 목차: 10, Why: 45, 목적: 35, 해결: 45, Team: 25, 일정: 35, "시스템 구성": 40, 아키텍처: 50, 공정: 30, "셀 박스": 35, R1: 45, "Vision 1": 25, "R2 · Vision 2": 25, "전압 · R3": 30, 모니터링: 30, "실물 시연": 150, "검증 기준": 20, "결과 수치": 45, "검증 결과": 25, 회고: 35, NEXT: 55 };
 {
   const byTitle = Object.fromEntries(slides.map((s) => [s.title, s]));
   const missing = ORDER.filter((t) => !byTitle[t]);
