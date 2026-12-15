@@ -39,3 +39,14 @@ def test_v1_hub_client_unreachable_never_raises(tmp_path: Path) -> None:
         assert (tmp_path / "v1_events.jsonl").exists()
     finally:
         hub.stop(flush_s=0.1)
+
+
+def test_v1_on_plc140_writes_pass_bit_then_done_only() -> None:
+    """.140: PASS bit M121 before DONE M461; no busy/result words (the ladder has none)."""
+    import json
+
+    devs = json.loads((Path(__file__).resolve().parents[1] / "configs" / "config.json").read_text(encoding="utf-8"))["plc"]["devices"]
+    for res, bit in ((RES_PASS, 1), (2, 0)):
+        plc = _RecordingPLC()
+        write_result_then_done(plc, devs, res, 0 if res == RES_PASS else 101)
+        assert plc.ops == [("B", "M121", [bit]), ("B", "M461", [1])]

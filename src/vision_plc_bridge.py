@@ -63,7 +63,7 @@ class MockCamera:
 
 
 class MockPLC:
-    """Interactive stdin mock PLC simulating M100/M105 triggers and D100..D106 latches."""
+    """Interactive stdin mock PLC: type 1 to raise the V1 trigger; logs what DONE carries."""
 
     def __init__(self, devs: dict[str, str], stop_event: threading.Event | None = None):
         self.devs = devs
@@ -98,11 +98,9 @@ class MockPLC:
     def batchwrite_bitunits(self, headdevice: str, values: list[int]) -> None:
         self.bits[headdevice] = int(values[0])
         if headdevice == self.devs["v1_done"] and values[0] == 1:
-            print(
-                f"[MOCK] V1 DONE -> {self.devs['v1_result']}={self.words.get(self.devs['v1_result'])}, "
-                f"{self.devs['v1_ng_code']}={self.words.get(self.devs['v1_ng_code'])}",
-                flush=True,
-            )
+            shown = [f"{self.devs[k]}={self.bits.get(self.devs[k], self.words.get(self.devs[k]))}"
+                     for k in ("v1_pass", "v1_result", "v1_ng_code") if self.devs.get(k)]
+            print(f"[MOCK] V1 DONE -> {', '.join(shown)}", flush=True)
             self.bits[self.devs["v1_trig"]] = 0
 
     def close(self) -> None:
@@ -138,9 +136,14 @@ def log_ng(lcfg: dict[str, Any], st: str, frame: np.ndarray, res: int, ng: int, 
 
 
 def write_result_then_done(plc: Any, devs: dict[str, str], res: int, ng: int) -> None:
-    """Write RESULT/NG_CODE words BEFORE clearing BUSY and setting DONE (race-free)."""
-    plc.batchwrite_wordunits(headdevice=devs["v1_result"], values=[res, ng])
-    plc.batchwrite_bitunits(headdevice=devs["v1_busy"], values=[0])
+    """Result first, DONE last (race-free). .140 reads the PASS bit (M121, 1 = PASS) when DONE (M461) rises.
+    Result/NG words and BUSY are written only when the config names them (.140 has none)."""
+    if devs.get("v1_result"):
+        plc.batchwrite_wordunits(headdevice=devs["v1_result"], values=[res, ng])
+    if devs.get("v1_pass"):
+        plc.batchwrite_bitunits(headdevice=devs["v1_pass"], values=[1 if res == RES_PASS else 0])
+    if devs.get("v1_busy"):
+        plc.batchwrite_bitunits(headdevice=devs["v1_busy"], values=[0])
     plc.batchwrite_bitunits(headdevice=devs["v1_done"], values=[1])
 
 
@@ -207,7 +210,8 @@ def main() -> None:
                     cli.connect(cfg["plc"]["ip"], int(cfg["plc"]["port"]))
                     plc = cli
                     retry = 0
-                    plc.batchwrite_bitunits(headdevice=devs["sys_ready"], values=[1])
+                    if devs.get("sys_ready"):
+                        plc.batchwrite_bitunits(headdevice=devs["sys_ready"], values=[1])
                     print(f"[PLC] 연결 완료 ({cfg['plc']['ip']}:{cfg['plc']['port']})", flush=True)
 
                 now = time.monotonic()
@@ -219,7 +223,8 @@ def main() -> None:
                 t1 = plc.batchread_bitunits(headdevice=devs["v1_trig"], readsize=1)[0]
 
                 if p1 == 0 and t1 == 1:
-                    plc.batchwrite_bitunits(headdevice=devs["v1_busy"], values=[1])
+                    if devs.get("v1_busy"):
+                        plc.batchwrite_bitunits(headdevice=devs["v1_busy"], values=[1])
                     fr = None
                     dbg: dict[str, Any] = {}
                     try:

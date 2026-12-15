@@ -591,7 +591,7 @@ def api_v1_test(req: V1TestReq) -> dict[str, Any]:
         "res": res,
         "ng": ng,
         "ng_label": NG_LABELS.get(ng, str(ng)),
-        "plc_words": {"D100": res, "D101": ng},
+        "plc_words": {"M121": 1 if res == 1 else 0},
         "dbg": {k: v for k, v in dbg.items() if k != "slots"},
         "overlay_b64": "data:image/png;base64," + base64.b64encode(overlay_png).decode("ascii"),
     }
