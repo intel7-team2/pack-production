@@ -16,7 +16,7 @@ def _make_client(tmp_path: Path) -> TestClient:
     shutil.copy2(DEFAULT_FIRMWARE_CONFIG_H, fw_h_copy)
     db_copy = tmp_path / "voltage.db"
     app = create_app(config_path=cfg_copy, db_path=db_copy, firmware_config_h=fw_h_copy)
-    return TestClient(app)
+    return TestClient(app, client=("127.0.0.1", 50000))
 
 
 def test_overview_and_index(tmp_path: Path):
@@ -97,3 +97,21 @@ def test_config_update_and_firmware_sync(tmp_path: Path):
         assert "LOCAL_IP(192, 168, 3, 99)" in r_chk2.json()["on_disk"]
         assert "#define PLC_HEAD_D_ADDR           850" in r_chk2.json()["on_disk"]
         assert "#define PACK_4S_MIN_V             14.50f" in r_chk2.json()["on_disk"]
+
+
+def test_changes_only_from_this_pc_and_real_plc_only_on_purpose(tmp_path: Path):
+    cfg_copy = tmp_path / "config.json"
+    shutil.copy2(DEFAULT_CONFIG_PATH, cfg_copy)
+    fw_h_copy = tmp_path / "config.h"
+    shutil.copy2(DEFAULT_FIRMWARE_CONFIG_H, fw_h_copy)
+    app = create_app(config_path=cfg_copy, db_path=tmp_path / "voltage.db", firmware_config_h=fw_h_copy)
+    with TestClient(app, client=("192.168.3.77", 50000)) as lan:   # another PC on the line LAN
+        assert lan.get("/api/overview").status_code == 200          # watching is fine
+        assert lan.delete("/api/measurements").status_code == 403
+        assert lan.put("/api/config", json=lan.get("/api/config").json()).status_code == 403
+        assert lan.post("/api/plc/test-write", json={"allow_real_plc": True}).status_code == 403
+        assert lan.post("/api/simulate", json={"voltage_v": 16.0}).status_code == 403
+    with TestClient(app, client=("127.0.0.1", 50000)) as local:
+        # mock PLC off: without the flag nothing is sent to the real PLC
+        r = local.post("/api/plc/test-write", json={})
+        assert r.status_code == 409

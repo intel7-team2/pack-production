@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
@@ -31,6 +31,16 @@ from src.esp32_client import Esp32LanClient, TrackBSimulator
 from src.mc3e_protocol import MockPlcTcpServer, RawMc3eTcpClient
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+# The page is open to the line LAN (run_station.bat binds 0.0.0.0) so others can watch. Anything that changes
+# something (PLC write, config, clearing history) is accepted only from this PC itself.
+LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost"}
+
+
+def local_only(request: Request) -> None:
+    host = request.client.host if request.client else ""
+    if host not in LOCAL_CLIENTS:
+        raise HTTPException(status_code=403, detail="이 PC(전압 스테이션)에서만 바꿀 수 있습니다")
 
 
 class SimulatePayload(BaseModel):
@@ -56,6 +66,9 @@ class PlcTestWritePayload(BaseModel):
     plc_judge: int = Field(default=1, ge=1, le=2)
     heartbeat: int = Field(default=1, ge=0, le=65535)
     use_mock_if_running: bool = True
+    # Writing D800~D804 on the real PLC fakes a measurement (D801 done + D803 judge): the line takes it as a
+    # result. Only on purpose, never by default.
+    allow_real_plc: bool = False
 
 
 def _pkg_version(name: str) -> str | None:
@@ -136,7 +149,7 @@ def create_app(
             "last_sim": state["last_sim"],
         }
 
-    @app.post("/api/simulate")
+    @app.post("/api/simulate", dependencies=[Depends(local_only)])
     def api_simulate(payload: SimulatePayload) -> dict[str, Any]:
         cfg = _get_cfg()
         srv: MockPlcTcpServer | None = state["mock_plc"]
@@ -186,7 +199,7 @@ def create_app(
             headers={"Content-Disposition": 'attachment; filename="voltage_measurements.csv"'},
         )
 
-    @app.delete("/api/measurements")
+    @app.delete("/api/measurements", dependencies=[Depends(local_only)])
     def api_measurements_clear() -> dict[str, Any]:
         deleted = db_store.clear_all()
         return {"ok": True, "deleted": deleted}
@@ -210,7 +223,7 @@ def create_app(
             "logs": srv.get_logs() if srv else [],
         }
 
-    @app.post("/api/plc/mock/start")
+    @app.post("/api/plc/mock/start", dependencies=[Depends(local_only)])
     def api_plc_mock_start(payload: MockPlcStartPayload | None = None) -> dict[str, Any]:
         cfg = _get_cfg()
         srv: MockPlcTcpServer | None = state["mock_plc"]
@@ -226,7 +239,7 @@ def create_app(
         state["mock_plc"] = srv
         return {"ok": True, "already_running": False, "host": srv.host, "port": bound}
 
-    @app.post("/api/plc/mock/stop")
+    @app.post("/api/plc/mock/stop", dependencies=[Depends(local_only)])
     def api_plc_mock_stop() -> dict[str, Any]:
         srv: MockPlcTcpServer | None = state["mock_plc"]
         if srv is not None:
@@ -234,7 +247,7 @@ def create_app(
             state["mock_plc"] = None
         return {"ok": True, "running": False}
 
-    @app.post("/api/plc/test-write")
+    @app.post("/api/plc/test-write", dependencies=[Depends(local_only)])
     def api_plc_test_write(payload: PlcTestWritePayload) -> dict[str, Any]:
         cfg = _get_cfg()
         head_d = parse_head_d_addr(cfg["plc"]["head_device"])
@@ -243,6 +256,11 @@ def create_app(
             ip, port = "127.0.0.1", srv.bound_port
             target_kind = "MOCK_PLC"
         else:
+            if not payload.allow_real_plc:
+                raise HTTPException(
+                    status_code=409,
+                    detail="모의 PLC가 꺼져 있어 실제 PLC에 쓰게 됩니다. 실제 PLC 쓰기는 allow_real_plc=true일 때만",
+                )
             ip, port = str(cfg["plc"]["ip"]), int(cfg["plc"]["port"])
             target_kind = "REAL_PLC"
 
@@ -272,7 +290,7 @@ def create_app(
     def api_get_config() -> dict[str, Any]:
         return _get_cfg()
 
-    @app.put("/api/config")
+    @app.put("/api/config", dependencies=[Depends(local_only)])
     def api_put_config(new_cfg: dict[str, Any]) -> dict[str, Any]:
         try:
             render_firmware_config_h(new_cfg)
@@ -293,7 +311,7 @@ def create_app(
             "on_disk": on_disk,
         }
 
-    @app.post("/api/firmware/sync-config")
+    @app.post("/api/firmware/sync-config", dependencies=[Depends(local_only)])
     def api_sync_firmware_config() -> dict[str, Any]:
         cfg = _get_cfg()
         out = write_firmware_config_h(cfg, fw_h_file)
