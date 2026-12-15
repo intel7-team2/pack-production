@@ -77,7 +77,7 @@ body.present .jump:hover{background:rgba(34,181,115,.08)}
 .bl div{display:flex;flex-direction:column;gap:4px;padding-left:18px;position:relative}
 .bl div::before{content:"";position:absolute;left:0;top:10px;width:8px;height:8px;border-radius:50%;background:#22B573}
 .bl b{font-size:24px;font-weight:800}.bl span{font-size:19px;color:#4C5967;line-height:1.4}
-.arch-bl{position:absolute;left:1110px;top:250px;width:400px}
+.arch-bl{position:absolute;left:1120px;top:250px;width:390px;gap:30px}
 .side .bl{gap:18px;padding-top:0}.side .bl b{font-size:25px}.side .bl span{font-size:20px}
 
 /* cell boxes */

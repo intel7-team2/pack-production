@@ -28,6 +28,7 @@ const ICON = {
   hub: '<circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><path d="M5.6 6.4 9.8 10M18.4 6.4 14.2 10M5.6 17.6 9.8 14M18.4 17.6 14.2 14"/>',
   db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-5-5"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
 };
 const icon = (name, x, y, s, color) =>
   `<svg x="${x}" y="${y}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
@@ -85,7 +86,7 @@ ${slot(900, 120, 610, 680, "완성 팩 실물 사진", "4S 하우징, 뚜껑 덮
 팩 실물을 들고 시작합니다. 이 팩의 어느 슬롯에 어떤 셀이 들어갔고 어떤 검사를 거쳤는지, 팩 하나로 보여드리겠습니다.
 시연에서 쓸 팩 ID는 영상(또는 실물)과 시험 DB에서 같은 값으로 맞춥니다.`, { cls: "dark", sec: "" });
 
-const TOC = [["01", "개요", "Why · Team", 3], ["02", "실물 공정", "공정 · 셀 박스 · R1 → R3", 5], ["03", "운전과 이력", "아키텍처 · 시연", 11], ["04", "결과와 다음", "검증 · 회고 · NEXT", 13]];
+const TOC = [["01", "개요", "Why · Team", 3], ["02", "실물 공정", "공정 · 셀 박스 · R1 → R3", 5], ["03", "운전과 이력", "아키텍처 · 모니터링 · 시연", 11], ["04", "결과와 다음", "검증 · 회고 · NEXT", 14]];
 add("목차", `
 <h1 style="top:80px">목차</h1>
 <div class="sub" style="top:156px">2A → 2C → 2B · 공용 DB</div>
@@ -184,52 +185,71 @@ add("전압 · R3", stationSlide("전압 · R3", "팩 판정 · OK/NG 적재", [
 전압은 로봇이 아니라 라인 위에서 실린더 프로브와 아두이노로 잽니다. PLC가 판정하고 R3는 그 결과대로 팩을 OK 또는 NG 트레이로 옮깁니다.
 출처: pack-production/docs/robot-control.md "측정 스테이션과 R3 분류"`, { sec: "02 실물 공정" });
 
-// architecture: diagram + icons + short bullets
+// architecture: three layers from bridge/README.md (line independence), icons + short bullets
 const node = (x, y, w, h, ic, label, sub, fill, fg) =>
-  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="${fill}"/>${icon(ic, x + 18, y + (h - 40) / 2, 40, fg)}<text x="${x + 72}" y="${y + h / 2 - (sub ? 4 : -8)}" font-size="22" font-weight="800" fill="${fg}">${label}</text>${sub ? `<text x="${x + 72}" y="${y + h / 2 + 22}" font-size="16" fill="${fg}" opacity=".75">${sub}</text>` : ""}`;
-const line = (x1, y1, x2, y2, dash = false, both = false) =>
-  `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#4C5967" stroke-width="3" ${dash ? 'stroke-dasharray="8 7"' : ""} marker-end="url(#ah)" ${both ? 'marker-start="url(#ah)"' : ""}/>`;
-const arch = `<svg class="arch" width="980" height="610" viewBox="0 0 980 610">
-<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#4C5967"/></marker></defs>
-<rect x="0" y="0" width="980" height="370" rx="22" fill="#F2F5F3"/>
-<text x="950" y="44" text-anchor="end" font-size="22" font-weight="800" fill="#1B2A41">운전 <tspan font-size="16" font-weight="400" fill="#4C5967">지금 상태</tspan></text>
-<rect x="0" y="400" width="980" height="210" rx="22" fill="#E8F6EF"/>
-<text x="950" y="444" text-anchor="end" font-size="22" font-weight="800" fill="#1B8F5B">이력 <tspan font-size="16" font-weight="400" fill="#4C5967">끝난 작업</tspan></text>
-${node(30, 30, 220, 90, "robot", "로봇", "R1 · R2 · R3", "#fff", "#1B2A41")}
-${node(30, 140, 220, 90, "camera", "비전", "Vision 1 · 2", "#fff", "#1B2A41")}
-${node(30, 250, 220, 90, "bolt", "전압 측정", "", "#fff", "#1B2A41")}
-${line(250, 75, 345, 160, false, true)}${line(250, 185, 345, 185, false, true)}${line(250, 295, 345, 210, false, true)}
-${node(350, 130, 220, 110, "plc", "PLC", "라인 운전", "#1B2A41", "#fff")}
-${line(570, 185, 665, 185, false, true)}
-${node(670, 130, 220, 110, "monitor", "HMI", "현재 상태", "#fff", "#1B2A41")}
-${line(460, 240, 460, 470, true)}
-<text x="474" y="330" font-size="17" font-weight="700" fill="#4C5967">읽기만</text>
-${node(350, 475, 220, 100, "hub", "라인 허브", "결과 수집", "#22B573", "#fff")}
-${line(570, 525, 625, 525)}
-${node(630, 475, 160, 100, "db", "DB", "", "#fff", "#1B2A41")}
-${line(790, 525, 815, 525)}
-${node(820, 475, 140, 100, "search", "조회", "", "#fff", "#1B2A41")}
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="${fill}"${fill === "#fff" ? ' stroke="#DFE6E2" stroke-width="2"' : ""}/>${icon(ic, x + 16, y + (h - 38) / 2, 38, fg)}<text x="${x + 66}" y="${y + h / 2 - (sub ? 4 : -8)}" font-size="21" font-weight="800" fill="${fg}">${label}</text>${sub ? `<text x="${x + 66}" y="${y + h / 2 + 21}" font-size="15" fill="${fg}" opacity=".75">${sub}</text>` : ""}`;
+const line = (x1, y1, x2, y2, dash = false, both = false, color = "#4C5967") =>
+  `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="3" ${dash ? 'stroke-dasharray="8 7"' : ""} marker-end="url(#ah)" ${both ? 'marker-start="url(#ah)"' : ""}/>`;
+const lbl = (x, y, t, anchor = "start", color = "#4C5967") => `<text x="${x}" y="${y}" font-size="15" font-weight="700" fill="${color}" text-anchor="${anchor}">${t}</text>`;
+const band = (y, h, fill, num, name, sub, color) =>
+  `<rect x="0" y="${y}" width="1000" height="${h}" rx="20" fill="${fill}"/><text x="22" y="${y + 40}" font-size="22" font-weight="800" fill="${color}">${num}</text><text x="22" y="${y + 68}" font-size="19" font-weight="800" fill="#1B2A41">${name}</text><text x="22" y="${y + 92}" font-size="14" fill="#4C5967">${sub}</text>`;
+const arch = `<svg class="arch" width="1000" height="620" viewBox="0 0 1000 620">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#4C5967"/></marker></defs>
+${band(0, 170, "#EEF2F6", "①", "라인", "필수", "#1B2A41")}
+${band(190, 170, "#F2F5F3", "②", "스테이션", "필수 · Python", "#1B2A41")}
+${band(380, 240, "#E8F6EF", "③", "기록", "덧붙임", "#1B8F5B")}
+${node(220, 35, 560, 100, "plc", "PLC 6대", "래더 · 센서 · 컨베이어 · 스토퍼", "#1B2A41", "#fff")}
+${node(840, 35, 145, 100, "monitor", "HMI", "터치 패널", "#fff", "#1B2A41")}
+${line(782, 85, 836, 85, false, true)}
+${node(230, 225, 175, 100, "robot", "로봇", "R1 · R2 · R3", "#fff", "#1B2A41")}
+${node(420, 225, 175, 100, "camera", "비전", "V1 · V2", "#fff", "#1B2A41")}
+${node(610, 225, 175, 100, "bolt", "전압", "측정 · 판정", "#fff", "#1B2A41")}
+${line(317, 223, 317, 138, false, true)}${line(507, 223, 507, 138, false, true)}${line(697, 223, 697, 138, false, true)}
+${lbl(712, 186, "핸드셰이크 (MC)")}
+${line(205, 135, 205, 438, true, false, "#1B8F5B")}
+${lbl(215, 375, "읽기만", "start", "#1B8F5B")}
+${line(317, 327, 300, 438, true, false, "#1B8F5B")}${line(507, 327, 360, 438, true, false, "#1B8F5B")}${line(697, 327, 400, 438, true, false, "#1B8F5B")}
+${lbl(560, 400, "결과 보고 (hub_client)", "start", "#1B8F5B")}
+${node(190, 440, 280, 120, "hub", "Python 브리지", "라인 허브 · 팔레트 추적", "#22B573", "#fff")}
+${line(472, 500, 498, 500)}
+${lbl(485, 488, "API", "middle")}
+${node(500, 440, 240, 120, "db", "battery-db", "PostgreSQL", "#fff", "#1B2A41")}
+${line(742, 500, 798, 500)}
+${lbl(770, 488, "SQL", "middle")}
+${node(800, 440, 180, 120, "chart", "Grafana", "대시보드", "#fff", "#1B2A41")}
+<text x="330" y="595" font-size="15" fill="#4C5967" text-anchor="middle">+ 라인 화면 (웹)</text>
 </svg>`;
-add("아키텍처", `${head("03 운전과 이력", "아키텍처", "운전은 PLC · 기록은 허브")}
-<div style="position:absolute;left:90px;top:230px">${arch}</div>
+add("아키텍처", `${head("03 운전과 이력", "아키텍처", "라인 · 스테이션 · 기록 3층")}
+<div style="position:absolute;left:90px;top:225px">${arch}</div>
 <div class="bl arch-bl">
-  <div><b>PLC</b><span>스테이션 신호 · 인터록 · 송출</span></div>
-  <div><b>HMI</b><span>지금 어느 스테이션이 무엇을 하는지</span></div>
-  <div><b>라인 허브</b><span>PLC 신호 읽기 · 스테이션 결과 수집</span></div>
-  <div><b>DB · 조회</b><span>팩 ID → 슬롯 · 셀 · 2A 이력</span></div>
+  <div><b>① 라인</b><span>PLC 래더 운전 · HMI 조작</span></div>
+  <div><b>② 스테이션</b><span>로봇 · 비전 · 전압 Python<br>PLC와 직접 핸드셰이크</span></div>
+  <div><b>③ 기록</b><span>브리지: PLC 읽기 + 스테이션 보고<br>→ 팔레트별 이벤트 → DB → Grafana</span></div>
 </div>
-<div class="pill g" style="position:absolute;left:1110px;top:760px;font-size:21px">허브가 멈춰도 라인은 그대로</div>`,
-`6:45–7:50 (65초)
-위는 운전 경로입니다. 로봇, 비전, 전압 측정은 PLC와 신호를 주고받고, HMI는 현재 상태를 보여 줍니다.
-아래는 이력 경로입니다. 라인 허브는 PLC를 읽기만 하고 스테이션 결과를 모아 DB로 보냅니다. 허브가 멈추거나 DB가 끊겨도 PLC는 그대로 라인을 운전합니다.
-DB에서는 팩 ID 하나로 슬롯별 셀과 2A 이력을 조회합니다.
-출처: pack-production/bridge/README.md, battery-db/api/README.md`, { sec: "03 운전과 이력" });
+<div class="pill g" style="position:absolute;left:1120px;top:735px;font-size:20px">③이 꺼져도 ①②는 그대로</div>`,
+`6:45–7:45 (60초)
+위에서부터 세 층입니다.
+① PLC 래더가 라인을 운전하고, HMI 터치 패널로 조작합니다.
+② 로봇, 비전, 전압 스테이션은 각자 Python 프로그램이 PLC와 직접 신호를 주고받습니다.
+③ Python 브리지가 PLC 6대를 읽기만 하고, 스테이션이 보낸 결과(셀 QR, NG 사유, 전압값)를 그 시각의 팔레트에 붙여 API로 battery-db에 보냅니다. Grafana는 DB를 읽어 대시보드로 보여 줍니다.
+③이 꺼져도 ①②는 그대로 돕니다. 잃는 것은 기록의 빈칸이지 생산이 아닙니다.
+(현재: 브리지는 가짜 라인으로만 시험했고 실물 PLC 연결은 아직입니다. 팩 Grafana 대시보드는 준비 중입니다.)
+출처: pack-production/bridge/README.md, battery-db/docs/architecture-proposal.md`, { sec: "03 운전과 이력" });
+
+add("모니터링", `${head("03 운전과 이력", "모니터링", "HMI · 라인 화면 · Grafana · 팩 조회")}
+${slot(90, 230, 695, 290, "HMI 화면 (사진)", "현장 터치 패널")}
+${slot(815, 230, 695, 290, "브리지 라인 화면", "PLC 값 · 팔레트 번호 실시간")}
+${slot(90, 545, 695, 290, "Grafana 대시보드", "수율 · NG율 · 알람 (팩 대시보드 준비 중)")}
+${slot(815, 545, 695, 290, "팩 ID 조회", "A–D 슬롯 · 셀 ID · 2A 이력")}`,
+`7:45–8:15 (30초)
+같은 팩을 네 화면에서 봅니다. HMI는 현장 조작, 라인 화면은 브리지가 읽은 PLC 값과 팔레트 번호, Grafana는 누적 지표, 팩 조회는 한 팩의 셀 이력입니다.
+(캡처 확보 후 채웁니다.)`, { sec: "03 운전과 이력" });
 
 const tl = [["0:00", "라인 전경"], ["0:07", "2A 키트"], ["0:20", "투입 + HMI"], ["0:39", "R1 QR · 투입"], ["0:59", "검사 · R3 분류"], ["1:18", "2B 디지털 트윈"], ["1:28", "팩 ID로 DB 조회"], ["1:48", "이상 팩 추적 예"]];
 add("시연", `${head("03 운전과 이력", "시연", "실물 시연 또는 영상")}
 ${slot(90, 235, 1040, 585, "시연 영상 1분 55초 (16:9)", "실물 시연이면 이 장에서 라인으로 전환 · 영상은 예비")}
 <div class="tline">${tl.map((t) => `<div><b>${t[0]}</b><span>${t[1]}</span></div>`).join("")}</div>`,
-`7:50–9:45 (115초)
+`8:15–10:10 (115초)
 (방식 확인 필요: 실물 시연인지 영상인지.)
 실물 시연이면 이 장에서 라인으로 넘어가고, 오른쪽 순서대로 팩 하나를 따라갑니다. 라인이 멈추면 영상으로 대신합니다.
 영상이면 1분 55초를 한 번 재생합니다. 우선 촬영: 투입과 HMI 동시 녹화, QR을 읽은 셀의 슬롯 안착, 같은 팩 ID 시험 DB 조회.`, { sec: "03 운전과 이력" });
@@ -240,7 +260,7 @@ add("검증 기준", `${head("04 결과와 다음", "검증 기준", "계획 기
 <tr><th style="width:250px">항목</th><th>계획 기준</th><th>왜</th><th>조정 기준</th><th>왜 바꿨나</th></tr>
 ${["R1 셀 투입", "검사 (비전 · 전압)", "R3 분류", "팩 이력 추적"].map((r) => `<tr><td><b>${r}</b></td>${blank(4)}</tr>`).join("")}
 </table>`,
-`9:45–10:25 (40초)
+`10:10–10:40 (30초)
 (작성 중: 계획서의 검증 기준과, 바뀐 경우 왜 바꿨는지를 팀에서 모아 채웁니다.)`, { sec: "04 결과와 다음", wip: true });
 
 const res = [
@@ -256,7 +276,7 @@ add("검증 결과", `${head("04 결과와 다음", "검증 결과", "12/15 저�
 ${res.map((r) => `<tr><td><b>${r[0]}</b></td><td><span class="st ${r[2]}">${r[1]}</span></td><td>${r[3]}</td><td class="m">${r[4]}</td></tr>`).join("")}
 </table>
 <div class="src">자료: pack-production/AGENTS.md · bridge/README.md · 12/14 R1 가상 사이클 기록</div>`,
-`10:25–11:10 (45초)
+`10:40–11:20 (40초)
 (작성 중: 현장 통합 시험 뒤 '확인 예정'을 달성 / 조정 / 미달 중 하나로 바꿉니다.)
 현장 확인과 가상 확인을 나눠 읽습니다. R2는 PLC와 로봇의 신호 주고받기를 현장에서 확인했습니다.
 R1 가상 시험: 팩 번호 1401, A:+1 B:−1 C:+2 D:−2, 투입 기록 4건, 결과 OK. 시연용 실물 팩 ID는 아닙니다.`, { sec: "04 결과와 다음", wip: true });
@@ -264,7 +284,7 @@ R1 가상 시험: 팩 번호 1401, A:+1 B:−1 C:+2 D:−2, 투입 기록 4건, 
 add("회고", `${head("04 결과와 다음", "회고", "어려웠던 점 · 배운 점")}${wip}
 <div class="dif">${[1, 2, 3].map(() => `<div class="dr"><div class="dc e"><i>증상</i></div><div class="a">→</div><div class="dc e"><i>원인</i></div><div class="a">→</div><div class="dc e g"><i>조치</i></div></div>`).join("")}</div>
 <div class="learn"><i>배운 점</i></div>`,
-`11:10–12:10 (60초)
+`11:20–12:15 (55초)
 (작성 중: 팀원별 내용을 모아 채웁니다.)
 후보 1. QR 판독 — 증상: 같은 라벨도 놓침 / 원인: 셀 곡면 · 회전으로 판독 각도가 바뀜 / 조치: 거리 · 조명 · 자세 고정, 라벨 1.5 cm, 앞뒤 두 장.
 후보 2. 기록 수집 — 증상: 기록 · 통신 장애가 장비를 멈출 수 있음 / 원인: 제어와 기록이 같은 경로 / 조치: PLC가 제어, 허브는 읽기만.
@@ -283,7 +303,7 @@ add("NEXT", `${head("04 결과와 다음", "NEXT", "NG 팩 → 셀 → 2A 이력
 ${nx.map((r) => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("")}
 </table>
 <div class="plan">고친 뒤 같은 팩 ID 조회로 다시 판정</div>`,
-`12:10–13:10 (60초)
+`12:15–13:10 (55초)
 전압 NG는 예시입니다. DB에서 팩의 전압과 판정을 열고, 슬롯별 실물 셀 ID와 2A 등급 · 검사값까지 확인합니다. 다음 검증은 같은 LOT가 어느 팩에 들어갔는지 범위를 보는 것입니다. 운영 리콜 기능이 완성됐다고 말하지 않습니다.
 마무리: 팩 ID 하나로 조립 위치와 셀 검사 이력을 같이 확인하는 구조를 만들었습니다.
 출처: battery-db/api/README.md, schema/11_phys_cell.sql, pack-production/AGENTS.md`, { sec: "04 결과와 다음" });
