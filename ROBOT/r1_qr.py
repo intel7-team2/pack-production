@@ -7,7 +7,7 @@
      읽힐 때까지 계속 기다린다 (시간 제한 없음, 멈추려면 Ctrl+C)
   3) 읽었으면 그 색의 플레이스 자리 위에서 천천히 내려가 놓는다
      (홀수 칸 -> Place1, 짝수 칸 -> Place2. 노랑 2자리 + 파랑 2자리 = 한 벌 4개)
-기록은 logs/r1_qr.jsonl (색, 트레이 칸, QR ID, 시각)
+기록은 logs/r1_qr.jsonl (색, 트레이 칸, QR ID, 시각, 판독 시간 scan_s)
 
 실행
   python r1_qr.py --fake-robot --fake-qr
@@ -289,6 +289,7 @@ class R1QR:
         self.scale = speed_scale
         self.wait_after_place = wait_after_place
         self.holding_cell = False
+        self.scan_s = None      # 마지막 QR 판독에 걸린 시간 s (QR_WAIT 대기는 빼고. QR_TIMEOUT을 정할 때 쓴다)
 
     def sp(self, s):
         return max(1, min(100, round(s * self.scale)))
@@ -385,7 +386,12 @@ class R1QR:
         print(f"  카메라 앞 {QR_WAIT:.0f}초 대기")
         time.sleep(QR_WAIT)
         print("  QR 읽는 중 (읽힐 때까지)")
-        return self.cam.read(QR_TIMEOUT)
+        self.scan_s = None
+        t0 = time.monotonic()
+        code = self.cam.read(QR_TIMEOUT)
+        self.scan_s = round(time.monotonic() - t0, 2)
+        print(f"  QR 판독 {'성공' if code else '실패'}: {self.scan_s:.2f}초")
+        return code
 
     def place(self, q):
         self.travel(up(q, PLACE_LIFT), SPEED_CARRY)
@@ -399,13 +405,13 @@ class R1QR:
         code = self.scan()
         if code is None:
             self.put_back(p)
-            log(tray, idx, None, "qr_fail")
+            log(tray, idx, None, "qr_fail", scan_s=self.scan_s)
             return False
         slot = 1 if idx % 2 else 2
         q = place_pose(tray, idx)
         print(f"  QR: {code} -> {tray} Place{slot} {fmt(q)}")
         self.place(q)
-        log(tray, idx, code, "placed", slot)
+        log(tray, idx, code, "placed", slot, scan_s=self.scan_s)
         return True
 
     def safe_home(self, speed=SPEED_FAST):
@@ -469,10 +475,10 @@ class R1QR:
         print(f"끝: 놓음 {done}개, QR 실패로 되돌림 {failed}개 (기록 {LOG_FILE})")
 
 
-def log(tray, idx, code, result, place_slot=None):
+def log(tray, idx, code, result, place_slot=None, scan_s=None):
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     event = {"event": "r1.cell_qr", "tray": tray, "tray_pos": idx, "qr": code,
-             "result": result, "place_slot": place_slot,
+             "result": result, "place_slot": place_slot, "scan_s": scan_s,
              "time": datetime.now().isoformat(timespec="seconds")}
     with LOG_FILE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(event, ensure_ascii=False) + "\n")
