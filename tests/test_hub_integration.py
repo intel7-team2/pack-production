@@ -70,6 +70,7 @@ def test_station_passes_hub_only_for_real_line_runs(monkeypatch) -> None:
     started: list[list[str]] = []
     monkeypatch.setattr(app_mod.BRIDGE, "start", started.append)
     monkeypatch.setattr(app_mod.CAMERAS, "release_all", lambda: None)
+    monkeypatch.setattr(app_mod, "resolve_index", lambda cam: 0)
     monkeypatch.setattr(app_mod, "check_plc_config", lambda plc: None)
     client = TestClient(app_mod.app)
 

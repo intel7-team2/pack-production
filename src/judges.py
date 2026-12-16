@@ -24,11 +24,14 @@ NG_SYSTEM_ERR = 999
 
 NG_LABELS: dict[int, str] = {
     NG_OK: "OK (PASS)",
-    NG_V1_CELL_COUNT: "CELL_COUNT (!= 4)",
-    NG_V1_POLARITY_MISMATCH: "POLARITY_MISMATCH (CW mismatch)",
+    NG_V1_CELL_COUNT: "CELL_MISSING (not 4 cells)",
+    NG_V1_POLARITY_MISMATCH: "POLARITY_REVERSED",
     NG_V1_LOW_CONF: "LOW_CONFIDENCE (< thresh)",
     NG_SYSTEM_ERR: "SYSTEM_ERROR",
 }
+
+
+SLOT_NAMES = {"A": "A(왼쪽 위)", "B": "B(오른쪽 위)", "C": "C(오른쪽 아래)", "D": "D(왼쪽 아래)"}  # as seen on screen
 
 
 def imdecode_bytes(data: bytes) -> np.ndarray:
@@ -93,12 +96,15 @@ class Vision1Judge:
         self.expected_cw = tuple(expected_cw)
 
     def evaluate(self, dets: list[dict[str, Any]]) -> tuple[int, int, dict[str, Any]]:
-        """Evaluate detection dicts [{cx, cy, cls, conf, ...}] deterministically."""
+        """Evaluate detection dicts [{cx, cy, cls, conf, ...}] deterministically.
+
+        An NG also carries dbg["reason"]: which slots are wrong and how, in Korean for the station's log.
+        """
         if len(dets) != 4:
-            return RES_NG, NG_V1_CELL_COUNT, {"count": len(dets), "dets": dets}
+            reason = f"셀 자리 4곳이 다 안 보임 ({len(dets)}곳만 보임) · 팩 위치 확인" if len(dets) < 4 \
+                else f"셀 자리가 4곳보다 많이 잡힘 ({len(dets)}곳)"
+            return RES_NG, NG_V1_CELL_COUNT, {"count": len(dets), "dets": dets, "reason": reason}
         min_conf = min(float(d["conf"]) for d in dets)
-        if min_conf < self.conf_thresh:
-            return RES_NG, NG_V1_LOW_CONF, {"min_conf": round(min_conf, 4), "dets": dets}
         by_y = sorted(dets, key=lambda d: float(d["cy"]))
         top_row = sorted(by_y[:2], key=lambda d: float(d["cx"]))
         bot_row = sorted(by_y[2:], key=lambda d: float(d["cx"]))
@@ -112,6 +118,20 @@ class Vision1Judge:
             "slots": slots,
             "dets": dets,
         }
+        missing = [s for s, d in slots.items() if d["cls"] == "empty"]
+        unsure = [s for s, d in slots.items() if s not in missing and float(d["conf"]) < self.conf_thresh]
+        flipped = [s for s, want in zip("ABCD", self.expected_cw)
+                   if slots[s]["cls"] != want and s not in missing and s not in unsure]
+        parts = [f"{what}: {', '.join(SLOT_NAMES[s] for s in found)}"
+                 for what, found in (("셀 빠짐", missing), ("극성 반대", flipped), ("인식 불확실", unsure)) if found]
+        if len(flipped) == 4:
+            parts = ["극성 4곳 모두 반대 · 팩 방향(90° 회전) 확인"]
+        if parts:
+            dbg["reason"] = " / ".join(parts)
+        if missing:
+            return RES_NG, NG_V1_CELL_COUNT, dbg
+        if min_conf < self.conf_thresh:
+            return RES_NG, NG_V1_LOW_CONF, dbg
         if cw != self.expected_cw:
             return RES_NG, NG_V1_POLARITY_MISMATCH, dbg
         return RES_PASS, NG_OK, dbg
@@ -140,9 +160,9 @@ class Vision1Judge:
 
 
 
-def _to_png_bytes(pil_img: Image.Image) -> bytes:
+def _to_bytes(pil_img: Image.Image, fmt: str) -> bytes:
     buf = io.BytesIO()
-    pil_img.save(buf, format="PNG")
+    pil_img.save(buf, format=fmt)
     return buf.getvalue()
 
 
@@ -152,8 +172,9 @@ def render_v1_overlay(
     res: int,
     ng: int,
     dbg: dict[str, Any],
+    fmt: str = "PNG",
 ) -> bytes:
-    """Render annotated V1 detection overlay as PNG bytes (works without cv2)."""
+    """Render annotated V1 detection overlay as image bytes (works without cv2)."""
     rgb = frame[:, :, ::-1]
     img = Image.fromarray(rgb).convert("RGB")
     draw = ImageDraw.Draw(img)
@@ -181,4 +202,4 @@ def render_v1_overlay(
     status_txt = f"V1 {'PASS' if res == RES_PASS else 'NG'} | M121={1 if res == RES_PASS else 0} ({NG_LABELS.get(ng, ng)})"
     draw.rectangle([0, 0, img.width, 24], fill=(14, 16, 18))
     draw.text((8, 6), status_txt, fill=banner_col)
-    return _to_png_bytes(img)
+    return _to_bytes(img, fmt)

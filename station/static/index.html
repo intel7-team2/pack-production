@@ -90,6 +90,11 @@
     }
     .panel-head h1, .panel-head h2 { margin: 2px 0 0; font-size: 1.32rem; font-weight: 800; letter-spacing: -0.02em; }
 
+    .verdict-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .verdict-photo img { width: 100%; display: block; border-radius: 6px; }
+    #plcHistory td.why { white-space: normal; min-width: 150px; line-height: 1.4; }
+    #plcHistory tr.has-photo { cursor: pointer; }
+    #plcHistory tr.sel td { background: rgba(255,255,255,0.09); }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
     .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
@@ -210,7 +215,7 @@
     @media (max-width: 960px) {
       .shell { grid-template-columns: 1fr; }
       .left-rail { position: static; height: auto; }
-      .grid-2, .grid-3, .grid-4, .lbl-layout { grid-template-columns: 1fr; }
+      .grid-2, .grid-3, .grid-4, .lbl-layout, .verdict-split { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -569,7 +574,7 @@
               <!-- V1 Pane -->
               <div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                  <strong class="mono" style="color:var(--ok);">V1 · 상단 90° YOLOv8n (시계방향 [A+,B−,C+,D−])</strong>
+                  <strong class="mono" style="color:var(--ok);">V1 · 상단 90° YOLOv8n (시계방향 화면 기준 [A−,B+,C−,D+])</strong>
                 </div>
                 <div class="field-row">
                   <div class="field"><label>샘플 선택</label><select id="t1Sample"></select></div>
@@ -615,6 +620,11 @@
               <label><input type="checkbox" id="brMockPlc" checked /> 가상 PLC (통신 안 함)</label>
               <button class="keycap keycap-oled keycap-xs" id="brTrigBtn" onclick="triggerBridge()" disabled>가상 트리거</button>
             </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:12px;">
+              <span class="led led-warn" id="brCamLed"></span><span id="brCamText">V1 카메라 확인 중</span>
+              <button class="keycap keycap-oled keycap-xs" id="brCamPickBtn" onclick="scanCameras('brCam')">카메라 선택</button>
+            </div>
+            <div id="brCamScanOut" class="mono" style="display:none;margin-bottom:12px;font-size:11.5px;color:var(--oled-muted);line-height:1.6;"></div>
             <div id="plcError" class="mono" style="display:none;color:var(--ng);font-size:12px;margin-bottom:10px;"></div>
             <div style="overflow-x:auto;">
               <table class="plc-table">
@@ -627,12 +637,20 @@
         </div>
 
         <div class="oled-box" style="margin-bottom:14px;">
-          <div class="oled-bar"><div class="oled-title"><span>판정 전송 기록 (최근 30건)</span></div></div>
-          <div class="oled-inner" style="overflow-x:auto;max-height:320px;">
-            <table class="plc-table">
-              <thead><tr><th>시각</th><th>대상</th><th>판정</th><th>보낸 신호</th><th>PLC 확인</th><th>걸린 시간</th></tr></thead>
-              <tbody id="plcHistory"></tbody>
-            </table>
+          <div class="oled-bar"><div class="oled-title"><span>판정 전송 기록 (최근 30건)</span></div>
+            <button class="keycap keycap-oled keycap-xs" id="photoLatestBtn" onclick="pickPhoto('')" style="display:none;">최신 사진 보기</button>
+          </div>
+          <div class="oled-inner verdict-split">
+            <div style="overflow:auto;max-height:420px;">
+              <table class="plc-table">
+                <thead><tr><th>시각</th><th>대상</th><th>판정</th><th>사유</th><th>보낸 신호</th><th>PLC 확인</th><th>걸린 시간</th></tr></thead>
+                <tbody id="plcHistory"></tbody>
+              </table>
+            </div>
+            <div class="verdict-photo">
+              <div id="photoCaption" style="font-size:12.5px;margin-bottom:8px;">판정 사진이 아직 없습니다.</div>
+              <a id="photoLink" target="_blank" style="display:none;"><img id="photoImg" alt="판정 사진" /></a>
+            </div>
           </div>
         </div>
 
@@ -721,7 +739,7 @@ function goTab(tab) {
   if (tab === 'dataset') { loadCamConfig(); loadAudit(); loadGallery(lblSplit); loadLabelerSplit(lblSplit); }
   if (tab === 'train') { pollTrainStatus(); }
   if (tab === 'test') { loadSamples(); }
-  if (tab === 'plc') { loadConfig(); pollBridgeStatus(); loadNgLogs(); }
+  if (tab === 'plc') { loadConfig(); pollBridgeStatus(); pollCamConnected(); loadNgLogs(); }
 }
 
 document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -1374,7 +1392,7 @@ async function runV1Test(mode) {
     const r = await api('/api/v1/test', { method: 'POST', body: JSON.stringify(payload) });
     document.getElementById('t1Img').src = r.overlay_b64;
     vbox.className = 'verdict-box' + (r.res === 1 ? '' : ' ng');
-    vbox.textContent = `M121=${r.res === 1 ? 1 : 0} (${r.res === 1 ? 'PASS' : 'NG'}) · ${r.ng_label} | ${JSON.stringify(r.dbg)}`;
+    vbox.textContent = `M121=${r.res === 1 ? 1 : 0} (${r.res === 1 ? 'PASS' : 'NG'}) · ${r.dbg.reason || r.ng_label} | ${JSON.stringify(r.dbg)}`;
   } catch (e) {
     vbox.className = 'verdict-box ng';
     vbox.textContent = e.message;
@@ -1437,12 +1455,35 @@ async function saveCamConfig() {
 const escHtml = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let camScan = [];
 
-async function selectCamera(i) {
+// Says whether V1's camera is plugged in, without opening it. Repeats while tab 05 is on screen.
+let camConnTimer = null;
+async function pollCamConnected() {
+  clearTimeout(camConnTimer);
+  const text = document.getElementById('brCamText');
+  try {
+    const c = await api('/api/camera/connected');
+    const others = c.cameras.filter(x => !x.selected).length;
+    document.getElementById('brCamLed').className = 'led ' + (c.connected ? 'led-ok' : c.known ? 'led-ng' : 'led-warn');
+    text.style.color = c.known && !c.connected ? 'var(--ng)' : '';
+    text.textContent = !c.known ? 'V1 카메라를 아직 고르지 않았습니다. [카메라 선택]에서 골라 주세요.'
+      : c.connected ? `V1 카메라 연결됨${others ? ` · 다른 카메라 ${others}대도 연결됨` : ''}`
+      : `V1 카메라 연결 안 됨 · USB를 확인하세요. ${others ? `지금 보이는 ${others}대는 V1으로 고른 카메라가 아닙니다.` : '연결된 카메라가 없습니다.'}`;
+  } catch (e) {
+    document.getElementById('brCamLed').className = 'led led-warn';
+    text.style.color = '';
+    text.textContent = '카메라 연결 상태를 확인하지 못했습니다.';
+  }
+  if (text.offsetParent) camConnTimer = setTimeout(pollCamConnected, 5000);
+}
+
+// where: 'cam' = tab 02, 'brCam' = tab 05
+async function selectCamera(i, where) {
   const { index, device_path } = camScan[i];
   try {
     await api('/api/camera/select', { method: 'POST', body: JSON.stringify({ index, device_path }) });
-    document.getElementById('camScanOut').style.display = 'none';
+    document.getElementById(where + 'ScanOut').style.display = 'none';
     showToast('V1 카메라 선택 완료');
+    if (where === 'brCam') { pollCamConnected(); return; }
     stopLiveCam();
     startLiveCam();
   } catch (e) {
@@ -1450,9 +1491,9 @@ async function selectCamera(i) {
   }
 }
 
-async function scanCameras() {
-  const out = document.getElementById('camScanOut');
-  const btn = document.getElementById('camPickBtn');
+async function scanCameras(where = 'cam') {
+  const out = document.getElementById(where + 'ScanOut');
+  const btn = document.getElementById(where + 'PickBtn');
   if (liveCamOn) stopLiveCam();
   btn.disabled = true;
   out.style.display = '';
@@ -1467,10 +1508,10 @@ async function scanCameras() {
           : '<div style="color:var(--ng);padding:30px 0;text-align:center;">화면 안 나옴 (다른 프로그램이 사용 중일 수 있음)</div>'}
         <div style="margin:6px 0;">번호 ${p.index} · ${escHtml(p.name || '이름 없음')}</div>
         ${p.selected ? '<strong style="color:var(--ok);">지금 V1 카메라</strong> ' : ''}
-        <button class="keycap keycap-accent keycap-xs" onclick="selectCamera(${i})">${p.selected ? '그대로 쓰기' : 'V1로 쓰기'}</button>
+        <button class="keycap keycap-accent keycap-xs" onclick="selectCamera(${i}, '${where}')">${p.selected ? '그대로 쓰기' : 'V1로 쓰기'}</button>
       </div>`);
     out.innerHTML = cards.length
-      ? `<div style="margin-bottom:8px;">셀을 위에서 내려다보는 화면을 고르세요.</div><div style="display:flex;gap:12px;flex-wrap:wrap;">${cards.join('')}</div>`
+      ? `${camScan.some(p => p.selected) ? '' : '<div style="color:var(--ng);margin-bottom:4px;">V1으로 골라 둔 카메라가 안 보입니다. USB를 먼저 확인하세요. 아래 카메라는 다른 자리의 카메라일 수 있습니다.</div>'}<div style="margin-bottom:8px;">셀을 위에서 내려다보는 화면을 고르세요.</div><div style="display:flex;gap:12px;flex-wrap:wrap;">${cards.join('')}</div>`
       : '<span style="color:var(--ng);">열 수 있는 카메라가 없습니다. USB 연결을 확인하세요.</span>';
   } catch (e) {
     out.textContent = e.message;
@@ -1517,15 +1558,18 @@ function renderPlc(st) {
   const p = st.plc || {};
   const live = st.running && p.link === 'connected';
   const target = p.mock_plc ? '가상 PLC' : `실제 PLC ${p.ip}:${p.port}`;
-  const text = !st.running ? '브리지 중지'
+  const crash = !st.running && st.returncode ? (st.logs || []).filter(Boolean).slice(-1)[0] || '' : '';
+  const died = /^\w*(Error|Exception): /.test(crash) ? crash.replace(/^\w+: /, '') : '';
+  const text = !st.running ? (died ? '오류로 꺼짐' : '브리지 중지')
     : !p.link ? '준비 중 (모델 · 카메라 여는 중)'
     : live ? `${target} 연결됨` : `${target} ${p.link === 'connecting' ? '연결 중' : '연결 안 됨 · 다시 시도 중'}`;
   document.getElementById('plcLink').textContent = text;
-  document.getElementById('brLed').className = 'led ' + (live ? 'led-ok' : p.link === 'reconnecting' && st.running ? 'led-ng' : 'led-warn');
+  document.getElementById('brLed').className = 'led ' + (live ? 'led-ok' : died || (p.link === 'reconnecting' && st.running) ? 'led-ng' : 'led-warn');
   document.getElementById('brTrigBtn').disabled = !(live && p.mock_plc);
   const err = document.getElementById('plcError');
-  err.style.display = st.running && p.error ? '' : 'none';
-  err.textContent = p.error || '';
+  const why = st.running ? p.error : died;
+  err.style.display = why ? '' : 'none';
+  err.textContent = why || '';
 
   const cfg = currentConfig.plc;
   const rows = PLC_SIGNALS.map(([key, label, dir]) => [cfg.devices[key], label, dir])
@@ -1542,16 +1586,48 @@ function renderPlc(st) {
   }).join('');
 }
 
+// Verdicts from before reasons were recorded only have the code; 102 then covered both cases.
+const NG_OLD = { 101: '셀 자리 4곳이 다 안 보임', 102: '극성 반대 또는 셀 빠짐 (예전 기록)', 103: '인식 불확실', 999: '판정 오류' };
+function ngReason(h) {
+  return h.res === 1 ? '' : h.reason || NG_OLD[h.ng] || h.label || '';
+}
+
+let photoPick = '';  // '' = follow the newest verdict
+function pickPhoto(time) {
+  photoPick = time;
+  loadPlcHistory();
+}
+
+function renderPhoto(items) {
+  const picked = items.find(h => h.time === photoPick && h.photo);
+  if (!picked) photoPick = '';
+  const h = picked || items[0];
+  document.getElementById('photoLatestBtn').style.display = picked ? '' : 'none';
+  const link = document.getElementById('photoLink');
+  link.style.display = h && h.photo ? '' : 'none';
+  document.getElementById('photoCaption').innerHTML = !h ? '판정 사진이 아직 없습니다.'
+    : `<strong>${picked ? '선택한 판정' : '최신 판정'}</strong> · <span class="mono">${escHtml(h.time.slice(5, 19).replace('T', ' '))}</span>
+       <span class="badge ${h.res === 1 ? 'b-ok' : 'b-ng'}">${h.res === 1 ? 'PASS' : 'NG ' + h.ng}</span>${h.photo ? '' : ' · 사진 없음'}${h.res === 1 ? '' : `<div style="margin-top:4px;">${escHtml(ngReason(h))}</div>`}`;
+  if (h && h.photo) {
+    const url = '/api/bridge/photo/' + encodeURIComponent(h.time);
+    const img = document.getElementById('photoImg');
+    if (img.getAttribute('src') !== url) { img.src = url; link.href = url; }
+  }
+  return h ? h.time : '';
+}
+
 async function loadPlcHistory() {
   const { items } = await api('/api/bridge/history?limit=30');
+  const shown = renderPhoto(items);
   document.getElementById('plcHistory').innerHTML = items.length ? items.map(h => `
-    <tr><td class="mono">${escHtml(h.time.slice(5, 19).replace('T', ' '))}</td>
+    <tr class="${h.photo ? 'has-photo' : ''} ${h.time === shown ? 'sel' : ''}" ${h.photo ? `onclick="pickPhoto('${escHtml(h.time)}')" title="누르면 사진을 봅니다"` : ''}><td class="mono">${escHtml(h.time.slice(5, 19).replace('T', ' '))}</td>
       <td>${h.mock_plc ? '가상' : '<strong>실제 PLC</strong>'}${h.mock_cam ? ' · 샘플 사진' : ''}</td>
-      <td><span class="badge ${h.res === 1 ? 'b-ok' : 'b-ng'}">${h.res === 1 ? 'PASS' : 'NG ' + h.ng}</span>${h.res === 1 ? '' : ' ' + escHtml(h.label)}</td>
+      <td><span class="badge ${h.res === 1 ? 'b-ok' : 'b-ng'}">${h.res === 1 ? 'PASS' : 'NG ' + h.ng}</span></td>
+      <td class="why">${escHtml(ngReason(h))}</td>
       <td class="mono">${h.checks.map(c => `${escHtml(c.device)}=${c.sent}`).join(' → ')}</td>
       <td><span class="badge ${h.ok ? 'b-ok' : 'b-ng'}">${h.ok ? '일치' : '불일치 ' + h.checks.map(c => `${escHtml(c.device)}=${c.read}`).join(' ')}</span></td>
       <td class="mono">${(h.ms / 1000).toFixed(2)}초</td></tr>`).join('')
-    : '<tr><td colspan="6">아직 보낸 판정이 없습니다.</td></tr>';
+    : '<tr><td colspan="7">아직 보낸 판정이 없습니다.</td></tr>';
 }
 
 let plcTimer = null;
@@ -1577,7 +1653,7 @@ async function loadNgLogs() {
   grid.innerHTML = data.items.map(it => `
     <div class="thumb-card">
       <img src="/api/logs/ng/image/${encodeURIComponent(it.relpath)}" loading="lazy" />
-      <div style="margin-top:4px;color:var(--ng);">${it.meta.st || ''} ng=${it.meta.ng || ''}</div>
+      <div style="margin-top:4px;color:var(--ng);">${it.meta.st || ''} ng=${it.meta.ng || ''}${it.meta.dbg?.reason ? ' · ' + escHtml(it.meta.dbg.reason) : ''}</div>
       <div>${it.meta.ts || it.relpath}</div>
     </div>
   `).join('');

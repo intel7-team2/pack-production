@@ -13,6 +13,7 @@ logs/*.log
 logs/*.jsonl
 logs/*.hub-offset
 logs/ng_evidence/**/*
+logs/verdict_photos/
 !logs/ng_evidence/.gitkeep
 !models/pretrained/.gitkeep
 !models/archive/.gitkeep

@@ -43,3 +43,25 @@ def test_select_endpoint_saves_only_the_camera(tmp_path, monkeypatch) -> None:
     assert (after["cameras"]["v1"]["index"], after["cameras"]["v1"]["device_path"]) == (7, "x")
     after["cameras"] = before["cameras"]
     assert after == before
+
+
+def test_start_says_when_the_chosen_camera_is_unplugged(monkeypatch) -> None:
+    import station.app as app_mod
+
+    cfg = {"cameras": {"v1": {"index": 0, "device_path": "usb#v1"}}, "plc": app_mod._load_config()["plc"]}
+    other = {"index": 0, "name": "D435 RGB", "device_path": "usb#r1"}
+    depth = {"index": 1, "name": "D435 Depth", "device_path": "usb#r1d"}
+    started = []
+    monkeypatch.setattr(app_mod, "_load_config", lambda: cfg)
+    monkeypatch.setattr(app_mod.BRIDGE, "start", started.append)
+    client = TestClient(app_mod.app)
+
+    for mod in ("station.app", "src.camera_utils"):
+        monkeypatch.setattr(f"{mod}.list_msmf_devices", lambda: [other, depth])
+    assert client.get("/api/camera/connected").json() == {
+        "known": True, "connected": False, "cameras": [{"name": "D435 RGB", "selected": False}]}
+    r = client.post("/api/bridge/start", json={"mock_cam": False, "mock_plc": True})
+    assert r.status_code == 400 and "연결되어 있지 않습니다" in r.json()["detail"] and not started
+
+    monkeypatch.setattr("station.app.list_msmf_devices", lambda: [other, {**other, "device_path": "USB#V1"}])
+    assert client.get("/api/camera/connected").json()["connected"] is True

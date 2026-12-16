@@ -29,7 +29,8 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.camera_live import CameraHub
-from src.camera_utils import backend_name, enumerate_cameras
+from src.camera_utils import backend_name, enumerate_cameras, resolve_index
+from src.msmf_devices import list_msmf_devices
 from src.dataset_tools import (
     IMAGE_EXTS,
     audit_dataset,
@@ -41,6 +42,7 @@ from src.dataset_tools import (
     sync_data_yaml,
 )
 from src.plc_monitor import MON_PREFIX, check_plc_config
+from src import verdict_photos
 from src.judges import (
     NG_LABELS,
     Vision1Judge,
@@ -94,6 +96,7 @@ class _ManagedProc:
             self.proc = subprocess.Popen(
                 cmd,
                 cwd=str(ROOT_DIR),
+                env={**os.environ, "PYTHONIOENCODING": "utf-8"},  # else Korean errors arrive as cp949
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -680,6 +683,22 @@ def api_cameras() -> dict[str, Any]:
     return info
 
 
+@app.get("/api/camera/connected")
+def api_camera_connected() -> dict[str, Any]:
+    """Which cameras Windows lists now and whether V1's is one of them. Opens none, so it is safe while V1 runs."""
+    cam_cfg = _load_config()["cameras"]["v1"]
+    saved = str(cam_cfg.get("device_path") or "").lower()
+    if not saved or backend_name(cam_cfg) != "msmf":
+        return {"known": False, "connected": None, "cameras": []}  # only a number is saved: cannot tell
+    try:
+        # A RealSense lists its depth sensor as a second camera.
+        devices = [d for d in list_msmf_devices() if not d["name"].lower().endswith("depth")]
+    except OSError as exc:
+        return {"known": False, "connected": None, "cameras": [], "error": str(exc)}
+    cameras = [{"name": d["name"], "selected": d["device_path"].lower() == saved} for d in devices]
+    return {"known": True, "connected": any(c["selected"] for c in cameras), "cameras": cameras}
+
+
 @app.post("/api/camera/select")
 def api_camera_select(req: CameraSelectReq) -> dict[str, Any]:
     """Remember which physical camera V1 uses (by device path, so renumbering does not matter)."""
@@ -788,6 +807,11 @@ def api_bridge_start(req: BridgeStartReq) -> dict[str, Any]:
     problem = check_plc_config(_load_config()["plc"])
     if problem:
         raise HTTPException(status_code=400, detail=problem)
+    if not req.mock_cam and not BRIDGE.is_running():
+        try:
+            resolve_index(_load_config()["cameras"]["v1"])  # say it here, not in a process that dies at once
+        except RuntimeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not req.mock_cam:
         CAMERAS.release_all()  # hand the USB devices over to the bridge process
     py_exe, _ = _active_python()
@@ -834,10 +858,22 @@ def api_bridge_history(limit: int = Query(30, ge=1, le=500)) -> dict[str, Any]:
     with PLC_HISTORY_PATH.open(encoding="utf-8") as f:
         for line in deque(f, maxlen=limit):
             try:
-                items.append(json.loads(line))
-            except ValueError:
+                item = json.loads(line)
+                path = verdict_photos.photo_path(item.get("time", ""))
+            except (ValueError, AttributeError):
                 continue
+            item["photo"] = path is not None and path.is_file()
+            items.append(item)
     return {"items": items[::-1]}
+
+
+@app.get("/api/bridge/photo/{time}")
+def api_bridge_photo(time: str) -> FileResponse:
+    """Annotated photo of one verdict, by its history time."""
+    path = verdict_photos.photo_path(time)
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=404, detail="이 판정의 사진이 없습니다.")
+    return FileResponse(path, media_type="image/jpeg")
 
 
 @app.get("/api/logs/ng")

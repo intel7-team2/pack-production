@@ -32,6 +32,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from src.camera_utils import open_camera, warm_up
 from src.plc_monitor import Monitor, TrackedPLC
+from src.verdict_photos import save_in_background
 from src.judges import (
     NG_LABELS,
     NG_SYSTEM_ERR,
@@ -258,7 +259,9 @@ def main() -> None:
                         print(f"[V1-ERR] {exc}", flush=True)
 
                     write_result_then_done(plc, devs, r, ng)
-                    mon.verdict(plc, devs, r, ng, NG_LABELS.get(ng, str(ng)), (time.monotonic() - t_trig) * 1000, dbg)
+                    when = mon.verdict(plc, devs, r, ng, NG_LABELS.get(ng, str(ng)), (time.monotonic() - t_trig) * 1000, dbg)
+                    if when and fr is not None:
+                        save_in_background(when, fr, r, ng, dbg)
 
                     evidence_path: str | None = None
                     if fr is not None:

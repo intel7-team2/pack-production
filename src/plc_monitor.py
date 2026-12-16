@@ -124,16 +124,18 @@ class Monitor:
             self.state("connected", plc)
 
     def verdict(self, plc: TrackedPLC, devs: dict[str, str], res: int, ng: int, label: str, ms: float,
-                dbg: dict[str, Any]) -> None:
-        """Read the judgement and done bits back right after writing them."""
+                dbg: dict[str, Any]) -> str | None:
+        """Read the judgement and done bits back right after writing them. Returns the history time."""
         if not self.enabled:
-            return
+            return None
+        when = datetime.now().isoformat(timespec="milliseconds")
         checks = [{"device": devs[k], "sent": plc.sent.get(devs[k]), "read": plc.read(devs[k])}
                   for k in ("v1_pass", "v1_done") if devs.get(k)]
         self._emit("verdict", {
-            "time": datetime.now().isoformat(timespec="milliseconds"), "mock_plc": self.info["mock_plc"],
+            "time": when, "mock_plc": self.info["mock_plc"],
             "mock_cam": self.info["mock_cam"], "res": int(res), "ng": int(ng), "label": label,
             "ms": round(ms), "checks": checks, "ok": all(c["sent"] == c["read"] for c in checks),
-            "min_conf": dbg.get("min_conf"),
+            "min_conf": dbg.get("min_conf"), "reason": dbg.get("reason"),
         })
         self.state("connected", plc)
+        return when

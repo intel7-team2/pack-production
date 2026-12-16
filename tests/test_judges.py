@@ -66,11 +66,21 @@ def test_v1_count_low_conf_empty_and_exception() -> None:
     )
     assert (res, ng) == (RES_NG, NG_V1_LOW_CONF)
 
-    # Empty slot -> 102
-    res, ng, _ = judge.evaluate(
-        [_det(100, 100, "pos"), _det(300, 100, "neg"), _det(300, 300, "pos"), _det(100, 300, "empty")]
+    # Empty slot -> 101, with the slot named, even when the empty one is below the threshold
+    res, ng, dbg = judge.evaluate(
+        [_det(100, 100, "pos"), _det(300, 100, "neg"), _det(300, 300, "pos"), _det(100, 300, "empty", 0.6)]
     )
-    assert (res, ng) == (RES_NG, NG_V1_POLARITY_MISMATCH)
+    assert (res, ng, dbg["reason"]) == (RES_NG, NG_V1_CELL_COUNT, "셀 빠짐: D(왼쪽 아래)")
+
+    # Reasons name every wrong slot; a good pack has none
+    def why(a, b, c, d):
+        res, ng, dbg = judge.evaluate([_det(100, 100, a), _det(300, 100, b), _det(300, 300, c), _det(100, 300, d)])
+        return ng, dbg.get("reason")
+
+    assert why("pos", "neg", "pos", "neg") == (NG_OK, None)
+    assert why("pos", "neg", "neg", "neg") == (NG_V1_POLARITY_MISMATCH, "극성 반대: C(오른쪽 아래)")
+    assert why("empty", "pos", "pos", "neg") == (NG_V1_CELL_COUNT, "셀 빠짐: A(왼쪽 위) / 극성 반대: B(오른쪽 위)")
+    assert "90°" in why("neg", "pos", "neg", "pos")[1]
 
     # Exception in model.predict -> 999
     class BrokenModel:

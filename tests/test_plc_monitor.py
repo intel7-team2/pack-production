@@ -80,3 +80,34 @@ def test_sample_photos_cannot_drive_the_real_plc(monkeypatch) -> None:
     monkeypatch.setattr(app_mod.BRIDGE, "start", started.append)
     r = TestClient(app_mod.app).post("/api/bridge/start", json={"mock_cam": True, "mock_plc": False})
     assert r.status_code == 400 and started == []
+
+
+def test_every_verdict_gets_a_photo(tmp_path, monkeypatch) -> None:
+    import numpy as np
+    from fastapi.testclient import TestClient
+
+    from src import verdict_photos as vp
+
+    monkeypatch.setattr(vp, "PHOTO_DIR", tmp_path / "p")
+    monkeypatch.setattr(vp, "KEEP", 2)
+    monkeypatch.setattr(app_mod, "PLC_HISTORY_PATH", tmp_path / "h.jsonl")
+    times = [f"2026-12-16T15:30:4{i}.913" for i in range(3)]
+    frame = np.zeros((72, 128, 3), dtype=np.uint8)
+    for t in times:
+        vp.save(t, frame, 1, 0, {"dets": [{"cx": 60, "cy": 40, "cls": "pos", "conf": 0.9}]})
+    (tmp_path / "h.jsonl").write_text("".join(json.dumps({"time": t}) + "\n" for t in times), encoding="utf-8")
+    assert [i["photo"] for i in app_mod.api_bridge_history(limit=30)["items"]] == [True, True, False]
+    client = TestClient(app_mod.app)
+    r = client.get(f"/api/bridge/photo/{times[2]}")
+    assert r.status_code == 200 and r.content[:2] == b"\xff\xd8"
+    assert client.get("/api/bridge/photo/..%5C..%5Cconfigs%5Cconfig.json").status_code == 404
+
+
+def test_photo_failure_is_only_printed(tmp_path, capsys) -> None:
+    import numpy as np
+
+    from src import verdict_photos as vp
+
+    (tmp_path / "file").write_text("x")
+    vp.save("2026-12-16T15:30:46.913", np.zeros((72, 128, 3), dtype=np.uint8), 1, 0, {}, folder=tmp_path / "file")
+    assert "저장 실패" in capsys.readouterr().out
