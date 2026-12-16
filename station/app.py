@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -76,9 +77,11 @@ class _ManagedProc:
             if self.log_file is not None:
                 self.log_file.parent.mkdir(parents=True, exist_ok=True)
                 self.log_file.write_text("", encoding="utf-8")
+            child_env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
             self.proc = subprocess.Popen(
                 cmd,
                 cwd=str(ROOT_DIR),
+                env=child_env,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -227,6 +230,7 @@ class BridgeStartReq(BaseModel):
     mock_cam: bool = True
     mock_plc: bool = True
     preview: bool = False
+    hub_url: str = ""
 
 # ---------------- Routes ----------------
 
@@ -245,6 +249,8 @@ def api_health() -> dict[str, Any]:
         "runtime": _probe_runtime(py_exe),
         "v2_calib_exists": CALIB_PATH.is_file(),
         "bridge_running": BRIDGE.is_running(),
+        "hub_url_env": os.environ.get("PACK_HUB_URL", ""),
+        "hub_token_configured": bool(os.environ.get("PACK_HUB_TOKEN", "")),
     }
 
 
@@ -284,11 +290,16 @@ def api_v2_test(req: V2TestReq) -> dict[str, Any]:
     frame = _resolve_sample_or_b64(req.image_b64, req.sample_path)
     res, ng, dbg = judge.judge(frame)
     overlay_png = render_v2_overlay(frame, calib, res, ng, dbg)
+    devs = _load_config().get("plc", {}).get("devices", {})
+    res_dev = devs.get("v2_result", "D256")
+    ng_dev = devs.get("v2_ng_code", "D257")
+    pass_dev = devs.get("v2_pass", "M122")
     return {
         "res": res,
         "ng": ng,
         "ng_label": NG_LABELS.get(ng, str(ng)),
-        "plc_words": {"D105": res, "D106": ng},
+        "plc_words": {res_dev: res, ng_dev: ng},
+        "plc_bits": {pass_dev: 1 if res == 1 else 0},
         "dbg": dbg,
         "overlay_b64": "data:image/png;base64," + base64.b64encode(overlay_png).decode("ascii"),
     }
@@ -412,6 +423,9 @@ def api_bridge_start(req: BridgeStartReq) -> dict[str, Any]:
         cmd.append("--mock-plc")
     if req.preview:
         cmd.append("--preview")
+    hub_url = (req.hub_url or "").strip()
+    if hub_url:
+        cmd.extend(["--hub", hub_url])
     BRIDGE.start(cmd)
     return {"started": True, "command": " ".join(cmd)}
 
@@ -437,26 +451,56 @@ def api_bridge_status() -> dict[str, Any]:
 def api_logs_ng(limit: int = 50) -> dict[str, Any]:
     ng_dir = (ROOT_DIR / _load_config()["logging"]["ng_dir"]).resolve()
     if not ng_dir.is_dir():
-        return {"items": []}
-    imgs = sorted(ng_dir.rglob("*.jpg"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]
+        return {"items": [], "latest": None, "counts": {"pass": 0, "ng": 0, "total": 0}}
+    all_imgs = sorted(ng_dir.rglob("*.jpg"), key=lambda p: p.stat().st_mtime, reverse=True)
+    pass_cnt = 0
+    ng_cnt = 0
     items: list[dict[str, Any]] = []
-    for img_p in imgs:
-        meta = {}
+    for idx, img_p in enumerate(all_imgs):
+        meta: dict[str, Any] = {}
         jp = img_p.with_suffix(".json")
         if jp.is_file():
             try:
                 meta = json.loads(jp.read_text(encoding="utf-8"))
             except Exception:
                 meta = {}
-        rel = img_p.relative_to(ng_dir).as_posix()
-        items.append({"relpath": rel, "meta": meta})
-    return {"items": items}
+        res_val = meta.get("res")
+        if res_val == 1:
+            pass_cnt += 1
+        elif res_val is not None:
+            ng_cnt += 1
+        if idx < limit:
+            ng_code = meta.get("ng")
+            meta_out = {**meta, "ng_label": NG_LABELS.get(ng_code, str(ng_code or ""))}
+            rel = img_p.relative_to(ng_dir).as_posix()
+            items.append({"relpath": rel, "meta": meta_out})
+    return {
+        "items": items,
+        "latest": items[0] if items else None,
+        "counts": {"pass": pass_cnt, "ng": ng_cnt, "total": len(all_imgs)},
+    }
 
 
 @app.get("/api/logs/ng/image/{relpath:path}")
-def api_logs_ng_image(relpath: str) -> FileResponse:
+def api_logs_ng_image(relpath: str, overlay: int = 0) -> Any:
     ng_dir = (ROOT_DIR / _load_config()["logging"]["ng_dir"]).resolve()
     target = (ng_dir / relpath).resolve()
     if not target.is_relative_to(ng_dir) or not target.is_file():
         raise HTTPException(status_code=404, detail="NG evidence image not found")
+    if overlay:
+        frame = imread_unicode(target)
+        jp = target.with_suffix(".json")
+        if frame is not None and jp.is_file():
+            try:
+                meta = json.loads(jp.read_text(encoding="utf-8"))
+                png_bytes = render_v2_overlay(
+                    frame,
+                    _load_calib(),
+                    int(meta.get("res", 2)),
+                    int(meta.get("ng", 0)),
+                    meta.get("dbg") or {},
+                )
+                return StreamingResponse(iter([png_bytes]), media_type="image/png")
+            except Exception:
+                pass
     return FileResponse(target)
