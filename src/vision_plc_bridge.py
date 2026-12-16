@@ -31,7 +31,9 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.camera_utils import open_camera, warm_up
+from src.plc_monitor import Monitor, TrackedPLC
 from src.judges import (
+    NG_LABELS,
     NG_SYSTEM_ERR,
     RES_NG,
     RES_PASS,
@@ -89,6 +91,9 @@ class MockPLC:
 
     def batchread_bitunits(self, headdevice: str, readsize: int = 1) -> list[int]:
         return [self.bits.get(headdevice, 0)]
+
+    def batchread_wordunits(self, headdevice: str, readsize: int = 1) -> list[int]:
+        return [self.words.get(headdevice, 0)]
 
     def batchwrite_wordunits(self, headdevice: str, values: list[int]) -> None:
         base = int(headdevice[1:])
@@ -161,6 +166,7 @@ def main() -> None:
     ap.add_argument("--mock-plc", action="store_true")
     ap.add_argument("--preview", action="store_true")
     ap.add_argument("--hub", default="", help="Pack line hub URL (e.g. http://127.0.0.1:8771)")
+    ap.add_argument("--monitor", action="store_true", help="Print @MON lines for the station's 05 tab")
     args = ap.parse_args()
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
@@ -176,6 +182,9 @@ def main() -> None:
         v1_m = YOLO(str(model_path))
 
     v1_j = Vision1Judge(v1_m, cfg["v1"]["conf_thresh"], tuple(cfg["v1"]["expected_cw"]))
+    if v1_m is not None:
+        # The first inference takes seconds (GPU setup); do it now, not inside .140's 8 s limit (T12).
+        v1_j.judge(np.zeros((720, 1280, 3), dtype=np.uint8))
 
     c1 = MockCamera("samples/v1") if args.mock_cam else open_cam(cfg["cameras"]["v1"])
 
@@ -190,7 +199,8 @@ def main() -> None:
         threading.Thread(target=_pv, daemon=True).start()
 
     stop_event = threading.Event()
-    plc = MockPLC(devs, stop_event=stop_event) if args.mock_plc else None
+    plc = TrackedPLC(MockPLC(devs, stop_event=stop_event)) if args.mock_plc else None
+    mon = Monitor(args.monitor, cfg["plc"], args.mock_plc, args.mock_cam)
     backoffs, retry, p1, hb, lhb = [1.0, 2.0, 4.0, 5.0], 0, 0, 0, 0.0
 
     hub = None
@@ -212,10 +222,12 @@ def main() -> None:
         while not stop_event.is_set():
             try:
                 if plc is None:
+                    if retry == 0:  # on a retry keep showing why the last attempt failed
+                        mon.state("connecting")
                     cli = pymcprotocol.Type3E()
                     cli.setaccessopt(commtype="binary")
                     cli.connect(cfg["plc"]["ip"], int(cfg["plc"]["port"]))
-                    plc = cli
+                    plc = TrackedPLC(cli)
                     retry = 0
                     # .140 reads M461 + M121 as levels, not an edge: a DONE left on from before a link drop or
                     # restart would pass the next pack on the old verdict. Start every connection from DONE off.
@@ -233,6 +245,7 @@ def main() -> None:
                 t1 = plc.batchread_bitunits(headdevice=devs["v1_trig"], readsize=1)[0]
 
                 if p1 == 0 and t1 == 1:
+                    t_trig = time.monotonic()
                     if devs.get("v1_busy"):
                         plc.batchwrite_bitunits(headdevice=devs["v1_busy"], values=[1])
                     fr = None
@@ -245,6 +258,7 @@ def main() -> None:
                         print(f"[V1-ERR] {exc}", flush=True)
 
                     write_result_then_done(plc, devs, r, ng)
+                    mon.verdict(plc, devs, r, ng, NG_LABELS.get(ng, str(ng)), (time.monotonic() - t_trig) * 1000, dbg)
 
                     evidence_path: str | None = None
                     if fr is not None:
@@ -273,6 +287,8 @@ def main() -> None:
                             print(f"[HUB] {e}", flush=True)
                 elif t1 == 0 and p1 == 1:
                     clear_done(plc, devs)
+                else:
+                    mon.poll(plc)
 
                 p1 = t1
                 time.sleep(0.02)
@@ -282,6 +298,7 @@ def main() -> None:
                 w = backoffs[min(retry, len(backoffs) - 1)]
                 retry += 1
                 print(f"[RECONNECT {w:.1f}s] {err}", flush=True)
+                mon.state("reconnecting", error=str(err))
                 if not args.mock_plc and plc is not None:
                     try:
                         plc.close()

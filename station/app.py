@@ -8,13 +8,14 @@ from __future__ import annotations
 import base64
 import csv
 import json
+import os
 import shutil
 import subprocess
 import sys
 import threading
 from collections import deque
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import asyncio
 from datetime import datetime
@@ -39,6 +40,7 @@ from src.dataset_tools import (
     save_uploaded_sample,
     sync_data_yaml,
 )
+from src.plc_monitor import MON_PREFIX, check_plc_config
 from src.judges import (
     NG_LABELS,
     Vision1Judge,
@@ -60,13 +62,14 @@ app = FastAPI(title="Battery Vision AI Station", version="8.0")
 class _ManagedProc:
     """Thread-safe subprocess wrapper with bounded log ring buffer."""
 
-    def __init__(self, log_file: Path | None = None):
+    def __init__(self, log_file: Path | None = None, on_line: Callable[[str], bool] | None = None):
         self.lock = threading.Lock()
         self.proc: subprocess.Popen[str] | None = None
         self.logs: deque[str] = deque(maxlen=400)
         self.command: list[str] = []
         self.returncode: int | None = None
         self.log_file = log_file
+        self.on_line = on_line  # returns True when it took the line (not shown in the log)
 
     def is_running(self) -> bool:
         with self.lock:
@@ -105,6 +108,8 @@ class _ManagedProc:
         assert proc.stdout is not None
         for line in proc.stdout:
             clean = line.rstrip("\r\n")
+            if self.on_line is not None and self.on_line(clean):
+                continue
             with self.lock:
                 self.logs.append(clean)
             if self.log_file is not None:
@@ -146,7 +151,29 @@ class _ManagedProc:
 
 
 TRAINER = _ManagedProc(LOGS_DIR / "train_latest.log")
-BRIDGE = _ManagedProc(LOGS_DIR / "bridge_latest.log")
+PLC_HISTORY_PATH = LOGS_DIR / "plc_history.jsonl"  # every verdict sent, PASS too
+PLC_STATE: dict[str, Any] = {}
+
+
+def _on_bridge_line(line: str) -> bool:
+    """Take the bridge's @MON lines. Never raises: the pump must keep emptying the bridge's stdout."""
+    if not line.startswith(MON_PREFIX):
+        return False
+    try:
+        msg = json.loads(line[len(MON_PREFIX):])
+        if msg.pop("kind") == "state":
+            PLC_STATE.clear()
+            PLC_STATE.update(msg)
+        else:
+            PLC_HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with PLC_HISTORY_PATH.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(msg, ensure_ascii=False) + "\n")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[MON] {exc}", flush=True)
+    return True
+
+
+BRIDGE = _ManagedProc(LOGS_DIR / "bridge_latest.log", on_line=_on_bridge_line)
 
 
 def _active_python() -> tuple[str, bool]:
@@ -328,6 +355,11 @@ class V1TestReq(BaseModel):
 
 class CameraCaptureReq(BaseModel):
     split: str = Field(..., pattern="^(train|val)$")
+
+
+class CameraSelectReq(BaseModel):
+    index: int = Field(..., ge=0)
+    device_path: str = ""
 
 
 class BridgeStartReq(BaseModel):
@@ -627,6 +659,9 @@ def api_config_save(cfg: dict[str, Any]) -> dict[str, Any]:
     for section in ("plc", "cameras", "v1", "logging"):
         if section not in cfg:
             raise HTTPException(status_code=400, detail=f"config.json에 필수 섹션 '{section}'이 없습니다.")
+    problem = check_plc_config(cfg["plc"])
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
     CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
     CAMERAS.release_all()  # reopen with the new index/exposure on next use
     return {"saved": CONFIG_PATH.as_posix(), "config": cfg}
@@ -634,17 +669,39 @@ def api_config_save(cfg: dict[str, Any]) -> dict[str, Any]:
 
 @app.get("/api/cameras")
 def api_cameras() -> dict[str, Any]:
+    _require_camera_free()
     CAMERAS.release_all()  # probing needs the devices free
-    return enumerate_cameras(backend=backend_name(_load_config()["cameras"].get("v1")))
+    cam_cfg = _load_config()["cameras"]["v1"]
+    info = enumerate_cameras(backend=backend_name(cam_cfg), previews=True)
+    saved = str(cam_cfg.get("device_path") or "").lower()
+    for p in info["opencv_indices"]:
+        path = p["device_path"].lower()
+        p["selected"] = path == saved if saved and path else p["index"] == int(cam_cfg["index"])
+    return info
+
+
+@app.post("/api/camera/select")
+def api_camera_select(req: CameraSelectReq) -> dict[str, Any]:
+    """Remember which physical camera V1 uses (by device path, so renumbering does not matter)."""
+    _require_camera_free()
+    cfg = _load_config()
+    cfg["cameras"]["v1"].update(index=req.index, device_path=req.device_path)
+    CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    CAMERAS.release_all()  # reopen with the new camera on next use
+    return {"camera": cfg["cameras"]["v1"]}
 
 
 # ---------------- Live camera (preview + capture) ----------------
 
+def _require_camera_free() -> None:
+    if BRIDGE.is_running() and "--mock-cam" not in BRIDGE.command:
+        raise HTTPException(status_code=409, detail="PLC 브리지가 실물 카메라를 사용 중입니다. 브리지를 먼저 중지하세요.")
+
+
 def _live_cam(cam: str):
     if cam != "v1":
         raise HTTPException(status_code=400, detail="이 PC는 V1 전용입니다. cam은 'v1'이어야 합니다. (V2는 V2 PC의 pack-production-vision-v2)")
-    if BRIDGE.is_running() and "--mock-cam" not in BRIDGE.command:
-        raise HTTPException(status_code=409, detail="PLC 브리지가 실물 카메라를 사용 중입니다. 브리지를 먼저 중지하세요.")
+    _require_camera_free()
     try:
         return CAMERAS.get(cam)
     except RuntimeError as exc:
@@ -723,16 +780,30 @@ def api_camera_release() -> dict[str, Any]:
 
 @app.post("/api/bridge/start")
 def api_bridge_start(req: BridgeStartReq) -> dict[str, Any]:
+    if req.mock_cam and not req.mock_plc:
+        raise HTTPException(
+            status_code=400,
+            detail="샘플 사진의 판정은 실제 PLC로 보낼 수 없습니다. [샘플 사진]을 끄고 다시 시작하세요.",
+        )
+    problem = check_plc_config(_load_config()["plc"])
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
     if not req.mock_cam:
         CAMERAS.release_all()  # hand the USB devices over to the bridge process
     py_exe, _ = _active_python()
-    cmd = [py_exe, "-u", "src/vision_plc_bridge.py"]
+    cmd = [py_exe, "-u", "src/vision_plc_bridge.py", "--config", str(CONFIG_PATH), "--monitor"]
     if req.mock_cam:
         cmd.append("--mock-cam")
     if req.mock_plc:
         cmd.append("--mock-plc")
     if req.preview:
         cmd.append("--preview")
+    # Hub address from this PC's environment, never from the repo. Practice runs must not report as real packs.
+    hub_url = os.environ.get("PACK_HUB_URL", "").strip()
+    if hub_url and not req.mock_cam and not req.mock_plc:
+        cmd += ["--hub", hub_url]
+    if not BRIDGE.is_running():
+        PLC_STATE.clear()
     BRIDGE.start(cmd)
     return {"started": True, "command": " ".join(cmd)}
 
@@ -751,7 +822,22 @@ def api_bridge_trigger() -> dict[str, Any]:
 
 @app.get("/api/bridge/status")
 def api_bridge_status() -> dict[str, Any]:
-    return BRIDGE.snapshot()
+    return {**BRIDGE.snapshot(), "plc": dict(PLC_STATE)}
+
+
+@app.get("/api/bridge/history")
+def api_bridge_history(limit: int = Query(30, ge=1, le=500)) -> dict[str, Any]:
+    """Verdicts sent to the PLC, newest first."""
+    if not PLC_HISTORY_PATH.is_file():
+        return {"items": []}
+    items = []
+    with PLC_HISTORY_PATH.open(encoding="utf-8") as f:
+        for line in deque(f, maxlen=limit):
+            try:
+                items.append(json.loads(line))
+            except ValueError:
+                continue
+    return {"items": items[::-1]}
 
 
 @app.get("/api/logs/ng")

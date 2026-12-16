@@ -8,6 +8,7 @@ not appear there, so camera numbers only count real devices. Set a camera's
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -22,6 +23,8 @@ except ImportError:  # pragma: no cover - optional before setup.ps1
     cv2 = None  # type: ignore[assignment]
 
 
+from src.msmf_devices import list_msmf_devices
+
 DEFAULT_BACKEND = "msmf"
 
 
@@ -34,12 +37,31 @@ def _backend_id(name: str) -> int:
     return cv2.CAP_DSHOW if name == "dshow" else cv2.CAP_MSMF
 
 
+def resolve_index(cam_cfg: dict[str, Any]) -> int:
+    """Return the OpenCV index to open right now.
+
+    With a saved device_path the index is looked up every time, because Windows may renumber
+    cameras. A missing device is an error: falling back to the old index could silently judge
+    the picture of the other camera. Without a path (or under DirectShow) "index" is used as is.
+    """
+    path = str(cam_cfg.get("device_path") or "").lower()
+    if not path or backend_name(cam_cfg) != "msmf":
+        return int(cam_cfg["index"])
+    for dev in list_msmf_devices():
+        if dev["device_path"].lower() == path:
+            return int(dev["index"])
+    raise RuntimeError(
+        "선택해 둔 카메라가 연결되어 있지 않습니다. USB를 확인하세요. "
+        "다른 USB 포트로 옮겼다면 [카메라 선택]에서 다시 골라야 합니다."
+    )
+
+
 def open_camera(cam_cfg: dict[str, Any]) -> Any:
     """Open a camera with locked resolution, FPS, exposure, AWB, and focus."""
     if cv2 is None:
         raise RuntimeError("OpenCV(cv2)가 설치되지 않았습니다. 먼저 setup.ps1을 실행하세요.")
-    idx = int(cam_cfg["index"])
     backend = backend_name(cam_cfg)
+    idx = resolve_index(cam_cfg)
     cap = cv2.VideoCapture(idx, _backend_id(backend))
     if not cap.isOpened():
         raise RuntimeError(
@@ -139,23 +161,44 @@ def list_windows_pnp_cameras() -> list[dict[str, str]]:
         return []
 
 
-def enumerate_cameras(max_probe: int = 6, backend: str = DEFAULT_BACKEND) -> dict[str, Any]:
+def _thumbnail(cap: Any, first: Any, frames: int = 20, width: int = 480) -> str:
+    """JPEG data URL of what the camera sees (a few frames in, so auto exposure has started)."""
+    frame = first
+    for _ in range(frames):
+        ok, nxt = cap.read()
+        if ok and nxt is not None:
+            frame = nxt
+    h, w = frame.shape[:2]
+    ok, buf = cv2.imencode(".jpg", cv2.resize(frame, (width, max(1, h * width // w))))
+    return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii") if ok else ""
+
+
+def enumerate_cameras(
+    max_probe: int = 6, backend: str = DEFAULT_BACKEND, previews: bool = False
+) -> dict[str, Any]:
     """Return Windows PnP cameras and OpenCV index probe results for one backend."""
     backend = backend_name({"backend": backend})
     pnp = list_windows_pnp_cameras()
     probes: list[dict[str, Any]] = []
     if cv2 is not None:
-        for idx in range(max_probe):
+        devices = {d["index"]: d for d in list_msmf_devices()} if backend == "msmf" else {}
+        for idx in sorted(devices) if devices else range(max_probe):
+            dev = devices.get(idx, {})
+            info = {"index": idx, "name": dev.get("name", ""), "device_path": dev.get("device_path", "")}
             cap = cv2.VideoCapture(idx, _backend_id(backend))
             if cap.isOpened():
                 ok, frame = cap.read()  # a depth stream or a busy device opens but gives no frame
                 w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
                 h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
                 fps = round(float(cap.get(cv2.CAP_PROP_FPS)), 1)
+                readable = bool(ok and frame is not None)
                 probes.append({
-                    "index": idx, "width": w, "height": h, "fps": fps,
-                    "backend": backend, "readable": bool(ok and frame is not None),
+                    **info, "width": w, "height": h, "fps": fps,
+                    "backend": backend, "readable": readable,
+                    **({"preview": _thumbnail(cap, frame)} if previews and readable else {}),
                 })
+            elif dev:  # Windows lists it, but another program may hold it
+                probes.append({**info, "width": 0, "height": 0, "fps": 0.0, "backend": backend, "readable": False})
             cap.release()
     return {
         "backend": backend,

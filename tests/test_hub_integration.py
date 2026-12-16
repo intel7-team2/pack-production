@@ -60,3 +60,27 @@ def test_v1_clear_done_leaves_no_verdict_for_the_ladder() -> None:
     plc = _RecordingPLC()
     clear_done(plc, devs)
     assert plc.ops == [("B", "M461", [0]), ("B", "M121", [0])]
+
+
+def test_station_passes_hub_only_for_real_line_runs(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    import station.app as app_mod
+
+    started: list[list[str]] = []
+    monkeypatch.setattr(app_mod.BRIDGE, "start", started.append)
+    monkeypatch.setattr(app_mod.CAMERAS, "release_all", lambda: None)
+    monkeypatch.setattr(app_mod, "check_plc_config", lambda plc: None)
+    client = TestClient(app_mod.app)
+
+    def command(mock_cam: bool, mock_plc: bool) -> list[str]:
+        r = client.post("/api/bridge/start", json={"mock_cam": mock_cam, "mock_plc": mock_plc})
+        assert r.status_code == 200
+        return started[-1]
+
+    monkeypatch.setenv("PACK_HUB_URL", "http://127.0.0.1:9")
+    assert command(False, False)[-2:] == ["--hub", "http://127.0.0.1:9"]
+    assert "--hub" not in command(False, True)
+    assert "--hub" not in command(True, True)
+    monkeypatch.delenv("PACK_HUB_URL")
+    assert "--hub" not in command(False, False)
