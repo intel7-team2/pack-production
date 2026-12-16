@@ -874,12 +874,14 @@ zone = "r3"
 [[collector.alarms]]
 plc = "r1"
 station = "PACK-R1"
-bits = { M404 = { code = "A-R1-ERR", what = "R1 로봇 에러", priority = "HIGH", detail = "r1.error_code", detail_map = { "1" = "잡기 실패 또는 QR 3번 실패", "2" = "트레이 빔", "3" = "시간 초과", "4" = "QR 연속 실패 (r1.py)", "9" = "로봇 정지·에러 (Conty 확인)" } } }
+bits = { M404 = { code = "A-R1-ERR", what = "R1 로봇 에러", priority = "HIGH", detail = "r1.error_code", detail_map = { "1" = "잡기 실패 또는 QR 3번 실패", "2" = "트레이 빔", "3" = "시간 초과", "4" = "QR 연속 실패 (r1.py)", "9" = "로봇 정지·에러 (Conty 확인)" } }, M304 = { code = "A-R1-03", what = "R1 스토퍼에서 90초 넘게 DONE 없음 (T3)", priority = "HIGH" }, M301 = { code = "A-SYS-02", what = "R1 START 뒤 5초 안에 BUSY 없음 (로봇 프로그램 확인, T4)", priority = "HIGH" } }
+# 12/16 .150 래더: M304·M301은 래더가 래치, 해제 X104
 
 [[collector.alarms]]
 plc = "main"
 station = "PACK-R3"
-bits = { M444 = { code = "A-R3-ERR", what = "R3 로봇 에러", priority = "HIGH", detail = "main.error_code", detail_map = { "1" = "팩 잡기 실패 또는 뚜껑 없는 팩", "2" = "트레이 가득·적재 수량 모름", "3" = "시간 초과 또는 끝단 판정 없음", "9" = "로봇 정지·에러 (Conty 확인)" } } }
+bits = { M444 = { code = "A-R3-ERR", what = "R3 로봇 에러", priority = "HIGH", detail = "main.error_code", detail_map = { "1" = "팩 잡기 실패 또는 뚜껑 없는 팩", "2" = "트레이 가득·적재 수량 모름", "3" = "시간 초과 또는 끝단 판정 없음", "9" = "로봇 정지·에러 (Conty 확인)" } }, M315 = { code = "A-R3-01", what = "R3 스토퍼 올린 뒤 60초 안에 로봇이 끝내지 않음 (T4)", priority = "HIGH" }, M301 = { code = "A-SYS-02", what = "R3 START 뒤 5초 안에 BUSY 없음 (로봇 프로그램 확인, T5)", priority = "HIGH" }, M450 = { code = "A-R3-450", what = "판정 없는 팩이 R3에서 5초 대기 (D312 = 0, 로봇은 집지 않음, T6)", priority = "HIGH" } }
+# 12/16 .110 래더: M315·M301·M450은 래더가 래치, 해제 X103 | M141. M444는 래더가 따로 래치하지 않는다 (두 번 세지 않음)
 
 [[collector.alarms]]
 plc = "v1"
@@ -894,7 +896,8 @@ bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENC
 [[collector.alarms]]
 plc = "vt"
 station = "PACK-VT"
-bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" } }
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M313 = { code = "A-VT-313", what = "전압 측정기 무응답 5초 (T4)", priority = "HIGH" }, M314 = { code = "A-VT-314", what = "전압 측정기 하트비트 3초 멈춤 (T5)", priority = "HIGH" }, M137 = { code = "A-VT-BYPASS", what = "측정 우회 켜짐 (시험): 이 동안 팩은 측정 없이 OK", priority = "MEDIUM" } }
+# 12/16 .120 래더: M313 래치 (해제 X102 | M141), M314는 T5 · /M137 동안. M137은 ESP32를 쓸 때 OFF
 
 # ---- 스테이션 보고 (bridge/stations.py) ------------------------------------------------------
 # 로봇·비전·전압 프로그램은 PLC 핸드셰이크를 지금처럼 직접 한다 (허브가 죽어도 라인은 돈다).
