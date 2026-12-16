@@ -13,8 +13,11 @@
         PC에서 순서만 확인 (장비 없이)
   python r3.py --fake-plc --robot 192.168.3.5 --speed 0.2 --trays-empty
         PLC 없이 로봇만 1사이클 (티칭 좌표 확인용)
-  python r3.py --robot 192.168.3.5 --plc 192.168.3.120 --port 5012
-        실제 운전 (PLC START를 기다림)
+  python r3.py --robot --plc 192.168.3.110 --port 5012
+        실제 운전 (PLC START를 기다림). --plc 기본값이 .110이라 빼도 된다
+  python r3.py --robot --hub http://<허브 PC>:8771
+        실제 운전 + logs/r3_events.jsonl(pack.sorted)을 팩 라인 허브(bridge/stations.py)로 보냄.
+        허브가 LAN에 열려 있으면 $env:PACK_HUB_TOKEN 이 필요하다. 허브가 꺼져 있어도 사이클은 그대로 돈다.
 
   --trays-empty : 작업자가 OK/NG 트레이를 비웠음을 확인했을 때만 붙인다.
                   붙이지 않으면 PLC 값 -> 저장 파일(r3_tray_state.json) 순서로 적재 수량을 복구한다.
@@ -23,8 +26,9 @@
 아래 '티칭 값'은 모두 예시다. Conty에서 TCP를 설정하고 실제 좌표로 바꾼 뒤 쓴다.
 
 ---------------------------------------------------------------- PLC 연동
-R3 PLC(.120)는 2026-12-03 기준 독립 래더 설계 단계라 로봇 신호가 아직 없다.
-이 파일은 HMI 03 번지와 R1·R2와 같은 핸드셰이크 체계를 쓰는 제안이다. PLC팀과 확정 필요.
+12/15: R3 핸드셰이크는 .110(메인 · R3 · 배출) 앞 스토퍼 래더에 들어갔다 (실물 사이클은 시험 전).
+판정 D312는 .120(전압)에서 받아 .110에 저장한다. 아래 '.120 래더에 필요한 것'은 12/04 설계 기록이다.
+.110 START는 M124(팩 정지 확인) · D312>0 · M440 · /M443 · /M444 (PLC(R1~R3)/R3/README.md).
   M440 READY  M441 START  M442 BUSY  M443 DONE  M444 ERROR
   D440 에러 코드   1 파지 실패, 2 트레이 가득/적재 수량 모름, 3 타임아웃·판정 없음, 9 로봇 에러
   D441 결과       1 OK 트레이에 놓음, 2 NG 트레이에 놓음
@@ -53,7 +57,8 @@ R3 PLC(.120)는 2026-12-03 기준 독립 래더 설계 단계라 로봇 신호�
 import argparse
 import json
 import time
-from datetime import datetime
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from common import (PLC, FakePLC, Indy7, FakeRobot, Station, StationError,
@@ -91,7 +96,8 @@ TRAYS = {   # 판정 -> 트레이 번지
 
 HERE = Path(__file__).resolve().parent
 STATE_FILE = HERE / "r3_tray_state.json"
-LOG_FILE = HERE / "logs" / "r3_sorted.jsonl"
+LOG_FILE = HERE / "logs" / "r3_events.jsonl"    # battery-db POST /events 모양 (r1.py와 같음). --hub면 이 파일을 허브로
+STATION_CODE = "PACK-R3"
 
 # ======================================================== 티칭 값 (예시)
 TOOL_DOWN = (180.0, 0.0, 180.0)
@@ -242,11 +248,25 @@ class R3(Station):
         self.move_l(up(p, LIFT), SPEED_PICK)
 
     def log(self, pack_id, dest, idx):
-        e = {"event": "pack.sorted", "pack_id": pack_id, "result": TRAYS[dest]["name"],
-             "tray_pos": idx, "time": datetime.now().isoformat(timespec="seconds")}
-        LOG_FILE.parent.mkdir(exist_ok=True)
-        with LOG_FILE.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(e, ensure_ascii=False) + "\n")
+        """battery-db POST /events 한 건 모양으로 남긴다 (r1.py log_event와 같은 모양).
+
+        기록은 부가 기능이다: 파일이 잠겨 있거나 디스크가 차도 로봇 사이클은 멈추지 않는다.
+        이 함수는 예외를 밖으로 내보내지 않는다 (bridge/README.md "라인 독립 원칙")."""
+        event = {
+            "event_id": str(uuid.uuid4()),
+            "source": "PACK",
+            "station_code": STATION_CODE,
+            "event_type": "pack.sorted",
+            "entity_id": str(pack_id),
+            "payload": {"result": TRAYS[dest]["name"], "tray_pos": idx, "plc_pack_no": pack_id},
+            "occurred_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        }
+        try:
+            LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with LOG_FILE.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(event, ensure_ascii=False, default=str) + "\n")
+        except Exception as e:  # noqa: BLE001 - 기록 실패로 사이클을 멈추지 않는다
+            print(f"  [기록 실패, 계속 진행] pack.sorted: {type(e).__name__}: {e}")
         print(f"  기록: 팩 {pack_id} -> {TRAYS[dest]['name']} 트레이 {idx}번")
 
     # ---------------------------------------------------- 수동 버튼 (HMI R3-04 화면)
@@ -297,7 +317,8 @@ def main():
     ap = argparse.ArgumentParser(description="R3 OK/NG 분류 (Indy7)")
     ap.add_argument("--robot", nargs="?", const="192.168.3.5",
                     help="Indy7 IP. --robot 만 쓰면 R3 로봇 192.168.3.5")
-    ap.add_argument("--plc", default="192.168.3.120", help="R3 PLC IP")
+    ap.add_argument("--plc", default="192.168.3.110",
+                    help="R3 핸드셰이크 PLC IP (12/15부터 .110 메인 · R3 · 배출)")
     ap.add_argument("--port", type=int, default=5012, help="MC 프로토콜 포트")
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
     ap.add_argument("--z-offset", type=float, default=0.0,
@@ -307,7 +328,16 @@ def main():
     ap.add_argument("--fake-plc", action="store_true", help="PLC 없이 1사이클만 실행")
     ap.add_argument("--fake-judge", choices=["OK", "NG"], default="OK", help="가짜 PLC 판정")
     ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
+    ap.add_argument("--hub", help="팩 라인 허브 주소 (예: http://192.168.3.x:8771). 주면 logs/r3_events.jsonl을 허브로 보냄")
     a = ap.parse_args()
+
+    global LOG_FILE, STATE_FILE
+    if a.fake_plc or a.fake_robot:   # 시험 기록이 실제 허브 스풀에 섞이면 DB에 가짜 분류가 들어간다
+        LOG_FILE = LOG_FILE.parent / "fake" / LOG_FILE.name
+        print(f"가짜 장비 시험: 기록은 {LOG_FILE} (실제 허브 스풀과 따로)")
+    if a.fake_plc:   # 가짜 PLC의 트레이 수량이 실제 백업(전원 재투입 때 PLC에 되쓰는 값)을 덮지 않게
+        STATE_FILE = HERE / "logs" / "fake" / STATE_FILE.name
+        STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     if a.fake_robot:
         robot = FakeRobot()
@@ -320,7 +350,25 @@ def main():
     plc = make_fake_plc(OK if a.fake_judge == "OK" else NG) if a.fake_plc else PLC(a.plc, a.port)
     r3 = R3(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset)
     r3.load_trays(trays_empty=a.trays_empty)
-    r3.run(max_cycles=1 if a.fake_plc else None)
+    hub = None
+    if a.hub:  # 부가 기능: 허브가 꺼져 있거나 여기서 실패해도 로봇은 그대로 돈다
+        try:
+            import sys
+            sys.path.insert(0, str(HERE.parent))
+            from bridge.hub_client import HubClient
+            hub = HubClient(a.hub, "R3", LOG_FILE, info={"script": "r3.py"}).start()
+            print(f"허브로 보냄: {a.hub} (station R3, {LOG_FILE.name})")
+        except Exception as e:  # noqa: BLE001
+            hub = None
+            print(f"허브 연결 준비 실패, 허브 없이 진행: {type(e).__name__}: {e}")
+    try:
+        r3.run(max_cycles=1 if a.fake_plc else None)
+    finally:
+        if hub:
+            try:
+                hub.stop()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 if __name__ == "__main__":

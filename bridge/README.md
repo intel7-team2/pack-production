@@ -97,7 +97,8 @@ V1·V2는 NG 사유(`ng_code`)·신뢰도·증거 사진, 전압 스테이션은
 | V1 | `pack.inspected`(조립) 규칙에 attach | 판정 원본은 `.140 M461`·`M121`. 보고는 `ng_code` 101~103, `confidence`, `evidence` |
 | V2 | `pack.inspected`(뚜껑) 규칙에 attach (12/15) | 판정 원본은 `.130 M463`·`D256`·`D257` (12/15 확정). 보고는 세부 NG 사유·증거 사진 |
 | VT | 없음 (보내면 `station.report`) | 12/15: ESP32가 `.120`에 직접 씀 (`D801` 완료 카운터, `D802` mV, `D803` 판정). PC가 중간에 없어서 `pack.voltage`는 PLC 규칙 |
-| R2·R3 | 없음 (보내면 `station.report`) | `r2_lids.jsonl`·`r3_sorted.jsonl`은 이벤트 모양이 아니다 |
+| R2 | 없음 (보내면 `station.report`) | `r2_lids.jsonl`은 이벤트 모양이 아니다 |
+| R3 | 없음 (`r3.py --hub`가 `pack.sorted`를 보내면 `station.report`) | 12/16: `r3_events.jsonl`은 이벤트 모양. 분류 원본은 `.110` `pack.sorted` 규칙(`M443`↑ · `D441`)으로 두고, 실물 시험 뒤 규칙을 켠다. 한 이벤트는 한 곳에서만이라 R3를 direct로 두지 않는다 |
 
 - **한 이벤트는 한 곳에서만.** 켜진 규칙과 같은 (이벤트, station_code)를 `direct`에 두면 브리지가 시작하지 않는다. DB에 두 번 들어가는 것을 막는다.
 - **팔레트:** 보고가 일어난 시각에 그 스테이션 `zone`에 있던 팔레트 (트래커가 구역별 이력을 둔다). 스테이션 자체 팩 번호는 `station_pack_ref`로 남는다. 팔레트가 없으면 추측하지 않고 `pack_missing`.
