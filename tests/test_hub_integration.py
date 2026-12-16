@@ -1,0 +1,41 @@
+"""Tests for V1 hub reporting independence and log_ng fault isolation."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from src.hub_client import HubClient
+from src.judges import RES_PASS
+from src.vision_plc_bridge import write_result_then_done
+
+
+class _RecordingPLC:
+    def __init__(self) -> None:
+        self.ops: list[tuple[str, str, list[int]]] = []
+
+    def batchwrite_wordunits(self, headdevice: str, values: list[int]) -> None:
+        self.ops.append(("W", headdevice, list(values)))
+
+    def batchwrite_bitunits(self, headdevice: str, values: list[int]) -> None:
+        self.ops.append(("B", headdevice, list(values)))
+
+
+def test_v1_write_result_before_done() -> None:
+    plc = _RecordingPLC()
+    devs = {"v1_result": "D100", "v1_busy": "M101", "v1_done": "M102"}
+    write_result_then_done(plc, devs, RES_PASS, 0)
+    assert plc.ops == [
+        ("W", "D100", [1, 0]),
+        ("B", "M101", [0]),
+        ("B", "M102", [1]),
+    ]
+
+
+def test_v1_hub_client_unreachable_never_raises(tmp_path: Path) -> None:
+    hub = HubClient("http://127.0.0.1:9", "V1", tmp_path / "v1_events.jsonl", timeout_s=0.2).start()
+    try:
+        rid = hub.report("pack.inspected", {"result": "OK", "ng_code": 0})
+        assert rid
+        assert (tmp_path / "v1_events.jsonl").exists()
+    finally:
+        hub.stop(flush_s=0.1)

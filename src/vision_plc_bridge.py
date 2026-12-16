@@ -115,15 +115,16 @@ def open_cam(c: dict[str, Any]) -> Any:
     return cap
 
 
-def log_ng(lcfg: dict[str, Any], st: str, frame: np.ndarray, res: int, ng: int, dbg: dict[str, Any]) -> None:
+def log_ng(lcfg: dict[str, Any], st: str, frame: np.ndarray, res: int, ng: int, dbg: dict[str, Any]) -> str | None:
     """Persist NG evidence image + JSON metadata and enforce 2,000-file rotation."""
     if res == RES_PASS and not lcfg.get("save_pass", False):
-        return
+        return None
     day_dir = Path(lcfg["ng_dir"]) / datetime.now().strftime("%Y%m%d")
     day_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%H%M%S_%f")[:-3]
     stem = f"{st}_r{res}_ng{ng}_{ts}"
-    imwrite_unicode(day_dir / f"{stem}.jpg", frame, quality=92)
+    img_path = day_dir / f"{stem}.jpg"
+    imwrite_unicode(img_path, frame, quality=92)
     (day_dir / f"{stem}.json").write_text(
         json.dumps({"ts": ts, "st": st, "res": res, "ng": ng, "dbg": dbg}, ensure_ascii=False, indent=2),
         encoding="utf-8",
@@ -133,6 +134,7 @@ def log_ng(lcfg: dict[str, Any], st: str, frame: np.ndarray, res: int, ng: int, 
     for old in imgs[: max(0, len(imgs) - max_files)]:
         old.unlink(missing_ok=True)
         old.with_suffix(".json").unlink(missing_ok=True)
+    return str(img_path)
 
 
 def write_result_then_done(plc: Any, devs: dict[str, str], res: int, ng: int) -> None:
@@ -148,6 +150,7 @@ def main() -> None:
     ap.add_argument("--mock-cam", action="store_true")
     ap.add_argument("--mock-plc", action="store_true")
     ap.add_argument("--preview", action="store_true")
+    ap.add_argument("--hub", default="", help="Pack line hub URL (e.g. http://127.0.0.1:8771)")
     args = ap.parse_args()
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
@@ -180,62 +183,104 @@ def main() -> None:
     plc = MockPLC(devs, stop_event=stop_event) if args.mock_plc else None
     backoffs, retry, p1, hb, lhb = [1.0, 2.0, 4.0, 5.0], 0, 0, 0, 0.0
 
+    hub = None
+    if args.hub:
+        try:
+            from src.hub_client import HubClient
+
+            hub = HubClient(args.hub, "V1", "logs/v1_events.jsonl", info={"script": "vision_plc_bridge.py"}).start()
+        except Exception as e:
+            print(f"[HUB] 준비 실패, 허브 없이 진행: {e}", flush=True)
+
     print(
         f"[BRIDGE-V1] 시작 | mock_cam={args.mock_cam} | mock_plc={args.mock_plc} | "
         f"PLC={cfg['plc']['ip']}:{cfg['plc']['port']}",
         flush=True,
     )
 
-    while not stop_event.is_set():
-        try:
-            if plc is None:
-                cli = pymcprotocol.Type3E()
-                cli.setaccessopt(commtype="binary")
-                cli.connect(cfg["plc"]["ip"], int(cfg["plc"]["port"]))
-                plc = cli
-                retry = 0
-                plc.batchwrite_bitunits(headdevice=devs["sys_ready"], values=[1])
-                print(f"[PLC] 연결 완료 ({cfg['plc']['ip']}:{cfg['plc']['port']})", flush=True)
+    try:
+        while not stop_event.is_set():
+            try:
+                if plc is None:
+                    cli = pymcprotocol.Type3E()
+                    cli.setaccessopt(commtype="binary")
+                    cli.connect(cfg["plc"]["ip"], int(cfg["plc"]["port"]))
+                    plc = cli
+                    retry = 0
+                    plc.batchwrite_bitunits(headdevice=devs["sys_ready"], values=[1])
+                    print(f"[PLC] 연결 완료 ({cfg['plc']['ip']}:{cfg['plc']['port']})", flush=True)
 
-            now = time.monotonic()
-            if now - lhb >= 1.0:  # 메인 루프 전용 1Hz Heartbeat
-                hb ^= 1
-                plc.batchwrite_bitunits(headdevice=devs["heartbeat"], values=[hb])
-                lhb = now
+                now = time.monotonic()
+                if now - lhb >= 1.0:  # 메인 루프 전용 1Hz Heartbeat
+                    hb ^= 1
+                    plc.batchwrite_bitunits(headdevice=devs["heartbeat"], values=[hb])
+                    lhb = now
 
-            t1 = plc.batchread_bitunits(headdevice=devs["v1_trig"], readsize=1)[0]
+                t1 = plc.batchread_bitunits(headdevice=devs["v1_trig"], readsize=1)[0]
 
-            if p1 == 0 and t1 == 1:
-                plc.batchwrite_bitunits(headdevice=devs["v1_busy"], values=[1])
-                try:
-                    fr = flush_and_capture(c1, cfg["cameras"]["v1"]["flush_grabs"])
-                    r, ng, dbg = (RES_PASS, 0, {"mock": True}) if v1_m is None else v1_j.judge(fr)
-                    log_ng(cfg["logging"], "V1", fr, r, ng, dbg)
-                    if args.preview and not pq.full():
-                        pq.put_nowait(("V1", fr))
-                except Exception as exc:
-                    r, ng = RES_NG, NG_SYSTEM_ERR
-                    print(f"[V1-ERR] {exc}", flush=True)
-                write_result_then_done(plc, devs, r, ng)
-            elif p1 == 1 and t1 == 0:
-                plc.batchwrite_bitunits(headdevice=devs["v1_done"], values=[0])
+                if p1 == 0 and t1 == 1:
+                    plc.batchwrite_bitunits(headdevice=devs["v1_busy"], values=[1])
+                    fr = None
+                    dbg: dict[str, Any] = {}
+                    try:
+                        fr = flush_and_capture(c1, cfg["cameras"]["v1"]["flush_grabs"])
+                        r, ng, dbg = (RES_PASS, 0, {"mock": True}) if v1_m is None else v1_j.judge(fr)
+                    except Exception as exc:
+                        r, ng, dbg = RES_NG, NG_SYSTEM_ERR, {"error": str(exc)}
+                        print(f"[V1-ERR] {exc}", flush=True)
 
-            p1 = t1
-            time.sleep(0.02)
-        except KeyboardInterrupt:
-            break
-        except Exception as err:
-            w = backoffs[min(retry, len(backoffs) - 1)]
-            retry += 1
-            print(f"[RECONNECT {w:.1f}s] {err}", flush=True)
-            if not args.mock_plc and plc is not None:
-                try:
-                    plc.close()
-                except Exception:
-                    pass
-                plc = None
-            p1 = 0
-            time.sleep(w)
+                    write_result_then_done(plc, devs, r, ng)
+
+                    evidence_path: str | None = None
+                    if fr is not None:
+                        try:
+                            evidence_path = log_ng(cfg["logging"], "V1", fr, r, ng, dbg)
+                        except Exception as exc:
+                            print(f"[LOG-NG] 저장 실패 (판정·PLC 영향 없음): {exc}", flush=True)
+                        if args.preview and not pq.full():
+                            try:
+                                pq.put_nowait(("V1", fr))
+                            except Exception:
+                                pass
+
+                    if hub:
+                        try:
+                            payload: dict[str, Any] = {
+                                "result": "OK" if r == RES_PASS else "NG",
+                                "ng_code": int(ng),
+                            }
+                            if "min_conf" in dbg:
+                                payload["confidence"] = float(dbg["min_conf"])
+                            if evidence_path:
+                                payload["evidence"] = evidence_path
+                            hub.report("pack.inspected", payload)
+                        except Exception as e:
+                            print(f"[HUB] {e}", flush=True)
+                elif p1 == 1 and t1 == 0:
+                    plc.batchwrite_bitunits(headdevice=devs["v1_done"], values=[0])
+
+                p1 = t1
+                time.sleep(0.02)
+            except KeyboardInterrupt:
+                break
+            except Exception as err:
+                w = backoffs[min(retry, len(backoffs) - 1)]
+                retry += 1
+                print(f"[RECONNECT {w:.1f}s] {err}", flush=True)
+                if not args.mock_plc and plc is not None:
+                    try:
+                        plc.close()
+                    except Exception:
+                        pass
+                    plc = None
+                p1 = 0
+                time.sleep(w)
+    finally:
+        if hub:
+            try:
+                hub.stop()
+            except Exception as e:
+                print(f"[HUB] 종료 실패: {e}", flush=True)
 
 
 if __name__ == "__main__":
