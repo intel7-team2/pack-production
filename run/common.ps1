@@ -43,15 +43,20 @@ function Update-Repo([string]$Root, [switch]$NoPull, [string]$WantBranch = '') {
                 if ($LASTEXITCODE -eq 0) { $branch = $WantBranch } else { Write-Warn '브랜치 전환 실패, 그대로 진행' }
             }
         }
+        # 이 PC에서 고친 파일(티칭 좌표 등)이 있으면 pull하지 않는다: 같은 줄을 누가 바꿨으면
+        # --autostash가 충돌 표시(<<<<<<<)를 파일에 남겨 스크립트가 아예 안 돈다.
+        $dirty = git status --porcelain --untracked-files=no
         if ($NoPull) { Write-Info 'pull 건너뜀 (-NoPull)' }
-        else {
-            $out = git pull --ff-only --autostash 2>&1
+        elseif ($dirty) {
+            Write-Warn '이 PC에서 고친 파일이 있어 pull 건너뜀 (지금 코드로 진행):'
+            $dirty | Select-Object -First 6 | ForEach-Object { Write-Info "$_" }
+            Write-Info '최신으로 받으려면: 고친 것을 커밋하거나 git stash, 그다음 다시 실행'
+        } else {
+            $out = git pull --ff-only 2>&1
             if ($LASTEXITCODE -eq 0) { Write-Ok "git pull ($branch): $(($out | Select-Object -Last 1))" }
             else { Write-Warn "git pull 실패, 지금 코드로 진행:"; $out | Select-Object -Last 4 | ForEach-Object { Write-Info "$_" } }
         }
         Write-Info "커밋 $(git log -1 --format='%h %ad %s' --date=format:'%m/%d %H:%M')"
-        $dirty = git status --porcelain --untracked-files=no
-        if ($dirty) { Write-Warn "고친 파일이 있음 (커밋 안 됨):"; $dirty | Select-Object -First 6 | ForEach-Object { Write-Info "$_" } }
     } finally { Pop-Location }
 }
 

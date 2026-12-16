@@ -9,9 +9,10 @@ param(
     [string]$Script = 'r2.py',
     [switch]$NoPull,
     [switch]$NoHub,
-    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
+    [string]$Extra = ''          # 파이썬 스크립트에 그대로 넘길 인자, 예: -Extra "--cycles 1"
 )
 . "$PSScriptRoot\common.ps1"
+$Rest = @(); if ($Extra.Trim()) { $Rest = @($Extra.Trim() -split '\s+') }
 Initialize-Console 'R2 뚜껑 · .130'
 $plc = '192.168.3.130'; $port = 5011; $robot = '192.168.3.6'
 $robotDir = Join-Path $RepoRoot 'ROBOT'
@@ -62,7 +63,7 @@ if ($isR2) {
     }
     if ($Mag -ge 0) { $first = $a + @('--mag', "$Mag") } else { $first = $a }
 } else { $first = $a }
-if ($Rest) { $first += $Rest; $a += $Rest }
+if ($Rest) { $first += $Rest; $a += @($Rest | Where-Object { $_ -notin @('--trays-empty', '--trays-full') }) }   # 다시 시작할 때 트레이 초기화 반복 금지
 
 Write-Step '시작 전'
 if ($isR2 -and $Mode -ne 'dry') {

@@ -2,7 +2,7 @@
 
 라인 PC마다 `git pull` 하고 **`.bat` 하나만 더블클릭**하면 된다. 스크립트가 하는 일:
 
-1. `git pull --ff-only --autostash` (실패해도 지금 코드로 진행)
+1. `git pull --ff-only`. 이 PC에서 고친 파일(티칭 좌표, config)이 있으면 pull하지 않고 지금 코드로 진행 (충돌 표시가 파일에 남는 것을 막음)
 2. 맞는 파이썬 고르기: 필요한 모듈이 다 있는 첫 번째 (`$env:PACK_PY` → `E:\kjw\envs\indy312` → `.venv` → `py -3.12` → `py -3`). 없으면 설치 명령을 보여 주고 물어본다
 3. 로봇·PLC ping, 그 프로그램이 붙을 MC 포트만 연결 확인 (다른 장치가 쓰는 포트는 건드리지 않음)
 4. 같은 프로그램이 이미 돌고 있으면 알려 줌 (PLC 포트를 잡고 있어서 새 것이 못 붙는다)
@@ -33,7 +33,7 @@
 
 ```powershell
 run\r3.bat -Mode robot -Speed 0.2        # 메뉴 없이
-run\r1.bat -Mode run -- --cycles 1       # -- 뒤는 파이썬 스크립트에 그대로
+run\r1.bat -Mode run -Extra "--cycles 1"  # 파이썬 스크립트에 그대로 (--trays-* 는 다시 시작할 때 빠짐)
 run\hub.bat -Purpose demo                # 12/22 실운전 run purpose
 run\hub.bat -ScreenOnLan                 # 라인 화면(8770)을 다른 PC에서도
 ```
@@ -42,7 +42,7 @@ run\hub.bat -ScreenOnLan                 # 라인 화면(8770)을 다른 PC에�
 
 ## 허브 PC
 
-- `run\hub.bat`은 `PACK_HUB_TOKEN`이 있으면 `--stations-host 0.0.0.0`으로 띄운다. 이전에 `pack_line.toml`에 직접 고쳐 둔 `host = "0.0.0.0"`은 이제 필요 없다 (`git checkout bridge/config/pack_line.toml`로 되돌려도 된다).
+- `run\hub.bat`은 `PACK_HUB_TOKEN`이 있으면 `--stations-host 0.0.0.0`으로 띄운다. 이전에 `pack_line.toml`에 직접 고쳐 둔 `host = "0.0.0.0"`은 이제 필요 없다. **되돌려야** pull이 된다: `git checkout bridge/config/pack_line.toml`.
 - `BATTERY_API_URL` · `BATTERY_API_KEY`가 없으면 이벤트는 `bridge\logs\outbox`에 쌓인다.
 - 시작 전에 `bridge.check_tags` 결과 마지막 몇 줄을 보여 준다.
 

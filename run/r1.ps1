@@ -1,15 +1,16 @@
 ﻿# R1 셀 삽입 (.150) - r1_qr_plc.py 실행. run\r1.bat 더블클릭, 또는:
 #   .\run\r1.ps1                    메뉴에서 고르기
 #   .\run\r1.ps1 -Mode run -Speed 0.2
-#   .\run\r1.ps1 -Mode run -- --cycles 1   (-- 뒤는 r1_qr_plc.py에 그대로)
+#   .\run\r1.ps1 -Mode run -Extra "--cycles 1"   (r1_qr_plc.py에 그대로 넘김)
 param(
     [ValidateSet('', 'run', 'robot', 'dry')][string]$Mode = '',
     [double]$Speed = 0.3,
     [switch]$NoPull,
     [switch]$NoHub,
-    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
+    [string]$Extra = ''          # 파이썬 스크립트에 그대로 넘길 인자, 예: -Extra "--cycles 1"
 )
 . "$PSScriptRoot\common.ps1"
+$Rest = @(); if ($Extra.Trim()) { $Rest = @($Extra.Trim() -split '\s+') }
 Initialize-Console 'R1 셀 삽입 · .150'
 $plc = '192.168.3.150'; $port = 5010; $robot = '192.168.3.7'
 
@@ -49,7 +50,7 @@ Write-Step '트레이'
 Write-Info '저장된 남은 칸: ROBOT\logs\r1_qr_plc_tray.json'
 $first = $a
 if ($Mode -ne 'dry' -and (Read-YesNo '노랑(+)·파랑(-) 트레이를 방금 16칸 다 채웠나요?' $false)) { $first = $a + '--trays-full' }
-if ($Rest) { $first += $Rest; $a += $Rest }
+if ($Rest) { $first += $Rest; $a += @($Rest | Where-Object { $_ -notin @('--trays-empty', '--trays-full') }) }   # 다시 시작할 때 트레이 초기화 반복 금지
 
 Write-Step '시작 전'
 Write-Info 'Conty 대기 상태, 비상정지 손 닿는 곳, 그리퍼 공압 ON'

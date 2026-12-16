@@ -8,9 +8,10 @@ param(
     [switch]$ScreenOnLan,
     [switch]$Fake,
     [switch]$NoPull,
-    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
+    [string]$Extra = ''          # 파이썬 스크립트에 그대로 넘길 인자, 예: -Extra "--cycles 1"
 )
 . "$PSScriptRoot\common.ps1"
+$Rest = @(); if ($Extra.Trim()) { $Rest = @($Extra.Trim() -split '\s+') }
 Initialize-Console '팩 라인 허브 · 브리지'
 $cfg = 'bridge/config/pack_line.toml'
 
