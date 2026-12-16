@@ -36,9 +36,15 @@ $branch = (git rev-parse --abbrev-ref HEAD 2>$null)
 if (-not $branch) { Warn 'git 저장소가 아님 (pull 건너뜀)' }
 else {
     if ($branch -ne $Branch) { Warn "지금 브랜치 '$branch' (라인 운전은 '$Branch'). 바꾸려면: git switch $Branch" }
+    # 이 PC에서 고친 파일(config.json 등)이 있으면 pull하지 않는다 (--autostash 충돌 표시가 파일에 남는 것을 막음)
+    $dirty = git status --porcelain --untracked-files=no
     if ($NoPull) { Info 'pull 건너뜀 (-NoPull)' }
-    else {
-        $out = git pull --ff-only --autostash 2>&1
+    elseif ($dirty) {
+        Warn '이 PC에서 고친 파일이 있어 pull 건너뜀 (지금 코드로 진행):'
+        $dirty | Select-Object -First 6 | ForEach-Object { Info "$_" }
+        Info '최신으로 받으려면: 고친 것을 커밋하거나 git stash, 그다음 다시 실행'
+    } else {
+        $out = git pull --ff-only 2>&1
         if ($LASTEXITCODE -eq 0) { Ok "git pull ($branch): $(($out | Select-Object -Last 1))" }
         else { Warn 'git pull 실패, 지금 코드로 진행:'; $out | Select-Object -Last 4 | ForEach-Object { Info "$_" } }
     }
