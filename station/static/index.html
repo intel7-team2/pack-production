@@ -604,8 +604,7 @@
         </div>
 
         <div class="caution">
-          <strong>[임시 배정 주소 주의]</strong> PLC IP(<code>192.168.3.70</code>), 포트(<code>1027</code>), 디바이스(<code>M100~M102</code>, 하트비트·준비 <code>M110~M111</code>, <code>D100~D101</code>)는 임시값입니다. V2 PC(포트 <code>5000</code>, <code>M112~M113</code>)와 포트·하트비트 비트가 겹치면 안 됩니다. 기존 전압 측정 모듈(<code>1026</code> / <code>D200~D203</code>)과 분리된 확정값으로 교체 후 실라인에 투입하세요.
-        </div>
+          <strong>.140 번지</strong> <code>192.168.3.140</code> · 트리거 <code>M460</code> · 완료 <code>M461</code> · 판정 <code>M121</code>(1 PASS) · 하트비트 <code>M465</code>. 포트는 .140 오픈 설정에서 확인 (지금 <code>1027</code>).</div>
 
         <div class="grid-2">
           <div class="card">
@@ -633,7 +632,7 @@
               <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;">
                 <label><input type="checkbox" id="brMockCam" checked /> --mock-cam</label>
                 <label><input type="checkbox" id="brMockPlc" checked /> --mock-plc</label>
-                <button class="keycap keycap-oled keycap-sm" onclick="triggerBridge()">Mock V1_TRIG (M100)</button>
+                <button class="keycap keycap-oled keycap-sm" onclick="triggerBridge()">Mock V1_TRIG (M460)</button>
               </div>
               <pre class="log-pre" id="brLogBox" style="height:190px;">브리지 중지 상태</pre>
             </div>
@@ -1352,7 +1351,7 @@ async function runV1Test(mode) {
     const r = await api('/api/v1/test', { method: 'POST', body: JSON.stringify(payload) });
     document.getElementById('t1Img').src = r.overlay_b64;
     vbox.className = 'verdict-box' + (r.res === 1 ? '' : ' ng');
-    vbox.textContent = `D100=${r.res} (${r.res === 1 ? 'PASS' : 'NG'}) · D101=${r.ng} (${r.ng_label}) | ${JSON.stringify(r.dbg)}`;
+    vbox.textContent = `M121=${r.res === 1 ? 1 : 0} (${r.res === 1 ? 'PASS' : 'NG'}) · ${r.ng_label} | ${JSON.stringify(r.dbg)}`;
   } catch (e) {
     vbox.className = 'verdict-box ng';
     vbox.textContent = e.message;
