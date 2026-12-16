@@ -1,18 +1,23 @@
 {
-  "_provisional_notice": "V2 전용 PC 설정입니다. PLC IP(192.168.3.70), 포트(5000), 디바이스(M105~M107, M112~M113, D105~D106)는 임시 배정값입니다. V1 PC(포트 1027, M100~M102·M110~M111·D100~D101)와 하트비트/준비 비트가 겹치지 않아야 하며, 기존 전압 측정 모듈(포트 1026, D200~D203) 및 실제 래더와 충돌하지 않도록 실라인 투입 시 반드시 확정 주소로 교체하세요.",
+  "_provisional_notice": "V2 전용 PC 설정 (.130 확정 번지 반영). PLC 192.168.3.130 이더넷 오픈설정에 TCP MC Binary 포트(5020) 및 RUN 중 쓰기 허용이 필요합니다. M122(판정 1=PASS/0=NG), D256(종합판정 1=PASS/2=NG), M462(트리거), M463(완료)은 .130 래더와 일치하며 M246~M249는 HMI R2-03 상세 표시 비트입니다.",
   "_v9_geometry": "pack=66x66x89.81mm(R5), jig_top=94.81mm(CAM2 optical axis), cell_step=6.58mm(A/C 85.02 vs B/D 78.44, CAM1 manual focus z=81.7mm), lid keyed (grooves/bumps): wrong orientation cannot seat -> judged as lifted (202)",
   "plc": {
     "protocol": "MC_3E_BINARY",
-    "ip": "192.168.3.70",
-    "port": 5000,
+    "ip": "192.168.3.130",
+    "port": 5020,
     "devices": {
-      "v2_trig": "M105",
-      "v2_busy": "M106",
-      "v2_done": "M107",
-      "heartbeat": "M112",
-      "sys_ready": "M113",
-      "v2_result": "D105",
-      "v2_ng_code": "D106"
+      "v2_trig": "M462",
+      "v2_busy": "M464",
+      "v2_done": "M463",
+      "v2_pass": "M122",
+      "heartbeat": "M465",
+      "sys_ready": "M466",
+      "v2_result": "D256",
+      "v2_ng_code": "D257",
+      "v2_chk_exist": "M246",
+      "v2_chk_dir": "M247",
+      "v2_chk_lift": "M248",
+      "v2_chk_tilt": "M249"
     }
   },
   "cameras": {
@@ -54,7 +59,7 @@
   },
   "logging": {
     "ng_dir": "logs/ng_evidence",
-    "save_pass": false,
+    "save_pass": true,
     "max_files": 2000
   }
 }
