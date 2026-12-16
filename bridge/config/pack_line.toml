@@ -948,7 +948,7 @@ note = "r2.py 기록(r2_lids.jsonl)은 이벤트 모양이 아니다. 보내는 
 name = "R3"
 station_code = "PACK-R3"
 zone = "r3"
-note = "r3.py 기록(r3_sorted.jsonl)은 이벤트 모양이 아니다. .110 R3 핸드셰이크가 들어가면 pack.sorted 규칙"
+note = "r3.py --hub: logs/r3_events.jsonl(pack.sorted)을 보냄 → station.report. 분류 원본은 .110 pack.sorted 규칙 (실물 시험 뒤 켬)"
 
 # ---- 라인 그림 (화면 맨 위) -------------------------------------------------------------------
 # 12/10 스케치 기준 개략도. 축척 아님. 구간은 PLC 단위로 나눴다 (컨베이어 실제 개수·길이와 다를 수 있음).

@@ -22,7 +22,7 @@ R1~R3 로봇(뉴로메카 Indy7)을 파이썬으로 제어하는 코드를 모�
 | [r1_pick_place.py](r1_pick_place.py) | `r1_qr.py`에서 QR 판독만 뺀 것 (카메라 앞에는 들름). 좌표는 `r1_qr.py`에서 가져온다. |
 | [r1_qr_plc.py](r1_qr_plc.py) | `r1_qr.py`의 .150 PLC 연동판 (**실물 시험 전**). 한 벌 끝의 Enter 대신 .150 START(M401)를 기다려 셀 4개(슬롯 A~D)를 넣고 DONE(M403)·결과 D401·슬롯별 트레이 칸 D410~D413을 쓴다. 운전 중 번지는 12/14 .150 래더의 M101. 좌표·카메라는 `r1_qr.py`에서 가져온다. 트레이 남은 칸은 `logs/r1_qr_plc_tray.json`에 저장. 셀마다 `logs/r1_events.jsonl`에 `pack.cell_placed`(QR = `phys_cell_id`)·`pack.cell_scan_failed`, `--hub URL`이면 팩 라인 허브로 보냄 (12/15, 기록 실패해도 사이클 계속). `--fake-*`로 돌리면 기록은 `logs/fake/`에 따로 (허브 스풀과 섞이지 않게). 트레이 칸 파일은 `--fake-robot`일 때만 따로 (실물 로봇이 집으면 칸은 실제로 빈다). `r1.py`는 기록은 같고, 트레이 재고 백업 `r1_tray_state.json`은 `--fake-plc`일 때 따로. |
 | [r2.py](r2.py) | R2 뚜껑 덮기. .130 래더(M420~M424·D420, 인터록 M245, 파지 센서 M240, 자석 안착 M243, 매거진 D159)에 맞춤. 뚜껑을 든 채 멈추면 재개 때 바로 덮고, 놓은 뒤 멈추면 안착만 확인한다. 결과 D421. |
-| [r3.py](r3.py) | R3 OK/NG 분류. .120은 설계 단계라 HMI 03 번지와 제안 핸드셰이크(M440~M444·D440~D442)를 쓴다. 판정 D312로 OK/NG 트레이 다음 칸에 놓고, 적재 수량을 복구한다(모르면 놓지 않음). |
+| [r3.py](r3.py) | R3 OK/NG 분류. 핸드셰이크(M440~M444·D440~D442)는 12/15부터 **.110** 래더에 있다 (`--plc` 기본값 .110, 포트 5012, 실물 사이클 시험 전). 판정 D312로 OK/NG 트레이 다음 칸에 놓고, 적재 수량을 복구한다(모르면 놓지 않음). 분류마다 `logs/r3_events.jsonl`에 `pack.sorted`(battery-db 이벤트 모양), `--hub URL`이면 팩 라인 허브로 보냄 (12/16, 실패해도 사이클 계속). `--fake-*` 기록과 `--fake-plc` 트레이 백업은 `logs/fake/`에 따로. |
 | [indy7_step1.py](indy7_step1.py) | 1단계 단독 시험 (그리퍼, R2). 상태 출력 → 그리퍼 닫기·열기 → 현재 위치에서 z +50 mm 왕복(속도 10 %). 단계마다 Enter로 진행하고, 이동 중 Ctrl+C면 정지한다. |
 | [indy7_step1_vacuum.py](indy7_step1_vacuum.py) | 1단계 단독 시험 (흡착, R1·R3). 상태 출력 → 흡착 ON·해제(DO.2) → z +50 mm 왕복. `--vac-di`로 진공 확인 DI도 읽는다. |
 
