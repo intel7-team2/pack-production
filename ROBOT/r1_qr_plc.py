@@ -187,7 +187,7 @@ class R1QRStation(Station):
             code = self.qr.scan()
             if code is None:
                 self.qr.put_back(p)
-                safe("기록", log, tray, idx, None, "qr_fail")
+                safe("기록", log, tray, idx, None, "qr_fail", scan_s=self.qr.scan_s)
                 log_event("pack.cell_scan_failed", {"orientation": ORIENT[tray], "tray_pos": idx, "attempts": 1,
                                                     "slot": n, "action": "put_back"})
                 continue
@@ -195,7 +195,7 @@ class R1QRStation(Station):
             print(f"  QR: {code} -> 슬롯 {SLOT_NAME[n - 1]} ({tray} Place{place + 1}) {fmt(q)}")
             self.qr.place(q)
             self.plc.set_word(TRAY_POS[n - 1], idx)     # PLC 먼저, 기록은 그다음
-            safe("기록", log, tray, idx, code, "placed", place + 1)
+            safe("기록", log, tray, idx, code, "placed", place + 1, scan_s=self.qr.scan_s)
             log_event("pack.cell_placed", {"slot": n, "orientation": ORIENT[tray], "tray_pos": idx,
                                            "phys_cell_id": str(code), "scan_attempts": attempt})
             return
