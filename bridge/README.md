@@ -97,7 +97,7 @@ V1·V2는 NG 사유(`ng_code`)·신뢰도·증거 사진, 전압 스테이션은
 | V1 | `pack.inspected`(조립) 규칙에 attach | 판정 원본은 `.140 M461`·`M121`. 보고는 `ng_code` 101~103, `confidence`, `evidence` |
 | V2 | `pack.inspected`(뚜껑) 규칙에 attach (12/15) | 판정 원본은 `.130 M463`·`D256`·`D257` (12/15 확정). 보고는 세부 NG 사유·증거 사진 |
 | VT | 없음 (보내면 `station.report`) | 12/15: ESP32가 `.120`에 직접 씀 (`D801` 완료 카운터, `D802` mV, `D803` 판정). PC가 중간에 없어서 `pack.voltage`는 PLC 규칙 |
-| R2 | 없음 (보내면 `station.report`) | `r2_lids.jsonl`은 이벤트 모양이 아니다 |
+| R2 | 없음 (`r2.py --hub`가 `pack.lidded`를 보내면 `station.report`) | 12/16: `r2_events.jsonl`은 이벤트 모양. 원본은 `.130` `pack.lidded` 규칙(`M423`↑ · `D421`, 켜짐)이라 R2를 direct로 두지 않는다 |
 | R3 | 없음 (`r3.py --hub`가 `pack.sorted`를 보내면 `station.report`) | 12/16: `r3_events.jsonl`은 이벤트 모양. 분류 원본은 `.110` `pack.sorted` 규칙(`M443`↑ · `D441`)으로 두고, 실물 시험 뒤 규칙을 켠다. 한 이벤트는 한 곳에서만이라 R3를 direct로 두지 않는다 |
 
 - **한 이벤트는 한 곳에서만.** 켜진 규칙과 같은 (이벤트, station_code)를 `direct`에 두면 브리지가 시작하지 않는다. DB에 두 번 들어가는 것을 막는다.
@@ -199,5 +199,5 @@ PLC·네트워크·DB 없이 돈다: MC 드라이버(실제 TCP로 가짜 PLC), 
 
 - MES 작업 내려받기 (`D110` 작업 번호, `D100` 목표): **허브가 PLC에 쓰는 방식은 하지 않는다** (라인 독립 원칙). HMI에서 넣고 허브는 읽기만 하는 쪽이 기본. 꼭 내려보내야 하면 팀 결정 후, 래더가 그 값 없이도 도는(지난 값 유지) 조건으로. battery-db `docs/erp-mes-line-map.md`.
 - 비전 V1·V2, 전압 스테이션 프로그램에 `hub_client.py` 넣기 (각 브랜치 담당). 브랜치별 에이전트 안내: `docs/station-agents/`.
-- R2·R3 기록을 이벤트 모양으로 (`pack.lidded`·`pack.sorted`에 attach할 값: 자석 안착, 놓은 칸).
+- R2·R3 기록은 이벤트 모양이 됐다 (12/16). 남은 것: `pack.lidded`·`pack.sorted` 규칙에 attach할지 (자석 안착, 놓은 칸).
 - PLC 버퍼 (수집 PC가 꺼졌을 때): battery-db `docs/pack-collection.md` 5절. 덮어쓰는 링 버퍼로만 (PLC가 PC를 기다리지 않게).
