@@ -1,0 +1,73 @@
+﻿# R2 뚜껑 덮기 (.130) - r2.py 실행. run\r2.bat 더블클릭, 또는:
+#   .\run\r2.ps1 -Mode run -Mag 8
+#   .\run\r2.ps1 -Script r2_topplace.py      (ROBOT\ 안의 다른 스크립트를 같은 점검 뒤에 실행)
+# 12/16 기준 r2.py는 .130 래더에 없는 센서 번지(M114, M240~M243)를 기다린다 (PR #27). R2 담당 확인 전에는 실제 운전 금지.
+param(
+    [ValidateSet('', 'run', 'robot', 'dry')][string]$Mode = '',
+    [double]$Speed = 0.3,
+    [int]$Mag = -1,
+    [string]$Script = 'r2.py',
+    [switch]$NoPull,
+    [switch]$NoHub,
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
+)
+. "$PSScriptRoot\common.ps1"
+Initialize-Console 'R2 뚜껑 · .130'
+$plc = '192.168.3.130'; $port = 5011; $robot = '192.168.3.6'
+$robotDir = Join-Path $RepoRoot 'ROBOT'
+
+Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main'
+if (-not (Test-Path (Join-Path $robotDir $Script))) { Write-Bad "ROBOT\$Script 없음"; Read-Host 'Enter로 닫기'; exit 1 }
+
+$src = Get-Content (Join-Path $robotDir $Script) -Raw -Encoding UTF8
+$hasHub = $src -match '"--hub"'
+$isR2 = $Script -eq 'r2.py'
+
+if (-not $Mode -and $isR2) {
+    Write-Step '모드'
+    Write-Host '  1  실제 운전: .130 START(M421)를 기다려 뚜껑 덮기 (기본)'
+    Write-Host '  2  로봇만 1사이클: PLC 없이 (가짜 PLC)'
+    Write-Host '  3  장비 없이 순서 확인'
+    $Mode = @{ '1' = 'run'; '2' = 'robot'; '3' = 'dry'; '' = 'run' }[(Read-Host '  번호').Trim()]
+    if (-not $Mode) { $Mode = 'run' }
+}
+$mods = @('pymcprotocol', 'neuromeka')
+if ($Mode -eq 'dry') { $mods = @() }
+$py = Find-Python -Modules $mods -Extra @('E:\kjw\envs\indy312\Scripts\python.exe') -Pip 'neuromeka pymcprotocol'
+if (-not $py) { Read-Host 'Enter로 닫기'; exit 1 }
+
+if (-not (Stop-Duplicate 'r2\.py|r2_topplace\.py')) { Read-Host 'Enter로 닫기'; exit 1 }
+
+Write-Step '장비'
+if ($Mode -ne 'dry') { $null = Test-Device 'R2 로봇' $robot 20002 }
+if ($Mode -eq 'run' -or -not $isR2) { $null = Test-Device 'PLC .130 (R2 MC 포트)' $plc $port }
+
+$a = @($Script)
+if ($isR2) {
+    $a += @('--speed', "$Speed")
+    switch ($Mode) {
+        'run'   { $a += @('--robot') }
+        'robot' { $a += @('--robot', '--fake-plc') }
+        'dry'   { $a += @('--fake-robot', '--fake-plc') }
+    }
+    if ($Mode -eq 'run') {
+        if ($hasHub) { $hub = Get-HubUrl -NoHub:$NoHub; if ($hub) { $a += @('--hub', $hub) } }
+        else { Write-Info '이 r2.py는 허브 보고가 없음 (PR #27 전). R2 기록은 .130 PLC 규칙으로만' }
+        Write-Step '매거진'
+        Write-Info '12/15 .130 래더는 D159(매거진 잔량)를 쓰지 않는다. 처음 한 번 넣어야 함'
+        if ($Mag -lt 0) {
+            $m = Read-Host '매거진에 채운 뚜껑 수 (Enter = PLC 값 그대로)'
+            if ($m -match '^\d+$') { $Mag = [int]$m }
+        }
+    }
+    if ($Mag -ge 0) { $first = $a + @('--mag', "$Mag") } else { $first = $a }
+} else { $first = $a }
+if ($Rest) { $first += $Rest; $a += $Rest }
+
+Write-Step '시작 전'
+if ($isR2 -and $Mode -ne 'dry') {
+    Write-Warn 'r2.py 좌표는 예시 값 (실제 티칭은 r2_topplace.py에만). 센서 M114·M240~M243이 .130 래더에 없으면 에러 2로 멈춘다 (PR #27)'
+    if (-not (Read-YesNo 'R2 담당과 확인했나요? 계속' $false)) { exit 0 }
+}
+Write-Info 'Conty 대기 상태, 비상정지 손 닿는 곳, 그리퍼 공압 ON'
+Invoke-Station $py $robotDir $first $a
