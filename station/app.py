@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import csv
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -797,6 +798,10 @@ def api_bridge_start(req: BridgeStartReq) -> dict[str, Any]:
         cmd.append("--mock-plc")
     if req.preview:
         cmd.append("--preview")
+    # Hub address from this PC's environment, never from the repo. Practice runs must not report as real packs.
+    hub_url = os.environ.get("PACK_HUB_URL", "").strip()
+    if hub_url and not req.mock_cam and not req.mock_plc:
+        cmd += ["--hub", hub_url]
     if not BRIDGE.is_running():
         PLC_STATE.clear()
     BRIDGE.start(cmd)

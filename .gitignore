@@ -11,6 +11,7 @@ datasets/**/*.cache
 *.cache
 logs/*.log
 logs/*.jsonl
+logs/*.hub-offset
 logs/ng_evidence/**/*
 !logs/ng_evidence/.gitkeep
 !models/pretrained/.gitkeep
