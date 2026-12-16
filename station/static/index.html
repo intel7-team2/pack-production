@@ -223,6 +223,7 @@
         <div class="tele-row"><span>ENV</span><span class="tele-val" id="teleEnv"><span class="led led-warn"></span>확인 중</span></div>
         <div class="tele-row"><span>V2 CALIB</span><span class="tele-val" id="teleCalib"><span class="led led-warn"></span>기본값</span></div>
         <div class="tele-row"><span>PLC BRIDGE</span><span class="tele-val" id="teleBridge"><span class="led led-warn"></span>대기</span></div>
+        <div class="tele-row"><span>LAST V2</span><span class="tele-val" id="teleLatest">기록 없음</span></div>
       </div>
     </div>
     <nav class="rail-nav">
@@ -284,6 +285,17 @@
         <div class="grid-2">
           <div class="card"><span class="engraved">PYTHON</span><h3 id="hcPy">-</h3><p id="hcPySub">-</p></div>
           <div class="card"><span class="engraved">V2 CALIB</span><h3 id="hcV2">-</h3><p id="hcV2Sub">-</p></div>
+        </div>
+
+        <div class="card" style="cursor:pointer;" onclick="goTab('plc')">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <span class="engraved">[LIVE VERDICT] 최근 연동 판정 (클릭하면 04 탭으로 이동)</span>
+              <h3 id="ovVerdictTitle" style="margin:4px 0 2px;">아직 연동 검사 기록이 없습니다.</h3>
+              <p id="ovVerdictSub" style="margin:0;">04 라인 시운전 · PLC에서 실물 브리지 시작 후 팩이 지나가면 자동 표시됩니다.</p>
+            </div>
+            <span class="badge b-warn" id="ovCountsBadge">PASS 0 · NG 0</span>
+          </div>
         </div>
 
         <div class="card">
@@ -420,7 +432,7 @@
         </div>
 
         <div class="caution">
-          <strong>[임시 배정 주소 주의]</strong> PLC IP(<code>192.168.3.70</code>), 포트(<code>5000</code>), 디바이스(<code>M105~M107</code>, 하트비트·준비 <code>M112~M113</code>, <code>D105~D106</code>)는 임시값입니다. V1 PC와 포트·하트비트 비트가 겹치면 안 됩니다. 기존 전압 측정 모듈(<code>1026</code> / <code>D200~D203</code>)과 분리된 확정값으로 교체 후 실라인에 투입하세요.
+          <strong>[.130 확정 주소 반영]</strong> PLC IP(<code>192.168.3.130</code>), 포트(<code>5020</code> · 허브 <code>5021</code> · .130 이더넷 오픈설정 및 RUN 중 쓰기 허용 확인), 디바이스(트리거 <code>M462</code> · 완료 <code>M463</code> · 동작중 <code>M464</code> · 판정비트 <code>M122</code> · 하트비트/준비 <code>M465~M466</code> · 종합판정 <code>D256</code> · NG코드 <code>D257</code> · HMI 상세 <code>M246~M249</code>) 기준입니다.
         </div>
 
         <div class="grid-2">
@@ -448,9 +460,41 @@
               <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;">
                 <label><input type="checkbox" id="brMockCam" checked /> --mock-cam</label>
                 <label><input type="checkbox" id="brMockPlc" checked /> --mock-plc</label>
-                <button class="keycap keycap-oled keycap-sm" onclick="triggerBridge()">Mock V2_TRIG (M105)</button>
+                <button class="keycap keycap-oled keycap-sm" onclick="triggerBridge()">Mock V2_TRIG (M462)</button>
+              </div>
+              <div class="field-row" style="margin-bottom:10px;align-items:flex-end;">
+                <div class="field" style="flex:1;"><label>Hub URL (선택 · 비우면 PLC만 연결)</label><input type="text" id="brHubUrl" placeholder="http://127.0.0.1:8771" /></div>
+                <span class="badge b-warn" id="brHubTokenBadge">HUB TOKEN 미설정</span>
               </div>
               <pre class="log-pre" id="brLogBox" style="height:190px;">브리지 중지 상태</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+            <div>
+              <span class="engraved">[LIVE VERDICT · 1.8초 자동 갱신]</span>
+              <h3 style="margin:2px 0 0;">실시간 연동 판정 모니터 (양품 · NG)</h3>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="badge b-ok" id="livePassBadge">양품 PASS 0</span>
+              <span class="badge b-warn" id="liveNgBadge">불량 NG 0</span>
+              <button class="keycap keycap-sm" onclick="loadNgLogs()">지금 새로고침</button>
+            </div>
+          </div>
+          <div class="grid-2" style="align-items:start;">
+            <div>
+              <div class="verdict-box" id="liveVerdictBox" style="margin-top:0;">
+                아직 연동 검사 기록이 없습니다. (실물 브리지가 M462를 받으면 여기에 PASS / NG가 바로 뜹니다.)
+              </div>
+              <p class="mono" id="liveVerdictDetail" style="font-size:11px;color:var(--ink-1);margin:8px 0 0;"></p>
+            </div>
+            <div>
+              <img id="liveVerdictImg" class="preview-img" alt="최근 연동 검사 사진" style="max-height:240px;display:none;" />
+              <div id="liveVerdictEmpty" class="mono" style="font-size:11px;color:var(--ink-1);padding:24px;text-align:center;background:#080A0C;border-radius:6px;border:1px solid #262C36;">
+                검사 사진 대기 중
+              </div>
             </div>
           </div>
         </div>
@@ -458,10 +502,10 @@
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <div>
-              <span class="engraved">[LOGS/NG_EVIDENCE · 2,000-FILE ROTATION]</span>
-              <h3 style="margin-bottom:0;">최근 NG 증거 로그</h3>
+              <span class="engraved">[LOGS/NG_EVIDENCE · PASS + NG 모두 저장]</span>
+              <h3 style="margin-bottom:0;">최근 연동 검사 기록 (양품 · NG 24건, 클릭 시 크게 보기)</h3>
             </div>
-            <button class="keycap keycap-sm" onclick="loadNgLogs()">NG 로그 새로고침</button>
+            <button class="keycap keycap-sm" onclick="loadNgLogs()">기록 새로고침</button>
           </div>
           <div class="thumb-grid" id="ngLogGrid" style="margin-top:10px;"></div>
         </div>
@@ -541,6 +585,15 @@ async function refreshHealth() {
     document.getElementById('pkgBadges').innerHTML = pkgs.map(([n, ok]) =>
       `<span class="badge ${ok ? 'b-ok' : 'b-warn'}">${n}: ${ok ? 'OK' : '미설치'}</span>`
     ).join('');
+    const hubEl = document.getElementById('brHubUrl');
+    if (hubEl && !hubEl.value && h.hub_url_env) hubEl.value = h.hub_url_env;
+    const tokBadge = document.getElementById('brHubTokenBadge');
+    if (tokBadge) {
+      tokBadge.textContent = h.hub_token_configured ? 'HUB TOKEN 설정됨' : 'HUB TOKEN 미설정';
+      tokBadge.className = 'badge ' + (h.hub_token_configured ? 'b-ok' : 'b-warn');
+    }
+    loadNgLogs();
+    if (h.bridge_running) pollBridgeStatus();
   } catch (e) {
     console.error(e);
   }
@@ -573,7 +626,8 @@ async function loadSamples() {
 
 function fmtV2(r) {
   const d = r.dbg || {};
-  const head = `D105=${r.res} (${r.res === 1 ? 'PASS' : 'NG'}) · D106=${r.ng} (${r.ng_label})`;
+  const passBit = r.res === 1 ? 1 : 0;
+  const head = `D256=${r.res} (${r.res === 1 ? 'PASS' : 'NG'}) · M122=${passBit} · D257=${r.ng} (${r.ng_label})`;
   if (d.error) return `${head} | ${d.error}`;
   if (d.lift_px === undefined) return `${head} | 몸통 채움 ${d.mid_fill_pct}% · 윗선 찾음 ${d.edge_found_pct}%${d.error_hint ? ' · ' + d.error_hint : ''}`;
   const mm = d.lift_mm !== undefined ? ` (${d.lift_mm}mm)` : '';
@@ -866,6 +920,7 @@ async function startBridge() {
       body: JSON.stringify({
         mock_cam: document.getElementById('brMockCam').checked,
         mock_plc: document.getElementById('brMockPlc').checked,
+        hub_url: (document.getElementById('brHubUrl')?.value || '').trim(),
       }),
     });
     showToast('PLC 브리지 시작');
@@ -890,29 +945,95 @@ async function triggerBridge() {
   }
 }
 
+let bridgePollTimer = null;
 async function pollBridgeStatus() {
+  if (bridgePollTimer) { clearTimeout(bridgePollTimer); bridgePollTimer = null; }
   const st = await api('/api/bridge/status');
   document.getElementById('brLed').className = 'led ' + (st.running ? 'led-ok' : 'led-warn');
+  document.getElementById('teleBridge').innerHTML = `<span class="led ${st.running ? 'led-ok' : 'led-warn'}"></span>${st.running ? '실행 중' : '대기'}`;
   document.getElementById('brLogBox').textContent = st.logs.length ? st.logs.join('\n') : '브리지 중지 상태';
   const box = document.getElementById('brLogBox');
   box.scrollTop = box.scrollHeight;
-  if (st.running) setTimeout(pollBridgeStatus, 1800);
+  await loadNgLogs();
+  if (st.running) bridgePollTimer = setTimeout(pollBridgeStatus, 1800);
+}
+
+let cachedLogItems = [];
+function showLiveVerdictItem(it) {
+  const m = it.meta || {};
+  const isPass = m.res === 1;
+  const passBit = isPass ? 1 : 0;
+  const d = m.dbg || {};
+  const box = document.getElementById('liveVerdictBox');
+  const detail = document.getElementById('liveVerdictDetail');
+  const img = document.getElementById('liveVerdictImg');
+  const empty = document.getElementById('liveVerdictEmpty');
+  box.className = 'verdict-box' + (isPass ? '' : ' ng');
+  box.style.color = isPass ? 'var(--ok)' : 'var(--ng)';
+  box.textContent = `${isPass ? '양품 PASS' : '불량 NG'} | D256=${m.res} · D257=${m.ng} (${m.ng_label || ''}) · M122=${passBit}`;
+  const parts = [`시각 ${m.ts || '-'}`];
+  if (d.lift_px !== undefined) parts.push(`들뜸 ${d.lift_px}px (허용 ${d.lift_max_px}px)`);
+  if (d.tilt_px !== undefined) parts.push(`기울기 ${d.tilt_px}px`);
+  if (d.mid_fill_pct !== undefined) parts.push(`몸통 채움 ${d.mid_fill_pct}%`);
+  if (d.error) parts.push(d.error);
+  detail.textContent = parts.join(' · ');
+  img.src = `/api/logs/ng/image/${encodeURIComponent(it.relpath)}?overlay=1`;
+  img.style.display = 'block';
+  empty.style.display = 'none';
 }
 
 async function loadNgLogs() {
   const data = await api('/api/logs/ng?limit=24');
+  cachedLogItems = data.items || [];
+  const counts = data.counts || { pass: 0, ng: 0, total: cachedLogItems.length };
+  const passBadge = document.getElementById('livePassBadge');
+  const ngBadge = document.getElementById('liveNgBadge');
+  if (passBadge) passBadge.textContent = `양품 PASS ${counts.pass}`;
+  if (ngBadge) ngBadge.textContent = `불량 NG ${counts.ng}`;
+
+  const latest = data.latest || cachedLogItems[0] || null;
+  const teleLatest = document.getElementById('teleLatest');
+  const ovTitle = document.getElementById('ovVerdictTitle');
+  const ovSub = document.getElementById('ovVerdictSub');
+  const ovBadge = document.getElementById('ovCountsBadge');
+  if (ovBadge) ovBadge.textContent = `PASS ${counts.pass} · NG ${counts.ng}`;
+
+  if (latest) {
+    const m = latest.meta || {};
+    const isPass = m.res === 1;
+    if (teleLatest) {
+      teleLatest.innerHTML = `<span class="led ${isPass ? 'led-ok' : 'led-ng'}"></span>${isPass ? 'PASS' : 'NG ' + (m.ng || '')}`;
+    }
+    if (ovTitle) {
+      ovTitle.textContent = `${isPass ? '양품 (PASS)' : '불량 (NG ' + (m.ng || '') + ')'} · D256=${m.res} · M122=${isPass ? 1 : 0}`;
+      ovTitle.style.color = isPass ? '#15803D' : '#BE123C';
+    }
+    if (ovSub) {
+      ovSub.textContent = `시각 ${m.ts || '-'} · ${m.ng_label || ''} (클릭하면 사진 · 로그 상세 보기)`;
+    }
+    showLiveVerdictItem(latest);
+  } else {
+    if (teleLatest) teleLatest.textContent = '기록 없음';
+  }
+
   const grid = document.getElementById('ngLogGrid');
-  if (!data.items.length) {
-    grid.innerHTML = '<span class="mono" style="color:var(--ink-1)">저장된 NG 증거 로그가 없습니다.</span>';
+  if (!cachedLogItems.length) {
+    grid.innerHTML = '<span class="mono" style="color:var(--ink-1)">저장된 연동 검사 기록이 없습니다.</span>';
     return;
   }
-  grid.innerHTML = data.items.map(it => `
-    <div class="thumb-card">
-      <img src="/api/logs/ng/image/${encodeURIComponent(it.relpath)}" loading="lazy" />
-      <div style="margin-top:4px;color:var(--ng);">${it.meta.st || ''} ng=${it.meta.ng || ''}</div>
-      <div>${it.meta.ts || it.relpath}</div>
-    </div>
-  `).join('');
+  grid.innerHTML = cachedLogItems.map((it, idx) => {
+    const m = it.meta || {};
+    const isPass = m.res === 1;
+    const borderCol = isPass ? '#15803D' : '#BE123C';
+    const textCol = isPass ? 'var(--ok)' : 'var(--ng)';
+    const label = isPass ? 'PASS (D256=1)' : `NG ${m.ng || ''} (D256=2)`;
+    return `
+      <div class="thumb-card" style="border-color:${borderCol};" onclick="showLiveVerdictItem(cachedLogItems[${idx}])">
+        <img src="/api/logs/ng/image/${encodeURIComponent(it.relpath)}" loading="lazy" />
+        <div style="margin-top:4px;color:${textCol};font-weight:700;">${label}</div>
+        <div>${m.ts || it.relpath}</div>
+      </div>`;
+  }).join('');
 }
 
 refreshHealth();
