@@ -148,6 +148,9 @@
     }
     .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(255,77,0,0.06); }
 
+    .plc-table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+    .plc-table th { text-align: left; color: var(--oled-muted); font-weight: 700; padding: 5px 10px 5px 0; border-bottom: 1px solid #262C36; }
+    .plc-table td { padding: 5px 10px 5px 0; border-bottom: 1px solid #1C2129; }
     .log-pre {
       background: #080A0C; color: #CBD5E1; font-family: var(--font-mono); font-size: 11px; line-height: 1.5;
       padding: 10px 12px; border-radius: 6px; border: 1px solid #262C36; height: 240px; overflow-y: auto;
@@ -231,7 +234,7 @@
       <button class="nav-btn" data-tab="dataset"><span class="nav-num">02</span>사진 올리기 · 박스 그리기</button>
       <button class="nav-btn" data-tab="train"><span class="nav-num">03</span>AI 모델 학습시키기</button>
       <button class="nav-btn" data-tab="test"><span class="nav-num">04</span>사진 판정 테스트</button>
-      <div class="nav-sep">라인 투입 단계 (나중에)</div>
+      <div class="nav-sep">라인 연동</div>
       <button class="nav-btn nav-later" data-tab="plc"><span class="nav-num">05</span>라인 시운전 · PLC</button>
     </nav>
     <div class="rail-foot">
@@ -384,16 +387,18 @@
                 <option value="train">공부용 train</option>
                 <option value="val">채점용 val</option>
               </select>
+              <button class="keycap keycap-oled keycap-xs" id="camPickBtn" onclick="scanCameras()">카메라 선택</button>
               <button class="keycap keycap-oled keycap-xs" id="camToggleBtn" onclick="toggleLiveCam()">카메라 켜기</button>
               <button class="keycap keycap-accent keycap-xs" id="camShotBtn" onclick="captureFromCam()" disabled>찍어서 저장 [Space]</button>
             </div>
           </div>
           <div class="oled-inner">
+            <div id="camScanOut" class="mono" style="display:none;margin-bottom:12px;font-size:11.5px;color:var(--oled-muted);line-height:1.6;"></div>
             <div class="lbl-layout">
               <div>
                 <div class="calib-canvas-wrap" style="position:relative;min-height:240px;display:flex;align-items:center;justify-content:center;">
                   <img id="camLiveImg" alt="" style="max-width:100%;display:none;" />
-                  <span class="mono" id="camPlaceholder" style="color:var(--oled-muted);font-size:12px;">[카메라 켜기]를 누르면 config.json의 V1 카메라(index) 실시간 화면이 나옵니다.</span>
+                  <span class="mono" id="camPlaceholder" style="color:var(--oled-muted);font-size:12px;">[카메라 켜기]를 누르면 [카메라 선택]에서 고른 V1 카메라의 실시간 화면이 나옵니다.</span>
                   <div id="camFlash" style="position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s;"></div>
                 </div>
               </div>
@@ -410,14 +415,11 @@
             </div>
 
             <details id="camCfgDetails" style="border-top:1px solid #262C36;margin-top:12px;padding-top:10px;font-size:12px;">
-              <summary style="cursor:pointer;font-weight:700;">카메라 번호 · 노출 설정 (화면이 안 나오면 여기부터)</summary>
+              <summary style="cursor:pointer;font-weight:700;">노출 설정</summary>
               <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px;">
-                <div class="field" style="margin:0;"><label>V1 상단 카메라 번호</label><input type="number" id="cfgCam1Idx" style="width:110px;" /></div>
                 <div class="field" style="margin:0;"><label>노출 (Exposure)</label><input type="number" id="cfgExp" style="width:110px;" /></div>
-                <button class="keycap keycap-accent keycap-xs" onclick="saveCamConfig()">카메라 설정 저장</button>
-                <button class="keycap keycap-oled keycap-xs" onclick="scanCameras()">연결된 카메라 찾기</button>
+                <button class="keycap keycap-accent keycap-xs" onclick="saveCamConfig()">노출 저장</button>
               </div>
-              <div id="camScanOut" class="mono" style="margin-top:10px;font-size:11.5px;color:var(--oled-muted);line-height:1.8;">[연결된 카메라 찾기]를 누르면 이 PC에서 열리는 카메라 번호를 보여줍니다.</div>
             </details>
           </div>
         </div>
@@ -594,48 +596,70 @@
       <section class="tab-panel" id="tab-plc">
         <div class="panel-head">
           <div>
-            <span class="engraved">[ 라인 투입 단계 ] PLC BRIDGE · NG LOGS</span>
-            <h2>06. 라인 시운전 · PLC 연동 · 불량 기록</h2>
+            <span class="engraved">[ STATION 05 ] PLC 설정 · 감시</span>
+            <h2>05. PLC 연동 · 설정과 감시</h2>
           </div>
         </div>
 
-        <div class="caution" style="background:rgba(20,20,19,0.04);">
-          <strong>지금은 안 써도 되는 화면입니다.</strong> 사진 수집 · 학습 · 판정 테스트(01~04)가 끝나고 <strong>실제 라인에 PLC를 연결할 때</strong> 사용합니다. 카메라 번호 설정은 <a href="#" onclick="goTab('dataset');document.getElementById('camCfgDetails').open=true;return false;">02탭 촬영 칸</a>으로 옮겼습니다.
+        <div class="oled-box" style="margin-bottom:14px;">
+          <div class="oled-bar">
+            <div class="oled-title"><span class="led led-warn" id="brLed"></span><span id="plcLink">브리지 중지</span></div>
+            <div style="display:flex;gap:6px;">
+              <button class="keycap keycap-accent keycap-xs" onclick="startBridge()">시작</button>
+              <button class="keycap keycap-oled keycap-xs" onclick="stopBridge()">중지</button>
+            </div>
+          </div>
+          <div class="oled-inner">
+            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:12px;">
+              <label><input type="checkbox" id="brMockCam" checked /> 샘플 사진 (카메라 안 씀)</label>
+              <label><input type="checkbox" id="brMockPlc" checked /> 가상 PLC (통신 안 함)</label>
+              <button class="keycap keycap-oled keycap-xs" id="brTrigBtn" onclick="triggerBridge()" disabled>가상 트리거</button>
+            </div>
+            <div id="plcError" class="mono" style="display:none;color:var(--ng);font-size:12px;margin-bottom:10px;"></div>
+            <div style="overflow-x:auto;">
+              <table class="plc-table">
+                <thead><tr><th>번지</th><th>뜻</th><th>방향</th><th>보낸 값</th><th>PLC 값</th><th>확인</th></tr></thead>
+                <tbody id="plcRegs"></tbody>
+              </table>
+            </div>
+            <div style="font-size:11.5px;color:var(--oled-muted);margin-top:8px;">PLC 값은 PLC에서 다시 읽은 값입니다. [일치]는 보낸 값이 그대로 들어갔다는 뜻입니다.</div>
+          </div>
         </div>
 
-        <div class="caution">
-          <strong>.140 번지</strong> <code>192.168.3.140</code> · 트리거 <code>M460</code> · 완료 <code>M461</code> · 판정 <code>M121</code>(1 PASS) · 하트비트 <code>M465</code>. 포트는 .140 오픈 설정에서 확인 (지금 <code>1027</code>).</div>
+        <div class="oled-box" style="margin-bottom:14px;">
+          <div class="oled-bar"><div class="oled-title"><span>판정 전송 기록 (최근 30건)</span></div></div>
+          <div class="oled-inner" style="overflow-x:auto;max-height:320px;">
+            <table class="plc-table">
+              <thead><tr><th>시각</th><th>대상</th><th>판정</th><th>보낸 신호</th><th>PLC 확인</th><th>걸린 시간</th></tr></thead>
+              <tbody id="plcHistory"></tbody>
+            </table>
+          </div>
+        </div>
 
         <div class="grid-2">
           <div class="card">
             <span class="engraved">[CONFIGS/CONFIG.JSON]</span>
-            <h3>PLC 접속 · V1 판정 기준</h3>
+            <h3>PLC 접속 · 번지 설정</h3>
             <div class="field-row">
               <div class="field"><label>PLC IP</label><input type="text" id="cfgIp" /></div>
-              <div class="field"><label>PLC Port</label><input type="number" id="cfgPort" /></div>
-              <div class="field"><label>V1 Conf Thresh</label><input type="number" step="0.01" id="cfgConf" /></div>
+              <div class="field"><label>PLC 포트</label><input type="number" id="cfgPort" /></div>
+              <div class="field"><label>합격 신뢰도</label><input type="number" step="0.01" id="cfgConf" /></div>
             </div>
+            <div class="field-row">
+              <div class="field"><label>트리거 (읽기)</label><input type="text" id="cfgDev_v1_trig" /></div>
+              <div class="field"><label>판정 1=PASS (쓰기)</label><input type="text" id="cfgDev_v1_pass" /></div>
+              <div class="field"><label>완료 (쓰기)</label><input type="text" id="cfgDev_v1_done" /></div>
+              <div class="field"><label>하트비트 (쓰기)</label><input type="text" id="cfgDev_heartbeat" /></div>
+            </div>
+            <div class="field"><label>감시만 할 번지 (한 줄에 하나: 번지 설명)</label><textarea id="cfgWatch" rows="9" class="mono" style="width:100%;font-size:12px;"></textarea></div>
             <div style="display:flex;gap:8px;margin-top:8px;">
-              <button class="keycap keycap-accent keycap-sm" onclick="saveConfig()">config.json 저장</button>
+              <button class="keycap keycap-accent keycap-sm" onclick="saveConfig()">설정 저장</button>
             </div>
           </div>
-
-          <div class="oled-box" style="margin-bottom:14px;">
-            <div class="oled-bar">
-              <div class="oled-title"><span class="led led-warn" id="brLed"></span><span>PLC BRIDGE CONTROLLER</span></div>
-              <div style="display:flex;gap:6px;">
-                <button class="keycap keycap-accent keycap-xs" onclick="startBridge()">시작</button>
-                <button class="keycap keycap-oled keycap-xs" onclick="stopBridge()">중지</button>
-              </div>
-            </div>
-            <div class="oled-inner">
-              <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;">
-                <label><input type="checkbox" id="brMockCam" checked /> --mock-cam</label>
-                <label><input type="checkbox" id="brMockPlc" checked /> --mock-plc</label>
-                <button class="keycap keycap-oled keycap-sm" onclick="triggerBridge()">Mock V1_TRIG (M460)</button>
-              </div>
-              <pre class="log-pre" id="brLogBox" style="height:190px;">브리지 중지 상태</pre>
-            </div>
+          <div class="card">
+            <span class="engraved">[BRIDGE LOG]</span>
+            <h3>연결 · 오류 로그</h3>
+            <pre class="log-pre" id="brLogBox" style="height:340px;">브리지 중지 상태</pre>
           </div>
         </div>
 
@@ -860,9 +884,8 @@ function startLiveCam() {
     try {
       const res = await fetch('/api/camera/v1/stream');
       const d = await res.json().catch(() => ({}));
-      msg.textContent = (d.detail || '카메라를 열 수 없습니다.') + ' → 아래 [카메라 번호 · 노출 설정]에서 번호를 확인하세요.';
+      msg.textContent = (d.detail || '카메라를 열 수 없습니다.') + ' → 위 [카메라 선택]에서 카메라를 확인하세요.';
     } catch (e) { msg.textContent = '카메라를 열 수 없습니다.'; }
-    document.getElementById('camCfgDetails').open = true;
   };
   setLiveCamUi(true);
   img.src = '/api/camera/v1/stream?t=' + Date.now();
@@ -1359,11 +1382,20 @@ async function runV1Test(mode) {
 }
 
 // TAB 5: Config, Cameras, PLC Bridge, NG Logs
+const PLC_SIGNALS = [
+  ['v1_trig', '촬영 트리거', 'PLC → 비전'],
+  ['v1_pass', '판정 (1 PASS, 0 NG)', '비전 → PLC'],
+  ['v1_done', '판정 완료', '비전 → PLC'],
+  ['heartbeat', '하트비트 (1초마다 0↔1)', '비전 → PLC'],
+];
+
 async function loadConfig() {
   currentConfig = await api('/api/config');
   document.getElementById('cfgIp').value = currentConfig.plc.ip;
   document.getElementById('cfgPort').value = currentConfig.plc.port;
   document.getElementById('cfgConf').value = currentConfig.v1.conf_thresh;
+  PLC_SIGNALS.forEach(([key]) => { document.getElementById('cfgDev_' + key).value = currentConfig.plc.devices[key] || ''; });
+  document.getElementById('cfgWatch').value = (currentConfig.plc.watch || []).map(w => `${w.device} ${w.label}`).join('\n');
 }
 
 async function saveConfig() {
@@ -1372,52 +1404,85 @@ async function saveConfig() {
   cfg.plc.ip = document.getElementById('cfgIp').value.trim();
   cfg.plc.port = parseInt(document.getElementById('cfgPort').value, 10);
   cfg.v1.conf_thresh = parseFloat(document.getElementById('cfgConf').value);
-  currentConfig = await api('/api/config', { method: 'POST', body: JSON.stringify(cfg) }).then(r => r.config);
-  showToast('config.json 저장 완료');
+  PLC_SIGNALS.forEach(([key]) => { cfg.plc.devices[key] = document.getElementById('cfgDev_' + key).value.trim().toUpperCase(); });
+  cfg.plc.watch = document.getElementById('cfgWatch').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const [device, ...label] = l.split(/\s+/);
+    return { device: device.toUpperCase(), label: label.join(' ') };
+  });
+  try {
+    await api('/api/config', { method: 'POST', body: JSON.stringify(cfg) });
+    await loadConfig();
+    const st = await api('/api/bridge/status');
+    renderPlc(st);
+    showToast(st.running ? '저장 완료. 브리지를 중지했다가 다시 시작해야 적용됩니다.' : '설정 저장 완료');
+  } catch (e) {
+    showToast(e.message);
+  }
 }
 
 async function loadCamConfig() {
   const cfg = await api('/api/config');
-  document.getElementById('cfgCam1Idx').value = cfg.cameras.v1.index;
   document.getElementById('cfgExp').value = cfg.cameras.v1.exposure;
 }
 
 async function saveCamConfig() {
   const cfg = await api('/api/config');
-  cfg.cameras.v1.index = parseInt(document.getElementById('cfgCam1Idx').value, 10);
   const exp = parseFloat(document.getElementById('cfgExp').value);
   cfg.cameras.v1.exposure = exp;
   currentConfig = await api('/api/config', { method: 'POST', body: JSON.stringify(cfg) }).then(r => r.config);
-  showToast('카메라 설정 저장 완료');
+  showToast('노출 저장 완료');
   if (liveCamOn) { stopLiveCam(); startLiveCam(); }
 }
 
-function assignCamIndex(idx) {
-  document.getElementById('cfgCam1Idx').value = idx;
-  saveCamConfig();
+const escHtml = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let camScan = [];
+
+async function selectCamera(i) {
+  const { index, device_path } = camScan[i];
+  try {
+    await api('/api/camera/select', { method: 'POST', body: JSON.stringify({ index, device_path }) });
+    document.getElementById('camScanOut').style.display = 'none';
+    showToast('V1 카메라 선택 완료');
+    stopLiveCam();
+    startLiveCam();
+  } catch (e) {
+    showToast(e.message);
+  }
 }
 
 async function scanCameras() {
   const out = document.getElementById('camScanOut');
-  const wasOn = liveCamOn;
-  if (wasOn) stopLiveCam();
-  out.textContent = '카메라 찾는 중... (몇 초 걸립니다)';
+  const btn = document.getElementById('camPickBtn');
+  if (liveCamOn) stopLiveCam();
+  btn.disabled = true;
+  out.style.display = '';
+  out.textContent = '카메라 찾는 중... (카메라마다 몇 초씩 걸립니다)';
   try {
     const res = await api('/api/cameras');
-    const names = (res.pnp_devices || []).map(d => d.friendly_name).filter(Boolean);
-    const rows = (res.opencv_indices || []).map(p => `
-      <div>번호 <strong>${p.index}</strong> · ${p.width}×${p.height}${p.readable === false ? ' <span style="color:var(--ng);">(화면 안 나옴: 깊이 센서이거나 다른 프로그램이 사용 중)</span>' : ''}
-        <button class="keycap keycap-oled keycap-xs" onclick="assignCamIndex(${p.index})">V1로 지정</button>
+    // RealSense depth sensors are listed as cameras too but never give a colour picture.
+    camScan = (res.opencv_indices || []).filter(p => p.readable || !/depth$/i.test(p.name));
+    const cards = camScan.map((p, i) => `
+      <div style="width:300px;max-width:100%;border:2px solid ${p.selected ? 'var(--ok)' : '#262C36'};border-radius:6px;padding:8px;">
+        ${p.preview ? `<img src="${p.preview}" alt="카메라 ${p.index} 화면" style="width:100%;border-radius:4px;" />`
+          : '<div style="color:var(--ng);padding:30px 0;text-align:center;">화면 안 나옴 (다른 프로그램이 사용 중일 수 있음)</div>'}
+        <div style="margin:6px 0;">번호 ${p.index} · ${escHtml(p.name || '이름 없음')}</div>
+        ${p.selected ? '<strong style="color:var(--ok);">지금 V1 카메라</strong> ' : ''}
+        <button class="keycap keycap-accent keycap-xs" onclick="selectCamera(${i})">${p.selected ? '그대로 쓰기' : 'V1로 쓰기'}</button>
       </div>`);
-    out.innerHTML = (rows.length ? rows.join('') : '<div style="color:var(--ng);">열 수 있는 카메라가 없습니다. USB 연결을 확인하세요.</div>')
-      + (names.length ? `<div style="margin-top:6px;">윈도우에 잡힌 장치: ${names.map(n => n.replace(/</g, '&lt;')).join(', ')}</div>` : '');
+    out.innerHTML = cards.length
+      ? `<div style="margin-bottom:8px;">셀을 위에서 내려다보는 화면을 고르세요.</div><div style="display:flex;gap:12px;flex-wrap:wrap;">${cards.join('')}</div>`
+      : '<span style="color:var(--ng);">열 수 있는 카메라가 없습니다. USB 연결을 확인하세요.</span>';
   } catch (e) {
     out.textContent = e.message;
+  } finally {
+    btn.disabled = false;
   }
-  if (wasOn) startLiveCam();
 }
 
 async function startBridge() {
+  const mockPlc = document.getElementById('brMockPlc').checked;
+  const c = (await api('/api/config')).plc;
+  if (!mockPlc && !document.getElementById('brMockCam').checked && !confirm(`실제 PLC ${c.ip}:${c.port}에 신호를 씁니다.\n판정 ${c.devices.v1_pass} · 완료 ${c.devices.v1_done} · 하트비트 ${c.devices.heartbeat}\n\n시작할까요?`)) return;
   try {
     await api('/api/bridge/start', {
       method: 'POST',
@@ -1448,13 +1513,58 @@ async function triggerBridge() {
   }
 }
 
+function renderPlc(st) {
+  const p = st.plc || {};
+  const live = st.running && p.link === 'connected';
+  const target = p.mock_plc ? '가상 PLC' : `실제 PLC ${p.ip}:${p.port}`;
+  const text = !st.running ? '브리지 중지'
+    : !p.link ? '준비 중 (모델 · 카메라 여는 중)'
+    : live ? `${target} 연결됨` : `${target} ${p.link === 'connecting' ? '연결 중' : '연결 안 됨 · 다시 시도 중'}`;
+  document.getElementById('plcLink').textContent = text;
+  document.getElementById('brLed').className = 'led ' + (live ? 'led-ok' : p.link === 'reconnecting' && st.running ? 'led-ng' : 'led-warn');
+  document.getElementById('brTrigBtn').disabled = !(live && p.mock_plc);
+  const err = document.getElementById('plcError');
+  err.style.display = st.running && p.error ? '' : 'none';
+  err.textContent = p.error || '';
+
+  const cfg = currentConfig.plc;
+  const rows = PLC_SIGNALS.map(([key, label, dir]) => [cfg.devices[key], label, dir])
+    .concat((cfg.watch || []).map(w => [w.device, w.label, '감시만']));
+  document.getElementById('plcRegs').innerHTML = rows.map(([dev, label, dir]) => {
+    const seen = live ? (p.seen || {})[dev] : null;
+    const sent = live ? (p.sent || {})[dev] : undefined;
+    const check = !seen ? '-'
+      : seen.error ? `<span class="badge b-ng" title="${escHtml(seen.error)}">읽기 실패</span>`
+      : seen.ok === true ? '<span class="badge b-ok">일치</span>'
+      : seen.ok === false ? '<span class="badge b-ng">불일치</span>' : '-';
+    return `<tr><td class="mono"><strong>${escHtml(dev)}</strong></td><td>${escHtml(label)}</td><td>${dir}</td>
+      <td class="mono">${sent ?? '-'}</td><td class="mono"><strong>${seen?.value ?? '-'}</strong></td><td>${check}</td></tr>`;
+  }).join('');
+}
+
+async function loadPlcHistory() {
+  const { items } = await api('/api/bridge/history?limit=30');
+  document.getElementById('plcHistory').innerHTML = items.length ? items.map(h => `
+    <tr><td class="mono">${escHtml(h.time.slice(5, 19).replace('T', ' '))}</td>
+      <td>${h.mock_plc ? '가상' : '<strong>실제 PLC</strong>'}${h.mock_cam ? ' · 샘플 사진' : ''}</td>
+      <td><span class="badge ${h.res === 1 ? 'b-ok' : 'b-ng'}">${h.res === 1 ? 'PASS' : 'NG ' + h.ng}</span>${h.res === 1 ? '' : ' ' + escHtml(h.label)}</td>
+      <td class="mono">${h.checks.map(c => `${escHtml(c.device)}=${c.sent}`).join(' → ')}</td>
+      <td><span class="badge ${h.ok ? 'b-ok' : 'b-ng'}">${h.ok ? '일치' : '불일치 ' + h.checks.map(c => `${escHtml(c.device)}=${c.read}`).join(' ')}</span></td>
+      <td class="mono">${(h.ms / 1000).toFixed(2)}초</td></tr>`).join('')
+    : '<tr><td colspan="6">아직 보낸 판정이 없습니다.</td></tr>';
+}
+
+let plcTimer = null;
 async function pollBridgeStatus() {
+  clearTimeout(plcTimer);
+  if (!currentConfig) await loadConfig();
   const st = await api('/api/bridge/status');
-  document.getElementById('brLed').className = 'led ' + (st.running ? 'led-ok' : 'led-warn');
-  document.getElementById('brLogBox').textContent = st.logs.length ? st.logs.join('\n') : '브리지 중지 상태';
+  renderPlc(st);
+  await loadPlcHistory();
   const box = document.getElementById('brLogBox');
-  box.scrollTop = box.scrollHeight;
-  if (st.running) setTimeout(pollBridgeStatus, 1800);
+  const text = st.logs.length ? st.logs.join('\n') : '브리지 중지 상태';
+  if (box.textContent !== text) { box.textContent = text; box.scrollTop = box.scrollHeight; }
+  if (st.running && document.getElementById('cfgIp').offsetParent) plcTimer = setTimeout(pollBridgeStatus, 700);
 }
 
 async function loadNgLogs() {

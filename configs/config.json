@@ -10,13 +10,51 @@
       "v1_done": "M461",
       "v1_pass": "M121",
       "heartbeat": "M465"
-    }
+    },
+    "watch": [
+      {
+        "device": "D216",
+        "label": "비전1 종합 판정 (0 대기, 1 PASS, 2 NG)"
+      },
+      {
+        "device": "D153",
+        "label": "비전1 상태 (0 대기, 1 검사, 2 PASS, 3 NG)"
+      },
+      {
+        "device": "D700",
+        "label": "공정 단계 (2 = 비전1 검사)"
+      },
+      {
+        "device": "M101",
+        "label": "라인 운전 중"
+      },
+      {
+        "device": "M102",
+        "label": "알람 발생"
+      },
+      {
+        "device": "M306",
+        "label": "알람: 비전1 응답 8초 초과"
+      },
+      {
+        "device": "M519",
+        "label": "알람: 하트비트 5초 끊김"
+      },
+      {
+        "device": "M506",
+        "label": "비전1 우회 (실운전은 0이어야 함)"
+      },
+      {
+        "device": "M505",
+        "label": "단독 시험 (실운전은 0이어야 함)"
+      }
+    ]
   },
   "cameras": {
     "v1": {
-      "index": 0,
+      "index": 3,
       "backend": "msmf",
-      "device_path": "\\\\?\\usb#v1_top",
+      "device_path": "\\\\?\\usb#vid_8086&pid_0b07&mi_03#6&1b78680&1&0003#{e5323777-f976-4f5b-9b55-b94699c46e44}\\global",
       "width": 1280,
       "height": 720,
       "fps": 30,

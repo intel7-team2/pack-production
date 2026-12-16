@@ -10,6 +10,7 @@ models/v1_training_report.json
 datasets/**/*.cache
 *.cache
 logs/*.log
+logs/*.jsonl
 logs/ng_evidence/**/*
 !logs/ng_evidence/.gitkeep
 !models/pretrained/.gitkeep
