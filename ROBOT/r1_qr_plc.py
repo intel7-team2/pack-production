@@ -37,7 +37,7 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
         PC에서 순서만 확인 (장비 없이, 하우징 2개)
   python r1_qr_plc.py --fake-plc --robot --fake-qr --cycles 1 --speed 0.2
         PLC 없이 로봇만 하우징 1개 (좌표 확인용, 카메라 없이)
-  python r1_qr_plc.py --robot --camera 1 --plc 192.168.3.150 --speed 0.3
+  python r1_qr_plc.py --robot --plc 192.168.3.150 --speed 0.3
         실제 운전 (.150 START를 기다림)
 
   --hub http://<허브 PC>:8771 : 셀마다 남긴 이벤트(logs/r1_events.jsonl)를 팩 라인 허브로 보냄 (덧붙임, 없어도 똑같이 돈다)
@@ -280,7 +280,7 @@ def main():
     ap.add_argument("--plc", default=PLC_IP, help=f".150 IP (기본 {PLC_IP})")
     ap.add_argument("--port", type=int, default=PLC_PORT, help=f"MC 프로토콜 포트 (기본 {PLC_PORT})")
     ap.add_argument("--fake-plc", action="store_true", help="PLC 없이 (래더 흉내)")
-    ap.add_argument("--camera", type=int, default=1, help="카메라 번호 (기본 1 = RealSense 컬러)")
+    ap.add_argument("--camera", type=int, default=None, help="카메라 번호로 직접 고르기. 안 주면 r1_qr.QR_CAMERA 장치를 찾음")
     ap.add_argument("--fake-qr", action="store_true", help="카메라 없이 가짜 QR ID")
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
     ap.add_argument("--cycles", type=int, default=None, help="하우징 몇 개만 하고 끝 (기본: 계속)")

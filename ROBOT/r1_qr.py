@@ -14,8 +14,8 @@
         PC에서 순서와 좌표만 확인 (장비 없이)
   python r1_qr.py --robot --fake-qr --count 1 --speed 0.2
         로봇만 노랑 1번, 파랑 1번 한 번씩 (티칭 좌표 확인용, 카메라 없이)
-  python r1_qr.py --robot --camera 1 --speed 0.3
-        실제 운전 (카메라 1번 = RealSense 컬러. 크롬 QR 스캐너 탭은 닫고)
+  python r1_qr.py --robot --speed 0.3
+        실제 운전 (QR 카메라는 QR_CAMERA 장치 경로로 찾는다. 크롬 QR 스캐너 탭은 닫고)
 
   --count N   : 색마다 N개만 (기본: 트레이 전체 4 x 4 = 16개)
   --start N   : N번 칸부터 (멈췄다 다시 시작할 때)
@@ -143,6 +143,9 @@ QR_NOTICE = 5.0     # 못 읽는 동안 몇 초마다 화면에 알릴지
 QR_SETTLE = 0.3     # (r1_pick_place.py에서 씀) 카메라 앞 도착 후 기다리는 시간 s
 
 # 카메라 (RealSense D435 RGB, qr/README.md: 약 23 cm에서 1080p 기준 6 px/mm, 1.5 cm 라벨 모듈 약 3.6 px)
+# QR 카메라의 USB 장치 경로 일부. 이 PC에는 비전1 카메라(같은 D435)도 꽂혀 있고 번호는 바뀔 수 있어서 번호로 고르지 않는다.
+#   USB 포트를 옮기면 바뀐다: python dshow_cameras.py 로 목록을 보고 고친다 (mi_03 = 컬러, mi_00 = 깊이라 못 씀)
+QR_CAMERA = r"usb#vid_8086&pid_0b07&mi_03#6&d94720d&1&0003"   # 12/16 확인 (비전1은 6&1b78680)
 CAM_W, CAM_H = 1920, 1080   # 640x480이면 모듈이 1 px대라 읽히지 않는다. USB 2.1에서 1080p는 약 6 fps
 QR_ROI = (0.25, 0.20, 0.80, 0.95)   # 확대해서 다시 읽을 영역 (화면 비율 x0, y0, x1, y1). 셀이 걸리는 자리
 QR_ZOOM = 2.5               # 그 영역을 몇 배로 키워서 읽을지 (크롬 스캐너 scan.html과 같은 값)
@@ -206,9 +209,17 @@ def flip_w(pose):
 
 # ======================================================== QR 판독
 class Camera:
-    def __init__(self, index):
+    def __init__(self, index=None):
+        """index = None이면 QR_CAMERA 장치를 찾아서 연다. 없으면 다른 카메라로 넘어가지 않고 멈춘다"""
         import cv2
         import zxingcpp
+        if index is None:
+            from dshow_cameras import find_camera, list_cameras
+            index = find_camera(QR_CAMERA)
+            if index is None:
+                raise SystemExit("QR 카메라가 연결되어 있지 않습니다. USB를 확인하세요.\n"
+                                 "다른 USB 포트로 옮겼다면 r1_qr.py의 QR_CAMERA를 고치세요. 지금 있는 카메라:\n  "
+                                 + "\n  ".join(list_cameras()))
         self.cv2, self.zx = cv2, zxingcpp
         self.cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if hasattr(cv2, "CAP_DSHOW") else cv2.VideoCapture(index)
         if not self.cap.isOpened():
@@ -490,7 +501,7 @@ def main():
     ap.add_argument("--robot", nargs="?", const=ROBOT_IP, default=ROBOT_IP,
                     help=f"Indy7 IP. 안 주면 코드의 ROBOT_IP ({ROBOT_IP})")
     ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
-    ap.add_argument("--camera", type=int, default=1, help="카메라 번호 (기본 1 = RealSense 컬러, DirectShow 기준)")
+    ap.add_argument("--camera", type=int, default=None, help="카메라 번호로 직접 고르기 (DirectShow 기준). 안 주면 QR_CAMERA 장치를 찾음")
     ap.add_argument("--fake-qr", action="store_true", help="카메라 없이 가짜 QR ID")
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
     ap.add_argument("--count", type=int, default=ROWS * COLS, help="색마다 몇 개 (기본 16)")
