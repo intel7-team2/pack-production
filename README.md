@@ -76,7 +76,7 @@ cd pack-production-vision-ai
 
 ## 4. 실행
 
-`run_station.bat` 더블클릭 → http://127.0.0.1:8500
+`run_line.bat` 더블클릭 → http://127.0.0.1:8500
 
 | 탭 | 하는 일 |
 |---|---|
@@ -129,7 +129,7 @@ cd pack-production-vision-ai
 | `PACK_HUB_URL` | `http://<허브 PC>:8771`. 05 탭에서 실제 라인으로 시작할 때 `--hub`로 넘긴다 (가상 PLC·샘플 사진 연습은 보고하지 않음) |
 | `PACK_HUB_TOKEN` | 허브 담당에게 받은 토큰 |
 
-바꾼 뒤에는 스테이션 창을 닫고 `run_station.bat`을 다시 실행한다. 확인: `<허브 주소>/stations`에서 `V1`이 online.
+바꾼 뒤에는 스테이션 창을 닫고 `run_line.bat`을 다시 실행한다. 확인: `<허브 주소>/stations`에서 `V1`이 online.
 
 ---
 

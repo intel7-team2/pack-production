@@ -126,5 +126,5 @@ else:
 
 Write-Host "`n============================================================" -ForegroundColor Green
 Write-Host " 환경 구축 완료! 이제 아래 명령으로 스테이션을 실행할 수 있습니다:" -ForegroundColor Green
-Write-Host "   .\run_station.ps1" -ForegroundColor White
+Write-Host "   .\run_line.bat" -ForegroundColor White
 Write-Host "============================================================" -ForegroundColor Green
