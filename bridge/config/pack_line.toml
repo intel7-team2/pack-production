@@ -1030,7 +1030,7 @@ hmi = "R3"
 sensors = [{ tag = "main.front", at = 0.35 }, { tag = "main.exit", at = 0.9 }]
 zones = [{ name = "r3", at = 0.35 }, { name = "out", at = 0.9 }]
 stoppers = [{ tag = "main.front_stopper", at = 0.45 }]
-station = { kind = "robot", label = "R3", at = 0.35, busy = "main.robot_busy", done = "main.robot_done", error = "main.robot_error", result = "main.r3_result", result_map = { 1 = "OK", 2 = "NG" } }
+station = { kind = "robot", label = "R3", at = 0.35, busy = "main.robot_busy", done = "main.robot_done", error = "main.robot_error", result = "main.r3_result", result_map = { 1 = "OK", 2 = "NG", 101 = "GOOD", 102 = "FINAL-NG", 103 = "RETRY-NG", 201 = "재투입" } }   # r3_gripper.py (12/17): D441 = 작업 코드
 counters = [{ tag = "main.rack_count", label = "랙", at = 0.9 }]
 
 # ---- 라인 화면 · API ------------------------------------------------------------------------
