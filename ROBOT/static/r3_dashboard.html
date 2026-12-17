@@ -209,7 +209,7 @@ function drawJog(){
 }
 // ---------------------------------------------------------------- points
 const GROUPS=[['컨베이어','#38bdf8',['CONVEYOR_PICK','CONVEYOR_PALLET_DROP','CONVEYOR_PALLET_HOUSING_DROP']],['팔레트','#8b5cf6',['PALLET_PICK']],
- ['GOOD 박스','#22c55e',['GOOD_1','GOOD_2','GOOD_3']],['FINAL-NG 박스','#ef4444',['FNG_1','FNG_2','FNG_3']],['RETRY-NG 박스','#f59e0b',['RNG_1','RNG_2','RNG_3']],
+ ['GOOD 박스','#22c55e',['GOOD_1','GOOD_2','GOOD_3','GOOD_4']],['FINAL-NG 박스','#ef4444',['FNG_1','FNG_2','FNG_3','FNG_4']],['RETRY-NG 박스','#f59e0b',['RNG_1','RNG_2','RNG_3','RNG_4']],
  ['대기','#94a3b8',['HOME']],['측정기 경계 (금지 구역 정의)','#ef4444',['D_1','D_2','D_3']]];
 const NICE={CONVEYOR_PICK:'컨베이어 집기',CONVEYOR_PALLET_DROP:'팔레트 내려놓기',CONVEYOR_PALLET_HOUSING_DROP:'하우징 → 팔레트',PALLET_PICK:'팔레트 집기'};
 const nice=k=>NICE[k]||k.replace('_',' ');
@@ -324,7 +324,7 @@ function buildCell(){
   for(const dx of[-70,70])cellGroup.add(mesh(new THREE.BoxGeometry(8,1500,30),new THREE.MeshStandardMaterial({color:0x475569,metalness:.6}),cx+dx,-100,zc));
   const lb=label('컨베이어','#94a3b8',26);lb.position.set(cx+120,450,zc);cellGroup.add(lb)}
  // boxes: tray around 3 slot points
- const boxes=[['GOOD',['GOOD_1','GOOD_2','GOOD_3'],0x22c55e],['FINAL-NG',['FNG_1','FNG_2','FNG_3'],0xef4444],['RETRY-NG',['RNG_1','RNG_2','RNG_3'],0xf59e0b]];
+ const boxes=[['GOOD',['GOOD_1','GOOD_2','GOOD_3','GOOD_4'],0x22c55e],['FINAL-NG',['FNG_1','FNG_2','FNG_3','FNG_4'],0xef4444],['RETRY-NG',['RNG_1','RNG_2','RNG_3','RNG_4'],0xf59e0b]];
  for(const[n,ks,col]of boxes){const ps=ks.map(pt).filter(Boolean);if(ps.length<2)continue;
   const x0=Math.min(...ps.map(p=>p[0]))-55,x1=Math.max(...ps.map(p=>p[0]))+55,y0=Math.min(...ps.map(p=>p[1]))-55,y1=Math.max(...ps.map(p=>p[1]))+55,z=Math.min(...ps.map(p=>p[2]))-12;
   const g=new THREE.BoxGeometry(x1-x0,y1-y0,50),m=mesh(g,new THREE.MeshStandardMaterial({color:col,transparent:true,opacity:.12,depthWrite:false}),(x0+x1)/2,(y0+y1)/2,z+25);
@@ -397,7 +397,7 @@ async function tick(){
  update3D();drawProg();
  // jobs / boxes
  const st=S.state,b=st.boxes||{},bc={good:'#22c55e',final_ng:'#ef4444',retry_ng:'#f59e0b'};
- $('boxes').innerHTML=Object.entries(L.boxes).map(([k,n])=>{const v=b[k];return `<div class="bx" style="--c:${bc[k]}"><b>${n.replace(' box','')}</b><div class="slots">${[1,2,3].map(i=>`<i class="${v>=i?'f':''}"></i>`).join('')}</div>${v==null?'모름':v+' / 3'}<br><button onclick="post('counts',{key:'${k}',value:0})">비웠음</button></div>`}).join('');
+ $('boxes').innerHTML=Object.entries(L.boxes).map(([k,n])=>{const v=b[k];return `<div class="bx" style="--c:${bc[k]}"><b>${n.replace(' box','')}</b><div class="slots">${[1,2,3,4].map(i=>`<i class="${v>=i?'f':''}"></i>`).join('')}</div>${v==null?'모름':v+' / 4'}<br><button onclick="post('counts',{key:'${k}',value:0})">비웠음</button></div>`}).join('');
  $('pal').innerHTML=st.pallets==null?'모름':st.pallets?'<b style="color:var(--ok)">있음</b>':'<b style="color:var(--warn)">없음</b>';
  $('sjob').textContent=st.job?`${st.job.code} · 단계 ${st.job.op} · ${st.job.holding?'잡고 있음':'빈 손'}`:'없음';
  $('sjobb').innerHTML=st.job?`<button onclick="if(confirm('저장된 작업을 취소할까요? 잡고 있는 부품은 손으로 치워야 합니다.'))post('cancel_job')">취소</button>`:'';

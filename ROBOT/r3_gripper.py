@@ -155,6 +155,7 @@ TAUGHT_J = {
     "GOOD_2": [-51.24, -42.48, -68.97, 0.04, -69.96, -51.27],
     "GOOD_3": [-63.36, -53.01, -48.5, -0.22, -80.21, -63.29],
     "CONVEYOR_PALLET_HOUSING_DROP": None,   # derived, see HOUSING_DROP_FROM
+    "GOOD_4": None, "FNG_4": None, "RNG_4": None,   # derived: 4th corner of the 2 x 2 box (teach to override)
 }
 
 # Retry housing onto the pallet just dropped on the conveyor (12/17 decision):
@@ -214,11 +215,12 @@ VIA_RADII = tuple(float(r) for r in range(300, 501, 10))   # detour waypoint rin
 VIA_STEP_DEG = 3
 BLEND_RADIUS = 40.0                  # travel waypoints are rounded (no stop) with this radius, mm. 0 = stop at each
 
-# Boxes: slot names in fill order (layout picture: 1 front-right, 2 back-right, 3 front-left)
+# Boxes: 2 x 2, slot names in fill order (layout picture: 1 front-right, 2 back-right, 3 front-left).
+# Slots 1-3 are taught; slot 4 (back-left) is derived: 2 + 3 - 1 (the fourth corner), orientation of 1.
 BOXES = {
-    GOOD:     dict(key="good",     name="GOOD box",     slots=["GOOD_1", "GOOD_2", "GOOD_3"], poses=None),
-    FINAL_NG: dict(key="final_ng", name="FINAL-NG box", slots=["FNG_1", "FNG_2", "FNG_3"], poses=None),
-    RETRY_NG: dict(key="retry_ng", name="RETRY-NG box", slots=["RNG_1", "RNG_2", "RNG_3"], poses=None),
+    GOOD:     dict(key="good",     name="GOOD box",     slots=["GOOD_1", "GOOD_2", "GOOD_3", "GOOD_4"], poses=None),
+    FINAL_NG: dict(key="final_ng", name="FINAL-NG box", slots=["FNG_1", "FNG_2", "FNG_3", "FNG_4"], poses=None),
+    RETRY_NG: dict(key="retry_ng", name="RETRY-NG box", slots=["RNG_1", "RNG_2", "RNG_3", "RNG_4"], poses=None),
 }
 PALLET_MAX = 1                       # one pallet at the pallet spot
 
@@ -253,6 +255,18 @@ def apply_taught(xyz: Dict[str, Optional[List[float]]]):
     for k in ("HOME", "CONVEYOR_PICK", "CONVEYOR_PALLET_DROP", "CONVEYOR_PALLET_HOUSING_DROP",
               "PALLET_PICK", "D_1", "D_2", "D_3"):
         g[k] = TAUGHT_NOW.get(k)
+    for box in BOXES.values():                       # 4th corner of each 2 x 2 box
+        s1, s2, s3, s4 = box["slots"]
+        p1, p2, p3 = (TAUGHT_NOW.get(s) for s in (s1, s2, s3))
+        if TAUGHT_NOW.get(s4) is None and p1 and p2 and p3:
+            TAUGHT_NOW[s4] = p4 = [p2[j] + p3[j] - p1[j] for j in range(3)] + list(p1[3:6])
+            if TAUGHT_J.get(s4) is None:             # its own reach ceiling (far corners can't go high)
+                try:
+                    q4 = kin.ik(p4, TAUGHT_J[s1])
+                    top = kin.top_z(p4, q4, TRAVEL_Z)
+                    TOP_Z[s4] = top if top is not None else p4[2]
+                except Exception:  # noqa: BLE001 - unreachable: the planner refuses that slot by itself
+                    TOP_Z[s4] = p4[2]
     for box in BOXES.values():
         poses = [TAUGHT_NOW.get(s) for s in box["slots"]]
         box["poses"] = None if any(p is None for p in poses) else [list(p) for p in poses]
@@ -289,7 +303,7 @@ def refresh_from_robot(indy, tol=1.0):
     apply_taught(fresh)
 
 
-# Points re-taught from the dashboard ("?꾩옱 ?꾩튂 ???): joints in r3_points.json override TAUGHT_J.
+# Points re-taught from the dashboard ("현재 위치 저장"): joints in r3_points.json override TAUGHT_J.
 # XYZ and the travel ceiling come from indy7_kin (same numbers as the controller, checked 12/17).
 POINTS_FILE = HERE / "r3_points.json"
 

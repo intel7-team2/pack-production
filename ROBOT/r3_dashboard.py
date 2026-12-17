@@ -355,6 +355,15 @@ class Dash:
         station.do_cycle = counted_cycle
 
     # ---- hub reports (only when --hub; one spool line each, never blocks or raises)
+    def on_line(self):
+        """Line operation = AUTO (PLC START accepted) or a PLC cycle still running. Pendant work
+        (jog, teach, test jobs) is MANUAL and stays on this PC. A fake PLC is never the line."""
+        return not self.fake_plc and (not self.s.paused or self.prog["job"] is not None)
+
+    def log_to_hub(self, kind, text):
+        if self.on_line():
+            self.report("r3.log", {"kind": kind, "text": text})
+
     def report(self, event_type, payload):
         if self.hub:
             try:
@@ -364,7 +373,10 @@ class Dash:
 
     def report_job(self, code, t0, error_code=0, error="", plc_result=None, resumed=False, test=False):
         """One record per job. 101/102/103 = pack.sorted (the .110 M443 rule's event; this report attaches
-        box / slot / time to it). 201 = r3.refeed. A failed job = r3.job_failed. Test jobs: r3.test_job."""
+        box / slot / time to it). 201 = r3.refeed. A failed job = r3.job_failed. Pendant test jobs and a
+        fake PLC send nothing (not the line)."""
+        if test or self.fake_plc:
+            return
         st = self.s.state.d
         p = {"job_code": code, "job": R.JOB_NAMES.get(code, "?"), "cycle_ms": int((time.time() - t0) * 1000),
              "resumed": resumed, "speed": self.s.speed_scale, "mode": self.mode_label}
@@ -372,14 +384,18 @@ class Dash:
             box = R.BOXES[code]
             p.update(box=box["key"], slot=(st.get("boxes") or {}).get(box["key"]), result=box["name"].replace(" box", ""))
         elif code == R.RETRY:
-            p.update(pallets_left=st.get("pallets"), retry_ng_left=(st.get("boxes") or {}).get("retry_ng"))
+            left = (st.get("boxes") or {}).get("retry_ng")
+            # the housing taken is the top one: slot = what is left + 1. The DB finds the pack that the last
+            # pack.sorted(box retry_ng, this slot) put there -> its cells; the next R1 pallet is the re-fed one.
+            p.update(box="retry_ng", slot=None if left is None else left + 1, retry_ng_left=left,
+                     pallets_left=st.get("pallets"))
         if plc_result is not None:
             p["plc_result"] = plc_result
         if error or error_code:
             p.update(error_code=error_code, error=error, held_job=st.get("job"))
             self.report("r3.job_failed", p)
         elif test:
-            self.report("r3.test_job", p)                       # no PLC handshake: not a pack on the line
+            pass                                                # pendant test job: teaching, not the line
         else:
             self.report("pack.sorted" if code in R.BOXES else "r3.refeed" if code == R.RETRY else "r3.job", p)
 
@@ -725,8 +741,14 @@ class Dash:
             raise RuntimeError("이 PC에서 다른 R3 프로그램이 돌고 있음 - 프로그램 탭에서 먼저 종료하세요")
         if auto and not self.prog["alive"]:
             raise RuntimeError("R3 프로그램이 멈춰 있음 (다시 시작 중)")
-        self.s.paused = not auto
+        was = self.on_line()
+        if auto:
+            self.s.paused = False
         LOG.add("cmd", f"page: {'AUTO - waiting for PLC START' if auto else 'MANUAL - PLC START ignored'}")
+        if not auto:
+            self.s.paused = True
+        if not self.fake_plc and was != (not self.s.paused):
+            self.report("r3.run_state", {"auto": not self.s.paused})
 
     def stop(self):
         self.s.soft_stop.set()
@@ -810,7 +832,9 @@ class Dash:
                 pass
         return {"points": pts, "poses": {k: v for k, v in R.TAUGHT_NOW.items() if v is not None},
                 "joints": {k: v for k, v in R.TAUGHT_J.items() if v is not None}, "saved": saved,
-                "derived": {"CONVEYOR_PALLET_HOUSING_DROP": "팔레트 내려놓기 X/Y + 컨베이어 집기 높이"},
+                "derived": {"CONVEYOR_PALLET_HOUSING_DROP": "팔레트 내려놓기 X/Y + 컨베이어 집기 높이",
+                            **{b["slots"][3]: f"{b['slots'][1]} + {b['slots'][2]} - {b['slots'][0]} (네 번째 모서리, 저장하면 그 값 사용)"
+                               for b in R.BOXES.values() if R.TAUGHT_J.get(b["slots"][3]) is None}},
                 "tcp": kin.TCP_MM, "zone": self.s.fence.poly, "margin": R.KEEPOUT_MARGIN,
                 "clearance": R.DETOUR_CLEARANCE, "base_r": R.BASE_MIN_R,"conn": self.conn,
                 "travel_z": R.TRAVEL_Z, "bits": WATCH_BITS, "words": WATCH_WORDS,
@@ -964,7 +988,7 @@ def main():
             from bridge.hub_client import HubClient
             spool = R.HERE / "logs" / ("fake" if fake else "") / "r3_station.jsonl"
             dash.hub = HubClient(a.hub, "R3", spool, info={"script": "r3_dashboard.py", "mode": label}).start()
-            LOG.sink = lambda k, x: dash.hub.report("r3.log", {"kind": k, "text": x})
+            LOG.sink = dash.log_to_hub
             conn["hub"] = a.hub
             print(f"허브로 보냄: {a.hub} (station R3, {spool})")
         except Exception as e:  # noqa: BLE001

@@ -55,7 +55,7 @@ if ($Mode -eq 'robot') {
     if ($ZOffset -gt 0) { $a += @('--z-offset', "$ZOffset") }
 }
 
-if ($Mode -ne 'sim') {   # 모든 기록 + 작업 결과를 허브로 (logs\r3_station.jsonl에 먼저 쌓고 보냄, 허브가 꺼져도 R3는 그대로)
+if ($Mode -eq 'line') {  # 운전(자동) 중 기록 + 작업 결과를 허브로 (logs\r3_station.jsonl에 먼저 쌓고 보냄, 허브가 꺼져도 R3는 그대로). 수동·티칭은 안 보냄
     $hub = Get-HubUrl -NoHub:$NoHub
     if ($hub) { $a += @('--hub', $hub) }
 }
