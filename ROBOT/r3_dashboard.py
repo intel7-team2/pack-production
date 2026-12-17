@@ -708,7 +708,7 @@ class Dash:
                 "joints": {k: v for k, v in R.TAUGHT_J.items() if v is not None}, "saved": saved,
                 "derived": {"CONVEYOR_PALLET_HOUSING_DROP": "팔레트 내려놓기 X/Y + 컨베이어 집기 높이"},
                 "tcp": kin.TCP_MM, "zone": self.s.fence.poly, "margin": R.KEEPOUT_MARGIN,
-                "clearance": R.DETOUR_CLEARANCE, "conn": self.conn,
+                "clearance": R.DETOUR_CLEARANCE, "base_r": R.BASE_MIN_R,"conn": self.conn,
                 "travel_z": R.TRAVEL_Z, "bits": WATCH_BITS, "words": WATCH_WORDS,
                 "robot_writes": sorted(ROBOT_WRITES), "jobs": {str(k): v for k, v in R.JOB_NAMES.items()},
                 "boxes": {b["key"]: b["name"] for b in R.BOXES.values()}}

@@ -203,9 +203,12 @@ KEEPOUT_MARGIN = 30.0                # jaws + half the carried housing, mm
 KEEPOUT_DEPTH = 2000.0               # how far the zone extends away from the face, mm
 KEEPOUT_ABOVE_Z = None               # if set, TCP above this world Z may pass over the tester
 PATH_STEP_MM = 5.0
-DETOUR_CLEARANCE = 150.0             # travel legs keep this far from the tester (or no closer than their own ends)
-VIA_RADII = (250.0, 300.0, 350.0, 400.0, 450.0)   # detour waypoints near the base
-VIA_STEP_DEG = 5
+DETOUR_CLEARANCE = 80.0              # travel legs keep this far from the tester (or no closer than their own ends)
+# 12/17: FINAL-NG travel cut to 214 mm from the base axis at TCP z 159 -> COLLISION stop. Conveyor <-> boxes
+# must pass between the base and the tester face (x ~400), so the route needs both limits.
+BASE_MIN_R = 300.0                   # travel legs keep the TCP this far from the base axis (XY), or no closer than their ends
+VIA_RADII = tuple(float(r) for r in range(300, 501, 10))   # detour waypoint ring
+VIA_STEP_DEG = 3
 
 # Boxes: slot names in fill order (layout picture: 1 front-right, 2 back-right, 3 front-left)
 BOXES = {
@@ -453,16 +456,30 @@ class KeepOut:
         n = max(1, int(math.dist(a[:3], b[:3]) / PATH_STEP_MM))
         return min(self.dist([a[j] + (b[j] - a[j]) * i / n for j in range(3)]) for i in range(n + 1))
 
+    @staticmethod
+    def base_r_min(a, b) -> float:
+        """Closest XY distance of the straight leg a->b to the base axis."""
+        return KeepOut._seg_dist((0.0, 0.0), a[:2], b[:2])
+
+    @staticmethod
+    def base_ok(a, b) -> bool:
+        need = min(BASE_MIN_R, math.hypot(a[0], a[1]), math.hypot(b[0], b[1])) - 1.0
+        return KeepOut.base_r_min(a, b) >= need
+
     def roomy(self, a, b) -> bool:
-        """Generous: the leg never gets closer to the tester than DETOUR_CLEARANCE, or than its own
-        ends if they already sit closer (e.g. HOME is ~50 mm from the face)."""
+        """The leg never gets closer to the tester than DETOUR_CLEARANCE, nor to the base axis than
+        BASE_MIN_R - or than its own ends if they already sit closer (e.g. HOME is ~50 mm from the face)."""
+        if not self.base_ok(a, b):
+            return False
+        if self.poly is None:
+            return True
         need = min(DETOUR_CLEARANCE, self.dist(a), self.dist(b)) - 1.0
         return self.leg_min(a, b) >= max(need, self.margin)
 
     def detour(self, a, b):
-        """[] if a->b keeps its distance from the tester, else 1 (or 2) waypoints near the base that
-        stay >= DETOUR_CLEARANCE away. Shortest such route wins."""
-        if a is None or self.poly is None or self.roomy(a, b):
+        """[] if a->b keeps its distance from the tester and the base, else 1 (or 2) waypoints on a ring
+        around the base that keep both. Shortest such route wins."""
+        if a is None or self.roomy(a, b):
             return []
         cands = []
         for r in VIA_RADII:
@@ -486,7 +503,8 @@ class KeepOut:
                         if best is None or d < best[0]:
                             best = (d, [v, w])
         if best is None:
-            raise StationError(ERR_KEEPOUT, f"keep-out: no roomy detour from {fmt(a[:3])} to {fmt(b[:3])}")
+            raise StationError(ERR_KEEPOUT, f"keep-out: no detour from {fmt(a[:3])} to {fmt(b[:3])} "
+                                            f"clear of the tester ({DETOUR_CLEARANCE:.0f}) and the base ({BASE_MIN_R:.0f})")
         return best[1]
 
 
@@ -777,11 +795,14 @@ class R3Gripper(Station):
         return segs, backoff(dst, CREEP_DISTANCE)
 
     def check_moves(self, start, moves: List[Move]):
-        """Refuse before moving if any straight line enters the keep-out."""
+        """Refuse before moving if any straight line enters the keep-out or cuts in toward the base."""
         prev = start
         for m in moves:
             if prev is not None:
                 self.fence.check_path(prev, m.pose, m.phase)
+                if not self.fence.base_ok(prev, m.pose):
+                    raise StationError(ERR_KEEPOUT, f"base: {m.phase} passes {self.fence.base_r_min(prev, m.pose):.0f} mm "
+                                                    f"from the base axis (min {BASE_MIN_R:.0f})")
             elif self.fence.violates(m.pose):
                 raise StationError(ERR_KEEPOUT, f"keep-out: {m.phase} target {fmt(m.pose)}")
             prev = m.pose
@@ -1056,7 +1077,9 @@ def check_all(state: State, indy=None):
             pts = [HOME] + [m.pose for m in moves]
             closest = min(r3.fence.leg_min(a, b) for a, b in zip(pts, pts[1:]))
             via_gap = min((r3.fence.dist(m.pose) for m in moves if m.phase.endswith("_VIA")), default=None)
-            extra = f", closest to tester {closest:.0f} mm" + (f", detour {via_gap:.0f} mm away" if via_gap is not None else "")
+            base_r = min(r3.fence.base_r_min(a, b) for a, b in zip(pts, pts[1:]))
+            extra = (f", closest to tester {closest:.0f} mm, to base axis {base_r:.0f} mm"
+                     + (f", detour {via_gap:.0f} mm away" if via_gap is not None else ""))
             if indy is not None:
                 problems, worst = ik_check(indy, HOME, TAUGHT_J["HOME"], moves, tag)
                 if problems:
