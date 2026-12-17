@@ -605,10 +605,14 @@ class Dash:
             self._exec([R.Move("RETRACT", R.backoff(p, R.APPROACH_CLEARANCE), self.s.sp(R.NEAR_VEL), self.s.sp(R.NEAR_ACC))])
         self._run(f"툴 방향 {R.APPROACH_CLEARANCE:.0f} mm 후퇴", go, held)
 
-    def gripper(self, close):
+    def gripper(self, close, force=False):
         job = self.s.state.d["job"]
         if not close and job and job["holding"]:
-            raise RuntimeError("a job says the jaws hold a part - finish/resume it, or use 'cancel job' first")
+            if not force:
+                raise RuntimeError(f"{job['code']} 작업이 부품을 잡은 채 멈춰 있음 - 열면 그 작업은 취소됨 (확인 후 다시 열기)")
+            self.s.state.d["job"] = None
+            self.s.state.save()
+            LOG.add("cmd", f"page: {job['code']} 작업 취소 - 잡고 있던 부품은 작업자가 치움")
         self._run(f"그리퍼 {'닫기' if close else '열기'}", lambda: self.s.robot.gripper(close))
 
     def test_job(self, code):
@@ -789,7 +793,7 @@ def make_handler(dash: Dash, pin: str = ""):
                 elif cmd == "teach":
                     out = dash.teach(body["point"])
                 elif cmd == "gripper":
-                    dash.gripper(bool(body["close"]))
+                    dash.gripper(bool(body["close"]), bool(body.get("force")))
                 elif cmd == "job":
                     dash.test_job(int(body["code"]))
                 elif cmd == "preview":

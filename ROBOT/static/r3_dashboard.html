@@ -150,7 +150,7 @@ pre#pv{max-height:160px;overflow:auto;background:#0b1220;border:1px solid var(--
       <div class="seg"><button id="jsH" class="on" onclick="jstep(false)">누르는 동안</button><button id="jsS" onclick="jstep(true)">한 칸</button></div></div>
      <div id="jrows" style="margin-top:12px"></div>
      <div class="grip"><div><div><span class="lamp" id="do0"></span>DO0 열기</div><div><span class="lamp" id="do1"></span>DO1 닫기</div></div>
-      <span style="flex:1"></span><button onclick="post('gripper',{close:false})">열기</button><button onclick="post('gripper',{close:true})">닫기</button></div>
+      <span style="flex:1"></span><button onclick="gopen()">열기</button><button onclick="post('gripper',{close:true})">닫기</button></div>
      <div class="row" style="margin-top:10px"><button class="hb" id="hbRet">툴 방향 100 mm 후퇴 (누르고 있기)</button></div>
      <div class="note">버튼을 <b>누르고 있는 동안만</b> 움직이고 떼면 멈춥니다. 측정기 금지 구역 경계에서 자동으로 멈춥니다. 조그 속도 = 위 속도 × 30%.</div>
     </section>
@@ -267,6 +267,9 @@ function drawProg(){
   .map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
  $('pOthers').innerHTML=others.length?others.map(o=>`<div class="oth"><b>${esc(o.name)}</b><span class="num">PID ${o.pid} · ${esc(o.started)}</span><span class="c" title="${esc(o.cmd)}">${esc(o.cmd)}</span><button onclick="if(confirm('${esc(o.name)} (PID ${o.pid}) 종료할까요?'))post('kill_other',{pid:${o.pid}})">종료</button></div>`).join(''):'<span style="color:var(--ok)">✓ 없음 — 이 대시보드만 R3를 잡고 있음</span>';
 }
+function gopen(){const j=S.state&&S.state.job;
+ if(j&&j.holding){if(!confirm(`${j.code} 작업이 "부품을 잡은 채 멈춤"으로 저장돼 있어요.\n열면 잡고 있던 부품은 떨어지고(직접 치우기) 그 작업은 취소됩니다. 열까요?`))return;post('gripper',{close:false,force:true})}
+ else post('gripper',{close:false})}
 function job(c){if(confirm(`${c} ${JOBS[c][1]} 작업을 실행할까요? (STOP으로 언제든 멈춤)`))post('job',{code:c})}
 async function pv(c){const j=await post('preview',{code:c});if(j&&j.ok){$('pv').style.display='block';$('pv').textContent=j.out.join('\n')}}
 // ---------------------------------------------------------------- 3D (Indy7 model and MDH from neuromeka-digitaltwin)
