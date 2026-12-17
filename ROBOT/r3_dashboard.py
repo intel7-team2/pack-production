@@ -63,11 +63,17 @@ ROBOT_WRITES = {"M440", "M442", "M443", "M444", "D440", "D441", "D442"}
 class Log:
     def __init__(self):
         self.ev, self.lock, self.seq = deque(maxlen=400), threading.Lock(), 0
+        self.sink = None        # --hub: every line also goes to the hub spool (hub_client: one file line, never blocks)
 
     def add(self, kind, text):
         with self.lock:
             self.seq += 1
             self.ev.append({"n": self.seq, "t": datetime.now().strftime("%H:%M:%S.%f")[:-3], "k": kind, "x": text})
+        if self.sink:
+            try:
+                self.sink(kind, text)
+            except Exception:  # noqa: BLE001 - a hub problem never reaches the robot
+                pass
 
     def since(self, n):
         with self.lock:
@@ -315,15 +321,24 @@ class Dash:
         self.others = []                             # other R3 programs on this PC (would fight over the arm)
         cycle_fn = station.do_cycle
 
+        self.hub = None                              # --hub: bridge.hub_client.HubClient
+        self.last_op = None                          # robot op_state seen last (changes go to the log)
+
         def counted_cycle():
-            code = None
-            try:
-                code = int(self.plc.word(R.JOB_REG))
-            except Exception:  # noqa: BLE001
-                pass
+            saved = self.s.state.d.get("job")
+            code = saved["code"] if saved else None  # a resume finishes the saved job, not D312
+            if code is None:
+                try:
+                    code = int(self.plc.word(R.JOB_REG))
+                except Exception:  # noqa: BLE001
+                    pass
             self.prog["job"] = {"code": code, "t": datetime.now().strftime("%H:%M:%S")}
+            t0, msg = time.time(), ""
             try:
                 return cycle_fn()
+            except Exception as e:  # noqa: BLE001
+                msg = f"{type(e).__name__}: {e}"
+                raise
             finally:
                 err = res = 0
                 try:
@@ -333,9 +348,40 @@ class Dash:
                     pass
                 self.prog["cycles"] += 1
                 self.prog["last"] = {"code": code, "name": R.JOB_NAMES.get(code, "?"), "t": datetime.now().strftime("%H:%M:%S"),
-                                     "ok": not err, "text": f"에러 {err}" if err else f"완료 (결과 {res})"}
+                                     "ok": not err and not msg, "text": f"에러 {err}" if err else (msg or f"완료 (결과 {res})")}
                 self.prog["job"] = None
+                self.report_job(code, t0, error_code=err, error=msg or (f"D440 = {err}" if err else ""), plc_result=res,
+                                resumed=bool(saved))
         station.do_cycle = counted_cycle
+
+    # ---- hub reports (only when --hub; one spool line each, never blocks or raises)
+    def report(self, event_type, payload):
+        if self.hub:
+            try:
+                self.hub.report(event_type, payload)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def report_job(self, code, t0, error_code=0, error="", plc_result=None, resumed=False, test=False):
+        """One record per job. 101/102/103 = pack.sorted (the .110 M443 rule's event; this report attaches
+        box / slot / time to it). 201 = r3.refeed. A failed job = r3.job_failed. Test jobs: r3.test_job."""
+        st = self.s.state.d
+        p = {"job_code": code, "job": R.JOB_NAMES.get(code, "?"), "cycle_ms": int((time.time() - t0) * 1000),
+             "resumed": resumed, "speed": self.s.speed_scale, "mode": self.mode_label}
+        if code in R.BOXES:
+            box = R.BOXES[code]
+            p.update(box=box["key"], slot=(st.get("boxes") or {}).get(box["key"]), result=box["name"].replace(" box", ""))
+        elif code == R.RETRY:
+            p.update(pallets_left=st.get("pallets"), retry_ng_left=(st.get("boxes") or {}).get("retry_ng"))
+        if plc_result is not None:
+            p["plc_result"] = plc_result
+        if error or error_code:
+            p.update(error_code=error_code, error=error, held_job=st.get("job"))
+            self.report("r3.job_failed", p)
+        elif test:
+            self.report("r3.test_job", p)                       # no PLC handshake: not a pack on the line
+        else:
+            self.report("pack.sorted" if code in R.BOXES else "r3.refeed" if code == R.RETRY else "r3.job", p)
 
     # ---- background workers
     def start(self):
@@ -398,7 +444,19 @@ class Dash:
         self.others = [o for o in self.others if o["pid"] != pid]
 
     def _poll(self):
+        n = 0
         while not self.quit:
+            n += 1
+            if n % 5 == 0:                               # robot state once a second: faults go to the log (and hub)
+                try:
+                    op = self.view.status().get("op_state", "")
+                except Exception as e:  # noqa: BLE001
+                    op = f"no data: {type(e).__name__}"
+                name = op.split(" ")[0]
+                if self.last_op is not None and name != self.last_op.split(" ")[0] and name not in ("IDLE", "MOVING") \
+                        or (self.last_op and self.last_op.split(" ")[0] not in ("IDLE", "MOVING") and name in ("IDLE", "MOVING")):
+                    LOG.add("err" if name not in ("IDLE", "MOVING") else "cmd", f"로봇 상태: {self.last_op} -> {op}")
+                self.last_op = op
             sig = {}
             try:
                 for dev, _ in WATCH_BITS:
@@ -629,10 +687,18 @@ class Dash:
         def go():                                     # real PLC: run the job without the handshake
             plan, home = self.s.plan(code, self.s.robot.pose(), *self._resume_args())
             self.last_plan = [m.pose[:3] for _, _, segs in plan for _, mv in segs for m in mv] + [m.pose[:3] for m in home]
-            if not self.s.state.d["job"]:
+            resumed = bool(self.s.state.d["job"])
+            if not resumed:
                 self.s.state.d["job"] = {"code": code, "op": 0, "holding": False}
                 self.s.state.save()
-            self.s.execute(code, plan, home)
+            t0 = time.time()
+            try:
+                self.s.execute(code, plan, home)
+            except BaseException as e:
+                self.report_job(code, t0, error="STOP" if isinstance(e, EmergencyStop) else f"{type(e).__name__}: {e}",
+                                resumed=resumed, test=True)
+                raise
+            self.report_job(code, t0, resumed=resumed, test=True)
         self._run(f"시험 작업 {code} {R.JOB_NAMES[code]} (PLC 핸드셰이크 없이)", go)
 
     def _resume_args(self):
@@ -719,7 +785,20 @@ class Dash:
                 "uptime": int(time.time() - self.prog["since"]) if self.prog["since"] else 0,
                 "ready": bool(self.signals.get("M440")), "cycle_busy": self.prog["job"] is not None},
             "others": self.others,
+            "hub": self.hub_status(),
         }
+
+    def hub_status(self):
+        if not self.hub:
+            return None
+        h = self.hub
+        st = dict(getattr(h, "stats", {}))
+        try:
+            pending = h.pending_bytes()
+        except Exception:  # noqa: BLE001
+            pending = None
+        return {"url": h.url, "sent": st.get("sent", 0), "errors": st.get("errors", 0) + st.get("spool_errors", 0),
+                "last_error": h.last_error or "", "pending_bytes": pending}
 
     def layout(self):
         pts = {k: v[:3] for k, v in R.TAUGHT_NOW.items() if v is not None}
@@ -841,6 +920,8 @@ def main():
     ap.add_argument("--http-port", type=int, default=8780)
     ap.add_argument("--lan", action="store_true", help="open to the local network (tablet); control needs a PIN")
     ap.add_argument("--pin", default="", help="PIN for --lan (default: random 4 digits)")
+    ap.add_argument("--hub", help="pack line hub (e.g. http://192.168.3.92:8771): every log line + job results "
+                                  "go there via logs/r3_station.jsonl. Hub off = the robot does not care")
     a = ap.parse_args()
     if not a.fake_robot and not a.robot:
         ap.error("--robot [IP] or --fake-robot")
@@ -877,6 +958,18 @@ def main():
             "speed": a.speed, "z_offset": a.z_offset}
     dash = Dash(station, plc, view, a.fake_plc, label, conn)
     holder["d"] = dash
+    if a.hub:   # add-on (line independence): any failure here = no hub, the robot runs the same
+        try:
+            sys.path.insert(0, str(R.HERE.parent))
+            from bridge.hub_client import HubClient
+            spool = R.HERE / "logs" / ("fake" if fake else "") / "r3_station.jsonl"
+            dash.hub = HubClient(a.hub, "R3", spool, info={"script": "r3_dashboard.py", "mode": label}).start()
+            LOG.sink = lambda k, x: dash.hub.report("r3.log", {"kind": k, "text": x})
+            conn["hub"] = a.hub
+            print(f"허브로 보냄: {a.hub} (station R3, {spool})")
+        except Exception as e:  # noqa: BLE001
+            dash.hub = None
+            print(f"허브 준비 실패, 허브 없이 진행: {type(e).__name__}: {e}")
     dash.start()
     LOG.add("cmd", f"dashboard up: {label}. MANUAL - nothing moves until you click.")
     pin = ""

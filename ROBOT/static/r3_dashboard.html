@@ -263,7 +263,10 @@ function drawProg(){
  $('pInfo').innerHTML=[['실행 시간',P.alive?hms(P.uptime):'-'],['사이클',P.cycles+'번'+(P.restarts?` · 재시작 ${P.restarts}번`:'')],
   ['마지막 작업',l?`<b style="color:${l.ok?'var(--ok)':'var(--bad)'}">${l.code} ${esc(l.name)}</b> ${esc(l.text)} · ${l.t}`:'아직 없음'],
   ['PLC',sg.error?`<span style="color:var(--bad)">${esc(sg.error)}</span>`:esc(L.conn.plc||'')+(S.fake_plc?'':' 연결됨')],
-  ['로봇',esc(L.conn.robot||'')+' · '+(S.robot.ok?'정상':`<span style="color:var(--bad)">${esc(S.robot.op_state)}</span>`)]]
+  ['로봇',esc(L.conn.robot||'')+' · '+(S.robot.ok?'정상':`<span style="color:var(--bad)">${esc(S.robot.op_state)}</span>`)],
+  ['허브',!S.hub?'<span style="color:var(--mute)">안 보냄 (--hub 없음)</span>':`${esc(S.hub.url)} · 보냄 ${S.hub.sent}`+
+    (S.hub.pending_bytes?` · <span style="color:var(--warn)">밀림 ${Math.ceil(S.hub.pending_bytes/1024)} KB</span>`:' · ✓')+
+    (S.hub.last_error?` · <span style="color:var(--bad)" title="${esc(S.hub.last_error)}">연결 안 됨 (파일에 쌓는 중)</span>`:'')]]
   .map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
  $('pOthers').innerHTML=others.length?others.map(o=>`<div class="oth"><b>${esc(o.name)}</b><span class="num">PID ${o.pid} · ${esc(o.started)}</span><span class="c" title="${esc(o.cmd)}">${esc(o.cmd)}</span><button onclick="if(confirm('${esc(o.name)} (PID ${o.pid}) 종료할까요?'))post('kill_other',{pid:${o.pid}})">종료</button></div>`).join(''):'<span style="color:var(--ok)">✓ 없음 — 이 대시보드만 R3를 잡고 있음</span>';
 }

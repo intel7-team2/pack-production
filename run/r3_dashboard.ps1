@@ -9,6 +9,7 @@ param(
     [int]$HttpPort = 8780,
     [ValidateSet('', 'yes', 'no')][string]$Tablet = '',   # 와이파이 태블릿에서도 보기 (조작은 PIN)
     [string]$Pin = '',
+    [switch]$NoHub,              # 허브(.92)로 기록을 보내지 않음
     [switch]$NoPull
 )
 . "$PSScriptRoot\common.ps1"
@@ -52,6 +53,11 @@ if ($Mode -eq 'robot') {
         if (Read-YesNo '허공 운전? (HOME 말고 모든 목표를 80 mm 위로 - 처음 확인할 때 권장)' $true) { $ZOffset = 80 }
     }
     if ($ZOffset -gt 0) { $a += @('--z-offset', "$ZOffset") }
+}
+
+if ($Mode -ne 'sim') {   # 모든 기록 + 작업 결과를 허브로 (logs\r3_station.jsonl에 먼저 쌓고 보냄, 허브가 꺼져도 R3는 그대로)
+    $hub = Get-HubUrl -NoHub:$NoHub
+    if ($hub) { $a += @('--hub', $hub) }
 }
 
 if (-not $Tablet) { $Tablet = if (Read-YesNo '태블릿(같은 와이파이)에서도 열기? 보기는 누구나, 조작은 PIN' $false) { 'yes' } else { 'no' } }
