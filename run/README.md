@@ -15,7 +15,7 @@
 |---|---|---|---|
 | 라인 PC `.92` (허브) | pack-production `main` | `run\hub.bat` | `py -3 -m bridge` (실물 PLC 5대, 스테이션 보고 LAN에서 받기) |
 | R1 PC (`.150`) | pack-production `main` | `run\r1.bat` | `ROBOT\r1_qr_plc.py --robot --hub …` |
-| V1 PC (`.140`) | pack-production `vision-ai` | `run_line.bat` | `run_station.bat` (화면 :8500) |
+| V1 PC (`.140`) | pack-production `vision-ai` | `run_line.bat` | 스테이션 서버를 바로 실행 (화면 :8500) |
 | R2 PC (`.130`) | pack-production `main` | `run\r2.bat` | `ROBOT\r2.py --robot --mag N` |
 | V2 PC (`.130`) | pack-production `vision-v2` | `run_line.bat` | `run_station.bat` (화면 :8510) |
 | 전압 PC (`.120`) | pack-production `voltage-station` | `run_line.bat` | `run_station.bat` (화면 :8600). 측정 자체는 ESP32 → `.120` 직결 |
