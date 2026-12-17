@@ -1,5 +1,5 @@
 ﻿# 라인 운전용 시작 스크립트 (V1 비전 (.140)). run_line.bat 더블클릭.
-# 하는 일: git pull -> .venv 확인 -> PLC ping -> 허브 주소·토큰·시계 확인 -> run_station.bat
+# 하는 일: git pull -> .venv 확인 -> PLC ping -> 허브 주소·토큰·시계 확인 -> 스테이션 서버(uvicorn) 시작
 # 점검은 알려 주기만 한다. 허브가 없어도 스테이션과 라인은 그대로 돈다 (라인 독립 원칙).
 #   .\run_line.ps1 -NoPull     git을 건드리지 않음
 #   .\run_line.ps1 -NoHub      허브 없이
@@ -10,6 +10,7 @@ $Station   = 'V1 비전 (.140)'
 $Branch    = 'vision-ai'
 $Devices   = [ordered]@{ 'PLC .140' = '192.168.3.140' }          # 이름 = IP (ping만. MC 포트는 스테이션이 붙는다)
 $UsesHub   = $true
+$Port      = 8500                                             # 스테이션 화면 (127.0.0.1만)
 $Setup     = 'setup.ps1'
 $Notes     = @(
     '.140 오픈 설정의 비전1 포트가 위 config 포트와 같은지 (12/15까지 1027, PLC 담당 확인)',
@@ -32,10 +33,10 @@ Write-Host "== $Station 스테이션 ==  $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss
 
 Step '저장소'
 Push-Location $Root
-$branch = (git rev-parse --abbrev-ref HEAD 2>$null)
-if (-not $branch) { Warn 'git 저장소가 아님 (pull 건너뜀)' }
+$cur = (git rev-parse --abbrev-ref HEAD 2>$null)
+if (-not $cur) { Warn 'git 저장소가 아님 (pull 건너뜀)' }
 else {
-    if ($branch -ne $Branch) { Warn "지금 브랜치 '$branch' (라인 운전은 '$Branch'). 바꾸려면: git switch $Branch" }
+    if ($cur -ne $Branch) { Warn "지금 브랜치 '$cur' (라인 운전은 '$Branch'). 바꾸려면: git switch $Branch" }
     # 이 PC에서 고친 파일(config.json 등)이 있으면 pull하지 않는다 (--autostash 충돌 표시가 파일에 남는 것을 막음)
     $dirty = git status --porcelain --untracked-files=no
     if ($NoPull) { Info 'pull 건너뜀 (-NoPull)' }
@@ -45,7 +46,7 @@ else {
         Info '최신으로 받으려면: 고친 것을 커밋하거나 git stash, 그다음 다시 실행'
     } else {
         $out = git pull --ff-only 2>&1
-        if ($LASTEXITCODE -eq 0) { Ok "git pull ($branch): $(($out | Select-Object -Last 1))" }
+        if ($LASTEXITCODE -eq 0) { Ok "git pull ($cur): $(($out | Select-Object -Last 1))" }
         else { Warn 'git pull 실패, 지금 코드로 진행:'; $out | Select-Object -Last 4 | ForEach-Object { Info "$_" } }
     }
     Info "커밋 $(git log -1 --format='%h %ad %s' --date=format:'%m/%d %H:%M')"
@@ -55,7 +56,7 @@ Pop-Location
 Step '파이썬'
 $venv = Join-Path $Root '.venv\Scripts\python.exe'
 if (Test-Path $venv) { Ok "$venv ($(& $venv -c 'import sys; print(sys.version.split()[0])' 2>$null))" }
-else { Bad ".venv 없음. 먼저 $Setup 실행 (run_station.bat은 전역 python으로 돈다)" }
+else { Bad ".venv 없음. 먼저 $Setup 실행 (없으면 전역 python으로 돈다)" }
 
 Step '장비 (ping)'
 foreach ($k in $Devices.Keys) {
@@ -104,6 +105,23 @@ if ($UsesHub) {
 
 if ($Notes.Count) { Step '시작 전'; foreach ($n in $Notes) { Info $n } }
 
-Step '스테이션 시작 (run_station.bat)'
+Step '스테이션 시작'
+# 전에 켠 스테이션이 포트를 잡고 있으면 옛 버전 화면이 계속 나오므로 새로 켜지 않는다
+$old = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($old) {
+    Bad "포트 $Port 사용 중: 전에 켠 스테이션이 아직 돌고 있음. 그 창을 먼저 닫기"
+    Info "창이 없으면: taskkill /PID $($old.OwningProcess) /F"
+    exit 1
+}
+$url = "http://127.0.0.1:$Port"
+$py = if (Test-Path $venv) { $venv } else { 'python' }
+Info "$url (끄기: Ctrl+C 또는 창 닫기)"
+$code = 1
 Push-Location $Root
-try { & (Join-Path $Root 'run_station.bat') } finally { Pop-Location }
+try {
+    # 서버가 뜰 시간을 두고 브라우저를 연다
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep 2; Start-Process '$url'"
+    & $py -m uvicorn station.app:app --host 127.0.0.1 --port $Port
+    $code = $LASTEXITCODE
+} finally { Pop-Location }
+exit $code
