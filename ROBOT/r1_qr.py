@@ -78,18 +78,28 @@ GRIPPER_LEN = 210.0   # 손목 끝 -> 그리퍼 끝 mm (참고용, 위 계산에
 HOME = (349.6, -186.0, 510.0, 180.0, 0.0, 180.0)   # 대기 위치 (그리퍼 끝 300)
 
 TRAYS = {
-    # first = 1번 칸, c4 = 4번 칸, r13 = 13번 칸에서 셀을 잡는 위치 (12/15 그리퍼로 티칭, 툴 0으로 환산)
-    "yellow": dict(first=(130.34, 314.87, 301.06, 0.21, -179.90, 0.21),
-                   c4=(129.53, 438.51, 303.54, 0.21, -179.90, 0.21),
-                   r13=(3.24, 314.48, 305.98, 0.50, -179.90, 0.21)),
-    "blue":   dict(first=(120.06, 521.19, 306.57, 0.23, -179.90, 0.21),
-                   c4=(122.11, 639.04, 305.52, 0.23, -179.90, 0.21),
-                   r13=(-4.55, 518.67, 304.82, 0.23, -179.90, 0.21)),
+    # first = 1번 칸, c4 = 4번 칸, r13 = 13번 칸에서 셀을 잡는 위치
+    #   12/17 셀 배치를 바꾸고 다시 티칭 (첫 줄이 테두리에서 한 칸 안쪽, 줄 간격 약 60 mm). Conty 툴 210 값을 툴 0으로 환산
+    "yellow": dict(first=(110.62, 313.43, 323.63, 0.08, -179.96, 0.11),
+                   c4=(110.70, 434.39, 323.35, 0.12, -179.97, 0.11),
+                   r13=(-67.75, 311.59, 323.64, 0.20, 179.95, 0.15)),
+    "blue":   dict(first=(102.59, 519.12, 318.76, 0.08, 179.93, 0.11),
+                   c4=(102.53, 641.55, 318.37, 0.32, 179.93, 0.11),
+                   r13=(-80.82, 520.88, 318.01, 0.34, 179.92, 0.14)),
 }
 # 칸마다 잡는 위치 미세 조정 mm: (트레이, 칸 번호): (dx, dy). +X = 5번 칸에서 1번 칸 쪽, +Y = 1번 칸에서 2번 칸 쪽
-CELL_ADJUST = {
-    ("blue", 5): (2.0, 0.0),   # 12/17: 내려가다 10 mm 위에서 걸림. 손목이 +X로 2.3 mm 밀려 있었다
-}
+CELL_ADJUST = {}
+# 트레이 전체의 잡는 위치 조정 mm (dx, dy), 방향은 위와 같음. 12/17: 닫을 때 팔이 -X(1번 -> 5번 칸 쪽)로 끌려가 4번 관절 힘이
+#   노랑 +4.2, 파랑 +2.4 Nm 늘었다 (충돌 감지 약 4.6). 노랑 2번은 손가락 양쪽 틈이 같은 자리가 -2.0 mm였다
+#   logs/r1_grip.jsonl에서 down -> closed의 tau_ext 4번째 값이 거의 안 변하면 맞는 값
+PICK_SHIFT = dict(yellow=(-1.5, 0.0), blue=(-1.0, 0.0))
+# 트레이 칸에서 티칭 좌표보다 더 내려가서 잡는 깊이 mm (노랑/파랑 공통, 12/17: 0 -> 15, 새 티칭이 셀 위쪽이라 더 깊이 잡음)
+#   바꾸면 아래 HOLD_UP으로 카메라·놓는 높이가 같이 따라간다. --pick-down은 잡는 높이만 바꾼다
+PICK_DOWN = 15.0
+# 12/17 티칭은 전보다 셀을 이만큼 위쪽에서 잡는다 mm (트레이 높이는 그대로). 셀이 그리퍼 아래로 그만큼 더 나오므로
+#   카메라 앞 높이와 놓는 높이를 같이 올린다. 잡는 깊이를 바꿔 다시 티칭하면 이 값도 바꾼다
+HOLD_UP = dict(yellow=20.0 - PICK_DOWN, blue=12.5 - PICK_DOWN)
+PLACE_EXTRA = 3.0   # 새 잡는 깊이로 처음 놓을 때의 여유 mm. 셀이 튀면 1씩 내리고, 바닥에 눌리면 올린다
 QR_POSE = (322.02, 468.31, 570.00, -0.01, -179.82, 97.45)     # 카메라 앞에서 QR을 보이는 위치 (그리퍼 끝 360. 12/15: 440 -> 360, 그리퍼로 잡으면 라벨이 약 80 mm 높게 보임)
 # 셀을 놓는 위치: 색마다 2자리, 4자리가 2 x 2 (12/15 그리퍼로 셀을 잡은 채 티칭, 툴 0으로 환산)
 #   홀수 칸(1, 3, 5 ...) 셀 -> Place1, 짝수 칸 셀 -> Place2
@@ -101,32 +111,32 @@ PLACE_W = dict(yellow=-135.0, blue=135.0)
 #   티칭 높이: Place1 약 327.5, Place2 약 322.3. 셀이 바닥에 눌리면 올리고, 아직 튀면 1 mm씩 내린다
 PLACE1_Z = 329.5
 PLACE2_Z = 324.3
-# 12/17: Y1·B1을 +Y로 1 mm (Y1 -> B2, B1 -> Y2 쪽). 놓을 때 하우징에 걸리는 것을 현장에서 보고 옮김
+# 12/17: Y1·B1·B2를 +Y로 1 mm (Y1 -> B2, B1 -> Y2 쪽). 놓을 때 하우징에 걸리는 것을 현장에서 보고 옮김
 PLACES = {
     # 노랑 Place1은 계산값 (파랑P1 + 파랑P2 - 노랑P2). 티칭 값 (558.93, -100.48, 122.79)은
     #   파랑 Place2와 16.4 mm 거리라 셀(지름 18.6)끼리 겹친다. 현장 확인 필요
-    "yellow": ((565.33, -109.53, PLACE1_Z, 180.0, 0.0, PLACE_W["yellow"]),   # Place1
-               (535.79, -83.40, PLACE2_Z, 180.0, 0.0, PLACE_W["yellow"])),   # Place2
-    "blue":   ((538.54, -108.45, PLACE1_Z, 180.0, 0.0, PLACE_W["blue"]),     # Place1
-               (562.58, -84.48, PLACE2_Z, 180.0, 0.0, PLACE_W["blue"])),     # Place2
+    "yellow": ((565.33, -109.53, PLACE1_Z + HOLD_UP["yellow"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["yellow"]),   # Place1
+               (535.79, -83.40, PLACE2_Z + HOLD_UP["yellow"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["yellow"])),   # Place2
+    "blue":   ((538.54, -108.45, PLACE1_Z + HOLD_UP["blue"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["blue"]),     # Place1
+               (562.58, -83.48, PLACE2_Z + HOLD_UP["blue"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["blue"])),     # Place2
 }
 
 ROWS, COLS = 4, 4         # 색마다 4줄 x 4칸 = 16개 (칸 번호: 1~4 첫 줄, 5~8 둘째 줄 ...)
 PITCH_COL = 40.0          # 4번/13번 티칭이 하나도 없을 때만: 같은 줄 다음 칸 간격 mm (1 -> 2, 로봇 +Y)
 PITCH_ROW = 40.0          # 4번/13번 티칭이 하나도 없을 때만: 다음 줄 간격 mm (1 -> 5, 로봇 -X)
 
-PICK_DOWN = 0.0     # (12/15 그리퍼: 실제로 잡는 높이로 티칭해서 0) 트레이 칸에서 티칭 좌표보다 더 내려가는 깊이 mm (노랑/파랑 공통, --pick-down 으로 바꿀 수 있음)
 LIFT = 90           # 트레이 칸에서 똑바로 들어 올리는 높이 mm (셀 길이 65 mm보다 크게)
 PLACE_LIFT = 90     # 플레이스 위에서 내려가기 시작하는 높이 mm (옆자리에 놓인 셀 위로 지나가도록 셀 길이 65 mm보다 크게)
+PUT_BACK_UP = 8     # 못 읽은 셀을 칸에 되돌릴 때 잡았던 높이보다 이만큼 위에서 놓는다 mm (12/17 파랑 3번: 끝까지 내리다 5.8 mm 위에서 충돌 감지)
 SLOW_MARGIN = 10    # 놓는 위치 몇 mm 위부터 천천히
 GRIP_TIME = 1.0     # 그리퍼가 닫히거나 열리기를 기다리는 시간 s (12/17: 0.4 -> 1.0, 닫힐 때 충돌 감지가 떠서 밸브로 천천히 닫히게 함. 실제 시간을 보고 줄인다)
 RETREAT_LIFT = 90   # HOME으로 가기 전에 위로 똑바로 빠지는 높이 mm (최소. 트레이·플레이스의 셀 위로 지나가게)
 # HOME으로 갈 때: HOME 높이보다 낮으면 그 자리에서 HOME 높이까지 똑바로 올라간 뒤 HOME으로
 #   (그보다 위(카메라 앞 등)면 바로 HOME). 시작할 때·한 벌 끝·Ctrl+C·에러 모두 같음
-TRAVEL_Z = 470      # 트레이·카메라·플레이스 사이를 옮겨 갈 때 높이 mm (그리퍼 끝 260. 12/15: HOME -> 노랑 1번 대각선 이동 충돌)
+TRAVEL_Z = 490      # 트레이·카메라·플레이스 사이를 옮겨 갈 때 높이 mm (그리퍼 끝 280. 12/17: 셀을 위쪽에서 잡아 470 -> 490. 12/15: HOME -> 노랑 1번 대각선 이동 충돌)
                     # 이보다 낮으면 똑바로 올라감 -> 이 높이로 이동 -> 목표 위에서 똑바로 내려감
                     # 더 높이 올라가지는 않는다 (HOME 510·카메라 570에서는 이 높이까지 비스듬히 내려오며 이동)
-                    # 셀을 든 채 셀 아랫면 = 이 높이 - 그리퍼 210 - 셀 길이 65 = 195 (트레이 칸 위 셀 윗면 약 165)
+                    # 셀을 든 채 셀 아랫면 = 이 높이 - 그리퍼 210 - 셀 길이 65 - HOLD_UP 5 = 210 (트레이 칸 위 셀 윗면 약 165)
 # HOME에서 떠날 때 (12/15: HOME -> 노랑 1번 직선 이동 중 계속 COLLISION. 그리퍼 끝 400·500으로 올려도 같음)
 #   1) 앞(+X)으로 HOME_EXIT_DX mm 똑바로 빼기  2) HOME_TRAVEL_Z까지 똑바로 올리기
 #   3) 목표 위까지 관절 이동 (직선이 아니라 팔이 베이스를 돌아서 감)  4) 목표 위에서 똑바로 내려가기
@@ -192,6 +202,8 @@ QR_WAIT = 0.3       # QR 위치 도착 후 읽기 시작하기 전에 멈춰 있
 QR_TIMEOUT = 1.0    # 멈춘 채 QR을 읽어 보는 시간 s (12/16: 1초에 약 8번 읽음). 못 읽으면 아래 회전으로. None = 돌리지 않고 읽힐 때까지 계속
 QR_SPIN_DEG = 90    # 못 읽으면 6번 축만 제자리에서 이만큼까지 돌리며 읽는다 (deg, 0 = 안 돌림)
 #   + 방향만 쓴다 (12/16 컨트롤러 역기구학으로 확인: 약 -23 -> +67도. - 방향은 파랑 플레이스까지 관절이 이어지지 않는다)
+QR_SPIN_BACK = 60    # 그래도 못 읽으면 반대로 (처음 자세에서 - 방향으로) 이만큼까지 돌리며 읽는다 (deg, 0 = 안 함)
+                     #   12/17 파랑 3번: QR이 처음에 왼쪽으로 조금 돌아가 있어 + 방향으로는 더 멀어졌다
 QR_SPIN_SPEED = 30  # 회전 속도 %, --speed 배율을 곱하지 않는다 (너무 빠르면 QR이 흐려진다)
 QR_SPIN_LIMIT = 60  # 회전이 이 시간 안에 안 끝나면 멈추고 못 읽은 것으로 s
 QR_DROP = 2         # 읽기 시작할 때 버리는 화면 수 (앞 셀의 옛 화면. 1장에 약 0.12초)
@@ -246,7 +258,8 @@ def cell_pose(tray, idx):
             y + c * col[1] + r * row[1],
             z + c * col[2] + r * row[2] - PICK_DOWN, u, v, w)
     dx, dy = CELL_ADJUST.get((tray, idx), (0.0, 0.0))
-    return (x + dx, y + dy, *rest)
+    sx, sy = PICK_SHIFT[tray]
+    return (x + dx + sx, y + dy + sy, *rest)
 
 
 def print_tray_info():
@@ -380,6 +393,7 @@ class R1QR:
         self.wait_after_place = wait_after_place
         self.holding_cell = False
         self.scan_s = None      # 마지막 QR 판독에 걸린 시간 s (QR_WAIT 대기는 빼고. QR_TIMEOUT을 정할 때 쓴다)
+        self.hold_up = 0.0      # 지금 잡은 셀의 HOLD_UP mm
         self.spin_deg = 0.0     # 마지막 판독에서 6번 축을 돌린 각도 deg
 
     def sp(self, s):
@@ -465,34 +479,66 @@ class R1QR:
     def pick(self, tray, idx):
         self.check_tool()
         p = cell_pose(tray, idx)
+        self.hold_up = HOLD_UP[tray]
         print(f"  {tray} {idx}번 칸 집기 {fmt(p)}")
         self.grip(False)
         acc = getattr(self.robot, "ACC", None)        # 가짜 로봇에는 없음
         if acc is not None:
             self.robot.ACC = min(acc, PICK_ACC)
+        at = "to_pick"
         try:
             self.travel(up(p, LIFT), SPEED_TO_PICK)
             self.move_l(p, SPEED_PICK_DOWN)
+            at = "down"
+            self.grip_log(tray, idx, at)
+            self.grip(True)
+            at = "closed"
+            self.grip_log(tray, idx, at)
+            self.move_l(up(p, LIFT), SPEED_PICK)      # 칸에서 똑바로 빼기 (중간에 멈췄다 다시 출발하지 않게 한 번에)
+            at = "lifted"
+            self.grip_log(tray, idx, at)
+        except StationError as e:
+            self.grip_log(tray, idx, f"error after {at}", str(e))
+            raise
         finally:
             if acc is not None:
-                self.robot.ACC = acc                  # 잡은 뒤부터 원래 가속도
-        self.grip(True)
-        self.move_l(up(p, LIFT), SPEED_PICK)          # 칸에서 똑바로 빼기
+                self.robot.ACC = acc                  # 칸에서 다 뺀 뒤부터 원래 가속도
         if self.robot.holding() is False:
             self.grip(False)
             raise StationError(1, f"{tray} {idx}번 셀 잡기 실패")
         return p
 
+    def grip_log(self, tray, idx, at, error=None):
+        """잡기 앞뒤의 위치와 관절 힘을 logs/r1_grip.jsonl에 남긴다 (닫을 때 충돌 감지 원인 찾기용). 실패해도 동작은 그대로"""
+        indy = getattr(self.robot, "indy", None)
+        if indy is None:                      # 가짜 로봇
+            return
+        try:
+            c = indy.get_control_state()
+            rec = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "tray": tray, "tray_pos": idx, "at": at,
+                   "p": [round(v, 2) for v in c["p"]],
+                   "tau_diff": [round(a - b, 2) for a, b in zip(c["tau_act"], c["tau"])],
+                   "tau_ext": [round(v, 2) for v in c["tau_ext"]]}
+            if error:
+                rec["error"] = error
+                rec["violation"] = indy.get_violation_data().get("violation_str")
+            path = LOG_FILE.parent / "r1_grip.jsonl"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        except Exception as e:  # noqa: BLE001
+            print(f"  잡기 힘 기록 실패 (동작은 계속): {e}")
+
     def put_back(self, p):
         print("  QR 못 읽음 -> 원래 칸에 되돌려 놓기")
         self.travel(up(p, LIFT), SPEED_CARRY)
-        self.move_l(up(p, SLOW_MARGIN), SPEED_PICK)     # 12/16: 90 mm 전부를 SPEED_PLACE로 내려가 가장 느린 동작이었다
-        self.move_l(p, SPEED_PLACE)
+        self.move_l(up(p, PUT_BACK_UP + SLOW_MARGIN), SPEED_PICK)     # 12/16: 90 mm 전부를 SPEED_PLACE로 내려가 가장 느린 동작이었다
+        self.move_l(up(p, PUT_BACK_UP), SPEED_PLACE)    # 끝까지 누르지 않고 칸 안에서 놓아 떨어뜨린다
         self.grip(False)
         self.move_l(up(p, LIFT), SPEED_PICK)
 
     def scan(self):
-        self.travel(QR_POSE, SPEED_CARRY)
+        self.travel(up(QR_POSE, self.hold_up), SPEED_CARRY)
         print(f"  카메라 앞 {QR_WAIT:g}초 대기")
         time.sleep(QR_WAIT)
         print("  QR 읽는 중" + (" (읽힐 때까지)" if QR_TIMEOUT is None else f" (멈춘 채 {QR_TIMEOUT:g}초까지)"))
@@ -506,14 +552,25 @@ class R1QR:
         return code
 
     def spin_scan(self):
-        """제자리에서 6번 축만 + 방향으로 QR_SPIN_DEG까지 천천히 돌리며 읽는다. 읽히면 바로 멈춘다.
+        """제자리에서 6번 축만 + 방향으로 QR_SPIN_DEG까지, 못 읽으면 - 방향으로 QR_SPIN_BACK까지 천천히 돌리며 읽는다. 읽히면 바로 멈춘다.
         6번 축은 그리퍼 중심을 지나므로 셀 위치는 그대로이고 방향만 바뀐다. 돌아간 각도는 다음 이동이 원래대로 돌린다"""
-        print(f"  못 읽음 -> 6번 축을 천천히 최대 {QR_SPIN_DEG:g}도 돌리며 읽기")
         indy = getattr(self.robot, "indy", None)
         if indy is None:                      # 가짜 로봇
             self.spin_deg = float(QR_SPIN_DEG)
             return self.cam.read(1.0)
         q0 = list(indy.get_control_data()["q"])
+        code = None
+        for deg in (QR_SPIN_DEG, -QR_SPIN_BACK):
+            if code is None and deg:
+                print(f"  못 읽음 -> 6번 축을 처음 자세에서 {deg:+g}도까지 천천히 돌리며 읽기")
+                code = self.spin_to(indy, q0[:5] + [q0[5] + deg])
+        self.spin_deg = indy.get_control_data()["q"][5] - q0[5]
+        if self.spin_deg < -1:                # - 쪽으로 30도 넘게 돈 채로는 파랑 놓는 자리로 바로 못 간다 (6번 축이 반대로 감김) -> 처음 자세로
+            self.spin_to(indy, q0, read=False)
+        return code
+
+    def spin_to(self, indy, target, read=True):
+        """관절 목표 target까지 돌리면서 읽는다. read=False면 돌리기만"""
         t0, seen = time.monotonic(), False
 
         def spinning():
@@ -526,8 +583,14 @@ class R1QR:
             return not seen and time.monotonic() - t0 < 1.0      # 움직이기 시작할 때까지는 기다린다
 
         try:
-            indy.movej(jtarget=q0[:5] + [q0[5] + QR_SPIN_DEG], vel_ratio=QR_SPIN_SPEED, acc_ratio=self.robot.ACC)
-            code = self.cam.read(QR_SPIN_LIMIT, keep_on=spinning)
+            indy.movej(jtarget=target, vel_ratio=QR_SPIN_SPEED, acc_ratio=self.robot.ACC)
+            code = None
+            if read:
+                code = self.cam.read(QR_SPIN_LIMIT, keep_on=spinning)
+            else:
+                end = time.monotonic() + QR_SPIN_LIMIT
+                while spinning() and time.monotonic() < end:
+                    time.sleep(0.05)
         finally:                              # 읽혔거나, 시간이 지났거나, 예외가 나도 회전은 여기서 끝낸다
             if indy.get_motion_data()["is_in_motion"]:
                 self.robot.stop()
@@ -537,9 +600,8 @@ class R1QR:
                 raise StationError(3, "QR 회전이 멈추지 않음")
             time.sleep(0.05)
         time.sleep(0.3)                       # 완전히 멈춘 뒤 다음 이동
-        if code is None:
+        if read and code is None:
             code = self.cam.read(0.5)         # 다 돌린 자리에서 한 번 더
-        self.spin_deg = indy.get_control_data()["q"][5] - q0[5]
         return code
 
     def place(self, q):

@@ -49,6 +49,7 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
     기록·저장이 실패해도(파일 잠김, 디스크 참) 출력만 하고 사이클은 계속한다.
 
   --trays-full : 노랑·파랑 트레이를 16칸 다 채웠을 때 붙인다 (저장된 남은 칸을 무시하고 1번 칸부터)
+  --new-housing : 빈 하우징이라 슬롯 A부터 (지난 ERROR가 남아 있어도 멈춘 슬롯에서 이어 가지 않는다)
   --yellow-start N / --blue-start N : 그 색을 N번 칸부터 (일부만 남은 트레이)
 
 필요한 것: pip install pymcprotocol  (r1_qr.py와 같이 zxing-cpp, opencv-python)
@@ -285,6 +286,8 @@ def main():
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
     ap.add_argument("--cycles", type=int, default=None, help="하우징 몇 개만 하고 끝 (기본: 계속)")
     ap.add_argument("--trays-full", action="store_true", help="노랑·파랑 트레이를 16칸 다 채웠을 때")
+    ap.add_argument("--new-housing", action="store_true",
+                    help="빈 하우징: 지난 ERROR가 남아 있어도 첫 슬롯부터 (셀이 든 하우징에는 쓰지 않는다)")
     ap.add_argument("--yellow-start", type=int, default=0, help="노랑(+)을 N번 칸부터")
     ap.add_argument("--blue-start", type=int, default=0, help="파랑(-)을 N번 칸부터")
     ap.add_argument("--hub", help="팩 라인 허브 주소 (예: http://192.168.3.x:8771). 주면 logs/r1_events.jsonl을 허브로 보냄")
@@ -334,7 +337,11 @@ def main():
 
     cam = FakeCamera() if a.fake_qr else Camera(a.camera)
     try:
-        R1QRStation(plc, robot, cam, a.speed, load_trays(a)).run(a.cycles)
+        station = R1QRStation(plc, robot, cam, a.speed, load_trays(a))
+        if a.new_housing:
+            station.resume_step = 1            # 첫 사이클만. 도는 중 에러가 나면 다시 멈춘 슬롯부터
+            print("  빈 하우징: 단계 1부터 시작")
+        station.run(a.cycles)
     finally:
         cam.close()
         if hub:
