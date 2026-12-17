@@ -216,7 +216,7 @@ class SimRobot(R.FakeR3Robot):
     def pose(self):
         return list(self.p)
 
-    def movel(self, pose, vel, acc, timeout=60.0):
+    def movel(self, pose, vel, acc, timeout=60.0, blend=0.0):   # sim: corners are not rounded, it stops at each point
         self.fault = ""
         self.jog_to("task", pose, vel)
         t0 = time.time()
@@ -276,9 +276,10 @@ class RecRobot:
     def __getattr__(self, k):
         return getattr(self.r, k)
 
-    def movel(self, pose, vel, acc, timeout=60.0):
-        LOG.add("move", f"movel -> ({pose[0]:.0f}, {pose[1]:.0f}, {pose[2]:.0f})  v{vel} a{acc}")
-        return self.r.movel(pose, vel, acc, timeout)
+    def movel(self, pose, vel, acc, timeout=60.0, blend=0.0):
+        LOG.add("move", f"movel -> ({pose[0]:.0f}, {pose[1]:.0f}, {pose[2]:.0f})  v{vel} a{acc}"
+                        + (f"  blend {blend:.0f}" if blend else ""))
+        return self.r.movel(pose, vel, acc, timeout, blend=blend)
 
     def move_j(self, pose, speed):
         return self.movel(pose, speed, speed)
@@ -574,7 +575,7 @@ class Dash:
         self.s.check_moves(cur, moves)                           # refuse before moving
         self.last_plan = [m.pose[:3] for m in moves]
         for m in moves:
-            self.s.robot.movel(m.pose, m.vel, m.acc)
+            self.s.robot.movel(m.pose, m.vel, m.acc, blend=m.blend)
 
     # ---- commands
     def goto(self, name, height, held=False):

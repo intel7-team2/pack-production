@@ -209,6 +209,7 @@ DETOUR_CLEARANCE = 80.0              # travel legs keep this far from the tester
 BASE_MIN_R = 300.0                   # travel legs keep the TCP this far from the base axis (XY), or no closer than their ends
 VIA_RADII = tuple(float(r) for r in range(300, 501, 10))   # detour waypoint ring
 VIA_STEP_DEG = 3
+BLEND_RADIUS = 40.0                  # travel waypoints are rounded (no stop) with this radius, mm. 0 = stop at each
 
 # Boxes: slot names in fill order (layout picture: 1 front-right, 2 back-right, 3 front-left)
 BOXES = {
@@ -452,7 +453,21 @@ class KeepOut:
             return 0.0
         return min(self._seg_dist(p, a, b) for a, b in zip(self.poly, self.poly[1:] + self.poly[:1]))
 
+    @staticmethod
+    def _cross(p, q, r, s):
+        d = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])  # noqa: E731
+        return d(p, q, r) * d(p, q, s) < 0 and d(r, s, p) * d(r, s, q) < 0
+
     def leg_min(self, a, b) -> float:
+        if self.above_z is None and self.poly is not None:     # exact: XY segment vs polygon
+            p, q = (a[0], a[1]), (b[0], b[1])
+            if self._inside(p) or self._inside(q):
+                return 0.0
+            edges = list(zip(self.poly, self.poly[1:] + self.poly[:1]))
+            if any(self._cross(p, q, e0, e1) for e0, e1 in edges):
+                return 0.0
+            return min(min(self._seg_dist(p, e0, e1), self._seg_dist(q, e0, e1),
+                           self._seg_dist(e0, p, q), self._seg_dist(e1, p, q)) for e0, e1 in edges)
         n = max(1, int(math.dist(a[:3], b[:3]) / PATH_STEP_MM))
         return min(self.dist([a[j] + (b[j] - a[j]) * i / n for j in range(3)]) for i in range(n + 1))
 
@@ -487,42 +502,40 @@ class KeepOut:
                 v = [r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg)), b[2], *b[3:6]]
                 if self.dist(v) >= DETOUR_CLEARANCE:
                     cands.append(v)
-        best = None
-        for v in cands:
+        # Shortest first, stop at the first route that keeps both limits (checking every pair took minutes).
+        L = lambda p, q: math.dist(p[:2], q[:2])  # noqa: E731
+        for v in sorted(cands, key=lambda v: L(a, v) + L(v, b)):
             if self.roomy(a, v) and self.roomy(v, b):
-                d = math.dist(a[:2], v[:2]) + math.dist(v[:2], b[:2])
-                if best is None or d < best[0]:
-                    best = (d, [v])
-        if best is None:                                  # two waypoints
-            first = [v for v in cands if self.roomy(a, v)]
-            last = [v for v in cands if self.roomy(v, b)]
-            for v in first:
-                for w in last:
-                    if self.roomy(v, w):
-                        d = math.dist(a[:2], v[:2]) + math.dist(v[:2], w[:2]) + math.dist(w[:2], b[:2])
-                        if best is None or d < best[0]:
-                            best = (d, [v, w])
-        if best is None:
-            raise StationError(ERR_KEEPOUT, f"keep-out: no detour from {fmt(a[:3])} to {fmt(b[:3])} "
-                                            f"clear of the tester ({DETOUR_CLEARANCE:.0f}) and the base ({BASE_MIN_R:.0f})")
-        return best[1]
+                return [v]
+        first = sorted((v for v in cands if self.roomy(a, v)), key=lambda v: L(a, v))[:300]   # two waypoints
+        last = sorted((w for w in cands if self.roomy(w, b)), key=lambda w: L(w, b))[:300]
+        da = [L(a, v) for v in first]
+        db = [L(w, b) for w in last]
+        pairs = sorted((da[i] + L(v, w) + db[j], i, j) for i, v in enumerate(first) for j, w in enumerate(last))
+        for _, i, j in pairs:
+            if self.roomy(first[i], last[j]):
+                return [first[i], last[j]]
+        raise StationError(ERR_KEEPOUT, f"keep-out: no detour from {fmt(a[:3])} to {fmt(b[:3])} "
+                                        f"clear of the tester ({DETOUR_CLEARANCE:.0f}) and the base ({BASE_MIN_R:.0f})")
 
 
 # ==============================================================================
 # ROBOT (IndyDCP3) - palletize style motion with stop checks
 # ==============================================================================
 class Move:
-    def __init__(self, phase, pose, vel, acc):
+    def __init__(self, phase, pose, vel, acc, blend=0.0):
         self.phase, self.pose, self.vel, self.acc = phase, list(pose), vel, acc
+        self.blend = blend      # > 0: do not stop here, round the corner into the next move with this radius (mm)
 
 
 class R3Robot:
     """movel + wait with op_state/stop checks, interlocked gripper."""
 
     def __init__(self, ip, stop_check=lambda: False):
-        from neuromeka import IndyDCP3, OpState, TaskBaseType, StopCategory
+        from neuromeka import IndyDCP3, OpState, TaskBaseType, StopCategory, BlendingType
         self.indy = IndyDCP3(robot_ip=ip, index=0)
-        self.OpState, self.Base, self.Stop = OpState, TaskBaseType, StopCategory
+        self.OpState, self.Base, self.Stop, self.Blend = OpState, TaskBaseType, StopCategory, BlendingType
+        self.queued = False     # blended moves sent and not yet waited for
         self.stop_check = stop_check
         self.fault_states = {OpState.VIOLATE, OpState.COLLISION, OpState.STOP_AND_OFF,
                              getattr(OpState, "VIOLATE_HARD", OpState.VIOLATE)}
@@ -591,6 +604,7 @@ class R3Robot:
                                         f"(emergency button pressed? servo off? -> Conty)")
 
     def stop(self):
+        self.queued = False
         try:
             self.indy.stop_motion(stop_category=self.Stop.CAT2)
         except Exception as e:  # noqa: BLE001
@@ -599,15 +613,31 @@ class R3Robot:
     def _stopping(self) -> bool:
         return self.stop_check() or (DI_STOP is not None and self.di(DI_STOP))
 
-    def movel(self, pose, vel, acc, timeout=60.0):
+    def movel(self, pose, vel, acc, timeout=60.0, blend=0.0):
+        """blend > 0: queue the move (BlendingType.DUPLICATE, corner radius `blend`) and return at once -
+        the robot does not stop at `pose`. The next move with blend 0 waits for the whole chain."""
         if self._stopping():
+            if self.queued:
+                self.stop()                                 # queued moves are still running
             raise EmergencyStop()
-        self.indy.movel(ttarget=list(pose), base_type=self.Base.ABSOLUTE, vel_ratio=vel, acc_ratio=acc)
+        if blend > 0 or self.queued:
+            self.indy.movel(ttarget=list(pose), blending_type=self.Blend.DUPLICATE, blending_radius=float(blend),
+                            base_type=self.Base.ABSOLUTE, vel_ratio=vel, acc_ratio=acc)
+        else:
+            self.indy.movel(ttarget=list(pose), base_type=self.Base.ABSOLUTE, vel_ratio=vel, acc_ratio=acc)
         t0 = time.time()
         while time.time() - t0 < 0.5:                       # wait for motion to start
             if self.indy.get_motion_data().get("is_in_motion", False):
                 break
             time.sleep(0.02)
+        if blend > 0:
+            self.queued = True
+            st = self.indy.get_robot_data().get("op_state")
+            if st in self.fault_states:
+                raise StationError(ERR_GRIPPER, f"robot op_state {st} (collision/violation) - 대시보드 리셋 (또는 Conty 복구)")
+            return
+        self.queued = False
+        timeout *= 3                                        # the wait now covers the queued moves too
         while time.time() - t0 < timeout:
             if self._stopping():
                 self.stop()
@@ -670,7 +700,7 @@ class FakeR3Robot:
     def stop(self):
         print("    [ROBOT] stop")
 
-    def movel(self, pose, vel, acc, timeout=60.0):
+    def movel(self, pose, vel, acc, timeout=60.0, blend=0.0):
         self.p = list(pose)
 
     def move_j(self, pose, speed):
@@ -780,7 +810,26 @@ class R3Gripper(Station):
                 add("VIA", v, self.sp(TRAVEL_VEL, carry), self.sp(TRAVEL_ACC, carry))
             add("TRAVEL", over, self.sp(TRAVEL_VEL, carry), self.sp(TRAVEL_ACC, carry))
         add("APPROACH", end, *fast)
+        self.round_corners(cur, moves)
         return moves
+
+    def round_corners(self, cur, moves):
+        """No stop at the travel waypoints: every corner but the last gets a blend radius, if the rounded
+        corner (inside the chord BLEND_RADIUS before -> after the point) still keeps off the tester and base."""
+        for i in range(len(moves) - 1):
+            prev = moves[i - 1].pose if i else cur
+            c, nxt = moves[i].pose, moves[i + 1].pose
+            if prev is None:
+                continue
+            lin, lout = math.dist(prev[:3], c[:3]), math.dist(c[:3], nxt[:3])
+            r = min(BLEND_RADIUS, 0.4 * lin, 0.4 * lout)
+            if r < 5.0:
+                continue
+            pa = [c[j] + (prev[j] - c[j]) * r / lin for j in range(3)]
+            pb = [c[j] + (nxt[j] - c[j]) * r / lout for j in range(3)]
+            base_need = min(BASE_MIN_R, math.hypot(pa[0], pa[1]), math.hypot(pb[0], pb[1])) - 30.0
+            if self.fence.leg_min(pa, pb) >= KEEPOUT_MARGIN + 10.0 and self.fence.base_r_min(pa, pb) >= base_need:
+                moves[i].blend = round(r, 1)
 
     def touch(self, target, carrying, phase):
         """Last CREEP_DISTANCE to the target (travel_to(..., land=backoff(target, CREEP_DISTANCE)) first)."""
@@ -887,7 +936,7 @@ class R3Gripper(Station):
             for action, moves in segs:
                 for m in moves:
                     print(f"  {m.phase:<30} {fmt(m.pose)}  v{m.vel} a{m.acc}")
-                    self.robot.movel(m.pose, m.vel, m.acc)
+                    self.robot.movel(m.pose, m.vel, m.acc, blend=m.blend)
                 if action == "close":
                     time.sleep(SETTLE_SEC)
                     self.robot.gripper(True)
@@ -911,7 +960,7 @@ class R3Gripper(Station):
                         st.save()
         for m in home:
             print(f"  {m.phase:<30} {fmt(m.pose)}  v{m.vel} a{m.acc}")
-            self.robot.movel(m.pose, m.vel, m.acc)
+            self.robot.movel(m.pose, m.vel, m.acc, blend=m.blend)
         st.d["job"] = None
         st.save()
 
@@ -939,7 +988,7 @@ class R3Gripper(Station):
         self.check_moves(cur, moves)
         for m in moves:
             print(f"  {m.phase:<30} {fmt(m.pose)}  v{m.vel} a{m.acc}")
-            self.robot.movel(m.pose, m.vel, m.acc)
+            self.robot.movel(m.pose, m.vel, m.acc, blend=m.blend)
 
     def retreat(self):
         """After an error: creep back along tool Z, then home via TRAVEL_Z. Never opens the jaws."""
