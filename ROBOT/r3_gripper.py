@@ -82,10 +82,13 @@ PLC_PORT = 5012
 
 # Speeds (%). --speed multiplies all of them (start with 0.2 ~ 0.3)
 TRAVEL_VEL, TRAVEL_ACC = 50, 40      # open air between areas, at TRAVEL_Z
-APPROACH_VEL, APPROACH_ACC = 30, 25  # down to APPROACH_CLEARANCE above target
+APPROACH_VEL, APPROACH_ACC = 45, 40  # down to CREEP_DISTANCE above target, no stop there (blends into the creep)
 NEAR_VEL, NEAR_ACC = 12, 10          # dashboard "retract" only
-CREEP_VEL, CREEP_ACC = 8, 10         # last CREEP_DISTANCE mm, gripper tips next to pallet (was 4: felt too slow)
-SLOW_FLOOR = 0.5                     # speed slider never takes creep / approach below this x nominal
+CREEP_VEL, CREEP_ACC = 12, 25        # last CREEP_DISTANCE mm down to grip / release: the only slow part.
+#                                      Fixed - the speed slider does not scale it (12/17: x0.3 slider made it v4 a5, 6.4 s for 15 mm)
+EXTRACT_VEL, EXTRACT_ACC = 25, 20    # back up CREEP_DISTANCE after grip / release, blends into the lift
+SLOW_FLOOR = 0.6                     # speed slider never takes approach / extract below this x nominal
+TOUCH_BLEND = 5.0                    # mm: approach -> creep and extract -> lift run on without a stop
 CARRY_FACTOR = 0.8                   # all speeds x this while holding something
 
 APPROACH_CLEARANCE = 100.0           # mm above target (tool Z) where fast motion ends
@@ -637,7 +640,15 @@ class R3Robot:
                 raise StationError(ERR_GRIPPER, f"robot op_state {st} (collision/violation) - 대시보드 리셋 (또는 Conty 복구)")
             return
         self.queued = False
-        timeout *= 3                                        # the wait now covers the queued moves too
+        self._wait_idle(t0, timeout * 3)                    # the wait covers the queued moves too
+
+    def wait_done(self, timeout=180.0):
+        """After blended moves: wait until the chain has finished."""
+        if self.queued:
+            self.queued = False
+            self._wait_idle(time.time(), timeout)
+
+    def _wait_idle(self, t0, timeout):
         while time.time() - t0 < timeout:
             if self._stopping():
                 self.stop()
@@ -832,13 +843,21 @@ class R3Gripper(Station):
                 moves[i].blend = round(r, 1)
 
     def touch(self, target, carrying, phase):
-        """Last CREEP_DISTANCE to the target (travel_to(..., land=backoff(target, CREEP_DISTANCE)) first)."""
-        return [Move(f"{phase}_PLUNGE", target, self.sp(CREEP_VEL, False, SLOW_FLOOR), self.sp(CREEP_ACC, False, SLOW_FLOOR))]
+        """Last CREEP_DISTANCE to the target (travel_to(..., land=backoff(target, CREEP_DISTANCE)) first).
+        Fixed slow speed, the slider does not change it."""
+        return [Move(f"{phase}_PLUNGE", target, CREEP_VEL, CREEP_ACC)]
 
     def extract(self, target, carrying, phase):
-        """target -> CREEP_DISTANCE (creep). The next travel_to lifts on from there."""
-        return [Move(f"{phase}_EXTRACT", backoff(target, CREEP_DISTANCE), self.sp(CREEP_VEL, False, SLOW_FLOOR),
-                     self.sp(CREEP_ACC, False, SLOW_FLOOR))]
+        """target -> CREEP_DISTANCE back up, no stop at the end (runs on into the next lift)."""
+        return [Move(f"{phase}_EXTRACT", backoff(target, CREEP_DISTANCE), self.sp(EXTRACT_VEL, carrying, SLOW_FLOOR),
+                     self.sp(EXTRACT_ACC, carrying, SLOW_FLOOR), blend=TOUCH_BLEND)]
+
+    @staticmethod
+    def into_creep(moves):
+        """The approach runs straight on into the creep (same vertical line): no stop CREEP_DISTANCE above."""
+        if moves and moves[-1].phase.endswith("_APPROACH"):
+            moves[-1].blend = TOUCH_BLEND
+        return moves
 
     def op_segments(self, cur, op: Op, holding: bool):
         """[(action, moves)] for one pick/place. holding=True: resume, skip the pick half.
@@ -850,11 +869,13 @@ class R3Gripper(Station):
             src = self.off(op.src)
             a_src = backoff(src, APPROACH_CLEARANCE)
             segs += [("open", []),                                               # jaws open BEFORE going down
-                     (None, self.travel_to(cur, a_src, False, f"PICK[{op.label}]", land=backoff(src, CREEP_DISTANCE))),
+                     (None, self.into_creep(self.travel_to(cur, a_src, False, f"PICK[{op.label}]",
+                                                           land=backoff(src, CREEP_DISTANCE)))),
                      ("close", self.touch(src, False, f"PICK[{op.label}]")),
                      (None, self.extract(src, True, f"PICK[{op.label}]"))]
             cur = backoff(src, CREEP_DISTANCE)
-        segs += [(None, self.travel_to(cur, a_dst, True, f"PLACE[{op.label}]", land=backoff(dst, CREEP_DISTANCE))),
+        segs += [(None, self.into_creep(self.travel_to(cur, a_dst, True, f"PLACE[{op.label}]",
+                                                       land=backoff(dst, CREEP_DISTANCE)))),
                  ("open", self.touch(dst, True, f"PLACE[{op.label}]")),
                  (None, self.extract(dst, False, f"PLACE[{op.label}]"))]
         return segs, backoff(dst, CREEP_DISTANCE)
@@ -938,6 +959,7 @@ class R3Gripper(Station):
                     print(f"  {m.phase:<30} {fmt(m.pose)}  v{m.vel} a{m.acc}")
                     self.robot.movel(m.pose, m.vel, m.acc, blend=m.blend)
                 if action == "close":
+                    self._settle()
                     time.sleep(SETTLE_SEC)
                     self.robot.gripper(True)
                     if self.robot.holding() is False:
@@ -952,6 +974,7 @@ class R3Gripper(Station):
                         time.sleep(SETTLE_SEC)
                     if not moves and self.robot.gripper_state() is False:
                         continue                            # already open, nothing to do
+                    self._settle()                          # never switch the jaws while a blended move runs
                     self.robot.gripper(False)
                     if moves:                               # a real release (not the pre-pick open)
                         if op.on_release:
@@ -961,8 +984,13 @@ class R3Gripper(Station):
         for m in home:
             print(f"  {m.phase:<30} {fmt(m.pose)}  v{m.vel} a{m.acc}")
             self.robot.movel(m.pose, m.vel, m.acc, blend=m.blend)
+        self._settle()
         st.d["job"] = None
         st.save()
+
+    def _settle(self):
+        if hasattr(self.robot, "wait_done"):
+            self.robot.wait_done()
 
     def cycle(self, start_step):
         job = self.state.d["job"]
