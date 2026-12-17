@@ -29,8 +29,11 @@ import hmac
 import io
 import json
 import math
+import os
 import secrets
+import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -299,16 +302,93 @@ class Dash:
             return plan, home
         station.plan = recorded_plan
 
+        # R3 program (the r3_gripper loop running inside this process) - status for the page
+        self.prog = {"alive": False, "since": None, "cycles": 0, "job": None, "last": None, "error": "",
+                     "restarts": 0, "restart_req": False}
+        self.others = []                             # other R3 programs on this PC (would fight over the arm)
+        cycle_fn = station.do_cycle
+
+        def counted_cycle():
+            code = None
+            try:
+                code = int(self.plc.word(R.JOB_REG))
+            except Exception:  # noqa: BLE001
+                pass
+            self.prog["job"] = {"code": code, "t": datetime.now().strftime("%H:%M:%S")}
+            try:
+                return cycle_fn()
+            finally:
+                err = res = 0
+                try:
+                    err = int(self.plc.bit(R.HS["ERROR"])) and int(self.plc.word("D440"))
+                    res = int(self.plc.word("D441"))
+                except Exception:  # noqa: BLE001
+                    pass
+                self.prog["cycles"] += 1
+                self.prog["last"] = {"code": code, "name": R.JOB_NAMES.get(code, "?"), "t": datetime.now().strftime("%H:%M:%S"),
+                                     "ok": not err, "text": f"에러 {err}" if err else f"완료 (결과 {res})"}
+                self.prog["job"] = None
+        station.do_cycle = counted_cycle
+
     # ---- background workers
     def start(self):
         threading.Thread(target=self._loop, daemon=True).start()
         threading.Thread(target=self._poll, daemon=True).start()
+        threading.Thread(target=self._watch_others, daemon=True).start()
 
     def _loop(self):
-        try:
-            self.s.loop(should_quit=lambda: self.quit)
-        except Exception as e:  # noqa: BLE001
-            LOG.add("err", f"R3 loop stopped: {type(e).__name__}: {e}")
+        """Keeps the R3 program alive: if the loop dies (PLC link lost, ...) it is restarted after 3 s."""
+        while not self.quit:
+            self.prog.update(alive=True, since=time.time(), error="", restart_req=False)
+            try:
+                self.s.loop(should_quit=lambda: self.quit or self.prog["restart_req"])
+                if self.quit:
+                    break
+                LOG.add("cmd", "R3 프로그램 다시 시작")
+            except Exception as e:  # noqa: BLE001
+                self.prog["error"] = f"{type(e).__name__}: {e}"
+                LOG.add("err", f"R3 프로그램 멈춤: {self.prog['error']} - 3초 뒤 다시 시작")
+                self.prog["alive"] = False
+                time.sleep(3)
+            self.prog["restarts"] += 1
+        self.prog["alive"] = False
+
+    def restart_program(self):
+        if self.s.motion.locked():
+            raise RuntimeError("움직이는 중 - 멈춘 뒤 다시 시작하세요")
+        self.prog["restart_req"] = True
+        LOG.add("cmd", "page: R3 프로그램 다시 시작 요청")
+
+    def _watch_others(self):
+        """Other r3.py / r3_gripper.py / r3_dashboard.py processes on this PC (Windows), every 5 s."""
+        if sys.platform != "win32":
+            return
+        ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), r"System32\WindowsPowerShell\v1.0\powershell.exe")
+        cmd = ("Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | "
+               "Where-Object { $_.CommandLine -match 'r3(_gripper|_dashboard)?\\.py' } | "
+               "ForEach-Object { '{0}|{1}|{2}' -f $_.ProcessId, $_.CreationDate.ToString('MM-dd HH:mm'), $_.CommandLine }")
+        while not self.quit:
+            found = []
+            try:
+                out = subprocess.run([ps, "-NoProfile", "-Command", cmd], capture_output=True, text=True, timeout=20,
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+                me = {os.getpid(), os.getppid()}
+                for line in out.splitlines():
+                    pid, started, cl = (line.split("|", 2) + ["", ""])[:3]
+                    if pid.strip().isdigit() and int(pid) not in me:
+                        name = next((n for n in ("r3_dashboard.py", "r3_gripper.py", "r3.py") if n in cl), "?")
+                        found.append({"pid": int(pid), "started": started, "name": name, "cmd": cl.strip()[-120:]})
+            except Exception as e:  # noqa: BLE001
+                found = [{"pid": 0, "started": "", "name": "확인 실패", "cmd": str(e)}]
+            self.others = found
+            time.sleep(5)
+
+    def kill_other(self, pid):
+        if pid not in [o["pid"] for o in self.others if o["pid"]]:
+            raise ValueError("목록에 없는 프로그램")
+        os.kill(pid, signal.SIGTERM)
+        LOG.add("cmd", f"page: 다른 R3 프로그램 종료 (PID {pid})")
+        self.others = [o for o in self.others if o["pid"] != pid]
 
     def _poll(self):
         while not self.quit:
@@ -563,7 +643,11 @@ class Dash:
 
     def set_auto(self, auto):
         if auto and self.s.soft_stop.is_set():
-            raise RuntimeError("STOP is active - press RESET first")
+            raise RuntimeError("STOP 상태 - 리셋을 먼저 누르세요")
+        if auto and [o for o in self.others if o["name"] in ("r3.py", "r3_gripper.py")]:
+            raise RuntimeError("이 PC에서 다른 R3 프로그램이 돌고 있음 - 프로그램 탭에서 먼저 종료하세요")
+        if auto and not self.prog["alive"]:
+            raise RuntimeError("R3 프로그램이 멈춰 있음 (다시 시작 중)")
         self.s.paused = not auto
         LOG.add("cmd", f"page: {'AUTO - waiting for PLC START' if auto else 'MANUAL - PLC START ignored'}")
 
@@ -606,6 +690,10 @@ class Dash:
             "robot": rs, "in_keepout": bool(p) and self.s.fence.violates(p),
             "signals": self.signals, "state": self.s.state.d, "events": LOG.since(since),
             "plan": self.last_plan, "held": self.hold_motion,
+            "prog": {k: v for k, v in self.prog.items() if k != "restart_req"} | {
+                "uptime": int(time.time() - self.prog["since"]) if self.prog["since"] else 0,
+                "ready": bool(self.signals.get("M440")), "cycle_busy": self.prog["job"] is not None},
+            "others": self.others,
         }
 
     def layout(self):
@@ -690,6 +778,10 @@ def make_handler(dash: Dash, pin: str = ""):
                     out = dash.set_speed(body["value"])
                 elif cmd == "auto":
                     dash.set_auto(bool(body["on"]))
+                elif cmd == "restart_program":
+                    dash.restart_program()
+                elif cmd == "kill_other":
+                    dash.kill_other(int(body["pid"]))
                 elif cmd == "stop":
                     dash.stop()
                 elif cmd == "reset":

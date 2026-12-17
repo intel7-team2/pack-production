@@ -49,6 +49,13 @@ button:hover{border-color:#3a4a6e}button:disabled{opacity:.35;cursor:not-allowed
 .tabs{display:flex;border-bottom:1px solid var(--line)}
 .tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:11px 0;color:var(--mute);font-weight:700;border-bottom:2px solid transparent}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+.chip.prog{cursor:pointer}.chip.prog.run{border-color:var(--ok)}.chip.prog.cyc{border-color:var(--acc)}.chip.prog.bad{border-color:var(--bad)}
+.pbig{display:flex;gap:12px;align-items:center;padding:14px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}.pbig>.dot{width:16px;height:16px;border-radius:50%;flex:none;background:var(--dim)}
+.pbig b{display:block;font-size:18px}.pbig small{color:var(--mute)}.pbig.run{border-color:var(--ok)}.pbig.run>.dot{background:var(--ok)}
+.pbig.cyc{border-color:var(--acc)}.pbig.cyc>.dot{background:var(--acc)}.pbig.bad{border-color:var(--bad)}.pbig.bad>.dot{background:var(--bad)}.pbig.idle>.dot{background:var(--warn)}
+.pbtn{padding:11px 14px;font-weight:700}.pbtn.go{background:#14532d;border-color:var(--ok)}.pbtn.on{outline:2px solid var(--acc)}
+.kvs{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin-top:12px;font-size:13px}.kvs span:nth-child(odd){color:var(--mute)}
+.oth{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--warn);border-radius:10px;margin-bottom:6px}.oth .c{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--mute)}
 .tabc{flex:1;overflow:auto;padding:12px 14px;min-height:0}
 .tabc>section{display:none}.tabc>section.on{display:block}
 h4{margin:14px 0 8px;font-size:11.5px;letter-spacing:.08em;color:var(--mute);text-transform:uppercase}h4:first-child{margin-top:0}
@@ -106,6 +113,7 @@ pre#pv{max-height:160px;overflow:auto;background:#0b1220;border:1px solid var(--
  <div class="top">
   <div class="brand"><div class="logo">R3</div>R3 펜던트</div>
   <span class="chip" id="cR"><span class="dot"></span>-</span><span class="chip" id="cP"><span class="dot"></span>-</span>
+  <button class="chip prog" id="cProg" onclick="tab('prog')"><span class="dot"></span>R3 프로그램 <b>-</b></button>
   <div class="status" id="st"><span class="dot"></span><b id="stMain">연결 중…</b><span class="msg" id="stMsg"></span></div>
   <div class="seg"><button id="mMan" onclick="post('auto',{on:false})">수동</button><button id="mAuto" onclick="post('auto',{on:true})">자동(PLC)</button></div>
   <button onclick="post('reset')">리셋</button>
@@ -125,8 +133,17 @@ pre#pv{max-height:160px;overflow:auto;background:#0b1220;border:1px solid var(--
   <div class="pend">
    <div class="speed"><label>속도</label><input type="range" id="spd" min="5" max="100" step="5" oninput="$('spdv').textContent=this.value+'%'" onchange="post('speed',{value:this.value/100})"><b class="num" id="spdv">-</b>
     <span class="pre"><button onclick="post('speed',{value:.25})">25</button><button onclick="post('speed',{value:.5})">50</button><button onclick="post('speed',{value:1})">100</button></span></div>
-   <div class="tabs" id="tabs"><button data-t="jog" class="on">조그</button><button data-t="pts">위치·티칭</button><button data-t="job">작업</button><button data-t="sig">신호</button><button data-t="log">기록</button></div>
+   <div class="tabs" id="tabs"><button data-t="prog">프로그램</button><button data-t="jog" class="on">조그</button><button data-t="pts">위치·티칭</button><button data-t="job">작업</button><button data-t="sig">신호</button><button data-t="log">기록</button></div>
    <div class="tabc">
+    <section id="t-prog">
+     <div class="pbig" id="pBig"><span class="dot"></span><div><b id="pState">-</b><small id="pSub"></small></div></div>
+     <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="pbtn go" id="pAuto" onclick="post('auto',{on:true})">▶ 운전 (PLC START 받음)</button>
+      <button class="pbtn" id="pMan" onclick="post('auto',{on:false})">❚❚ 대기 (수동)</button>
+      <button class="pbtn" onclick="if(confirm('R3 프로그램을 다시 시작할까요?'))post('restart_program')">↻ 다시 시작</button></div>
+     <div class="kvs" id="pInfo"></div>
+     <h4 style="margin:16px 0 6px">이 PC의 다른 R3 프로그램</h4><div id="pOthers" class="small">확인 중…</div>
+     <div class="small" style="margin-top:14px;color:var(--mute);line-height:1.6">이 대시보드가 곧 R3 프로그램입니다 (r3_gripper 운전 루프가 안에서 돎). <b>r3_gripper.py나 r3.py를 따로 켜지 마세요</b> — 로봇·PLC를 두 프로그램이 같이 잡게 됩니다. 운전 = PLC START를 받아 작업, 대기 = START 무시(READY OFF)하고 펜던트로 조작. 루프가 죽으면(PLC 끊김 등) 3초 뒤 자동으로 다시 시작합니다.</div>
+    </section>
     <section id="t-jog" class="on">
      <div class="row sp"><div class="seg"><button id="jmT" class="on" onclick="jmode('task')">직교 XYZ</button><button id="jmJ" onclick="jmode('joint')">관절 J1~J6</button></div>
       <div class="seg"><button id="jsH" class="on" onclick="jstep(false)">누르는 동안</button><button id="jsS" onclick="jstep(true)">한 칸</button></div></div>
@@ -221,8 +238,33 @@ function drawStatic(){
  $('lanes').innerHTML=FLOW.map(([d,n,p])=>`<div class="sig ${p?'p':'r'}"><span class="num">${p?d:''}</span><div class="wire" id="w-${d}"><span>${n}</span><span class="v num" id="v-${d}">–</span><span class="small">${p?'→':'←'}</span></div><span class="num s2">${p?'':d}</span></div>`).join('');
  const kinds=[['plc_r','PLC→로봇'],['plc_w','로봇→PLC'],['io','그리퍼'],['move','이동'],['cmd','조작'],['info','로그'],['err','에러']];
  $('flt').innerHTML=kinds.map(([k,n])=>`<button class="k-${k}" onclick="this.classList.toggle('off');hide.has('${k}')?hide.delete('${k}'):hide.add('${k}');for(const d of $('log').children)d.style.display=hide.has(d.dataset.k)?'none':''">${n}</button>`).join('');
- document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tabc>section').forEach(s=>s.classList.toggle('on',s.id==='t-'+b.dataset.t))});
+ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
  holdable($('hbRet'),()=>({act:'retract'}));
+}
+function tab(t){document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));document.querySelectorAll('.tabc>section').forEach(s=>s.classList.toggle('on',s.id==='t-'+t))}
+const hms=s=>s<60?s+'초':s<3600?Math.floor(s/60)+'분 '+(s%60)+'초':Math.floor(s/3600)+'시간 '+Math.floor(s%3600/60)+'분';
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function drawProg(){
+ const P=S.prog;if(!P)return;const sg=S.signals||{},others=(S.others||[]).filter(o=>o.pid);
+ let cls,state,sub;
+ if(!P.alive){cls='bad';state='멈춤 — 다시 시작 중';sub=P.error||''}
+ else if(S.stop){cls='bad';state='STOP';sub='리셋을 눌러야 다시 움직임'}
+ else if(P.cycle_busy){cls='cyc';const c=P.job&&P.job.code;state='작업 중 '+(c?c+' '+(JOBS[c]?JOBS[c][1]:''):'');sub=P.job?P.job.t+' 시작':''}
+ else if(S.mode==='AUTO'){cls='run';state='운전 중 · PLC START 대기';sub=sg.M440?'READY ON':'READY OFF (로봇 상태 확인)'}
+ else{cls='idle';state='대기 (수동)';sub='PLC START 무시 · 펜던트로 조작'}
+ $('pBig').className='pbig '+cls;$('pState').textContent=state;$('pSub').textContent=sub;
+ const word={run:'운전',cyc:'작업 중',bad:P.alive?'STOP':'멈춤',idle:'대기'}[cls];
+ const warn=others.some(o=>o.name!=='r3_dashboard.py');
+ $('cProg').className='chip prog '+(cls==='idle'?'':cls);
+ $('cProg').innerHTML=`<span class="dot ${cls==='run'||cls==='cyc'?'ok':cls==='bad'?'bad':'sim'}"></span>R3 프로그램 <b>${word}</b>${warn?' ⚠ 중복':''}`;
+ $('pAuto').classList.toggle('on',S.mode==='AUTO');$('pMan').classList.toggle('on',S.mode!=='AUTO');
+ const l=P.last;
+ $('pInfo').innerHTML=[['실행 시간',P.alive?hms(P.uptime):'-'],['사이클',P.cycles+'번'+(P.restarts?` · 재시작 ${P.restarts}번`:'')],
+  ['마지막 작업',l?`<b style="color:${l.ok?'var(--ok)':'var(--bad)'}">${l.code} ${esc(l.name)}</b> ${esc(l.text)} · ${l.t}`:'아직 없음'],
+  ['PLC',sg.error?`<span style="color:var(--bad)">${esc(sg.error)}</span>`:esc(L.conn.plc||'')+(S.fake_plc?'':' 연결됨')],
+  ['로봇',esc(L.conn.robot||'')+' · '+(S.robot.ok?'정상':`<span style="color:var(--bad)">${esc(S.robot.op_state)}</span>`)]]
+  .map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
+ $('pOthers').innerHTML=others.length?others.map(o=>`<div class="oth"><b>${esc(o.name)}</b><span class="num">PID ${o.pid} · ${esc(o.started)}</span><span class="c" title="${esc(o.cmd)}">${esc(o.cmd)}</span><button onclick="if(confirm('${esc(o.name)} (PID ${o.pid}) 종료할까요?'))post('kill_other',{pid:${o.pid}})">종료</button></div>`).join(''):'<span style="color:var(--ok)">✓ 없음 — 이 대시보드만 R3를 잡고 있음</span>';
 }
 function job(c){if(confirm(`${c} ${JOBS[c][1]} 작업을 실행할까요? (STOP으로 언제든 멈춤)`))post('job',{code:c})}
 async function pv(c){const j=await post('preview',{code:c});if(j&&j.ok){$('pv').style.display='block';$('pv').textContent=j.out.join('\n')}}
@@ -341,7 +383,7 @@ async function tick(){
  $('kz').style.display=S.in_keepout?'block':'none';
  const vals=jm==='task'?p:q;for(let i=0;i<6;i++){const e=$('jv'+i);if(e)e.textContent=f(vals[i])+(jm==='task'&&i<3?'':'°')}
  $('do0').className='lamp'+(r.do0?' on':'');$('do1').className='lamp'+(r.do1?' on':'');
- update3D();
+ update3D();drawProg();
  // jobs / boxes
  const st=S.state,b=st.boxes||{},bc={good:'#22c55e',final_ng:'#ef4444',retry_ng:'#f59e0b'};
  $('boxes').innerHTML=Object.entries(L.boxes).map(([k,n])=>{const v=b[k];return `<div class="bx" style="--c:${bc[k]}"><b>${n.replace(' box','')}</b><div class="slots">${[1,2,3].map(i=>`<i class="${v>=i?'f':''}"></i>`).join('')}</div>${v==null?'모름':v+' / 3'}<br><button onclick="post('counts',{key:'${k}',value:0})">비웠음</button></div>`}).join('');
