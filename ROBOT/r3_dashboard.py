@@ -1,0 +1,789 @@
+"""
+R3 dashboard - control the R3 gripper robot and watch its signals from a browser
+=================================================================================
+
+One process owns the robot + PLC connections and runs the r3_gripper loop in the background.
+The page (static/r3_dashboard.html, a teach-pendant layout after neuromeka-digitaltwin: 3D Indy7
+with the same MDH model, hold-to-jog, teach) polls /api/state 8x a second.
+
+  python r3_dashboard.py --fake-robot --fake-plc        PC only: simulated arm + simulated ladder
+  python r3_dashboard.py --robot --fake-plc             real arm, no PLC (manual moves / test jobs)
+  python r3_dashboard.py --robot                        real arm + PLC .110 (watch signals, AUTO)
+  then open http://127.0.0.1:8780
+
+Safety rules
+  - Starts in MANUAL: the PLC START is ignored and nothing moves until you click.
+  - Every move from the page goes through the same planner as the jobs: low level travel,
+    detour around the voltage tester, keep-out checked BEFORE moving. Jog is keep-out checked.
+  - Pendant deadman: jog / go-to / retract move only while the button is held (heartbeat every
+    100 ms; HOLD_TIMEOUT without one = released -> stop). Test jobs ask for confirmation.
+  - "현재 위치 저장" writes the arm's joints for that point to r3_points.json (r3_gripper loads it).
+  - STOP stops the arm at once and blocks every move until RESET.
+  - On the real PLC the page only READS signals. Writing PLC bits is allowed only with --fake-plc.
+  - A page move and a PLC job can never run at the same time (one motion lock).
+  - Binds to 127.0.0.1. --lan opens it to the local network (tablet): anyone there can watch,
+    STOP works without a PIN, every other command needs the PIN printed at start (--pin to fix it).
+"""
+import argparse
+import hmac
+import io
+import json
+import math
+import secrets
+import socket
+import sys
+import threading
+import time
+from collections import deque
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import indy7_kin as kin
+import r3_gripper as R
+from common import EmergencyStop, FakePLC, PLC, StationError
+
+STATIC = R.HERE / "static"
+HOLD_TIMEOUT = 0.45          # s without a heartbeat from the held button = released (deadman)
+JOG_VEL_MAX = 30             # vel_ratio % of a hold-jog at speed 100 %
+
+WATCH_BITS = [("M101", "RUN (line running)"), ("M300", "EMG stop"), ("M266", "manual permission"),
+              ("M440", "READY  robot->PLC"), ("M441", "START  PLC->robot"), ("M442", "BUSY   robot->PLC"),
+              ("M443", "DONE   robot->PLC"), ("M444", "ERROR  robot->PLC")]
+WATCH_WORDS = [("D312", "job code PLC->robot"), ("D440", "error code"), ("D441", "result (job done)"),
+               ("D442", "slot used")]
+ROBOT_WRITES = {"M440", "M442", "M443", "M444", "D440", "D441", "D442"}
+
+
+# ==============================================================================
+# EVENT LOG (signal timeline)
+# ==============================================================================
+class Log:
+    def __init__(self):
+        self.ev, self.lock, self.seq = deque(maxlen=400), threading.Lock(), 0
+
+    def add(self, kind, text):
+        with self.lock:
+            self.seq += 1
+            self.ev.append({"n": self.seq, "t": datetime.now().strftime("%H:%M:%S.%f")[:-3], "k": kind, "x": text})
+
+    def since(self, n):
+        with self.lock:
+            return [e for e in self.ev if e["n"] > n]
+
+
+LOG = Log()
+
+
+class Tee(io.TextIOBase):
+    """print() output of r3_gripper goes to the console AND the timeline."""
+
+    def __init__(self, real):
+        self.real, self.buf = real, ""
+
+    def write(self, s):
+        self.real.write(s)
+        self.buf += s
+        while "\n" in self.buf:
+            line, self.buf = self.buf.split("\n", 1)
+            if line.strip() and "[PLC]" not in line:
+                LOG.add("info", line.strip())
+        return len(s)
+
+    def flush(self):
+        self.real.flush()
+
+
+# ==============================================================================
+# RECORDING WRAPPERS
+# ==============================================================================
+class RecPLC:
+    """Serialises PLC access (pymcprotocol is not thread safe) and logs every change of a value,
+    with its direction: PLC->robot (read changed) or robot->PLC (written)."""
+
+    def __init__(self, plc, writable):
+        self.plc, self.lock, self.last, self.writable = plc, threading.Lock(), {}, writable
+
+    def _seen(self, dev, v, wrote):
+        if self.last.get(dev) != v:
+            self.last[dev] = v
+            LOG.add("plc_w" if wrote else "plc_r", f"{dev} = {int(v)}" + ("  (robot -> PLC)" if wrote else "  (PLC -> robot)"))
+
+    def bit(self, dev):
+        with self.lock:
+            v = self.plc.bit(dev)
+        self._seen(dev, bool(v), False)
+        return v
+
+    def word(self, dev):
+        with self.lock:
+            v = self.plc.word(dev)
+        self._seen(dev, int(v), False)
+        return v
+
+    def set_bit(self, dev, on):
+        with self.lock:
+            self.plc.set_bit(dev, on)
+        self._seen(dev, bool(on), True)
+
+    def set_word(self, dev, value):
+        with self.lock:
+            self.plc.set_word(dev, value)
+        self._seen(dev, int(value), True)
+
+    def poke(self, dev, value):
+        """Page write - fake PLC only (plays the ladder)."""
+        if not self.writable:
+            raise PermissionError("real PLC: the dashboard does not write PLC devices")
+        with self.lock:
+            if dev.startswith("M"):
+                self.plc.set_bit(dev, bool(value))
+            else:
+                self.plc.set_word(dev, int(value))
+        LOG.add("plc_r", f"{dev} = {int(value)}  (set from page, plays the ladder)")
+
+
+class SimRobot(R.FakeR3Robot):
+    """Simulated Indy7: joints from indy7_kin (same model as the controller), moves take real time.
+    movel is a straight TCP line (IK every tick); jog_to is non-blocking like the real arm."""
+
+    MM_PER_S_AT_100 = 1000.0
+    DEG_PER_S_AT_100 = 150.0
+    TICK = 0.03
+
+    def __init__(self, start, stop_check):
+        super().__init__(start)
+        self.stop_check, self.lock = stop_check, threading.Lock()
+        self.q = list(R.TAUGHT_J["HOME"])
+        self.p = R.normalize(kin.fk(self.q))
+        self.goal, self.fault = None, ""
+        threading.Thread(target=self._servo, daemon=True).start()
+
+    @property
+    def moving(self):
+        return self.goal is not None
+
+    def _servo(self):
+        while True:
+            time.sleep(self.TICK)
+            with self.lock:
+                g = self.goal
+            if not g:
+                continue
+            kind, tgt, vel = g
+            try:
+                if kind == "task":
+                    mm, deg = kin.pose_gap(self.p, tgt)
+                    d = max(mm, deg * 3.0)                  # 1 deg of tool turn ~ 3 mm of travel
+                    step = self.MM_PER_S_AT_100 * max(vel, 1) / 100.0 * self.TICK
+                    k = 1.0 if d <= step else step / d
+                    np_ = list(tgt) if k >= 1.0 else R.normalize(kin.interp(self.p, tgt, k))
+                    nq = kin.ik(np_, self.q)
+                    if max(abs(a - b) for a, b in zip(nq, self.q)) > 15:
+                        raise kin.Unreachable("wrist flip on the way")
+                    with self.lock:
+                        self.p, self.q = np_, nq
+                else:
+                    step = self.DEG_PER_S_AT_100 * max(vel, 1) / 100.0 * self.TICK
+                    d = max(abs(b - a) for a, b in zip(self.q, tgt))
+                    k = 1.0 if d <= step else step / d
+                    nq = [a + (b - a) * k for a, b in zip(self.q, tgt)]
+                    with self.lock:
+                        self.q, self.p = nq, R.normalize(kin.fk(nq))
+                if k >= 1.0:
+                    with self.lock:
+                        if self.goal is g:
+                            self.goal = None
+            except kin.Unreachable as e:
+                self.fault = f"sim: {e}"
+                with self.lock:
+                    self.goal = None
+
+    def jog_to(self, kind, target, vel):
+        if self.stop_check():
+            raise EmergencyStop()
+        with self.lock:
+            self.goal = (kind, list(target), vel)
+
+    def in_motion(self):
+        return self.goal is not None
+
+    def joints(self):
+        return list(self.q)
+
+    def pose(self):
+        return list(self.p)
+
+    def movel(self, pose, vel, acc, timeout=60.0):
+        self.fault = ""
+        self.jog_to("task", pose, vel)
+        t0 = time.time()
+        while self.goal is not None:
+            if self.stop_check():
+                self.stop()
+                raise EmergencyStop()
+            if time.time() - t0 > timeout:
+                self.stop()
+                raise StationError(R.ERR_TIMEOUT, "sim move timeout")
+            time.sleep(0.02)
+        if self.fault:
+            raise StationError(R.ERR_KEEPOUT, self.fault)
+
+    def gripper(self, close):
+        self.closed = close
+        LOG.add("io", f"DO{R.DO_GRIPPER_OPEN if close else R.DO_GRIPPER_CLOSE} off -> DO{R.DO_GRIPPER_CLOSE if close else R.DO_GRIPPER_OPEN} on  (gripper {'CLOSE' if close else 'OPEN'})")
+        time.sleep(R.GRIPPER_DWELL_SEC)
+
+    def stop(self):
+        with self.lock:
+            self.goal = None
+
+    def status(self):
+        o, c = (False, True) if self.closed else ((True, False) if self.closed is False else (False, False))
+        return {"op_state": "MOVING" if self.moving else "IDLE", "ok": True, "p": self.pose(), "q": self.joints(),
+                "do0": o, "do1": c}
+
+
+class RealRobotView:
+    """Status for the page from the real R3Robot (read-only calls)."""
+
+    def __init__(self, robot):
+        self.r = robot
+
+    def status(self):
+        d = self.r.indy.get_robot_data()
+        st = self.r.do_states()
+        names = {5: "IDLE", 6: "MOVING", 2: "VIOLATE", 8: "COLLISION", 9: "STOP_AND_OFF", 7: "TEACHING"}
+        op = int(d.get("op_state", -1))
+        return {"op_state": f"{names.get(op, op)} ({op})", "ok": op in (5, 6), "p": list(d["p"]),
+                "q": list(d.get("q", [])), "do0": st.get(R.DO_GRIPPER_OPEN, False), "do1": st.get(R.DO_GRIPPER_CLOSE, False)}
+
+
+class RecRobot:
+    """Logs every motion target and gripper command going to the arm."""
+
+    def __init__(self, robot):
+        self.r = robot
+
+    def __getattr__(self, k):
+        return getattr(self.r, k)
+
+    def movel(self, pose, vel, acc, timeout=60.0):
+        LOG.add("move", f"movel -> ({pose[0]:.0f}, {pose[1]:.0f}, {pose[2]:.0f})  v{vel} a{acc}")
+        return self.r.movel(pose, vel, acc, timeout)
+
+    def move_j(self, pose, speed):
+        return self.movel(pose, speed, speed)
+
+    def gripper(self, close):
+        if not isinstance(self.r, SimRobot):
+            LOG.add("io", f"gripper {'CLOSE (DO0 off -> DO1 on)' if close else 'OPEN (DO1 off -> DO0 on)'}")
+        return self.r.gripper(close)
+
+
+# ==============================================================================
+# CONTROLLER (what the page can do)
+# ==============================================================================
+class Dash:
+    def __init__(self, station, plc, robot_view, fake_plc, mode_label, conn=None):
+        self.s, self.plc, self.view, self.fake_plc, self.mode_label = station, plc, robot_view, fake_plc, mode_label
+        self.conn = conn or {}
+        self.busy_text, self.last_error, self.last_plan, self.quit = "", "", [], False
+        self.hold, self.hold_motion = None, False   # pendant deadman: button record / motion started by a hold
+        self.s.paused = True                         # MANUAL at start
+        self.signals = {}
+        plan_fn = station.plan
+
+        def recorded_plan(*args, **kw):              # show every planned job (AUTO too) on the map
+            plan, home = plan_fn(*args, **kw)
+            self.last_plan = [m.pose[:3] for _, _, segs in plan for _, mv in segs for m in mv] + [m.pose[:3] for m in home]
+            return plan, home
+        station.plan = recorded_plan
+
+    # ---- background workers
+    def start(self):
+        threading.Thread(target=self._loop, daemon=True).start()
+        threading.Thread(target=self._poll, daemon=True).start()
+
+    def _loop(self):
+        try:
+            self.s.loop(should_quit=lambda: self.quit)
+        except Exception as e:  # noqa: BLE001
+            LOG.add("err", f"R3 loop stopped: {type(e).__name__}: {e}")
+
+    def _poll(self):
+        while not self.quit:
+            sig = {}
+            try:
+                for dev, _ in WATCH_BITS:
+                    sig[dev] = int(self.plc.bit(dev))
+                for dev, _ in WATCH_WORDS:
+                    sig[dev] = int(self.plc.word(dev))
+                self.signals = sig
+            except Exception as e:  # noqa: BLE001
+                self.signals = {"error": f"{type(e).__name__}: {e}"}
+            time.sleep(0.2)
+
+    def _run(self, label, fn, held=False):
+        """Run a manual action in a thread, holding the motion lock. held = stops when the button is let go."""
+        if self.s.soft_stop.is_set():
+            raise RuntimeError("STOP 상태 - 리셋을 먼저 누르세요")
+        if not self.s.paused:
+            raise RuntimeError("자동 모드 - 수동으로 바꾼 뒤 조작하세요")
+        if not self.s.motion.acquire(blocking=False):
+            raise RuntimeError("로봇이 다른 동작 중")
+
+        def work():
+            self.busy_text, self.last_error, self.hold_motion = label, "", held
+            LOG.add("cmd", f"page: {label}")
+            try:
+                fn()
+            except EmergencyStop:
+                if held and not self.s.soft_stop.is_set():
+                    LOG.add("cmd", f"{label}: 손을 떼서 멈춤")
+                else:
+                    self.last_error = "STOP"
+                    LOG.add("stop", f"{label}: stopped")
+            except Exception as e:  # noqa: BLE001
+                self.last_error = f"{label}: {e}"
+                LOG.add("err", self.last_error)
+                try:
+                    self.s.robot.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+            finally:
+                self.busy_text, self.hold_motion = "", False
+                self.s.motion.release()
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---- pendant deadman
+    def deadman_tripped(self):
+        h = self.hold
+        return self.hold_motion and (h is None or time.time() - h["ts"] > HOLD_TIMEOUT)
+
+    def press(self, body):
+        """Button held on the page: first call starts, repeats (every ~100 ms) keep it going."""
+        key = json.dumps(body, sort_keys=True)
+        h = self.hold
+        if h and h["key"] == key:
+            h["ts"] = time.time()
+            return "held"
+        if h and time.time() - h["ts"] < HOLD_TIMEOUT:
+            raise RuntimeError("다른 버튼이 눌려 있음")
+        self.hold = {"key": key, "ts": time.time()}
+        try:
+            act = body.get("act")
+            if act == "jog":
+                self._hold_jog(body["mode"], int(body["axis"]), 1 if float(body["dir"]) > 0 else -1)
+            elif act == "goto":
+                self.goto(body["point"], body.get("height", "approach"), held=True)
+            elif act == "retract":
+                self.retract(held=True)
+            else:
+                raise ValueError(f"unknown hold action {act}")
+        except Exception:
+            self.hold = None
+            raise
+        return "started"
+
+    def release(self):
+        h, self.hold = self.hold, None
+        if h and self.hold_motion:
+            self.s.robot.stop()
+
+    def _hold_jog(self, mode, axis, d):
+        if mode not in ("task", "joint") or not 0 <= axis <= 5:
+            raise ValueError("jog mode task/joint, axis 0..5")
+        name = ("XYZUVW"[axis] if mode == "task" else f"J{axis + 1}") + ("+" if d > 0 else "-")
+        rob = self.s.robot
+
+        def go():
+            vel = max(1, round(JOG_VEL_MAX * self.s.speed_scale))
+            lead = (8 + 40 * self.s.speed_scale) if (mode == "task" and axis < 3) else (1.5 + 6 * self.s.speed_scale)
+            last = None
+            while not self.deadman_tripped():
+                if self.s.soft_stop.is_set():
+                    raise EmergencyStop()
+                if mode == "task":
+                    cur = rob.pose()
+                    tgt = list(cur)
+                    tgt[axis] += d * lead
+                    p_cur, p_tgt = cur, tgt
+                    q_now = rob.joints()
+                    try:
+                        kin.ik(tgt, q_now)
+                    except kin.Unreachable:
+                        raise RuntimeError(f"{name}: 더 갈 수 없음 (닿지 않거나 특이점)")
+                else:
+                    cur = rob.joints()
+                    tgt = list(cur)
+                    tgt[axis] += d * lead
+                    lo, hi = kin.JOINT_LIMITS[axis]
+                    if not lo + 2 <= tgt[axis] <= hi - 2:
+                        raise RuntimeError(f"{name}: 관절 한계")
+                    p_cur, p_tgt = kin.fk(cur), kin.fk(tgt)
+                if self.s.fence.violates(p_tgt) and not self.s.fence.violates(p_cur):
+                    raise RuntimeError(f"{name}: 측정기 금지 구역 경계 - 더 못 감")
+                done = last is None or not rob.in_motion() or \
+                    (math.dist(cur[:3], last[:3]) < lead * 0.5 if mode == "task" and axis < 3
+                     else max(abs(a - b) for a, b in zip(cur, last)) < lead * 0.5)
+                if done:
+                    rob.jog_to(mode, tgt, vel)
+                    last = tgt
+                time.sleep(0.06)
+            rob.stop()
+        self._run(f"조그 {name}", go, held=True)
+
+    def step(self, mode, axis, d):
+        """One small tap step: 1 mm / 0.5 deg."""
+        if mode not in ("task", "joint") or not 0 <= axis <= 5:
+            raise ValueError("step mode task/joint, axis 0..5")
+        rob = self.s.robot
+        size = (1.0 if axis < 3 else 0.5) if mode == "task" else 0.5
+        name = ("XYZUVW"[axis] if mode == "task" else f"J{axis + 1}") + f"{d * size:+g}"
+
+        def go():
+            cur = rob.pose() if mode == "task" else rob.joints()
+            tgt = list(cur)
+            tgt[axis] += d * size
+            p_tgt = tgt if mode == "task" else kin.fk(tgt)
+            if self.s.fence.violates(p_tgt) and not self.s.fence.violates(rob.pose()):
+                raise RuntimeError("측정기 금지 구역 경계")
+            rob.jog_to(mode, tgt, max(1, round(10 * self.s.speed_scale)))
+            t0 = time.time()
+            time.sleep(0.1)
+            while rob.in_motion() and time.time() - t0 < 5:
+                if self.s.soft_stop.is_set():
+                    rob.stop()
+                    raise EmergencyStop()
+                time.sleep(0.03)
+        self._run(f"한 칸 {name}", go)
+
+    def teach(self, name):
+        """Save the arm's current joints as point `name` (r3_points.json)."""
+        if name not in R.TAUGHT_J:
+            raise ValueError(f"unknown point {name}")
+        if self.s.motion.locked():
+            raise RuntimeError("움직이는 중에는 저장하지 않음")
+        rob = self.s.robot
+        q = rob.joints()
+        fk_pose = None
+        if hasattr(rob, "indy"):
+            fk_pose = [float(v) for v in rob.indy.forward_kin(q)["tpos"]]
+        p = R.normalize(fk_pose or kin.fk(q))
+        if name.startswith("D_"):
+            pts = {k: (p if k == name else R.TAUGHT_NOW[k]) for k in ("D_1", "D_2", "D_3")}
+            R.KeepOut(pts["D_1"], pts["D_2"], pts["D_3"], R.KEEPOUT_MARGIN, R.KEEPOUT_ABOVE_Z)  # raises if odd
+        elif self.s.fence.violates(p):
+            raise RuntimeError(f"{name}: 측정기 금지 구역 안이라 저장하지 않음")
+        old = R.TAUGHT_NOW.get(name)
+        R.save_point(name, q, fk_pose)
+        if name.startswith("D_"):
+            self.s.fence = R.KeepOut(R.D_1, R.D_2, R.D_3, R.KEEPOUT_MARGIN, R.KEEPOUT_ABOVE_Z)
+        moved = f", {math.dist(old[:3], p[:3]):.1f} mm 이동" if old else ""
+        LOG.add("cmd", f"티칭 저장: {name} = ({p[0]:.1f}, {p[1]:.1f}, {p[2]:.1f}){moved}  관절 {[round(v, 2) for v in q]}")
+        return p
+
+    def _exec(self, moves):
+        cur = self.s.robot.pose()
+        self.s.check_moves(cur, moves)                           # refuse before moving
+        self.last_plan = [m.pose[:3] for m in moves]
+        for m in moves:
+            self.s.robot.movel(m.pose, m.vel, m.acc)
+
+    # ---- commands
+    def goto(self, name, height, held=False):
+        target = R.TAUGHT_NOW.get(name)
+        if target is None:
+            raise ValueError(f"{name}: 티칭 안 됨")
+        if name.startswith("D_"):
+            raise ValueError("D_ 점은 금지 구역 경계라 그리로 보내지 않음 (조그로 가서 저장)")
+        tgt = self.s.off(target)
+
+        def go():
+            cur = self.s.robot.pose()
+            if name == "HOME":
+                moves = self.s.travel_to(cur, tgt, False, "HOME")
+            else:
+                appr = R.backoff(tgt, R.APPROACH_CLEARANCE)
+                if height == "grip":
+                    moves = self.s.travel_to(cur, appr, False, f"GOTO[{name}]", land=R.backoff(tgt, R.CREEP_DISTANCE))
+                    moves += self.s.touch(tgt, False, f"GOTO[{name}]")
+                else:
+                    moves = self.s.travel_to(cur, appr, False, f"GOTO[{name}]")
+            self._exec(moves)
+        self._run(f"{name} 로 이동 ({'파지 높이, 마지막 저속' if height == 'grip' else '접근 +%d mm' % R.APPROACH_CLEARANCE})", go, held)
+
+    def retract(self, held=False):
+        def go():
+            p = self.s.robot.pose()
+            self._exec([R.Move("RETRACT", R.backoff(p, R.APPROACH_CLEARANCE), self.s.sp(R.NEAR_VEL), self.s.sp(R.NEAR_ACC))])
+        self._run(f"툴 방향 {R.APPROACH_CLEARANCE:.0f} mm 후퇴", go, held)
+
+    def gripper(self, close):
+        job = self.s.state.d["job"]
+        if not close and job and job["holding"]:
+            raise RuntimeError("a job says the jaws hold a part - finish/resume it, or use 'cancel job' first")
+        self._run(f"그리퍼 {'닫기' if close else '열기'}", lambda: self.s.robot.gripper(close))
+
+    def test_job(self, code):
+        if code not in R.JOB_NAMES:
+            raise ValueError("job code 101/102/103/201")
+        if self.fake_plc:                             # play the ladder: D312 + START, switch to AUTO
+            self.plc.poke(R.JOB_REG, code)
+            self.plc.poke("M101", 1)
+            self.plc.poke(R.HS["START"], 1)
+            self.set_auto(True)
+            return
+
+        def go():                                     # real PLC: run the job without the handshake
+            plan, home = self.s.plan(code, self.s.robot.pose(), *self._resume_args())
+            self.last_plan = [m.pose[:3] for _, _, segs in plan for _, mv in segs for m in mv] + [m.pose[:3] for m in home]
+            if not self.s.state.d["job"]:
+                self.s.state.d["job"] = {"code": code, "op": 0, "holding": False}
+                self.s.state.save()
+            self.s.execute(code, plan, home)
+        self._run(f"시험 작업 {code} {R.JOB_NAMES[code]} (PLC 핸드셰이크 없이)", go)
+
+    def _resume_args(self):
+        job = self.s.state.d["job"]
+        return (job["op"], job["holding"]) if job else (0, False)
+
+    def preview(self, code):
+        plan, home = self.s.plan(code, self.s.robot.pose(), *self._resume_args())
+        self.last_plan = [m.pose[:3] for _, _, segs in plan for _, mv in segs for m in mv] + [m.pose[:3] for m in home]
+        return [f"{m.phase}  ({m.pose[0]:.0f}, {m.pose[1]:.0f}, {m.pose[2]:.0f})  v{m.vel}"
+                for _, _, segs in plan for _, mv in segs for m in mv] + [f"{m.phase}" for m in home]
+
+    def set_speed(self, v):
+        """Speed scale for every move from the next segment on (also a running job). 5..100 %."""
+        v = round(max(0.05, min(1.0, float(v))), 2)
+        old, self.s.speed_scale = self.s.speed_scale, v
+        LOG.add("cmd", f"speed x{old} -> x{v}")
+        return v
+
+    def set_auto(self, auto):
+        if auto and self.s.soft_stop.is_set():
+            raise RuntimeError("STOP is active - press RESET first")
+        self.s.paused = not auto
+        LOG.add("cmd", f"page: {'AUTO - waiting for PLC START' if auto else 'MANUAL - PLC START ignored'}")
+
+    def stop(self):
+        self.s.soft_stop.set()
+        self.s.paused = True
+        self.s.robot.stop()
+        LOG.add("stop", "page: STOP")
+
+    def reset(self):
+        self.s.soft_stop.clear()
+        self.last_error = ""
+        LOG.add("cmd", "page: RESET (stop released, still MANUAL)")
+
+    def set_counts(self, key, value):
+        if key == "pallets":
+            self.s.state.d["pallets"] = int(value)
+        else:
+            self.s.state.d["boxes"][key] = int(value)
+        self.s.state.save()
+        LOG.add("cmd", f"page: {key} = {value} (operator)")
+
+    def cancel_job(self):
+        self.s.state.d["job"] = None
+        self.s.state.save()
+        LOG.add("cmd", "page: saved job cancelled (operator takes care of any held part)")
+
+    # ---- state for the page
+    def snapshot(self, since):
+        try:
+            rs = self.view.status()
+        except Exception as e:  # noqa: BLE001
+            rs = {"op_state": f"no data: {type(e).__name__}", "ok": False, "p": None, "q": None, "do0": None, "do1": None}
+        p = rs.get("p")
+        return {
+            "mode": "AUTO" if not self.s.paused else "MANUAL", "stop": self.s.soft_stop.is_set(),
+            "busy": self.busy_text or ("PLC 작업 실행 중" if self.s.motion.locked() else ""),
+            "error": self.last_error, "label": self.mode_label, "fake_plc": self.fake_plc,
+            "speed": self.s.speed_scale,
+            "robot": rs, "in_keepout": bool(p) and self.s.fence.violates(p),
+            "signals": self.signals, "state": self.s.state.d, "events": LOG.since(since),
+            "plan": self.last_plan, "held": self.hold_motion,
+        }
+
+    def layout(self):
+        pts = {k: v[:3] for k, v in R.TAUGHT_NOW.items() if v is not None}
+        saved = {}
+        if R.POINTS_FILE.exists():
+            try:
+                saved = {k: v.get("t", "") for k, v in json.loads(R.POINTS_FILE.read_text(encoding="utf-8")).items()}
+            except Exception:  # noqa: BLE001
+                pass
+        return {"points": pts, "poses": {k: v for k, v in R.TAUGHT_NOW.items() if v is not None},
+                "joints": {k: v for k, v in R.TAUGHT_J.items() if v is not None}, "saved": saved,
+                "derived": {"CONVEYOR_PALLET_HOUSING_DROP": "팔레트 내려놓기 X/Y + 컨베이어 집기 높이"},
+                "tcp": kin.TCP_MM, "zone": self.s.fence.poly, "margin": R.KEEPOUT_MARGIN,
+                "clearance": R.DETOUR_CLEARANCE, "conn": self.conn,
+                "travel_z": R.TRAVEL_Z, "bits": WATCH_BITS, "words": WATCH_WORDS,
+                "robot_writes": sorted(ROBOT_WRITES), "jobs": {str(k): v for k, v in R.JOB_NAMES.items()},
+                "boxes": {b["key"]: b["name"] for b in R.BOXES.values()}}
+
+
+# ==============================================================================
+# HTTP
+# ==============================================================================
+def make_handler(dash: Dash, pin: str = ""):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, body, ctype="application/json"):
+            data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            if self.path == "/" or self.path.startswith("/index"):
+                return self._send(200, (STATIC / "r3_dashboard.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path.startswith("/static/"):
+                name = self.path[len("/static/"):].split("?")[0]
+                f = STATIC / name
+                if "/" in name or "\\" in name or ".." in name or not f.is_file():
+                    return self._send(404, {"error": "not found"})
+                ctype = {"js": "text/javascript", "css": "text/css", "html": "text/html"}.get(f.suffix[1:], "application/octet-stream")
+                return self._send(200, f.read_bytes(), ctype + "; charset=utf-8")
+            if self.path == "/api/layout":
+                return self._send(200, dash.layout())
+            if self.path.startswith("/api/state"):
+                since = int(self.path.split("since=")[1]) if "since=" in self.path else 0
+                return self._send(200, dash.snapshot(since))
+            self._send(404, {"error": "not found"})
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(n) or b"{}")
+            cmd = self.path.rsplit("/", 1)[-1]
+            # LAN (tablet): watching is free, STOP is always allowed, everything else needs the PIN
+            local = self.client_address[0] in ("127.0.0.1", "::1")
+            free = cmd in ("stop", "release")                     # never blocked: stopping is always allowed
+            if pin and not local and not free and not hmac.compare_digest(self.headers.get("X-Pin", ""), pin):
+                return self._send(401, {"ok": False, "error": "PIN이 필요합니다", "need_pin": True})
+            if not local and cmd not in ("hold", "release"):
+                LOG.add("cmd", f"[{self.client_address[0]}] {cmd} {json.dumps(body, ensure_ascii=False)}")
+            try:
+                out = None
+                if cmd == "hold":
+                    out = dash.press(body)
+                elif cmd == "release":
+                    dash.release()
+                elif cmd == "step":
+                    dash.step(body["mode"], int(body["axis"]), 1 if float(body["dir"]) > 0 else -1)
+                elif cmd == "teach":
+                    out = dash.teach(body["point"])
+                elif cmd == "gripper":
+                    dash.gripper(bool(body["close"]))
+                elif cmd == "job":
+                    dash.test_job(int(body["code"]))
+                elif cmd == "preview":
+                    out = dash.preview(int(body["code"]))
+                elif cmd == "speed":
+                    out = dash.set_speed(body["value"])
+                elif cmd == "auto":
+                    dash.set_auto(bool(body["on"]))
+                elif cmd == "stop":
+                    dash.stop()
+                elif cmd == "reset":
+                    dash.reset()
+                elif cmd == "counts":
+                    dash.set_counts(body["key"], body["value"])
+                elif cmd == "cancel_job":
+                    dash.cancel_job()
+                elif cmd == "poke":
+                    dash.plc.poke(body["dev"], int(body["value"]))
+                else:
+                    return self._send(404, {"error": f"unknown command {cmd}"})
+                self._send(200, {"ok": True, "out": out})
+            except (StationError, RuntimeError, ValueError, PermissionError, KeyError) as e:
+                self._send(400, {"ok": False, "error": str(e)})
+    return H
+
+
+# ==============================================================================
+# MAIN
+# ==============================================================================
+def main():
+    ap = argparse.ArgumentParser(description="R3 dashboard")
+    ap.add_argument("--robot", nargs="?", const=R.ROBOT_IP)
+    ap.add_argument("--plc", default=R.PLC_IP)
+    ap.add_argument("--port", type=int, default=R.PLC_PORT)
+    ap.add_argument("--fake-robot", action="store_true")
+    ap.add_argument("--fake-plc", action="store_true")
+    ap.add_argument("--speed", type=float, default=0.3)
+    ap.add_argument("--z-offset", type=float, default=0.0)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--http-port", type=int, default=8780)
+    ap.add_argument("--lan", action="store_true", help="open to the local network (tablet); control needs a PIN")
+    ap.add_argument("--pin", default="", help="PIN for --lan (default: random 4 digits)")
+    a = ap.parse_args()
+    if not a.fake_robot and not a.robot:
+        ap.error("--robot [IP] or --fake-robot")
+
+    sys.stdout = Tee(sys.stdout)
+    fake = a.fake_robot or a.fake_plc
+    state = R.State(R.HERE / "logs" / "fake" / R.STATE_FILE.name if fake else R.STATE_FILE)
+
+    raw_plc = R.make_fake_plc(0) if a.fake_plc else PLC(a.plc, a.port)
+    if a.fake_plc:
+        raw_plc.mem[R.HS["START"]] = 0
+        raw_plc.mem["M101"] = 1
+    plc = RecPLC(raw_plc, writable=a.fake_plc)
+
+    holder = {}
+    stop_check = lambda: (holder["s"].soft_stop.is_set() or ("d" in holder and holder["d"].deadman_tripped())  # noqa: E731
+                          or bool(R.EMG and plc.bit(R.EMG)))
+    if a.fake_robot:
+        R.POINTS_FILE = R.HERE / "logs" / "fake" / "r3_points.json"   # sim teaching never touches the real file
+        R.POINTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        base = SimRobot(R.HOME, stop_check)
+        view = base
+    else:
+        from neuromeka import IndyDCP3
+        R.refresh_from_robot(IndyDCP3(robot_ip=a.robot, index=0))
+        base = R.R3Robot(a.robot, stop_check=stop_check)
+        view = RealRobotView(base)
+    station = R.R3Gripper(plc, RecRobot(base), state, speed_scale=a.speed, z_offset=a.z_offset)
+    holder["s"] = station
+
+    label = f"{'sim arm' if a.fake_robot else 'R3 ' + a.robot} · {'fake PLC' if a.fake_plc else 'PLC ' + a.plc} · speed x{a.speed}"
+    conn = {"robot": "시뮬레이션" if a.fake_robot else f"R3 {a.robot}", "robot_real": not a.fake_robot,
+            "plc": "가짜 PLC" if a.fake_plc else f"PLC {a.plc}:{a.port}", "plc_real": not a.fake_plc,
+            "speed": a.speed, "z_offset": a.z_offset}
+    dash = Dash(station, plc, view, a.fake_plc, label, conn)
+    holder["d"] = dash
+    dash.start()
+    LOG.add("cmd", f"dashboard up: {label}. MANUAL - nothing moves until you click.")
+    pin = ""
+    if a.lan:
+        a.host = "0.0.0.0"
+        pin = a.pin or f"{secrets.randbelow(10000):04d}"
+    srv = ThreadingHTTPServer((a.host, a.http_port), make_handler(dash, pin))
+    print(f"R3 dashboard: http://127.0.0.1:{a.http_port}  (Ctrl+C to quit)")
+    if a.lan:
+        ips = sorted({i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+                      if not i[4][0].startswith(("127.", "169.254."))})
+        for ip in ips:
+            print(f"  태블릿 (같은 네트워크): http://{ip}:{a.http_port}")
+        print(f"  조작 PIN: {pin}   (보기는 PIN 없이, STOP은 언제나 PIN 없이)")
+        LOG.add("cmd", f"LAN 열림: {', '.join(f'http://{ip}:{a.http_port}' for ip in ips)} - 조작 PIN 필요")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        dash.quit = True
+        station.robot.stop()
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    main()

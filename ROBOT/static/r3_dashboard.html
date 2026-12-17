@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>R3 펜던트</title>
+<style>
+:root{--bg:#0b0f17;--panel:#121826;--panel2:#182032;--line:#263049;--ink:#e6ebf5;--mute:#8a96ad;--dim:#56617a;
+ --acc:#3b82f6;--acc2:#7cb0ff;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--plc:#38bdf8;--rob:#fb923c;--io:#c084fc;--teal:#14b8a6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 "Pretendard","Segoe UI","Malgun Gothic",system-ui,sans-serif;overflow:hidden}
+.num{font-family:"JetBrains Mono",Consolas,ui-monospace,monospace;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:8px 12px;touch-action:none;user-select:none;-webkit-user-select:none}
+button:hover{border-color:#3a4a6e}button:disabled{opacity:.35;cursor:not-allowed}
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+/* header */
+.top{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+.brand{font-weight:800;font-size:16px;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--teal),var(--acc));display:grid;place-items:center;font-size:12px;color:#fff}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);font-size:12px;color:var(--mute);white-space:nowrap}
+.chip b{color:var(--ink)}.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.dot.ok{background:var(--ok)}.dot.sim{background:var(--warn)}.dot.bad{background:var(--bad)}
+.status{flex:1;min-width:120px;display:flex;align-items:center;gap:8px;padding:6px 12px;height:34px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);overflow:hidden;white-space:nowrap}
+.status b{overflow:hidden;text-overflow:ellipsis}.status .msg{color:var(--mute);overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+.status.busy{border-color:#2c5bb0}.status.busy .dot{background:var(--acc);animation:bl 1s infinite}
+.status.bad{border-color:var(--bad);background:#2a1418}.status.bad .dot{background:var(--bad)}.status.bad .msg{color:#fca5a5}
+@keyframes bl{50%{opacity:.3}}
+.seg{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;flex:none}
+.seg button{border:0;background:transparent;padding:6px 12px;border-radius:7px;color:var(--mute)}
+.seg button.on{background:#25304a;color:var(--ink);font-weight:700}.seg button.on.auto{background:var(--ok);color:#fff}
+#stop{background:var(--bad);border:0;color:#fff;font-weight:900;letter-spacing:.08em;padding:10px 26px;border-radius:12px;font-size:16px;box-shadow:0 0 0 3px #ef444433;flex:none}
+/* main */
+.main{display:grid;grid-template-columns:1fr 430px;min-height:0}
+.view{position:relative;min-width:0;min-height:0;background:#070a12}
+#c3d{position:absolute;inset:0}
+.hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.hcard{background:#0b1220cc;border:1px solid var(--line);border-radius:12px;padding:8px 12px;backdrop-filter:blur(6px)}
+.tcp{display:grid;grid-template-columns:repeat(3,auto);gap:2px 14px;font-size:13px}.tcp small{color:var(--mute);margin-right:4px}
+.op{display:flex;gap:8px;align-items:center;font-size:12px}.badge{padding:2px 8px;border-radius:6px;font-weight:800;font-size:11px;background:#1f2a40}
+.badge.mv{color:var(--acc2)}.badge.ok{color:var(--ok)}.badge.bad{background:var(--bad);color:#fff}
+.cams{position:absolute;right:10px;top:10px;display:flex;gap:6px}.cams button{background:#0b1220cc;padding:6px 10px;font-size:12px}
+.legend{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--mute);pointer-events:none}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.warnbox{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--bad);color:#fff;font-weight:800;padding:6px 14px;border-radius:10px;display:none}
+/* pendant panel */
+.pend{display:flex;flex-direction:column;min-height:0;background:var(--panel);border-left:1px solid var(--line)}
+.speed{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.speed label{font-size:12px;color:var(--mute);white-space:nowrap}.speed input{flex:1;accent-color:var(--acc);height:30px}
+.speed b{width:48px;text-align:right;font-size:17px}
+.speed .pre button{padding:5px 8px;font-size:12px}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:11px 0;color:var(--mute);font-weight:700;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+.tabc{flex:1;overflow:auto;padding:12px 14px;min-height:0}
+.tabc>section{display:none}.tabc>section.on{display:block}
+h4{margin:14px 0 8px;font-size:11.5px;letter-spacing:.08em;color:var(--mute);text-transform:uppercase}h4:first-child{margin-top:0}
+.row{display:flex;gap:8px;align-items:center}.row.sp{justify-content:space-between}.small{font-size:12px;color:var(--mute)}
+/* jog rows */
+.jrow{display:grid;grid-template-columns:62px 1fr 74px 74px;gap:8px;align-items:center;margin-bottom:8px}
+.jrow .ax{font-weight:800;font-size:15px}.jrow .ax small{display:block;font-weight:500;font-size:10.5px;color:var(--mute)}
+.jrow .val{font-size:16px;text-align:right;padding-right:6px}
+.jb{height:52px;font-size:22px;font-weight:800;border-radius:12px;background:#1c2740}
+.jb.holding,.hb.holding{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 0 0 3px #3b82f655}
+.grip{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);margin-top:6px}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--line);margin-right:5px}.lamp.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.grip button{padding:10px 18px}
+.hb{padding:10px 14px;font-weight:700}
+.note{font-size:12px;color:var(--mute);background:var(--panel2);border:1px dashed var(--line);border-radius:10px;padding:8px 10px;margin-top:10px}
+/* points */
+.grp{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.grp>div.h{padding:7px 10px;font-weight:700;font-size:12.5px;background:var(--panel2);display:flex;gap:8px;align-items:center}
+.grp>div.h i{width:9px;height:9px;border-radius:3px}
+.pt{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center;padding:7px 10px;border-top:1px solid var(--line)}
+.pt .nm{min-width:0}.pt .nm b{display:block;font-size:13px}.pt .nm small{color:var(--mute);font-size:11px}
+.pt .nm .tag{color:var(--teal);font-weight:700}
+.pt button{padding:9px 10px;font-size:12.5px}.pt .tb{color:var(--warn)}
+.pt.sel{background:#1a2540}
+/* jobs/boxes */
+.jobs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.job{padding:10px;border-radius:12px;text-align:left;background:var(--panel2)}.job b{display:block;font-size:15px}.job small{color:var(--mute)}
+.job.g{border-left:4px solid var(--ok)}.job.f{border-left:4px solid var(--bad)}.job.r{border-left:4px solid var(--warn)}.job.x{border-left:4px solid #8b5cf6}
+.pvb{margin-top:6px;padding:4px 8px;font-size:11.5px}
+pre#pv{max-height:160px;overflow:auto;background:#0b1220;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:11px;display:none;margin:8px 0 0}
+.boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.bx{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;font-size:12px}
+.slots{display:flex;justify-content:center;gap:5px;margin:6px 0}.slots i{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--dim)}
+.slots i.f{background:var(--c);border-color:var(--c)}.bx button{padding:4px 8px;font-size:11.5px;margin-top:4px}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:12.5px}
+/* signals */
+.sig{display:grid;grid-template-columns:54px 1fr 54px;gap:6px;align-items:center;margin-bottom:6px;font-size:11.5px}
+.sig .s2{text-align:right}
+.wire{position:relative;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--panel2);border:1px solid var(--line);overflow:hidden;font-size:12.5px}
+.wire.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--panel2))}.wire .v{font-weight:800;color:var(--c)}
+.wire:after{content:"";position:absolute;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);opacity:0}
+.wire.r:after{animation:gr .8s ease-out}.wire.l:after{animation:gl .8s ease-out}
+@keyframes gr{0%{left:-10px;opacity:1}100%{left:100%;opacity:.2}}@keyframes gl{0%{right:-10px;opacity:1}100%{right:100%;opacity:.2}}
+.sig.p .wire{--c:var(--plc)}.sig.r .wire{--c:var(--rob)}.wire.err{--c:var(--bad)!important}
+.sig input{width:56px;background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:2px 4px}
+/* log */
+#log{font:11.5px Consolas,monospace}#log div{padding:1px 0;white-space:pre-wrap;border-bottom:1px solid #ffffff08}#log .t{color:var(--dim);margin-right:6px}
+.k-plc_r{color:var(--plc)}.k-plc_w{color:var(--rob)}.k-io{color:var(--io)}.k-move{color:var(--mute)}.k-cmd{color:var(--ok)}.k-err,.k-stop{color:var(--bad);font-weight:700}
+.flt{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px}.flt button{padding:3px 9px;font-size:11.5px;border-radius:99px}.flt button.off{opacity:.35}
+/* portrait tablet / phone */
+@media (max-width:1000px){.main{grid-template-columns:1fr;grid-template-rows:42vh 1fr}.pend{border-left:0;border-top:1px solid var(--line)}
+ .top{flex-wrap:wrap}.status{order:9;flex-basis:100%}}
+</style></head><body>
+<div class="app">
+ <div class="top">
+  <div class="brand"><div class="logo">R3</div>R3 펜던트</div>
+  <span class="chip" id="cR"><span class="dot"></span>-</span><span class="chip" id="cP"><span class="dot"></span>-</span>
+  <div class="status" id="st"><span class="dot"></span><b id="stMain">연결 중…</b><span class="msg" id="stMsg"></span></div>
+  <div class="seg"><button id="mMan" onclick="post('auto',{on:false})">수동</button><button id="mAuto" onclick="post('auto',{on:true})">자동(PLC)</button></div>
+  <button onclick="post('reset')">리셋</button>
+  <button id="stop" onclick="post('stop')">STOP</button>
+ </div>
+ <div class="main">
+  <div class="view">
+   <div id="c3d"></div>
+   <div class="hud">
+    <div class="hcard"><div class="op"><span class="badge" id="op">-</span><span id="grip" class="small"></span></div></div>
+    <div class="hcard tcp num" id="tcp"></div>
+   </div>
+   <div class="warnbox" id="kz">측정기 금지 구역 안!</div>
+   <div class="cams"><button onclick="cam('iso')">전체</button><button onclick="cam('top')">위</button><button onclick="cam('tester')">측정기</button><button onclick="cam('follow')" id="cf">따라가기</button></div>
+   <div class="legend"><span><i style="background:#ef4444"></i>측정기·금지 구역</span><span><i style="background:#f59e0b55;border:1px dashed #f59e0b"></i>우회 여유</span><span><i style="background:#f59e0b"></i>계획 경로</span><span><i style="background:#fb923c"></i>TCP</span><span>· TCP 기준 개략도</span></div>
+  </div>
+  <div class="pend">
+   <div class="speed"><label>속도</label><input type="range" id="spd" min="5" max="100" step="5" oninput="$('spdv').textContent=this.value+'%'" onchange="post('speed',{value:this.value/100})"><b class="num" id="spdv">-</b>
+    <span class="pre"><button onclick="post('speed',{value:.25})">25</button><button onclick="post('speed',{value:.5})">50</button><button onclick="post('speed',{value:1})">100</button></span></div>
+   <div class="tabs" id="tabs"><button data-t="jog" class="on">조그</button><button data-t="pts">위치·티칭</button><button data-t="job">작업</button><button data-t="sig">신호</button><button data-t="log">기록</button></div>
+   <div class="tabc">
+    <section id="t-jog" class="on">
+     <div class="row sp"><div class="seg"><button id="jmT" class="on" onclick="jmode('task')">직교 XYZ</button><button id="jmJ" onclick="jmode('joint')">관절 J1~J6</button></div>
+      <div class="seg"><button id="jsH" class="on" onclick="jstep(false)">누르는 동안</button><button id="jsS" onclick="jstep(true)">한 칸</button></div></div>
+     <div id="jrows" style="margin-top:12px"></div>
+     <div class="grip"><div><div><span class="lamp" id="do0"></span>DO0 열기</div><div><span class="lamp" id="do1"></span>DO1 닫기</div></div>
+      <span style="flex:1"></span><button onclick="post('gripper',{close:false})">열기</button><button onclick="post('gripper',{close:true})">닫기</button></div>
+     <div class="row" style="margin-top:10px"><button class="hb" id="hbRet">툴 방향 100 mm 후퇴 (누르고 있기)</button></div>
+     <div class="note">버튼을 <b>누르고 있는 동안만</b> 움직이고 떼면 멈춥니다. 측정기 금지 구역 경계에서 자동으로 멈춥니다. 조그 속도 = 위 속도 × 30%.</div>
+    </section>
+    <section id="t-pts"><div id="groups"></div>
+     <div class="note"><b>▶ 접근</b>: 100 mm 위까지 · <b>▶ 파지</b>: 파지 높이까지 (마지막 15 mm 저속). 둘 다 <b>누르고 있는 동안만</b> 이동.<br><b>저장</b>: 지금 로봇 위치(관절)를 그 점으로 저장 → r3_points.json, 작업에 바로 반영.</div></section>
+    <section id="t-job"><div class="jobs" id="jobs"></div><pre id="pv" class="num"></pre>
+     <h4>박스 · 팔레트</h4><div class="boxes" id="boxes"></div>
+     <div class="kv"><span>팔레트 자리</span><span id="pal">-</span><button onclick="post('counts',{key:'pallets',value:1})">팔레트 있음</button></div>
+     <div class="kv"><span>저장된 작업</span><span class="num" id="sjob">-</span><span id="sjobb"></span></div>
+     <div class="note" id="jobhelp"></div></section>
+    <section id="t-sig"><div class="row sp small" style="margin-bottom:8px"><span>PLC .110</span><span id="sigsrc"></span><span>R3</span></div><div id="lanes"></div><div class="flt" id="linest" style="margin-top:10px"></div></section>
+    <section id="t-log"><div class="flt" id="flt"></div><div id="log"></div></section>
+   </div>
+  </div>
+ </div>
+</div>
+<script src="/static/three.min.js"></script>
+<script src="/static/OrbitControls.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let L=null,S=null,since=0,prevSig={},jm='task',jsingle=false,sel=null,msg={t:'',until:0};
+const hide=new Set();
+const f=(v,d=1)=>v==null||isNaN(v)?'–':Number(v).toFixed(d);
+// ---------------------------------------------------------------- API
+async function post(cmd,body={},opt={}){
+ try{const r=await fetch('/api/'+cmd,{method:'POST',headers:{'X-Pin':localStorage.getItem('r3pin')||''},body:JSON.stringify(body)});
+  const j=await r.json();
+  if(j.need_pin){stopHold(true);localStorage.removeItem('r3pin');const p=prompt('조작 PIN (대시보드 PC 창에 나온 4자리)\n보기·STOP은 PIN 없이 됩니다.');if(p)localStorage.setItem('r3pin',p.trim());return j}
+  if(!j.ok&&!opt.quiet)toast(j.error);return j}catch(e){if(!opt.quiet)toast('대시보드 서버에 연결할 수 없음')}}
+function toast(m){msg={t:'⚠ '+m,until:Date.now()+7000}}
+// ---------------------------------------------------------------- hold-to-move (deadman)
+let H=null;
+function holdable(el,bodyFn){
+ el.addEventListener('pointerdown',e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}startHold(el,bodyFn())});
+ for(const ev of['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,()=>{if(H&&H.el===el)stopHold()});
+ el.addEventListener('contextmenu',e=>e.preventDefault());
+}
+async function startHold(el,body){
+ if(H)stopHold();H={el,body,t:null};el.classList.add('holding');
+ const j=await post('hold',body);
+ if(!j||!j.ok){stopHold(true);return}
+ if(H&&H.el===el)H.t=setInterval(()=>post('hold',body,{quiet:true}).then(r=>{if(r&&!r.ok)stopHold()}),100);
+}
+function stopHold(silent){if(!H)return;clearInterval(H.t);H.el.classList.remove('holding');H=null;fetch('/api/release',{method:'POST',body:'{}'})}
+window.addEventListener('blur',()=>stopHold());document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHold()});
+// ---------------------------------------------------------------- jog panel
+const AX={task:[['X','컨베이어 쪽 +'],['Y','오른쪽 +'],['Z','위 +'],['U','Rx'],['V','Ry'],['W','Rz']],joint:[['J1','베이스'],['J2','어깨'],['J3','팔꿈치'],['J4','손목1'],['J5','손목2'],['J6','손목3']]};
+function jmode(m){jm=m;$('jmT').classList.toggle('on',m==='task');$('jmJ').classList.toggle('on',m==='joint');drawJog()}
+function jstep(s){jsingle=s;$('jsH').classList.toggle('on',!s);$('jsS').classList.toggle('on',s);drawJog()}
+function drawJog(){
+ const c=$('jrows');c.innerHTML=AX[jm].map(([a,h],i)=>`<div class="jrow"><div class="ax">${a}<small>${h}</small></div><div class="val num" id="jv${i}">–</div>
+  <button class="jb" id="jm${i}">−</button><button class="jb" id="jp${i}">+</button></div>`).join('');
+ AX[jm].forEach((_,i)=>{for(const[d,id]of[[-1,'jm'+i],[1,'jp'+i]]){const b=$(id);
+  if(jsingle)b.onclick=()=>post('step',{mode:jm,axis:i,dir:d});else holdable(b,()=>({act:'jog',mode:jm,axis:i,dir:d}))}});
+}
+// ---------------------------------------------------------------- points
+const GROUPS=[['컨베이어','#38bdf8',['CONVEYOR_PICK','CONVEYOR_PALLET_DROP','CONVEYOR_PALLET_HOUSING_DROP']],['팔레트','#8b5cf6',['PALLET_PICK']],
+ ['GOOD 박스','#22c55e',['GOOD_1','GOOD_2','GOOD_3']],['FINAL-NG 박스','#ef4444',['FNG_1','FNG_2','FNG_3']],['RETRY-NG 박스','#f59e0b',['RNG_1','RNG_2','RNG_3']],
+ ['대기','#94a3b8',['HOME']],['측정기 경계 (금지 구역 정의)','#ef4444',['D_1','D_2','D_3']]];
+const NICE={CONVEYOR_PICK:'컨베이어 집기',CONVEYOR_PALLET_DROP:'팔레트 내려놓기',CONVEYOR_PALLET_HOUSING_DROP:'하우징 → 팔레트',PALLET_PICK:'팔레트 집기'};
+const nice=k=>NICE[k]||k.replace('_',' ');
+const colorOf=k=>{for(const[,c,ks]of GROUPS)if(ks.includes(k))return c;return '#94a3b8'};
+function drawPoints(){
+ let h='';for(const[name,col,keys]of GROUPS){h+=`<div class="grp"><div class="h"><i style="background:${col}"></i>${name}</div>`;
+  for(const k of keys){const p=L.points[k],derived=L.derived[k]&&!L.joints[k],isD=k.startsWith('D_');
+   const sub=p?`(${f(p[0],0)}, ${f(p[1],0)}, ${f(p[2],0)})`:'티칭 안 됨';
+   const tag=L.saved[k]?` <span class="tag">저장 ${L.saved[k].slice(5,16)}</span>`:'';
+   h+=`<div class="pt${sel===k?' sel':''}" id="pt-${k}"><div class="nm"><b>${nice(k)}</b><small class="num">${sub}</small>${tag}${derived?`<small> · ${L.derived[k]}</small>`:''}</div>
+    ${isD?'<span></span><span></span>':`<button class="hb" data-go="${k}" data-h="approach" ${p?'':'disabled'}>▶ 접근</button><button class="hb" data-go="${k}" data-h="grip" ${p&&k!=='HOME'?'':'disabled'}>▶ 파지</button>`}
+    ${derived?'<span></span>':`<button class="tb" onclick="teach('${k}')">저장</button>`}</div>`}
+  h+='</div>'}
+ $('groups').innerHTML=h;
+ document.querySelectorAll('[data-go]').forEach(b=>holdable(b,()=>{sel=b.dataset.go;return{act:'goto',point:b.dataset.go,height:b.dataset.h}}));
+}
+async function teach(k){
+ const q=S&&S.robot.q?S.robot.q.map(v=>f(v,1)).join(', '):'?';
+ if(!confirm(`${nice(k)} 을(를) 지금 로봇 위치로 저장할까요?\n관절: ${q}\n${k.startsWith('D_')?'※ 측정기 금지 구역이 바뀝니다.':'작업에 바로 반영됩니다.'}`))return;
+ const j=await post('teach',{point:k});if(j&&j.ok){await loadLayout();toast('저장됨: '+nice(k));msg.t='✓ '+nice(k)+' 저장'}
+}
+// ---------------------------------------------------------------- jobs / signals / log
+const JOBS={101:['g','GOOD','컨베이어 → GOOD'],102:['f','FINAL-NG','컨베이어 → FINAL-NG'],103:['r','RETRY-NG','컨베이어 → RETRY-NG'],201:['x','재투입','팔레트→컨베이어, 하우징→팔레트']};
+const FLOW=[['M441','START',1],['D312','작업 코드',1],['M440','READY',0],['M442','BUSY',0],['M443','DONE',0],['M444','ERROR',0],['D441','결과',0],['D442','놓은 칸',0],['D440','에러 코드',0]];
+function drawStatic(){
+ $('jobs').innerHTML=Object.entries(JOBS).map(([c,[cl,t,d]])=>`<div class="job ${cl}"><b>${c} ${t}</b><small>${d}</small><div class="row" style="margin-top:6px"><button class="pvb" onclick="job(${c})">실행</button><button class="pvb" onclick="pv(${c})">경로 보기</button></div></div>`).join('');
+ $('lanes').innerHTML=FLOW.map(([d,n,p])=>`<div class="sig ${p?'p':'r'}"><span class="num">${p?d:''}</span><div class="wire" id="w-${d}"><span>${n}</span><span class="v num" id="v-${d}">–</span><span class="small">${p?'→':'←'}</span></div><span class="num s2">${p?'':d}</span></div>`).join('');
+ const kinds=[['plc_r','PLC→로봇'],['plc_w','로봇→PLC'],['io','그리퍼'],['move','이동'],['cmd','조작'],['info','로그'],['err','에러']];
+ $('flt').innerHTML=kinds.map(([k,n])=>`<button class="k-${k}" onclick="this.classList.toggle('off');hide.has('${k}')?hide.delete('${k}'):hide.add('${k}');for(const d of $('log').children)d.style.display=hide.has(d.dataset.k)?'none':''">${n}</button>`).join('');
+ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tabc>section').forEach(s=>s.classList.toggle('on',s.id==='t-'+b.dataset.t))});
+ holdable($('hbRet'),()=>({act:'retract'}));
+}
+function job(c){if(confirm(`${c} ${JOBS[c][1]} 작업을 실행할까요? (STOP으로 언제든 멈춤)`))post('job',{code:c})}
+async function pv(c){const j=await post('preview',{code:c});if(j&&j.ok){$('pv').style.display='block';$('pv').textContent=j.out.join('\n')}}
+// ---------------------------------------------------------------- 3D (Indy7 model and MDH from neuromeka-digitaltwin)
+const MDH=[[0,0,0,300],[90,0,90,0],[0,450,90,3.5],[90,0,180,350],[90,0,180,183],[90,0,180,228]];
+let scene,camera,renderer,controls,joints=[],qNow=[0,0,-90,0,-90,0],qTgt=null,jawL,jawR,tcpMark,planLine,trail,trailPts=[],follow=false,tcpWorld=new THREE.Vector3();
+function mdh(m,al,a,th,d){al*=Math.PI/180;th*=Math.PI/180;const ca=Math.cos(al),sa=Math.sin(al),ct=Math.cos(th),st=Math.sin(th);
+ m.set(ct,-st,0,a, ca*st,ca*ct,-sa,-sa*d, sa*st,sa*ct,ca,ca*d, 0,0,0,1)}
+function setQ(q){for(let i=0;i<6;i++){const p=MDH[i];mdh(joints[i].matrix,p[0],p[1],p[2]+q[i],p[3]);joints[i].matrixWorldNeedsUpdate=true}}
+function mesh(geo,mat,x=0,y=0,z=0,rx=0){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.x=rx;return m}
+function label(text,color='#e6ebf5',size=28){const c=document.createElement('canvas'),g=c.getContext('2d');g.font=`700 ${size}px "Malgun Gothic",sans-serif`;
+ const w=Math.ceil(g.measureText(text).width)+16;c.width=w;c.height=size+14;g.font=`700 ${size}px "Malgun Gothic",sans-serif`;g.fillStyle='#0b1220cc';g.fillRect(0,0,w,c.height);
+ g.fillStyle=color;g.fillText(text,8,size);const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,transparent:true}));
+ s.scale.set(w*1.05,c.height*1.05,1);s.renderOrder=10;return s}
+function init3D(){
+ const el=$('c3d');scene=new THREE.Scene();scene.background=new THREE.Color(0x070a12);
+ camera=new THREE.PerspectiveCamera(42,1,10,20000);camera.up.set(0,0,1);
+ renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));el.appendChild(renderer.domElement);
+ controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.08;
+ scene.add(new THREE.AmbientLight(0x6b7a99,1.6));scene.add(new THREE.HemisphereLight(0xbfdcff,0x1e293b,1.2));
+ const dl=new THREE.DirectionalLight(0xffffff,2.2);dl.position.set(900,-700,1800);scene.add(dl);const dl2=new THREE.DirectionalLight(0xffffff,.8);dl2.position.set(-800,600,900);scene.add(dl2);
+ const grid=new THREE.GridHelper(2400,24,0x1e3a5f,0x141c2e);grid.rotation.x=Math.PI/2;grid.position.set(150,-150,-1);scene.add(grid);
+ buildRobot();cam('iso');new ResizeObserver(resize).observe(el);resize();animate();
+}
+function buildRobot(){
+ const white=new THREE.MeshStandardMaterial({color:0xf1f5f9,roughness:.3,metalness:.15}),teal=new THREE.MeshStandardMaterial({color:0x0f766e,roughness:.35,metalness:.6}),
+  dark=new THREE.MeshStandardMaterial({color:0x1e293b,roughness:.4,metalness:.8}),chrome=new THREE.MeshStandardMaterial({color:0xcbd5e1,roughness:.2,metalness:.9});
+ const C=(r1,r2,h)=>new THREE.CylinderGeometry(r1,r2,h,32),B=(x,y,z)=>new THREE.BoxGeometry(x,y,z),R=Math.PI/2;
+ const base=new THREE.Group();base.add(mesh(C(105,112,20),dark,0,0,10,R),mesh(C(80,88,245),white,0,0,142.5,R),mesh(C(84,84,8),teal,0,0,269,R));
+ for(let i=0;i<6;i++){const g=new THREE.Group();g.matrixAutoUpdate=false;joints.push(g);(i?joints[i-1]:base).add(g)}
+ const l1=new THREE.Group();l1.add(mesh(C(80,80,18),dark,0,0,-10,R),mesh(C(72,78,28),white,0,0,4,R),mesh(C(52,52,120),dark),mesh(C(55,55,8),teal,0,60,0),mesh(C(55,55,8),teal,0,-60,0));joints[0].add(l1);
+ const l2=new THREE.Group();l2.add(mesh(C(54,54,70),dark),mesh(B(370,58,72),white,225,0,1.75),mesh(B(320,4,24),teal,225,30,1.75),mesh(B(320,4,24),teal,225,-30,1.75),mesh(C(48,48,100),dark,450,0,3.5,R));joints[1].add(l2);
+ const l3=new THREE.Group();l3.add(mesh(C(50,50,40),dark,0,0,0,R),mesh(C(44,40,274),white,0,-175,0),mesh(C(44.5,44.5,12),teal,0,-175,0),mesh(C(42,42,46),dark,0,-350,0));joints[2].add(l3);
+ const l4=new THREE.Group();l4.add(mesh(C(36,36,135),white,0,-91.5,0),mesh(C(38,38,10),teal,0,-91.5,0),mesh(C(38,38,42),dark,0,-183,0));joints[3].add(l4);
+ const l5=new THREE.Group();l5.add(mesh(C(34,32,193),white,0,-118.5,0),mesh(C(34.5,34.5,10),teal,0,-118.5,0),mesh(C(33,33,8),dark,0,-224,0));joints[4].add(l5);
+ const l6=new THREE.Group();l6.add(mesh(C(32,32,10),dark,0,0,5,R),mesh(B(56,70,40),teal,0,0,30),mesh(C(4,4,40),chrome,-18,0,70,R),mesh(C(4,4,40),chrome,18,0,70,R));
+ const jm=new THREE.MeshStandardMaterial({color:0x94a3b8,roughness:.25,metalness:.9});jawL=mesh(B(10,16,70),jm,-22,0,85);jawR=mesh(B(10,16,70),jm,22,0,85);l6.add(jawL,jawR);
+ const tl=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,50),new THREE.Vector3(0,0,210)]),new THREE.LineDashedMaterial({color:0xfb923c,dashSize:10,gapSize:8}));tl.computeLineDistances();l6.add(tl);
+ tcpMark=mesh(new THREE.SphereGeometry(11,16,12),new THREE.MeshBasicMaterial({color:0xfb923c}),0,0,210);l6.add(tcpMark);
+ joints[5].add(l6);scene.add(base);setQ(qNow);
+}
+let cellGroup=null;
+function buildCell(){
+ if(cellGroup)scene.remove(cellGroup);cellGroup=new THREE.Group();scene.add(cellGroup);
+ const P=L.poses,pt=k=>P[k];
+ // conveyor band (TCP heights)
+ const cp=pt('CONVEYOR_PICK'),cd=pt('CONVEYOR_PALLET_DROP');
+ if(cp&&cd){const xs=[cp[0],cd[0]],zc=Math.min(cp[2],cd[2]+40)-8;const cx=(xs[0]+xs[1])/2;
+  const belt=mesh(new THREE.BoxGeometry(130,1500,16),new THREE.MeshStandardMaterial({color:0x1f2937,roughness:.8}),cx,-100,zc-8);cellGroup.add(belt);
+  for(const dx of[-70,70])cellGroup.add(mesh(new THREE.BoxGeometry(8,1500,30),new THREE.MeshStandardMaterial({color:0x475569,metalness:.6}),cx+dx,-100,zc));
+  const lb=label('컨베이어','#94a3b8',26);lb.position.set(cx+120,450,zc);cellGroup.add(lb)}
+ // boxes: tray around 3 slot points
+ const boxes=[['GOOD',['GOOD_1','GOOD_2','GOOD_3'],0x22c55e],['FINAL-NG',['FNG_1','FNG_2','FNG_3'],0xef4444],['RETRY-NG',['RNG_1','RNG_2','RNG_3'],0xf59e0b]];
+ for(const[n,ks,col]of boxes){const ps=ks.map(pt).filter(Boolean);if(ps.length<2)continue;
+  const x0=Math.min(...ps.map(p=>p[0]))-55,x1=Math.max(...ps.map(p=>p[0]))+55,y0=Math.min(...ps.map(p=>p[1]))-55,y1=Math.max(...ps.map(p=>p[1]))+55,z=Math.min(...ps.map(p=>p[2]))-12;
+  const g=new THREE.BoxGeometry(x1-x0,y1-y0,50),m=mesh(g,new THREE.MeshStandardMaterial({color:col,transparent:true,opacity:.12,depthWrite:false}),(x0+x1)/2,(y0+y1)/2,z+25);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.7}));e.position.copy(m.position);cellGroup.add(m,e);
+  const lb=label(n,'#'+col.toString(16).padStart(6,'0'),26);lb.position.set(x0-25,(y0+y1)/2,z+70);cellGroup.add(lb)}
+ // pallet spot
+ const pp=pt('PALLET_PICK');if(pp){const m=mesh(new THREE.BoxGeometry(130,130,10),new THREE.MeshStandardMaterial({color:0xeab308,transparent:true,opacity:.35}),pp[0],pp[1],pp[2]-15);cellGroup.add(m)}
+ // tester + keep-out + detour clearance (2D polygon from the server, extruded)
+ if(L.zone){const D=['D_1','D_2','D_3'].map(pt).filter(Boolean);const top=Math.max(...D.map(p=>p[2]))+20;
+  const shape=new THREE.Shape(L.zone.map(p=>new THREE.Vector2(p[0],p[1])));
+  const zone=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshBasicMaterial({color:0xef4444,transparent:true,opacity:.13,depthWrite:false,side:THREE.DoubleSide}));zone.position.z=-60;cellGroup.add(zone);
+  {const z0=L.zone[0],z1=L.zone[1],z3=L.zone[3],nl=Math.hypot(z3[0]-z0[0],z3[1]-z0[1]),n=[(z3[0]-z0[0])/nl,(z3[1]-z0[1])/nl];const d3=D.length>2?(D[2][0]-z0[0])*n[0]+(D[2][1]-z0[1])*n[1]+60:120;
+   const tsh=new THREE.Shape([new THREE.Vector2(z0[0],z0[1]),new THREE.Vector2(z1[0],z1[1]),new THREE.Vector2(z1[0]+n[0]*d3,z1[1]+n[1]*d3),new THREE.Vector2(z0[0]+n[0]*d3,z0[1]+n[1]*d3)]);
+   const tb=new THREE.Mesh(new THREE.ExtrudeGeometry(tsh,{depth:top+60,bevelEnabled:false}),new THREE.MeshStandardMaterial({color:0xb91c1c,transparent:true,opacity:.55}));tb.position.z=-60;cellGroup.add(tb);
+   const te=new THREE.LineSegments(new THREE.EdgesGeometry(tb.geometry),new THREE.LineBasicMaterial({color:0xfca5a5}));te.position.z=-60;cellGroup.add(te)}
+  const ring=(off,col,op,dash)=>{const pts=buffer(L.zone,off).map(p=>new THREE.Vector3(p[0],p[1],top));pts.push(pts[0].clone());
+   const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),dash?new THREE.LineDashedMaterial({color:col,dashSize:20,gapSize:14,transparent:true,opacity:op}):new THREE.LineBasicMaterial({color:col,transparent:true,opacity:op}));
+   if(dash)ln.computeLineDistances();cellGroup.add(ln)};
+  ring(0,0xef4444,1,false);ring(L.margin,0xef4444,.6,true);ring(L.clearance,0xf59e0b,.8,true);
+  const c=L.zone.slice(0,2).reduce((a,p)=>[a[0]+p[0]/2,a[1]+p[1]/2],[0,0]);const lb=label('전압 측정기','#fca5a5',28);lb.position.set(c[0]+90,c[1],top+60);cellGroup.add(lb)}
+ // taught points
+ for(const[k,p]of Object.entries(P)){const isD=k.startsWith('D_');const col=new THREE.Color(colorOf(k));
+  const s=mesh(new THREE.SphereGeometry(isD?9:13,16,12),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.35}),p[0],p[1],p[2]);cellGroup.add(s);
+  const st=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p[0],p[1],p[2]),new THREE.Vector3(p[0],p[1],p[2]+(isD?40:100))]),new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.5}));cellGroup.add(st);
+  const lb=label(isD?k:nice(k).replace(' 박스',''),colorOf(k),isD?20:22);lb.position.set(p[0],p[1],p[2]+(isD?60:125));cellGroup.add(lb)}
+ if(!planLine){planLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:0xf59e0b,dashSize:24,gapSize:12}));scene.add(planLine);
+  trail=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xfb923c,transparent:true,opacity:.55}));scene.add(trail)}
+}
+function buffer(poly,r){if(r<=0)return poly;const pts=[];for(const p of poly)for(let a=0;a<360;a+=10)pts.push([p[0]+r*Math.cos(a*Math.PI/180),p[1]+r*Math.sin(a*Math.PI/180)]);
+ pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];
+ for(const p of pts){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+ for(const p of pts.slice().reverse()){while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}return lo.slice(0,-1).concat(up.slice(0,-1))}
+function cam(v){follow=v==='follow'?!follow:false;$('cf').style.borderColor=follow?'var(--acc)':'';if(v==='follow')return;
+ const V={iso:[[2050,-260,1650],[220,-200,60]],top:[[240,-200,2300],[230,-200,0]],tester:[[1250,450,800],[420,-150,100]]}[v];
+ camera.position.set(...V[0]);controls.target.set(...V[1]);controls.update()}
+function resize(){const el=$('c3d'),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
+let lastPlan='';
+function animate(){requestAnimationFrame(animate);
+ if(qTgt){let d=0;for(let i=0;i<6;i++){const e=qTgt[i]-qNow[i];qNow[i]+=e*.35;d=Math.max(d,Math.abs(e))}setQ(qNow)}
+ if(S){const closed=S.robot.do1&&!S.robot.do0;const x=closed?12:22;jawL.position.x+=(-x-jawL.position.x)*.25;jawR.position.x+=(x-jawR.position.x)*.25}
+ scene.updateMatrixWorld();tcpMark.getWorldPosition(tcpWorld);
+ if(follow){controls.target.lerp(tcpWorld,.1)}
+ controls.update();renderer.render(scene,camera)}
+function update3D(){
+ if(S.robot.q&&S.robot.q.length===6)qTgt=S.robot.q.slice();
+ const key=JSON.stringify(S.plan||[]);if(key!==lastPlan&&planLine){lastPlan=key;planLine.geometry.dispose();planLine.geometry=new THREE.BufferGeometry().setFromPoints((S.plan||[]).map(p=>new THREE.Vector3(p[0],p[1],p[2])));planLine.computeLineDistances()}
+ const p=S.robot.p;if(p&&trail){const last=trailPts[trailPts.length-1];if(!last||Math.hypot(p[0]-last.x,p[1]-last.y,p[2]-last.z)>4){trailPts.push(new THREE.Vector3(p[0],p[1],p[2]));if(trailPts.length>400)trailPts.shift();trail.geometry.dispose();trail.geometry=new THREE.BufferGeometry().setFromPoints(trailPts)}}
+}
+// ---------------------------------------------------------------- polling
+async function loadLayout(){L=await (await fetch('/api/layout')).json();drawPoints();buildCell()}
+async function tick(){
+ try{S=await (await fetch('/api/state?since='+since)).json()}catch(e){$('st').className='status bad';$('stMain').textContent='대시보드 서버 연결 끊김';$('stMsg').textContent='PC의 대시보드 창 확인';return}
+ const c=L.conn;$('cR').innerHTML=`<span class="dot ${c.robot_real?'ok':'sim'}"></span>로봇 <b>${c.robot}</b>`;$('cP').innerHTML=`<span class="dot ${c.plc_real?'ok':'sim'}"></span><b>${c.plc}</b>${c.z_offset?` · 허공 +${c.z_offset}`:''}`;
+ $('mMan').className=S.mode==='MANUAL'?'on':'';$('mAuto').className=S.mode==='AUTO'?'on auto':'';
+ const busy=!!S.busy,err=Date.now()<msg.until?msg.t:(S.error?'⚠ '+S.error:'');
+ $('st').className='status'+(S.stop||(err&&err[0]==='⚠')?' bad':busy?' busy':'');
+ $('stMain').textContent=S.stop?'STOP — 리셋을 눌러야 움직임':busy?S.busy:(S.mode==='AUTO'?'자동 · PLC START 대기':'수동 · 대기');$('stMsg').textContent=err;
+ const sp=Math.round(S.speed*100);if(document.activeElement!==$('spd')){$('spd').value=sp;$('spdv').textContent=sp+'%'}
+ const r=S.robot,p=r.p||[],q=r.q||[];
+ $('op').textContent=S.stop?'STOP':r.op_state;$('op').className='badge '+(S.stop||!r.ok?'bad':/MOV/.test(r.op_state)?'mv':'ok');
+ $('grip').textContent=r.do1&&!r.do0?'그리퍼 닫힘':r.do0&&!r.do1?'그리퍼 열림':'그리퍼 ?';
+ $('tcp').innerHTML=['X','Y','Z'].map((a,i)=>`<span><small>${a}</small>${f(p[i])}</span>`).join('')+['U','V','W'].map((a,i)=>`<span><small>${a}</small>${f(p[i+3])}</span>`).join('');
+ $('kz').style.display=S.in_keepout?'block':'none';
+ const vals=jm==='task'?p:q;for(let i=0;i<6;i++){const e=$('jv'+i);if(e)e.textContent=f(vals[i])+(jm==='task'&&i<3?'':'°')}
+ $('do0').className='lamp'+(r.do0?' on':'');$('do1').className='lamp'+(r.do1?' on':'');
+ update3D();
+ // jobs / boxes
+ const st=S.state,b=st.boxes||{},bc={good:'#22c55e',final_ng:'#ef4444',retry_ng:'#f59e0b'};
+ $('boxes').innerHTML=Object.entries(L.boxes).map(([k,n])=>{const v=b[k];return `<div class="bx" style="--c:${bc[k]}"><b>${n.replace(' box','')}</b><div class="slots">${[1,2,3].map(i=>`<i class="${v>=i?'f':''}"></i>`).join('')}</div>${v==null?'모름':v+' / 3'}<br><button onclick="post('counts',{key:'${k}',value:0})">비웠음</button></div>`}).join('');
+ $('pal').innerHTML=st.pallets==null?'모름':st.pallets?'<b style="color:var(--ok)">있음</b>':'<b style="color:var(--warn)">없음</b>';
+ $('sjob').textContent=st.job?`${st.job.code} · 단계 ${st.job.op} · ${st.job.holding?'잡고 있음':'빈 손'}`:'없음';
+ $('sjobb').innerHTML=st.job?`<button onclick="if(confirm('저장된 작업을 취소할까요? 잡고 있는 부품은 손으로 치워야 합니다.'))post('cancel_job')">취소</button>`:'';
+ $('jobhelp').textContent=S.fake_plc?'가짜 PLC: 실행 = D312 + START를 넣고 자동으로 바꿔 핸드셰이크 전체를 보여 줍니다.':'실제 PLC: 실행 = 핸드셰이크 없이 동작만 (수동). 실제 핸드셰이크는 자동(PLC)으로.';
+ // signals
+ const sg=S.signals||{};$('sigsrc').textContent=S.fake_plc?'가짜 PLC (눌러 볼 수 있음)':'실제 PLC (읽기 전용)';
+ if(!sg.error){for(const[d,,pl]of FLOW){const v=sg[d],w=$('w-'+d);if(!w)continue;w.classList.toggle('on',!!v);w.classList.toggle('err',d==='M444'||(d==='D440'&&v>0));
+   const vv=$('v-'+d);if(!(document.activeElement&&document.activeElement.id==='in-D312'))vv.innerHTML=d[0]==='M'?(v?'ON':'off'):(S.fake_plc&&d==='D312'?`<input id="in-D312" value="${v??0}" onkeydown="if(event.key==='Enter')post('poke',{dev:'D312',value:Number(this.value)})">`:(v??'–'));
+   if(prevSig[d]!==undefined&&prevSig[d]!==v){w.classList.remove('r','l');void w.offsetWidth;w.classList.add(pl?'r':'l')}}
+  $('linest').innerHTML=[['M101','라인 운전'],['M300','비상정지'],['M266','수동 권한'],...(S.fake_plc?[['M441','START']]:[])].map(([d,n])=>`<span class="chip"><span class="dot ${sg[d]?(d==='M300'?'bad':'ok'):''}"></span>${n} ${d}${S.fake_plc?` <button style="padding:1px 6px;font-size:11px" onclick="post('poke',{dev:'${d}',value:${sg[d]?0:1}})">↔</button>`:''}</span>`).join('')}
+ else $('linest').innerHTML=`<span class="chip"><span class="dot bad"></span>${sg.error}</span>`;
+ prevSig=sg;
+ // log
+ const log=$('log'),end=log.parentNode.scrollTop+log.parentNode.clientHeight>=log.parentNode.scrollHeight-20;
+ for(const e of S.events){const d=document.createElement('div');d.className='k-'+e.k;d.dataset.k=e.k;d.innerHTML=`<span class="t">${e.t}</span>`;d.appendChild(document.createTextNode(e.x));if(hide.has(e.k))d.style.display='none';log.appendChild(d);since=e.n}
+ while(log.childNodes.length>500)log.removeChild(log.firstChild);if(end&&$('t-log').classList.contains('on'))log.parentNode.scrollTop=log.parentNode.scrollHeight;
+}
+(async()=>{drawStatic();drawJog();init3D();await loadLayout();await tick();setInterval(tick,125)})();
+</script></body></html>
