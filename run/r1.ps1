@@ -50,7 +50,17 @@ Write-Step '트레이'
 Write-Info '저장된 남은 칸: ROBOT\logs\r1_qr_plc_tray.json'
 $first = $a
 if ($Mode -ne 'dry' -and (Read-YesNo '노랑(+)·파랑(-) 트레이를 방금 16칸 다 채웠나요?' $false)) { $first = $a + '--trays-full' }
-if ($Rest) { $first += $Rest; $a += @($Rest | Where-Object { $_ -notin @('--trays-empty', '--trays-full') }) }   # 다시 시작할 때 트레이 초기화 반복 금지
+if ($Rest) {
+    $first += $Rest
+    # 다시 시작할 때 트레이 초기화·시작 칸·빈 하우징 반복 금지 (셀이 든 하우징에 또 놓거나 빈 칸으로 간다)
+    $skip = $false
+    foreach ($x in $Rest) {
+        if ($skip) { $skip = $false; continue }
+        if ($x -in @('--yellow-start', '--blue-start')) { $skip = $true; continue }
+        if ($x -in @('--trays-empty', '--trays-full', '--new-housing') -or $x -match '^--(yellow|blue)-start=') { continue }
+        $a += $x
+    }
+}
 
 Write-Step '시작 전'
 Write-Info 'Conty 대기 상태, 비상정지 손 닿는 곳, 그리퍼 공압 ON'

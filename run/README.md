@@ -33,7 +33,7 @@
 
 ```powershell
 run\r3.bat -Mode robot -Speed 0.2        # 메뉴 없이
-run\r1.bat -Mode run -Extra "--cycles 1"  # 파이썬 스크립트에 그대로 (--trays-* 는 다시 시작할 때 빠짐)
+run\r1.bat -Mode run -Extra "--cycles 1"  # 파이썬 스크립트에 그대로 (--trays-* 와 R1의 시작 칸·--new-housing 은 다시 시작할 때 빠짐)
 run\hub.bat -Purpose demo                # 12/22 실운전 run purpose
 run\hub.bat -ScreenOnLan                 # 라인 화면(8770)을 다른 PC에서도
 ```
