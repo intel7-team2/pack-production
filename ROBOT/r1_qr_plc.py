@@ -8,7 +8,7 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
   슬롯 A: 노랑(+) -> Place1   슬롯 B: 파랑(-) -> Place1
   슬롯 C: 노랑(+) -> Place2   슬롯 D: 파랑(-) -> Place2
   셀마다 트레이에서 잡기 -> 카메라 앞 QR -> 슬롯에 놓기 (r1_qr.py의 pick / scan / place 그대로)
-  QR을 못 읽어 셀을 되돌리면(r1_qr.QR_TIMEOUT을 숫자로 줬을 때만) 같은 색 다음 칸으로 다시 집는다.
+  QR을 못 읽어(6번 축을 돌려 봐도) 셀을 되돌리면 같은 색 다음 칸으로 다시 집는다.
   트레이 칸은 색마다 따로 센다 (1 -> 16). 남은 칸은 logs/r1_qr_plc_tray.json에 저장해 다시 켜도 이어 간다.
 
 ---------------------------------------------------------------- .150 PLC (2026-12-14 래더)
@@ -187,7 +187,7 @@ class R1QRStation(Station):
             code = self.qr.scan()
             if code is None:
                 self.qr.put_back(p)
-                safe("기록", log, tray, idx, None, "qr_fail", scan_s=self.qr.scan_s)
+                safe("기록", log, tray, idx, None, "qr_fail", scan_s=self.qr.scan_s, spin_deg=self.qr.spin_deg)
                 log_event("pack.cell_scan_failed", {"orientation": ORIENT[tray], "tray_pos": idx, "attempts": 1,
                                                     "slot": n, "action": "put_back"})
                 continue
@@ -195,7 +195,7 @@ class R1QRStation(Station):
             print(f"  QR: {code} -> 슬롯 {SLOT_NAME[n - 1]} ({tray} Place{place + 1}) {fmt(q)}")
             self.qr.place(q)
             self.plc.set_word(TRAY_POS[n - 1], idx)     # PLC 먼저, 기록은 그다음
-            safe("기록", log, tray, idx, code, "placed", place + 1, scan_s=self.qr.scan_s)
+            safe("기록", log, tray, idx, code, "placed", place + 1, scan_s=self.qr.scan_s, spin_deg=self.qr.spin_deg)
             log_event("pack.cell_placed", {"slot": n, "orientation": ORIENT[tray], "tray_pos": idx,
                                            "phys_cell_id": str(code), "scan_attempts": attempt})
             return
