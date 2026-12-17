@@ -90,6 +90,10 @@ TRAYS = {
 CELL_ADJUST = {
     ("blue", 5): (2.0, 0.0),   # 12/17: 내려가다 10 mm 위에서 걸림. 손목이 +X로 2.3 mm 밀려 있었다
 }
+# 첫 줄(1~4번)은 앞이 바로 트레이 테두리라 손가락이 닿는다 (12/17) -> 그리퍼를 이만큼 돌려 대각으로 잡는다 (deg, 0 = 안 돌림)
+#   -45: 손가락이 (+X, -Y)와 (-X, +Y)로 벌어진다. +45는 파랑에서 카메라 -> 플레이스 역기구학이 이어지지 않는다
+#   카메라 앞에서도 같은 각도만큼 돌려서 라벨이 카메라를 보는 방향은 그대로다 (scan)
+FRONT_ROW_W = -45.0
 QR_POSE = (322.02, 468.31, 570.00, -0.01, -179.82, 97.45)     # 카메라 앞에서 QR을 보이는 위치 (그리퍼 끝 360. 12/15: 440 -> 360, 그리퍼로 잡으면 라벨이 약 80 mm 높게 보임)
 # 셀을 놓는 위치: 색마다 2자리, 4자리가 2 x 2 (12/15 그리퍼로 셀을 잡은 채 티칭, 툴 0으로 환산)
 #   홀수 칸(1, 3, 5 ...) 셀 -> Place1, 짝수 칸 셀 -> Place2
@@ -238,6 +242,11 @@ def tray_steps(tray):
     return (0.0, PITCH_COL, 0.0), (-PITCH_ROW, 0.0, 0.0), "PITCH 어림값"
 
 
+def pick_turn(idx):
+    """이 칸에서 그리퍼를 더 돌리는 각도 deg: 첫 줄만 FRONT_ROW_W"""
+    return FRONT_ROW_W if idx <= COLS else 0.0
+
+
 def cell_pose(tray, idx):
     col, row, _ = tray_steps(tray)
     r, c = divmod(idx - 1, COLS)
@@ -246,7 +255,8 @@ def cell_pose(tray, idx):
             y + c * col[1] + r * row[1],
             z + c * col[2] + r * row[2] - PICK_DOWN, u, v, w)
     dx, dy = CELL_ADJUST.get((tray, idx), (0.0, 0.0))
-    return (x + dx, y + dy, *rest)
+    z, u, v, w = rest
+    return (x + dx, y + dy, z, u, v, w + pick_turn(idx))
 
 
 def print_tray_info():
@@ -380,6 +390,7 @@ class R1QR:
         self.wait_after_place = wait_after_place
         self.holding_cell = False
         self.scan_s = None      # 마지막 QR 판독에 걸린 시간 s (QR_WAIT 대기는 빼고. QR_TIMEOUT을 정할 때 쓴다)
+        self.turn = 0.0         # 지금 잡은 셀을 잡을 때 그리퍼를 돌린 각도 deg (FRONT_ROW_W)
         self.spin_deg = 0.0     # 마지막 판독에서 6번 축을 돌린 각도 deg
 
     def sp(self, s):
@@ -465,6 +476,7 @@ class R1QR:
     def pick(self, tray, idx):
         self.check_tool()
         p = cell_pose(tray, idx)
+        self.turn = pick_turn(idx)
         print(f"  {tray} {idx}번 칸 집기 {fmt(p)}")
         self.grip(False)
         acc = getattr(self.robot, "ACC", None)        # 가짜 로봇에는 없음
@@ -492,7 +504,7 @@ class R1QR:
         self.move_l(up(p, LIFT), SPEED_PICK)
 
     def scan(self):
-        self.travel(QR_POSE, SPEED_CARRY)
+        self.travel((*QR_POSE[:5], QR_POSE[5] + self.turn), SPEED_CARRY)   # 돌려 잡았으면 같은 만큼 돌려서 라벨이 카메라를 보게
         print(f"  카메라 앞 {QR_WAIT:g}초 대기")
         time.sleep(QR_WAIT)
         print("  QR 읽는 중" + (" (읽힐 때까지)" if QR_TIMEOUT is None else f" (멈춘 채 {QR_TIMEOUT:g}초까지)"))
