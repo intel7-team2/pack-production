@@ -20,6 +20,7 @@
 | V2 PC (`.130`) | pack-production `vision-v2` | `run_line.bat` | `run_station.bat` (화면 :8510) |
 | 전압 PC (`.120`) | pack-production `voltage-station` | `run_line.bat` | `run_station.bat` (화면 :8600). 측정 자체는 ESP32 → `.120` 직결 |
 | R3 PC (`.110`) | pack-production `main` | `run\r3.bat` | `ROBOT\r3.py --robot --hub …` |
+| R3 PC (그리퍼, 12/17~) | pack-production `main` | `run\r3_dashboard.bat` | `ROBOT\r3_dashboard.py` → 브라우저 http://127.0.0.1:8780 (1 R3만 · 2 R3+PLC · 3 시뮬레이션). 태블릿: "태블릿에서도 열기" 예 → `http://192.168.3.109:8780`, 조작은 창에 나온 PIN (STOP은 PIN 없이). 처음 한 번 방화벽 규칙 필요 (스크립트가 명령을 보여 줌) |
 
 비전·전압 브랜치는 역사가 따로라 `run_line.bat`을 각 브랜치에 따로 넣었다 (같은 점검).
 
