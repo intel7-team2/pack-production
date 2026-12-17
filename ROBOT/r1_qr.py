@@ -3,11 +3,12 @@
 노란 트레이와 파란 트레이에서 셀을 번갈아 집는다 (노랑 1 -> 파랑 1 -> 노랑 2 -> 파랑 2 ...).
 셀마다
   1) 트레이 칸 위에서 똑바로 내려가 그리퍼로 잡고, 똑바로 들어 올린다
-  2) QR 위치로 가서 QR_WAIT(3초) 동안 멈춰 있은 뒤, 카메라로 셀 QR을 읽는다
-     읽힐 때까지 계속 기다린다 (시간 제한 없음, 멈추려면 Ctrl+C)
+  2) QR 위치로 가서 QR_WAIT(0.3초) 동안 흔들림이 멎기를 기다린 뒤, 카메라로 셀 QR을 읽는다
+     QR_TIMEOUT(1초) 안에 못 읽으면 6번 축만 천천히 최대 90도 돌리면서 계속 읽고, 읽히면 바로 멈춘다
+     그래도 못 읽으면 셀을 원래 칸에 되돌려 놓고 다음 칸으로 간다
   3) 읽었으면 그 색의 플레이스 자리 위에서 천천히 내려가 놓는다
      (홀수 칸 -> Place1, 짝수 칸 -> Place2. 노랑 2자리 + 파랑 2자리 = 한 벌 4개)
-기록은 logs/r1_qr.jsonl (색, 트레이 칸, QR ID, 시각, 판독 시간 scan_s)
+기록은 logs/r1_qr.jsonl (색, 트레이 칸, QR ID, 시각, 판독 시간 scan_s, 읽힐 때까지 돌린 각도 spin_deg)
 
 실행
   python r1_qr.py --fake-robot --fake-qr
@@ -70,33 +71,44 @@ from common import Indy7, FakeRobot, StationError, up, fmt
 ROBOT_IP = "192.168.3.7"   # R1 Indy7. 실행할 때 --robot 으로 IP를 안 주면 이 값으로 연결
 
 # ======================================================== 티칭 값
-HOME = (349.6, -186.0, 300.0, 180.0, 0.0, 180.0)   # 대기 위치. z 520.8(r1.py와 같았음) -> 300 (12/15: 높은 HOME에서 노랑 1번으로 가다 충돌)
+# 12/16: 이 파일의 좌표와 높이는 모두 Conty 툴 z 0 (로봇 손목 끝) 기준이다. 그리퍼 끝은 여기서 GRIPPER_LEN 아래.
+#   12/15에 툴 z 210으로 잡은 값을 툴 방향(기울기 포함)으로 210 mm 옮긴 것이라 실제 자리는 같다.
+#   새로 티칭할 때도 Conty 툴을 0으로 두고 잡는다.
+GRIPPER_LEN = 210.0   # 손목 끝 -> 그리퍼 끝 mm (참고용, 위 계산에 쓴 값)
+HOME = (349.6, -186.0, 510.0, 180.0, 0.0, 180.0)   # 대기 위치 (그리퍼 끝 300)
 
 TRAYS = {
-    # first = 1번 칸, c4 = 4번 칸, r13 = 13번 칸에서 셀을 잡는 위치 (12/15 그리퍼로 티칭, Conty 툴 z 210)
-    "yellow": dict(first=(129.98, 314.10, 91.06, 0.21, -179.90, 0.21),
-                   c4=(129.17, 437.74, 93.54, 0.21, -179.90, 0.21),
-                   r13=(2.88, 313.71, 95.98, 0.50, -179.90, 0.21)),
-    "blue":   dict(first=(119.70, 520.35, 96.57, 0.23, -179.90, 0.21),
-                   c4=(121.75, 638.20, 95.52, 0.23, -179.90, 0.21),
-                   r13=(-4.91, 517.83, 94.82, 0.23, -179.90, 0.21)),
+    # first = 1번 칸, c4 = 4번 칸, r13 = 13번 칸에서 셀을 잡는 위치 (12/15 그리퍼로 티칭, 툴 0으로 환산)
+    "yellow": dict(first=(130.34, 314.87, 301.06, 0.21, -179.90, 0.21),
+                   c4=(129.53, 438.51, 303.54, 0.21, -179.90, 0.21),
+                   r13=(3.24, 314.48, 305.98, 0.50, -179.90, 0.21)),
+    "blue":   dict(first=(120.06, 521.19, 306.57, 0.23, -179.90, 0.21),
+                   c4=(122.11, 639.04, 305.52, 0.23, -179.90, 0.21),
+                   r13=(-4.55, 518.67, 304.82, 0.23, -179.90, 0.21)),
 }
-QR_POSE = (322.07, 467.65, 360.0, -0.01, -179.82, 97.45)     # 카메라 앞에서 QR을 보이는 위치 (z 12/15: 440.06 -> 360, 그리퍼로 잡으면 라벨이 약 80 mm 높게 보임)
-# 셀을 놓는 위치: 색마다 2자리, 4자리가 2 x 2 (12/15 그리퍼로 셀을 잡은 채 티칭, Conty 툴 z 210)
+# 칸마다 잡는 위치 미세 조정 mm: (트레이, 칸 번호): (dx, dy). +X = 5번 칸에서 1번 칸 쪽, +Y = 1번 칸에서 2번 칸 쪽
+CELL_ADJUST = {
+    ("blue", 5): (2.0, 0.0),   # 12/17: 내려가다 10 mm 위에서 걸림. 손목이 +X로 2.3 mm 밀려 있었다
+}
+QR_POSE = (322.02, 468.31, 570.00, -0.01, -179.82, 97.45)     # 카메라 앞에서 QR을 보이는 위치 (그리퍼 끝 360. 12/15: 440 -> 360, 그리퍼로 잡으면 라벨이 약 80 mm 높게 보임)
+# 셀을 놓는 위치: 색마다 2자리, 4자리가 2 x 2 (12/15 그리퍼로 셀을 잡은 채 티칭, 툴 0으로 환산)
 #   홀수 칸(1, 3, 5 ...) 셀 -> Place1, 짝수 칸 셀 -> Place2
 #   한 벌 = 노랑 Place1 -> 파랑 Place1 -> 노랑 Place2 -> 파랑 Place2
 # 놓을 때 그리퍼 각도 W: 손가락이 옆 셀이 아니라 대각선으로 벌어지게 45도 돌린다 (노랑·파랑 반대 방향)
 #   W 180에서 손가락이 X 방향(앞뒤)으로 벌어진다고 본 값. Y 방향(좌우)이면 두 값을 서로 바꾼다
 PLACE_W = dict(yellow=-135.0, blue=135.0)
-# 놓는 높이 z mm, 4자리 공통 (12/15: 더 높게. 티칭 값은 Place1 약 117.5, Place2 약 112.3). 셀이 바닥에 눌리면 올리고, 덜 들어가면 내린다
-PLACE_Z = 125.0
+# 놓는 높이 z mm (자리별). 12/16: 4자리 공통 335는 높아서 셀이 튀었다 -> 티칭 높이 + 2 mm로 낮춤
+#   티칭 높이: Place1 약 327.5, Place2 약 322.3. 셀이 바닥에 눌리면 올리고, 아직 튀면 1 mm씩 내린다
+PLACE1_Z = 329.5
+PLACE2_Z = 324.3
+# 12/17: Y1·B1을 +Y로 1 mm (Y1 -> B2, B1 -> Y2 쪽). 놓을 때 하우징에 걸리는 것을 현장에서 보고 옮김
 PLACES = {
     # 노랑 Place1은 계산값 (파랑P1 + 파랑P2 - 노랑P2). 티칭 값 (558.93, -100.48, 122.79)은
     #   파랑 Place2와 16.4 mm 거리라 셀(지름 18.6)끼리 겹친다. 현장 확인 필요
-    "yellow": ((565.33, -110.53, PLACE_Z, 180.0, 0.0, PLACE_W["yellow"]),   # Place1
-               (535.79, -83.40, PLACE_Z, 180.0, 0.0, PLACE_W["yellow"])),   # Place2
-    "blue":   ((538.54, -109.45, PLACE_Z, 180.0, 0.0, PLACE_W["blue"]),     # Place1
-               (562.58, -84.48, PLACE_Z, 180.0, 0.0, PLACE_W["blue"])),     # Place2
+    "yellow": ((565.33, -109.53, PLACE1_Z, 180.0, 0.0, PLACE_W["yellow"]),   # Place1
+               (535.79, -83.40, PLACE2_Z, 180.0, 0.0, PLACE_W["yellow"])),   # Place2
+    "blue":   ((538.54, -108.45, PLACE1_Z, 180.0, 0.0, PLACE_W["blue"]),     # Place1
+               (562.58, -84.48, PLACE2_Z, 180.0, 0.0, PLACE_W["blue"])),     # Place2
 }
 
 ROWS, COLS = 4, 4         # 색마다 4줄 x 4칸 = 16개 (칸 번호: 1~4 첫 줄, 5~8 둘째 줄 ...)
@@ -107,38 +119,82 @@ PICK_DOWN = 0.0     # (12/15 그리퍼: 실제로 잡는 높이로 티칭해서 
 LIFT = 90           # 트레이 칸에서 똑바로 들어 올리는 높이 mm (셀 길이 65 mm보다 크게)
 PLACE_LIFT = 90     # 플레이스 위에서 내려가기 시작하는 높이 mm (옆자리에 놓인 셀 위로 지나가도록 셀 길이 65 mm보다 크게)
 SLOW_MARGIN = 10    # 놓는 위치 몇 mm 위부터 천천히
-GRIP_TIME = 0.4     # 그리퍼가 닫히거나 열리기를 기다리는 시간 s
+GRIP_TIME = 1.0     # 그리퍼가 닫히거나 열리기를 기다리는 시간 s (12/17: 0.4 -> 1.0, 닫힐 때 충돌 감지가 떠서 밸브로 천천히 닫히게 함. 실제 시간을 보고 줄인다)
 RETREAT_LIFT = 90   # HOME으로 가기 전에 위로 똑바로 빠지는 높이 mm (최소. 트레이·플레이스의 셀 위로 지나가게)
 # HOME으로 갈 때: HOME 높이보다 낮으면 그 자리에서 HOME 높이까지 똑바로 올라간 뒤 HOME으로
 #   (그보다 위(카메라 앞 등)면 바로 HOME). 시작할 때·한 벌 끝·Ctrl+C·에러 모두 같음
-TRAVEL_Z = 260      # 트레이·카메라·플레이스 사이를 옮겨 갈 때 높이 mm (12/15: HOME -> 노랑 1번 대각선 이동 충돌)
+TRAVEL_Z = 470      # 트레이·카메라·플레이스 사이를 옮겨 갈 때 높이 mm (그리퍼 끝 260. 12/15: HOME -> 노랑 1번 대각선 이동 충돌)
                     # 이보다 낮으면 똑바로 올라감 -> 이 높이로 이동 -> 목표 위에서 똑바로 내려감
-                    # 더 높이 올라가지는 않는다 (HOME 300·카메라 360에서는 이 높이까지 비스듬히 내려오며 이동)
-                    # 셀을 든 채 셀 아랫면 = 이 높이 - 셀 길이 65 = 195 (트레이 칸 위 셀 윗면 약 165)
-# HOME에서 떠날 때 (12/15: HOME -> 노랑 1번 직선 이동 중 계속 COLLISION. 400·500으로 올려도 같음)
+                    # 더 높이 올라가지는 않는다 (HOME 510·카메라 570에서는 이 높이까지 비스듬히 내려오며 이동)
+                    # 셀을 든 채 셀 아랫면 = 이 높이 - 그리퍼 210 - 셀 길이 65 = 195 (트레이 칸 위 셀 윗면 약 165)
+# HOME에서 떠날 때 (12/15: HOME -> 노랑 1번 직선 이동 중 계속 COLLISION. 그리퍼 끝 400·500으로 올려도 같음)
 #   1) 앞(+X)으로 HOME_EXIT_DX mm 똑바로 빼기  2) HOME_TRAVEL_Z까지 똑바로 올리기
 #   3) 목표 위까지 관절 이동 (직선이 아니라 팔이 베이스를 돌아서 감)  4) 목표 위에서 똑바로 내려가기
 HOME_EXIT_DX = 100   # 앞으로 빼는 거리 mm (0 = 안 뺌. 앞이 -X면 음수)
-HOME_TRAVEL_Z = 400  # 빼고 나서 올리는 높이 mm
+HOME_TRAVEL_Z = 610  # 빼고 나서 올리는 높이 mm (그리퍼 끝 400)
+PICK_ACC = 15        # 셀 잡으러 트레이 칸 위까지 가는 동안의 가속도 % (다른 이동은 common.py ACC 30)
+#   12/17: HOME -> 트레이, Y1 -> 파랑 1번 공중에서 충돌 감지로 멈춤. Y1 -> 파랑이 1번·6번 관절이 가장 빨리 도는 이동이다
 IK_STEPS = 30        # 관절 이동 목표를 구할 때 나누는 조각 수
 
-SPEED_FAST = 50     # 빈 손 이동
-SPEED_CARRY = 30    # 셀 들고 이동
-SPEED_PICK = 15     # 집기 / 들어 올리기
-SPEED_PLACE = 5     # 놓기 직전
+# 12/16: 구간 이동이 너무 느려서 올림 (전: 50 / 30 / 15 / 5). 실제 속도 = 이 값 x --speed
+SPEED_FAST = 80     # 빈 손 이동
+# 셀 잡으러 갈 때만 (12/17: 절반으로 낮춤. 전에는 SPEED_FAST 80 / SPEED_PICK 30을 같이 썼다)
+SPEED_TO_PICK = 40  # HOME·플레이스 -> 트레이 칸 위
+SPEED_PICK_DOWN = 15  # 칸 위에서 셀로 내려가기
+SPEED_CARRY = 60    # 셀 들고 이동
+SPEED_PICK = 30     # 집기 / 들어 올리기 / 플레이스·트레이 칸으로 내려가기
+SPEED_PLACE = 8     # 놓기 직전 SLOW_MARGIN 구간
 
 # 툴: 12/15 흡착컵 -> 공압 그리퍼 (R2와 같은 배선: DO1 닫기, DO0 열기)
 #   흡착으로 되돌리려면 TOOL = dict(tool="vacuum", vac_do=2, blow_do=None, blow_time=0.2, vac_di=None)
 TOOL = dict(tool="gripper", do_close=1, do_open=0)
+TOOL_Z = 0.0         # 위 좌표의 기준인 Conty 툴(TCP) z mm. 로봇 설정이 다르면 높이가 그만큼 틀어져서 움직이기 전에 맞춘다 (check_robot)
+#   툴 무게는 코드가 건드리지 않는 로봇 설정이다: 12/17에 0.38 -> 1.2 kg (무게중심 0, 0, 100). 가벼우면 그리퍼가 닫힐 때 충돌 알람이 뜬다
 
 
 def make_robot(ip):
     """R1 Indy7 연결 (TOOL 설정으로). r1_qr_plc.py, r1_pick_place.py도 이걸 쓴다"""
     print(f"로봇 {ip} 연결 ({TOOL['tool']})")
-    return Indy7(ip, **TOOL)
+    robot = Indy7(ip, **TOOL)
+    check_robot(robot)
+    return robot
 
-QR_WAIT = 3.0       # QR 위치 도착 후 읽기 시작하기 전에 멈춰 있는 시간 s
-QR_TIMEOUT = None   # QR을 읽어 보는 시간 s. None = 읽힐 때까지 계속 (숫자를 넣으면 그 시간 뒤 셀을 원래 칸에 되돌림)
+
+def check_robot(robot):
+    """움직이기 전에: 로봇이 대기 상태인지 보고, Conty 툴이 TOOL_Z가 아니면 맞춘다.
+    12/17: 로봇 설정이 0 <-> 210으로 자꾸 바뀌어서, 멈추는 대신 프로그램이 맞춘다. 다시 읽어서 안 바뀌었으면 멈춘다"""
+    d = robot.indy.get_robot_data()
+    st = int(d["op_state"])
+    if st != robot.OP_IDLE:
+        raise SystemExit(f"로봇이 대기 상태가 아님: {st} {robot.OP_NAMES.get(st, '')} - Conty에서 확인")
+    want = (0.0, 0.0, TOOL_Z, 0.0, 0.0, 0.0)
+
+    def wrong(tool):
+        return any(abs(a - b) > 1 for a, b in zip(tool, want))
+
+    if wrong(d["tool_frame"]):
+        print(f"  Conty 툴 z {d['tool_frame'][2]:g} -> {TOOL_Z:g}으로 맞춤 (로봇 설정이 바뀜)")
+        robot.indy.set_tool_frame(list(want))
+        end = time.time() + 3
+        while True:
+            time.sleep(0.3)
+            d = robot.indy.get_robot_data()       # 지금 위치(p)도 새 툴 기준으로 다시 읽는다
+            if not wrong(d["tool_frame"]):
+                time.sleep(0.5)                   # 위치 값까지 새 툴로 바뀐 뒤에 움직이게
+                d = robot.indy.get_robot_data()
+                break
+            if time.time() > end:
+                raise SystemExit(f"Conty 툴을 {TOOL_Z:g}으로 맞추지 못함 (지금 {[round(v, 1) for v in d['tool_frame']]}) - "
+                                 "그대로 움직이면 부딪힙니다. Conty에서 툴을 맞춘 뒤 다시 실행하세요")
+    print(f"  툴 z {TOOL_Z:g} 확인, 지금 위치 {fmt(d['p'])}")
+
+QR_WAIT = 0.3       # QR 위치 도착 후 읽기 시작하기 전에 멈춰 있는 시간 s (12/16: 3 -> 0.3, 병목)
+QR_TIMEOUT = 1.0    # 멈춘 채 QR을 읽어 보는 시간 s (12/16: 1초에 약 8번 읽음). 못 읽으면 아래 회전으로. None = 돌리지 않고 읽힐 때까지 계속
+QR_SPIN_DEG = 90    # 못 읽으면 6번 축만 제자리에서 이만큼까지 돌리며 읽는다 (deg, 0 = 안 돌림)
+#   + 방향만 쓴다 (12/16 컨트롤러 역기구학으로 확인: 약 -23 -> +67도. - 방향은 파랑 플레이스까지 관절이 이어지지 않는다)
+QR_SPIN_SPEED = 30  # 회전 속도 %, --speed 배율을 곱하지 않는다 (너무 빠르면 QR이 흐려진다)
+QR_SPIN_LIMIT = 60  # 회전이 이 시간 안에 안 끝나면 멈추고 못 읽은 것으로 s
+QR_DROP = 2         # 읽기 시작할 때 버리는 화면 수 (앞 셀의 옛 화면. 1장에 약 0.12초)
 QR_NOTICE = 5.0     # 못 읽는 동안 몇 초마다 화면에 알릴지
 QR_SETTLE = 0.3     # (r1_pick_place.py에서 씀) 카메라 앞 도착 후 기다리는 시간 s
 
@@ -149,6 +205,9 @@ QR_CAMERA = r"usb#vid_8086&pid_0b07&mi_03#6&d94720d&1&0003"   # 12/16 확인 (�
 CAM_W, CAM_H = 1920, 1080   # 640x480이면 모듈이 1 px대라 읽히지 않는다. USB 2.1에서 1080p는 약 6 fps
 QR_ROI = (0.25, 0.20, 0.80, 0.95)   # 확대해서 다시 읽을 영역 (화면 비율 x0, y0, x1, y1). 셀이 걸리는 자리
 QR_ZOOM = 2.5               # 그 영역을 몇 배로 키워서 읽을지 (크롬 스캐너 scan.html과 같은 값)
+# 흐린 라벨 보정: (확대 배수, 흐림 반경 px, 세기, 먼저 잡음 줄이기). 앞에서부터 읽힐 때까지 시도
+#   12/16: 12/15 실패 사진 17장(QR이 정면인데 못 읽음)에서 보정 없이 0장, 이 셋으로 9장
+QR_SHARPEN = ((1.5, 2, 5, True), (1.5, 2, 5, False), (3, 2, 5, True))
 QR_SAVE_FAIL = True         # 못 읽는 동안 QR_NOTICE초마다 화면을 logs/qr_fail_*.jpg로 저장 (원인 확인용)
 
 HERE = Path(__file__).resolve().parent
@@ -183,9 +242,11 @@ def cell_pose(tray, idx):
     col, row, _ = tray_steps(tray)
     r, c = divmod(idx - 1, COLS)
     x, y, z, u, v, w = TRAYS[tray]["first"]
-    return (x + c * col[0] + r * row[0],
+    x, y, *rest = (x + c * col[0] + r * row[0],
             y + c * col[1] + r * row[1],
             z + c * col[2] + r * row[2] - PICK_DOWN, u, v, w)
+    dx, dy = CELL_ADJUST.get((tray, idx), (0.0, 0.0))
+    return (x + dx, y + dy, *rest)
 
 
 def print_tray_info():
@@ -232,7 +293,7 @@ class Camera:
         print(f"카메라 {index}번: {frame.shape[1]}x{frame.shape[0]}")
 
     def decode(self, gray):
-        """화면 전체에서 한 번, 못 읽으면 QR_ROI 영역을 QR_ZOOM배 키워서 한 번 더"""
+        """화면 전체에서 한 번, 못 읽으면 QR_ROI 영역을 선명하게 보정해서(QR_SHARPEN), 그래도 안 되면 QR_ZOOM배로 키워서"""
         cv2, zx = self.cv2, self.zx
         for r in zx.read_barcodes(gray, formats=zx.BarcodeFormat.QRCode):
             if r.text:
@@ -240,6 +301,14 @@ class Camera:
         h, w = gray.shape
         x0, y0, x1, y1 = QR_ROI
         roi = gray[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)]
+        for zoom, radius, amount, smooth in QR_SHARPEN:
+            a = cv2.resize(roi, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_LINEAR)
+            if smooth:
+                a = cv2.GaussianBlur(a, (0, 0), 0.6 * zoom)
+            a = cv2.addWeighted(a, 1 + amount, cv2.GaussianBlur(a, (0, 0), radius * zoom), -amount, 0)
+            for r in zx.read_barcodes(a, formats=zx.BarcodeFormat.QRCode):
+                if r.text:
+                    return r.text.strip()
         big = cv2.resize(roi, None, fx=QR_ZOOM, fy=QR_ZOOM, interpolation=cv2.INTER_CUBIC)
         for binarizer in (zx.Binarizer.LocalAverage, zx.Binarizer.GlobalHistogram):
             for r in zx.read_barcodes(big, formats=zx.BarcodeFormat.QRCode, binarizer=binarizer):
@@ -247,15 +316,20 @@ class Camera:
                     return r.text.strip()
         return None
 
-    def read(self, timeout=QR_TIMEOUT):
+    def read(self, timeout=QR_TIMEOUT, keep_on=None):
         """timeout 동안 프레임을 읽어 QR 문자열을 돌려준다. 못 읽으면 None
-        timeout=None 이면 읽힐 때까지 계속 (QR_NOTICE초마다 아직 못 읽었다고 출력)"""
+        timeout=None 이면 읽힐 때까지 계속 (QR_NOTICE초마다 아직 못 읽었다고 출력)
+        keep_on = 프레임마다 부르는 함수. False를 돌려주면 (로봇 회전이 끝나면) 그만 읽는다"""
+        # 쉬었다 읽으면 첫 장은 쉬기 전의 옛 화면이다 (DirectShow는 grab()만으로 버려지지 않음). 읽어서 버린다.
+        #   12/16: 안 버려서 파랑 1번이 0.03초 만에 앞 셀(노랑 1번)의 QR로 기록됐다
+        for _ in range(QR_DROP):
+            self.cap.read()
         start = time.time()
         notice = start + QR_NOTICE
         frame = None
-        while timeout is None or time.time() < start + timeout:
+        while (timeout is None or time.time() < start + timeout) and (keep_on is None or keep_on()):
             if time.time() >= notice:
-                print(f"  QR 아직 못 읽음 ({time.time() - start:.0f}초) - 계속 기다림 (Ctrl+C = 중지)")
+                print(f"  QR 아직 못 읽음 ({time.time() - start:.0f}초) - 계속 읽는 중 (Ctrl+C = 중지)")
                 notice += QR_NOTICE
                 if QR_SAVE_FAIL and frame is not None:
                     save_frame(self.cv2, frame, "qr_fail")
@@ -266,6 +340,8 @@ class Camera:
             code = self.decode(self.cv2.cvtColor(frame, self.cv2.COLOR_BGR2GRAY))
             if code:
                 return code
+        if timeout is not None and QR_SAVE_FAIL and frame is not None:
+            save_frame(self.cv2, frame, "qr_fail")     # 시간 안에 못 읽은 마지막 화면 (원인 확인용)
         return None
 
     def close(self):
@@ -273,10 +349,13 @@ class Camera:
 
 
 def save_frame(cv2, frame, name):
-    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    f = LOG_FILE.parent / f"{name}_{datetime.now():%m%d_%H%M%S}.jpg"
-    cv2.imwrite(str(f), frame)
-    print(f"  화면 저장: {f}")
+    """화면 저장은 덧붙인 기능: 실패해도 출력만 하고 로봇 동작은 그대로"""
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        f = LOG_FILE.parent / f"{name}_{datetime.now():%m%d_%H%M%S}.jpg"
+        print(f"  화면 저장: {f}" if cv2.imwrite(str(f), frame) else f"  화면 저장 실패: {f}")
+    except Exception as e:
+        print(f"  화면 저장 실패: {e}")
 
 
 class FakeCamera:
@@ -285,7 +364,7 @@ class FakeCamera:
     def __init__(self):
         self.n = 0
 
-    def read(self, timeout=QR_TIMEOUT):
+    def read(self, timeout=QR_TIMEOUT, keep_on=None):
         self.n += 1
         return f"FAKE-{self.n:04d}"
 
@@ -301,6 +380,7 @@ class R1QR:
         self.wait_after_place = wait_after_place
         self.holding_cell = False
         self.scan_s = None      # 마지막 QR 판독에 걸린 시간 s (QR_WAIT 대기는 빼고. QR_TIMEOUT을 정할 때 쓴다)
+        self.spin_deg = 0.0     # 마지막 판독에서 6번 축을 돌린 각도 deg
 
     def sp(self, s):
         return max(1, min(100, round(s * self.scale)))
@@ -372,12 +452,30 @@ class R1QR:
         time.sleep(GRIP_TIME)
         self.holding_cell = on
 
+    def check_tool(self):
+        """움직이는 중간에도 Conty 툴이 TOOL_Z 그대로인지 본다. 12/17: 프로그램이 켜져 있는 동안 0 -> 210으로 바뀐 적이 있다"""
+        indy = getattr(self.robot, "indy", None)
+        if indy is None:                      # 가짜 로봇
+            return
+        tool = indy.get_robot_data()["tool_frame"]
+        if any(abs(a - b) > 1 for a, b in zip(tool, (0, 0, TOOL_Z, 0, 0, 0))):
+            raise StationError(9, f"Conty 툴이 {[round(v, 1) for v in tool]}로 바뀜 (z {TOOL_Z:g}이어야 함) - "
+                                  "움직이지 않습니다. Conty에서 툴을 맞춘 뒤 다시 실행하세요")
+
     def pick(self, tray, idx):
+        self.check_tool()
         p = cell_pose(tray, idx)
         print(f"  {tray} {idx}번 칸 집기 {fmt(p)}")
         self.grip(False)
-        self.travel(up(p, LIFT), SPEED_FAST)
-        self.move_l(p, SPEED_PICK)
+        acc = getattr(self.robot, "ACC", None)        # 가짜 로봇에는 없음
+        if acc is not None:
+            self.robot.ACC = min(acc, PICK_ACC)
+        try:
+            self.travel(up(p, LIFT), SPEED_TO_PICK)
+            self.move_l(p, SPEED_PICK_DOWN)
+        finally:
+            if acc is not None:
+                self.robot.ACC = acc                  # 잡은 뒤부터 원래 가속도
         self.grip(True)
         self.move_l(up(p, LIFT), SPEED_PICK)          # 칸에서 똑바로 빼기
         if self.robot.holding() is False:
@@ -388,25 +486,65 @@ class R1QR:
     def put_back(self, p):
         print("  QR 못 읽음 -> 원래 칸에 되돌려 놓기")
         self.travel(up(p, LIFT), SPEED_CARRY)
+        self.move_l(up(p, SLOW_MARGIN), SPEED_PICK)     # 12/16: 90 mm 전부를 SPEED_PLACE로 내려가 가장 느린 동작이었다
         self.move_l(p, SPEED_PLACE)
         self.grip(False)
         self.move_l(up(p, LIFT), SPEED_PICK)
 
     def scan(self):
         self.travel(QR_POSE, SPEED_CARRY)
-        print(f"  카메라 앞 {QR_WAIT:.0f}초 대기")
+        print(f"  카메라 앞 {QR_WAIT:g}초 대기")
         time.sleep(QR_WAIT)
-        print("  QR 읽는 중 (읽힐 때까지)")
-        self.scan_s = None
+        print("  QR 읽는 중" + (" (읽힐 때까지)" if QR_TIMEOUT is None else f" (멈춘 채 {QR_TIMEOUT:g}초까지)"))
+        self.scan_s, self.spin_deg = None, 0.0
         t0 = time.monotonic()
         code = self.cam.read(QR_TIMEOUT)
+        if code is None and QR_SPIN_DEG > 0:
+            code = self.spin_scan()
         self.scan_s = round(time.monotonic() - t0, 2)
-        print(f"  QR 판독 {'성공' if code else '실패'}: {self.scan_s:.2f}초")
+        print(f"  QR 판독 {'성공' if code else '실패'}: {self.scan_s:.2f}초, 돌린 각도 {self.spin_deg:.0f}도")
+        return code
+
+    def spin_scan(self):
+        """제자리에서 6번 축만 + 방향으로 QR_SPIN_DEG까지 천천히 돌리며 읽는다. 읽히면 바로 멈춘다.
+        6번 축은 그리퍼 중심을 지나므로 셀 위치는 그대로이고 방향만 바뀐다. 돌아간 각도는 다음 이동이 원래대로 돌린다"""
+        print(f"  못 읽음 -> 6번 축을 천천히 최대 {QR_SPIN_DEG:g}도 돌리며 읽기")
+        indy = getattr(self.robot, "indy", None)
+        if indy is None:                      # 가짜 로봇
+            self.spin_deg = float(QR_SPIN_DEG)
+            return self.cam.read(1.0)
+        q0 = list(indy.get_control_data()["q"])
+        t0, seen = time.monotonic(), False
+
+        def spinning():
+            nonlocal seen
+            if not self.robot.ok():
+                raise StationError(9, "QR 회전 중 로봇 이상 - Conty에서 확인 후 복구")
+            if indy.get_motion_data()["is_in_motion"]:
+                seen = True
+                return True
+            return not seen and time.monotonic() - t0 < 1.0      # 움직이기 시작할 때까지는 기다린다
+
+        try:
+            indy.movej(jtarget=q0[:5] + [q0[5] + QR_SPIN_DEG], vel_ratio=QR_SPIN_SPEED, acc_ratio=self.robot.ACC)
+            code = self.cam.read(QR_SPIN_LIMIT, keep_on=spinning)
+        finally:                              # 읽혔거나, 시간이 지났거나, 예외가 나도 회전은 여기서 끝낸다
+            if indy.get_motion_data()["is_in_motion"]:
+                self.robot.stop()
+        end = time.monotonic() + 3.0
+        while indy.get_motion_data()["is_in_motion"]:
+            if time.monotonic() > end:
+                raise StationError(3, "QR 회전이 멈추지 않음")
+            time.sleep(0.05)
+        time.sleep(0.3)                       # 완전히 멈춘 뒤 다음 이동
+        if code is None:
+            code = self.cam.read(0.5)         # 다 돌린 자리에서 한 번 더
+        self.spin_deg = indy.get_control_data()["q"][5] - q0[5]
         return code
 
     def place(self, q):
         self.travel(up(q, PLACE_LIFT), SPEED_CARRY)
-        self.move_l(up(q, SLOW_MARGIN), SPEED_CARRY)
+        self.move_l(up(q, SLOW_MARGIN), SPEED_PICK)
         self.move_l(q, SPEED_PLACE)
         self.grip(False)
         self.move_l(up(q, PLACE_LIFT), SPEED_PICK)
@@ -416,17 +554,18 @@ class R1QR:
         code = self.scan()
         if code is None:
             self.put_back(p)
-            log(tray, idx, None, "qr_fail", scan_s=self.scan_s)
+            log(tray, idx, None, "qr_fail", scan_s=self.scan_s, spin_deg=self.spin_deg)
             return False
         slot = 1 if idx % 2 else 2
         q = place_pose(tray, idx)
         print(f"  QR: {code} -> {tray} Place{slot} {fmt(q)}")
         self.place(q)
-        log(tray, idx, code, "placed", slot, scan_s=self.scan_s)
+        log(tray, idx, code, "placed", slot, scan_s=self.scan_s, spin_deg=self.spin_deg)
         return True
 
     def safe_home(self, speed=SPEED_FAST):
         """지금 위치에서 먼저 위로 똑바로 올라간 뒤 HOME으로 (바로 가면 트레이·플레이스·셀에 부딪힐 수 있다)"""
+        self.check_tool()
         p = self.robot.pose()
         if p is not None and p[2] < HOME[2] - 1:
             z = HOME[2]
@@ -486,10 +625,11 @@ class R1QR:
         print(f"끝: 놓음 {done}개, QR 실패로 되돌림 {failed}개 (기록 {LOG_FILE})")
 
 
-def log(tray, idx, code, result, place_slot=None, scan_s=None):
+def log(tray, idx, code, result, place_slot=None, scan_s=None, spin_deg=None):
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     event = {"event": "r1.cell_qr", "tray": tray, "tray_pos": idx, "qr": code,
              "result": result, "place_slot": place_slot, "scan_s": scan_s,
+             "spin_deg": None if spin_deg is None else round(spin_deg, 1),
              "time": datetime.now().isoformat(timespec="seconds")}
     with LOG_FILE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(event, ensure_ascii=False) + "\n")
