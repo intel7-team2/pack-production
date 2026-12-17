@@ -49,6 +49,7 @@ button:hover{border-color:#3a4a6e}button:disabled{opacity:.35;cursor:not-allowed
 .tabs{display:flex;border-bottom:1px solid var(--line)}
 .tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:11px 0;color:var(--mute);font-weight:700;border-bottom:2px solid transparent}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+#rst.need{background:#78350f;border-color:var(--warn);color:#fde68a;animation:bl 1.2s infinite}@keyframes bl{50%{opacity:.55}}
 .chip.prog{cursor:pointer}.chip.prog.run{border-color:var(--ok)}.chip.prog.cyc{border-color:var(--acc)}.chip.prog.bad{border-color:var(--bad)}
 .pbig{display:flex;gap:12px;align-items:center;padding:14px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}.pbig>.dot{width:16px;height:16px;border-radius:50%;flex:none;background:var(--dim)}
 .pbig b{display:block;font-size:18px}.pbig small{color:var(--mute)}.pbig.run{border-color:var(--ok)}.pbig.run>.dot{background:var(--ok)}
@@ -116,7 +117,7 @@ pre#pv{max-height:160px;overflow:auto;background:#0b1220;border:1px solid var(--
   <button class="chip prog" id="cProg" onclick="tab('prog')"><span class="dot"></span>R3 프로그램 <b>-</b></button>
   <div class="status" id="st"><span class="dot"></span><b id="stMain">연결 중…</b><span class="msg" id="stMsg"></span></div>
   <div class="seg"><button id="mMan" onclick="post('auto',{on:false})">수동</button><button id="mAuto" onclick="post('auto',{on:true})">자동(PLC)</button></div>
-  <button onclick="post('reset')">리셋</button>
+  <button id="rst" onclick="post('reset')" title="STOP 해제 + 로봇 충돌·위반 에러 해제 (Conty 복구와 같음, 팔은 움직이지 않음)">리셋</button>
   <button id="stop" onclick="post('stop')">STOP</button>
  </div>
  <div class="main">
@@ -375,8 +376,10 @@ async function tick(){
  const c=L.conn;$('cR').innerHTML=`<span class="dot ${c.robot_real?'ok':'sim'}"></span>로봇 <b>${c.robot}</b>`;$('cP').innerHTML=`<span class="dot ${c.plc_real?'ok':'sim'}"></span><b>${c.plc}</b>${c.z_offset?` · 허공 +${c.z_offset}`:''}`;
  $('mMan').className=S.mode==='MANUAL'?'on':'';$('mAuto').className=S.mode==='AUTO'?'on auto':'';
  const busy=!!S.busy,err=Date.now()<msg.until?msg.t:(S.error?'⚠ '+S.error:'');
- $('st').className='status'+(S.stop||(err&&err[0]==='⚠')?' bad':busy?' busy':'');
- $('stMain').textContent=S.stop?'STOP — 리셋을 눌러야 움직임':busy?S.busy:(S.mode==='AUTO'?'자동 · PLC START 대기':'수동 · 대기');$('stMsg').textContent=err;
+ const rbad=S.robot&&S.robot.ok===false&&S.robot.p;
+ $('st').className='status'+(S.stop||rbad||(err&&err[0]==='⚠')?' bad':busy?' busy':'');
+ $('rst').classList.toggle('need',!!(S.stop||rbad));
+ $('stMain').textContent=rbad?`로봇 에러 ${S.robot.op_state} — 리셋으로 해제`:S.stop?'STOP — 리셋을 눌러야 움직임':busy?S.busy:(S.mode==='AUTO'?'자동 · PLC START 대기':'수동 · 대기');$('stMsg').textContent=err;
  const sp=Math.round(S.speed*100);if(document.activeElement!==$('spd')){$('spd').value=sp;$('spdv').textContent=sp+'%'}
  const r=S.robot,p=r.p||[],q=r.q||[];
  $('op').textContent=S.stop?'STOP':r.op_state;$('op').className='badge '+(S.stop||!r.ok?'bad':/MOV/.test(r.op_state)?'mv':'ok');

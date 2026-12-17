@@ -240,9 +240,15 @@ class SimRobot(R.FakeR3Robot):
         with self.lock:
             self.goal = None
 
+    def recover(self):
+        with self.lock:
+            self.fault, self.goal = None, None
+        return "IDLE"
+
     def status(self):
         o, c = (False, True) if self.closed else ((True, False) if self.closed is False else (False, False))
-        return {"op_state": "MOVING" if self.moving else "IDLE", "ok": True, "p": self.pose(), "q": self.joints(),
+        return {"op_state": "COLLISION (sim)" if self.fault else "MOVING" if self.moving else "IDLE", "ok": not self.fault,
+                "p": self.pose(), "q": self.joints(),
                 "do0": o, "do1": c}
 
 
@@ -658,8 +664,22 @@ class Dash:
         LOG.add("stop", "page: STOP")
 
     def reset(self):
+        """STOP release + robot fault clear (COLLISION / VIOLATE, like Conty's recover). Stays MANUAL."""
         self.s.soft_stop.clear()
         self.last_error = ""
+        try:
+            before = self.view.status().get("op_state", "")
+        except Exception:  # noqa: BLE001
+            before = ""
+        if before and not before.startswith(("IDLE", "MOVING")):
+            LOG.add("cmd", f"page: RESET - 로봇 에러 해제 중 ({before})")
+            try:
+                self.s.robot.recover()
+                LOG.add("cmd", "로봇 에러 해제됨 -> IDLE. 자리에서 움직이지 않음: 조그나 '툴 방향 후퇴'로 빼낸 뒤 진행")
+            except Exception as e:  # noqa: BLE001
+                self.last_error = f"로봇 에러 해제 실패: {e}"
+                LOG.add("err", self.last_error)
+                return
         LOG.add("cmd", "page: RESET (stop released, still MANUAL)")
 
     def set_counts(self, key, value):

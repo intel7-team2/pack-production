@@ -574,6 +574,22 @@ class R3Robot:
     def pose(self):
         return list(self.indy.get_robot_data()["p"])
 
+    def recover(self, timeout=15.0):
+        """Clear a COLLISION / VIOLATE stop (same as Conty's recover). Returns the op_state name it ended in.
+        Does not move the arm; the controller only re-enables it where it stands."""
+        st = self.indy.get_robot_data().get("op_state")
+        if st in (self.OpState.IDLE, self.OpState.MOVING):
+            return "IDLE"
+        self.indy.recover()
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            time.sleep(0.3)
+            st = self.indy.get_robot_data().get("op_state")
+            if st == self.OpState.IDLE:
+                return "IDLE"
+        raise StationError(ERR_GRIPPER, f"recover: robot still in op_state {st} after {timeout:.0f} s "
+                                        f"(emergency button pressed? servo off? -> Conty)")
+
     def stop(self):
         try:
             self.indy.stop_motion(stop_category=self.Stop.CAT2)
@@ -598,7 +614,7 @@ class R3Robot:
                 raise EmergencyStop()
             m, st = self.indy.get_motion_data(), self.indy.get_robot_data().get("op_state")
             if st in self.fault_states:
-                raise StationError(ERR_GRIPPER, f"robot op_state {st} (collision/violation) - recover in Conty")
+                raise StationError(ERR_GRIPPER, f"robot op_state {st} (collision/violation) - 대시보드 리셋 (또는 Conty 복구)")
             if not m.get("is_in_motion", False) and st == self.OpState.IDLE:
                 return
             time.sleep(0.02)
@@ -618,7 +634,7 @@ class R3Robot:
             raise EmergencyStop()
         st = self.indy.get_robot_data().get("op_state")
         if st in self.fault_states:
-            raise StationError(ERR_GRIPPER, f"robot op_state {st} - recover in Conty")
+            raise StationError(ERR_GRIPPER, f"robot op_state {st} - 대시보드 리셋 (또는 Conty 복구)")
         if kind == "task":
             self.indy.movel(ttarget=list(target), base_type=self.Base.ABSOLUTE, vel_ratio=vel, acc_ratio=vel,
                             teaching_mode=True)
