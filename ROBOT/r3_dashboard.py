@@ -353,6 +353,12 @@ class Dash:
                 self.report_job(code, t0, error_code=err, error=msg or (f"D440 = {err}" if err else ""), plc_result=res,
                                 resumed=bool(saved))
         station.do_cycle = counted_cycle
+        clear_fn = station.clear_box
+
+        def reported_clear(code):                    # HMI "box emptied" buttons (M281 / M282)
+            clear_fn(code)
+            self.report_box(R.BOXES[code]["key"], 0, "hmi")
+        station.clear_box = reported_clear
 
     # ---- hub reports (only when --hub; one spool line each, never blocks or raises)
     def on_line(self):
@@ -782,6 +788,13 @@ class Dash:
             self.s.state.d["boxes"][key] = int(value)
         self.s.state.save()
         LOG.add("cmd", f"page: {key} = {value} (operator)")
+        self.report_box(key, int(value), "pendant")
+
+    def report_box(self, key, value, by):
+        """Box emptied / count set by hand: always to the hub (also in MANUAL) - the DB's slot -> pack map
+        for that box starts over here."""
+        if not self.fake_plc:
+            self.report("r3.box_count", {"box": key, "count": value, "by": by})
 
     def cancel_job(self):
         self.s.state.d["job"] = None
