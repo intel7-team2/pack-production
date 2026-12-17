@@ -82,3 +82,76 @@ def test_station_logs_pass_and_ng_summary(tmp_path: Path, monkeypatch) -> None:
     assert len(out["items"]) == 2
     assert out["latest"] is not None
     assert "ng_label" in out["latest"]["meta"]
+
+
+def test_plc_trace_recorder_and_readback_mismatch(tmp_path: Path, monkeypatch) -> None:
+    import json
+    from src.vision_plc_bridge import MockPLC, PlcTraceRecorder, write_result_then_done
+    import station.app as st_app
+
+    cfg = json.loads(Path(st_app.CONFIG_PATH).read_text(encoding="utf-8"))
+    devs = cfg["plc"]["devices"]
+
+    class _HeadlessMockPLC(MockPLC):
+        def _cli(self) -> None:
+            return
+
+    plc = _HeadlessMockPLC(devs)
+    trace_file = tmp_path / "plc_trace.json"
+    rec = PlcTraceRecorder(trace_file, devs, "192.168.3.130", 5020, False, True)
+    rec.connected = True
+    plc.bits["M507"] = 1
+    plc.words["D710"] = 6
+
+    write_result_then_done(plc, devs, RES_PASS, 0, {"lift_px": 1.0, "lift_max_px": 10})
+    rec.record_verdict_tx(RES_PASS, 0, {"lift_px": 1.0, "lift_max_px": 10})
+    rec.refresh_from_plc(plc, log_read=True)
+    assert rec.mismatches() == []
+    assert rec.monitor["M507"] == 1
+    assert rec.monitor["D710"] == 6
+
+    # Simulate PLC side differing from last TX
+    plc.words["D256"] = 2
+    rec.refresh_from_plc(plc, log_read=True)
+    mm = rec.mismatches()
+    assert any(m["device"] == "D256" and m["tx"] == 1 and m["actual"] == 2 for m in mm)
+    rec.flush()
+
+    monkeypatch.setattr(st_app, "TRACE_PATH", trace_file)
+    api_out = st_app.api_plc_trace()
+    assert api_out["connected"] is True
+    assert api_out["monitor"]["M507"] == 1
+    assert len(api_out["events"]) >= 2
+
+
+def test_station_clear_ng_logs_and_tab04_ui(tmp_path: Path, monkeypatch) -> None:
+    import json
+    import numpy as np
+    from src.vision_plc_bridge import log_ng
+    import station.app as st_app
+
+    ng_dir = tmp_path / "ng_ev"
+    ng_dir.mkdir(parents=True, exist_ok=True)
+    (ng_dir / ".gitkeep").write_text("", encoding="utf-8")
+    frame = np.full((720, 1280, 3), 180, dtype=np.uint8)
+    log_ng({"ng_dir": str(ng_dir), "save_pass": True, "max_files": 50}, "V2", frame, RES_PASS, 0, {})
+
+    cfg = json.loads(Path(st_app.CONFIG_PATH).read_text(encoding="utf-8"))
+    monkeypatch.setattr(st_app, "_load_config", lambda: {**cfg, "logging": {"ng_dir": str(ng_dir), "save_pass": True}})
+
+    cleared = st_app.api_logs_ng_clear()
+    assert cleared["deleted_images"] == 1
+    assert cleared["deleted_meta"] == 1
+    assert (ng_dir / ".gitkeep").is_file()
+    assert st_app.api_logs_ng()["counts"]["total"] == 0
+
+    html = (Path(st_app.STATIC_DIR) / "index.html").read_text(encoding="utf-8")
+    assert "config.json 저장" not in html
+    assert "지금은 안 써도 되는 화면입니다" not in html
+    assert "PLC 레지스터 · 통신 기록 모니터" in html
+    assert "기록 비우기" in html
+    assert "renderTraceEvents" in html
+    root = Path(st_app.ROOT_DIR)
+    assert (root / "run_line.bat").is_file()
+    assert not (root / "run_station.bat").exists()
+    assert "--no-access-log" in (root / "run_line.ps1").read_text(encoding="utf-8")

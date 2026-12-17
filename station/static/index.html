@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>배터리 비전 V2 스테이션 (측면 뚜껑)</title>
+  <link rel="icon" href="data:," />
   <style>
     :root {
       --chassis: #E6E4DF;
@@ -197,6 +198,34 @@
     .cls-pill { cursor: pointer; padding: 2px 7px; border-radius: 4px; font-weight: 800; }
     .thumb-card { cursor: pointer; transition: border-color 120ms ease; }
     .thumb-card:hover { border-color: var(--accent); }
+    .reg-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 11px; }
+    .reg-table th, .reg-table td { padding: 5px 7px; border-bottom: 1px solid var(--hairline); text-align: left; }
+    .reg-table th { font-size: 10px; color: var(--ink-1); text-transform: uppercase; background: rgba(20,20,19,0.03); }
+    .reg-grp td { font-size: 10px; font-weight: 800; color: var(--ink-1); background: rgba(20,20,19,0.05); }
+    .kv-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    .kv-item { background: rgba(20,20,19,0.03); border: 1px solid var(--hairline); border-radius: 6px; padding: 7px 9px; font-family: var(--font-mono); font-size: 11px; }
+    .kv-item .k { display: block; font-size: 9.8px; color: var(--ink-1); margin-bottom: 2px; }
+    .kv-item .v { font-weight: 800; color: var(--ink-0); }
+    .trace-list {
+      background: #080A0C; color: #CBD5E1; font-family: var(--font-mono); font-size: 11px;
+      border-radius: 6px; border: 1px solid #262C36; height: 540px; overflow-y: auto; padding: 6px 8px;
+    }
+    .trace-row {
+      display: flex; align-items: flex-start; gap: 7px; padding: 6px 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.06); line-height: 1.45;
+    }
+    .trace-row:last-child { border-bottom: none; }
+    .trace-ts { color: #7C8594; flex: 0 0 auto; font-size: 10.5px; }
+    .trace-dir {
+      flex: 0 0 42px; text-align: center; font-size: 9.5px; font-weight: 800;
+      padding: 1px 4px; border-radius: 3px; letter-spacing: 0.04em;
+    }
+    .dir-RX   { background: rgba(251,191,36,0.18); color: #FBBF24; }
+    .dir-TX   { background: rgba(56,189,248,0.18); color: #38BDF8; }
+    .dir-READ { background: rgba(52,211,153,0.18); color: #34D399; }
+    .dir-ERR  { background: rgba(244,63,94,0.22);  color: #FB7185; }
+    .dir-SYS  { background: rgba(148,163,184,0.16); color: #CBD5E1; }
+    .trace-msg { flex: 1; min-width: 0; word-break: break-word; }
 
     .toast {
       position: fixed; right: 20px; bottom: 20px; background: var(--oled); color: var(--ok);
@@ -230,8 +259,8 @@
       <button class="nav-btn active" data-tab="overview"><span class="nav-num">01</span>홈 · PC 상태 확인</button>
       <button class="nav-btn" data-tab="calib"><span class="nav-num">02</span>뚜껑 영역 잡기 · 카메라</button>
       <button class="nav-btn" data-tab="test"><span class="nav-num">03</span>사진 판정 테스트</button>
-      <div class="nav-sep">라인 투입 단계 (나중에)</div>
-      <button class="nav-btn nav-later" data-tab="plc"><span class="nav-num">04</span>라인 시운전 · PLC</button>
+      <div class="nav-sep">라인 투입 단계</div>
+      <button class="nav-btn" data-tab="plc"><span class="nav-num">04</span>라인 시운전 · PLC</button>
     </nav>
     <div class="rail-foot">
       <button class="keycap keycap-accent" style="width:100%;" onclick="refreshHealth()">전체 상태 새로고침</button>
@@ -418,17 +447,17 @@
         </div>
       </section>
 
-      <!-- TAB 6: PLC BRIDGE & CONFIG & NG LOGS -->
+      <!-- TAB 4: PLC BRIDGE & TRACE & LOGS -->
       <section class="tab-panel" id="tab-plc">
         <div class="panel-head">
           <div>
-            <span class="engraved">[ 라인 투입 단계 ] PLC BRIDGE · NG LOGS</span>
-            <h2>06. 라인 시운전 · PLC 연동 · 불량 기록</h2>
+            <span class="engraved">[ 라인 투입 단계 ] PLC BRIDGE · TRACE · LOGS</span>
+            <h2>04. 라인 시운전 · PLC 연동 · 통신 기록</h2>
           </div>
-        </div>
-
-        <div class="caution" style="background:rgba(20,20,19,0.04);">
-          <strong>지금은 안 써도 되는 화면입니다.</strong> 영역 잡기 · 판정 테스트(02~03)가 끝나고 <strong>실제 라인에 PLC를 연결할 때</strong> 사용합니다.
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span class="badge b-warn" id="plcConnBadge">PLC 연결 대기</span>
+            <span class="badge b-warn" id="plcBypassBadge" style="display:none;">우회 스위치 ON</span>
+          </div>
         </div>
 
         <div class="caution">
@@ -437,15 +466,17 @@
 
         <div class="grid-2">
           <div class="card">
-            <span class="engraved">[CONFIGS/CONFIG.JSON]</span>
-            <h3>PLC 접속</h3>
-            <div class="field-row">
-              <div class="field"><label>PLC IP</label><input type="text" id="cfgIp" /></div>
-              <div class="field"><label>PLC Port</label><input type="number" id="cfgPort" /></div>
+            <span class="engraved">[READ-ONLY · CONFIGS/CONFIG.JSON]</span>
+            <h3>PLC 연결 정보 · 상태 요약</h3>
+            <div class="kv-list">
+              <div class="kv-item"><span class="k">PLC 주소 (고정)</span><span class="v" id="plcAddrText">192.168.3.130 : 5020</span></div>
+              <div class="kv-item"><span class="k">실행 모드</span><span class="v" id="plcModeText">대기 중</span></div>
+              <div class="kv-item"><span class="k">마지막 트리거</span><span class="v" id="plcLastTrig">-</span></div>
+              <div class="kv-item"><span class="k">최근 판정 소요</span><span class="v" id="plcCycleMs">-</span></div>
+              <div class="kv-item"><span class="k">PLC 값 읽기 시각</span><span class="v" id="plcLastRead">-</span></div>
+              <div class="kv-item"><span class="k">허브 전송 스풀</span><span class="v" id="plcHubSpool">-</span></div>
             </div>
-            <div style="display:flex;gap:8px;margin-top:8px;">
-              <button class="keycap keycap-accent keycap-sm" onclick="saveConfig()">config.json 저장</button>
-            </div>
+            <p class="mono" id="plcLastErr" style="font-size:11px;color:var(--ng);margin:8px 0 0;"></p>
           </div>
 
           <div class="oled-box" style="margin-bottom:14px;">
@@ -457,16 +488,55 @@
               </div>
             </div>
             <div class="oled-inner">
-              <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;">
+              <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px;font-size:12px;align-items:center;">
                 <label><input type="checkbox" id="brMockCam" checked /> --mock-cam</label>
                 <label><input type="checkbox" id="brMockPlc" checked /> --mock-plc</label>
                 <button class="keycap keycap-oled keycap-sm" onclick="triggerBridge()">Mock V2_TRIG (M462)</button>
               </div>
+              <p class="mono" style="font-size:10.5px;color:var(--oled-muted);margin:0 0 8px;">옵션 변경 시 브리지를 중지하고 다시 시작해야 적용됩니다. 실운전 시 --mock 체크를 모두 해제하세요.</p>
               <div class="field-row" style="margin-bottom:10px;align-items:flex-end;">
-                <div class="field" style="flex:1;"><label>Hub URL (선택 · 비우면 PLC만 연결)</label><input type="text" id="brHubUrl" placeholder="http://127.0.0.1:8771" /></div>
+                <div class="field" style="flex:1;"><label>Hub URL (선택 · 비우면 PLC만 연결)</label><input type="text" id="brHubUrl" placeholder="http://192.168.3.92:8771" /></div>
                 <span class="badge b-warn" id="brHubTokenBadge">HUB TOKEN 미설정</span>
               </div>
-              <pre class="log-pre" id="brLogBox" style="height:190px;">브리지 중지 상태</pre>
+              <pre class="log-pre" id="brLogBox" style="height:175px;">브리지 중지 상태</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+            <div>
+              <span class="engraved">[PLC TRACE · 단일 연결 읽기]</span>
+              <h3 style="margin:2px 0 0;">PLC 레지스터 · 통신 기록 모니터</h3>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="badge b-ok" id="plcSyncBadge">송수신 대기</span>
+              <button class="keycap keycap-sm" onclick="loadPlcTrace()">지금 새로고침</button>
+            </div>
+          </div>
+          <div class="grid-2" style="align-items:start;margin-bottom:0;">
+            <div style="overflow-x:auto;">
+              <table class="reg-table">
+                <thead>
+                  <tr><th>구분 / 번지</th><th>설명</th><th>보낸 값 (TX)</th><th>진짜 PLC 값</th><th>상태</th></tr>
+                </thead>
+                <tbody id="plcRegRows">
+                  <tr><td colspan="5" style="color:var(--ink-1);">브리지를 시작하면 PLC 송수신 및 실제 레지스터 값이 표시됩니다.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+                <span class="engraved">[최근 PLC 송수신 로그 (최신 위)]</span>
+                <div style="display:flex;gap:4px;">
+                  <button class="keycap keycap-sm" id="tfAll" onclick="setTraceFilter('all')">전체</button>
+                  <button class="keycap keycap-sm" id="tfCycle" onclick="setTraceFilter('cycle')">트리거·판정</button>
+                  <button class="keycap keycap-sm" id="tfWarn" onclick="setTraceFilter('warn')">오류·불일치</button>
+                </div>
+              </div>
+              <div class="trace-list" id="plcTraceLogBox">
+                <div class="trace-row"><span class="trace-ts">대기 중</span><span class="trace-msg">브리지를 시작하면 PLC 송수신 기록이 여기에 표시됩니다.</span></div>
+              </div>
             </div>
           </div>
         </div>
@@ -500,12 +570,15 @@
         </div>
 
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <div>
               <span class="engraved">[LOGS/NG_EVIDENCE · PASS + NG 모두 저장]</span>
               <h3 style="margin-bottom:0;">최근 연동 검사 기록 (양품 · NG 24건, 클릭 시 크게 보기)</h3>
             </div>
-            <button class="keycap keycap-sm" onclick="loadNgLogs()">기록 새로고침</button>
+            <div style="display:flex;gap:8px;">
+              <button class="keycap keycap-sm" onclick="loadNgLogs()">기록 새로고침</button>
+              <button class="keycap keycap-sm" style="color:var(--ng);border-color:rgba(244,63,94,0.4);" onclick="clearNgLogs()">기록 비우기</button>
+            </div>
           </div>
           <div class="thumb-grid" id="ngLogGrid" style="margin-top:10px;"></div>
         </div>
@@ -560,7 +633,7 @@ function goTab(tab) {
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
   if (tab === 'test') { loadSamples(); }
   if (tab === 'calib') { initCalibTab(); loadCamConfig(); }
-  if (tab === 'plc') { loadConfig(); pollBridgeStatus(); loadNgLogs(); }
+  if (tab === 'plc') { loadConfig(); pollBridgeStatus(); loadPlcTrace(); loadNgLogs(); }
 }
 
 document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -861,20 +934,11 @@ async function saveCalib() {
   }
 }
 
-// TAB 4: Config, Cameras, PLC Bridge, NG Logs
+// TAB 4: Read-only PLC Config, Bridge, Trace & NG Logs
 async function loadConfig() {
   currentConfig = await api('/api/config');
-  document.getElementById('cfgIp').value = currentConfig.plc.ip;
-  document.getElementById('cfgPort').value = currentConfig.plc.port;
-}
-
-async function saveConfig() {
-  // Re-read first so camera settings saved from tab 02 are not overwritten.
-  const cfg = await api('/api/config');
-  cfg.plc.ip = document.getElementById('cfgIp').value.trim();
-  cfg.plc.port = parseInt(document.getElementById('cfgPort').value, 10);
-  currentConfig = await api('/api/config', { method: 'POST', body: JSON.stringify(cfg) }).then(r => r.config);
-  showToast('config.json 저장 완료');
+  const el = document.getElementById('plcAddrText');
+  if (el) el.textContent = `${currentConfig.plc.ip} : ${currentConfig.plc.port}`;
 }
 
 async function loadCamConfig() {
@@ -954,8 +1018,188 @@ async function pollBridgeStatus() {
   document.getElementById('brLogBox').textContent = st.logs.length ? st.logs.join('\n') : '브리지 중지 상태';
   const box = document.getElementById('brLogBox');
   box.scrollTop = box.scrollHeight;
+  await loadPlcTrace();
   await loadNgLogs();
   if (st.running) bridgePollTimer = setTimeout(pollBridgeStatus, 1800);
+}
+
+function _fmtVal(v) {
+  return (v === undefined || v === null) ? '-' : String(v);
+}
+
+async function loadPlcTrace() {
+  try {
+    const t = await api('/api/plc/trace');
+    const devs = t.devices || {};
+    const rx = t.rx || {};
+    const tx = t.tx || {};
+    const actual = t.actual || {};
+    const mon = t.monitor || {};
+    const mismatches = t.mismatches || [];
+
+    const connBadge = document.getElementById('plcConnBadge');
+    if (connBadge) {
+      if (!t.bridge_running) {
+        connBadge.textContent = '브리지 중지됨';
+        connBadge.className = 'badge b-warn';
+      } else if (t.connected) {
+        connBadge.textContent = t.mock_plc ? 'MockPLC 연결됨' : `PLC 연결됨 (${t.plc_ip}:${t.plc_port})`;
+        connBadge.className = t.mock_plc ? 'badge b-warn' : 'badge b-ok';
+      } else {
+        connBadge.textContent = 'PLC 재연결 중';
+        connBadge.className = 'badge b-ng';
+      }
+    }
+
+    const modeEl = document.getElementById('plcModeText');
+    if (modeEl) {
+      if (!t.bridge_running) modeEl.textContent = '대기 중';
+      else modeEl.textContent = `${t.mock_cam ? 'MockCam' : '실물카메라'} · ${t.mock_plc ? 'MockPLC' : '실물PLC'}`;
+    }
+    const trigEl = document.getElementById('plcLastTrig');
+    if (trigEl) trigEl.textContent = t.last_trig_at || '-';
+    const cycEl = document.getElementById('plcCycleMs');
+    if (cycEl) cycEl.textContent = t.last_cycle_ms !== null && t.last_cycle_ms !== undefined ? `${t.last_cycle_ms} ms` : '-';
+    const readEl = document.getElementById('plcLastRead');
+    if (readEl) readEl.textContent = t.last_read_at || '-';
+    const sp = t.hub_spool || {};
+    const spEl = document.getElementById('plcHubSpool');
+    if (spEl) spEl.textContent = sp.total_bytes ? `전체 ${sp.total_bytes}B · 대기 ${sp.pending_bytes || 0}B` : '대기 0B';
+    const errEl = document.getElementById('plcLastErr');
+    if (errEl) errEl.textContent = t.last_error ? `최근 PLC 오류: ${t.last_error}` : '';
+
+    const bypassKeys = ['M505', 'M507', 'M508'].filter(k => Number(mon[k]) === 1);
+    const bpBadge = document.getElementById('plcBypassBadge');
+    if (bpBadge) {
+      if (bypassKeys.length) {
+        bpBadge.style.display = 'inline-flex';
+        bpBadge.className = 'badge b-ng';
+        bpBadge.textContent = `시험 우회 ON (${bypassKeys.join(', ')})`;
+      } else {
+        bpBadge.style.display = 'none';
+      }
+    }
+
+    const syncBadge = document.getElementById('plcSyncBadge');
+    if (syncBadge) {
+      if (!Object.keys(actual).length) {
+        syncBadge.textContent = '읽기 대기';
+        syncBadge.className = 'badge b-warn';
+      } else if (mismatches.length) {
+        syncBadge.textContent = `불일치 ${mismatches.length}건`;
+        syncBadge.className = 'badge b-ng';
+      } else {
+        syncBadge.textContent = '송수신 일치';
+        syncBadge.className = 'badge b-ok';
+      }
+    }
+
+    const rows = [];
+    const addGrp = title => rows.push(`<tr class="reg-grp"><td colspan="5">${title}</td></tr>`);
+    const addRow = (dev, desc, txVal, actVal, badgeHtml) =>
+      rows.push(`<tr><td><strong>${dev}</strong></td><td>${desc}</td><td>${txVal}</td><td><strong>${actVal}</strong></td><td>${badgeHtml}</td></tr>`);
+
+    addGrp('PLC → PC (받은 값)');
+    const trigDev = devs.v2_trig || 'M462';
+    const rxVal = rx[trigDev] !== undefined ? rx[trigDev] : actual[trigDev];
+    addRow(trigDev, '촬영 트리거 (v2_trig)', '-', _fmtVal(actual[trigDev] !== undefined ? actual[trigDev] : rxVal),
+      Number(rxVal) === 1 ? '<span class="badge b-ok">TRIG ON</span>' : '<span class="badge b-warn">대기(0)</span>');
+
+    addGrp('PC → PLC (보낸 값 vs 진짜 PLC 값)');
+    const txDefs = [
+      [devs.v2_busy || 'M464', '동작 중 (BUSY)'],
+      [devs.v2_done || 'M463', '검사 완료 (DONE)'],
+      [devs.v2_pass || 'M122', 'PASS 비트 (1=PASS)'],
+      [devs.v2_result || 'D256', '종합 판정 (1=PASS, 2=NG)'],
+      [devs.v2_ng_code || 'D257', 'NG 코드 (0/201/202/999)'],
+      [devs.v2_chk_exist || 'M246', 'HMI 뚜껑 유무'],
+      [devs.v2_chk_dir || 'M247', 'HMI 방향 일치'],
+      [devs.v2_chk_lift || 'M248', 'HMI 들뜸 양호'],
+      [devs.v2_chk_tilt || 'M249', 'HMI 기울기 양호'],
+    ];
+    for (const [dev, desc] of txDefs) {
+      const tv = tx[dev];
+      const av = actual[dev];
+      let b = '<span class="badge b-warn">-</span>';
+      if (tv !== undefined && av !== undefined) {
+        b = Number(tv) === Number(av) ? '<span class="badge b-ok">일치</span>' : '<span class="badge b-ng">불일치</span>';
+      }
+      addRow(dev, desc, _fmtVal(tv), _fmtVal(av), b);
+    }
+
+    addGrp('감시 용도 레지스터 (.130 상태)');
+    const monDefs = [
+      [devs.heartbeat || 'M465', 'V2 1Hz 하트비트', tx[devs.heartbeat || 'M465'], actual[devs.heartbeat || 'M465']],
+      [devs.sys_ready || 'M466', 'V2 시스템 준비', tx[devs.sys_ready || 'M466'], actual[devs.sys_ready || 'M466']],
+      ['M101', '.130 운전 중', '-', mon.M101],
+      ['M102', '.130 알람', '-', mon.M102],
+      ['D710', '.130 내부 스텝', '-', mon.D710],
+      ['M505', '단독 우회 (실운전 OFF)', '-', mon.M505],
+      ['M507', '로봇 생략 (실운전 OFF)', '-', mon.M507],
+      ['M508', '비전2 생략 (실운전 OFF)', '-', mon.M508],
+    ];
+    for (const [dev, desc, tv, av] of monDefs) {
+      let b = '<span class="badge b-warn">-</span>';
+      if ((dev === 'M505' || dev === 'M507' || dev === 'M508' || dev === 'M102') && av !== undefined) {
+        b = Number(av) === 1 ? '<span class="badge b-ng">ON</span>' : '<span class="badge b-ok">OFF</span>';
+      } else if (av !== undefined) {
+        b = `<span class="badge b-ok">${av}</span>`;
+      }
+      addRow(dev, desc, _fmtVal(tv), _fmtVal(av), b);
+    }
+    const tbody = document.getElementById('plcRegRows');
+    if (tbody) tbody.innerHTML = rows.join('');
+
+    cachedTraceEvents = t.events || [];
+    renderTraceEvents();
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+let traceFilter = 'all';
+let cachedTraceEvents = [];
+function setTraceFilter(mode) {
+  traceFilter = mode;
+  renderTraceEvents();
+}
+
+function _escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function renderTraceEvents() {
+  const logEl = document.getElementById('plcTraceLogBox');
+  if (!logEl) return;
+  for (const [id, mode] of [['tfAll', 'all'], ['tfCycle', 'cycle'], ['tfWarn', 'warn']]) {
+    const b = document.getElementById(id);
+    if (b) b.className = 'keycap keycap-sm' + (traceFilter === mode ? ' keycap-accent' : '');
+  }
+  const filtered = cachedTraceEvents.filter(e => {
+    if (traceFilter === 'cycle') return e.dir === 'RX' || e.dir === 'TX' || e.dir === 'READ';
+    if (traceFilter === 'warn') return (e.summary || '').includes('불일치') || (e.summary || '').includes('오류');
+    return true;
+  });
+  if (!filtered.length) {
+    logEl.innerHTML = '<div class="trace-row"><span class="trace-ts">-</span><span class="trace-msg">표시할 통신 기록이 없습니다.</span></div>';
+    return;
+  }
+  logEl.innerHTML = [...filtered].reverse().map(e => {
+    const isErr = (e.summary || '').includes('불일치') || (e.summary || '').includes('오류');
+    const dirCls = isErr ? 'dir-ERR' : `dir-${e.dir || 'SYS'}`;
+    return `<div class="trace-row"><span class="trace-ts">${_escHtml(e.ts)}</span><span class="trace-dir ${dirCls}">${_escHtml(e.dir)}</span><span class="trace-msg">${_escHtml(e.summary)}</span></div>`;
+  }).join('');
+}
+
+async function clearNgLogs() {
+  if (!confirm('최근 연동 검사 사진과 기록(logs/ng_evidence)을 모두 삭제할까요?\n(허브 전송용 이벤트 파일은 유지됩니다.)')) return;
+  try {
+    const res = await api('/api/logs/ng', { method: 'DELETE' });
+    showToast(`검사 기록 ${res.deleted_images || 0}건 삭제 완료`);
+    await loadNgLogs();
+  } catch (e) {
+    showToast(e.message);
+  }
 }
 
 let cachedLogItems = [];
@@ -1014,6 +1258,16 @@ async function loadNgLogs() {
     showLiveVerdictItem(latest);
   } else {
     if (teleLatest) teleLatest.textContent = '기록 없음';
+    if (ovTitle) { ovTitle.textContent = '아직 연동 검사 기록이 없습니다.'; ovTitle.style.color = ''; }
+    if (ovSub) ovSub.textContent = '04 탭에서 브리지를 시작하고 M462가 들어오면 최신 판정이 여기에 표시됩니다.';
+    const lbox = document.getElementById('liveVerdictBox');
+    const ldet = document.getElementById('liveVerdictDetail');
+    const limg = document.getElementById('liveVerdictImg');
+    const lempty = document.getElementById('liveVerdictEmpty');
+    if (lbox) { lbox.className = 'verdict-box'; lbox.style.color = ''; lbox.textContent = '아직 연동 검사 기록이 없습니다. (실물 브리지가 M462를 받으면 여기에 PASS / NG가 바로 뜹니다.)'; }
+    if (ldet) ldet.textContent = '';
+    if (limg) { limg.removeAttribute('src'); limg.style.display = 'none'; }
+    if (lempty) lempty.style.display = 'block';
   }
 
   const grid = document.getElementById('ngLogGrid');

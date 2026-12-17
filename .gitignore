@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 logs/*.log
+logs/plc_trace.*
+logs/v2_events.jsonl*
 logs/ng_evidence/**/*
 !logs/ng_evidence/.gitkeep
 _backup*/

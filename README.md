@@ -69,7 +69,7 @@ Python 3.12 `.venv`에 OpenCV · `pymcprotocol` · FastAPI만 설치합니다.
 
 ## 3. 실행
 
-`run_station.bat` 더블클릭 → http://127.0.0.1:8510 (V1 스테이션은 8500이라 한 PC에서 같이 띄워도 됩니다)
+`run_line.bat` 더블클릭 → http://127.0.0.1:8510 (V1 스테이션은 8500이라 한 PC에서 같이 띄워도 됩니다)
 
 | 탭 | 하는 일 |
 |---|---|

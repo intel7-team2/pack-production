@@ -41,6 +41,7 @@ CONFIG_PATH = ROOT_DIR / "configs" / "config.json"
 CALIB_PATH = ROOT_DIR / "configs" / "v2_roi_calib.json"
 SAMPLES_DIR = ROOT_DIR / "samples"
 LOGS_DIR = ROOT_DIR / "logs"
+TRACE_PATH = LOGS_DIR / "plc_trace.json"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="Battery Vision V2 Station", version="9.0-v2")
@@ -445,6 +446,92 @@ def api_bridge_trigger() -> dict[str, Any]:
 @app.get("/api/bridge/status")
 def api_bridge_status() -> dict[str, Any]:
     return BRIDGE.snapshot()
+
+
+def _hub_spool_status() -> dict[str, int]:
+    """Return byte-level spool/sent/pending stats for logs/v2_events.jsonl."""
+    ev_path = LOGS_DIR / "v2_events.jsonl"
+    off_path = LOGS_DIR / "v2_events.jsonl.hub-offset"
+    total_bytes = 0
+    sent_bytes = 0
+    try:
+        if ev_path.is_file():
+            total_bytes = ev_path.stat().st_size
+        if off_path.is_file():
+            sent_bytes = min(total_bytes, int(off_path.read_text(encoding="utf-8").strip() or "0"))
+    except Exception:
+        pass
+    return {
+        "total_bytes": total_bytes,
+        "sent_bytes": sent_bytes,
+        "pending_bytes": max(0, total_bytes - sent_bytes),
+    }
+
+
+@app.get("/api/plc/trace")
+def api_plc_trace() -> dict[str, Any]:
+    cfg = _load_config()
+    plc_cfg = cfg.get("plc", {})
+    trace_rel = cfg.get("logging", {}).get("trace_path")
+    trace_path = (ROOT_DIR / trace_rel) if trace_rel else TRACE_PATH
+    data: dict[str, Any] = {
+        "connected": False,
+        "plc_ip": plc_cfg.get("ip", "192.168.3.130"),
+        "plc_port": plc_cfg.get("port", 5020),
+        "mock_cam": False,
+        "mock_plc": False,
+        "updated_at": None,
+        "last_trig_at": None,
+        "last_tx_at": None,
+        "last_read_at": None,
+        "last_cycle_ms": None,
+        "last_verdict": None,
+        "last_error": None,
+        "devices": plc_cfg.get("devices", {}),
+        "rx": {},
+        "tx": {},
+        "actual": {},
+        "monitor": {},
+        "mismatches": [],
+        "events": [],
+    }
+    if trace_path.is_file():
+        try:
+            loaded = json.loads(trace_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data.update(loaded)
+        except Exception:
+            pass
+    data["bridge_running"] = BRIDGE.is_running()
+    data["hub_spool"] = _hub_spool_status()
+    return data
+
+
+@app.delete("/api/logs/ng")
+def api_logs_ng_clear() -> dict[str, int]:
+    """Delete test inspection images and JSON metadata while preserving .gitkeep."""
+    ng_dir = (ROOT_DIR / _load_config()["logging"]["ng_dir"]).resolve()
+    if not ng_dir.is_dir():
+        return {"deleted_images": 0, "deleted_meta": 0}
+    del_img = 0
+    del_meta = 0
+    for p in list(ng_dir.rglob("*.jpg")) + list(ng_dir.rglob("*.json")):
+        try:
+            if p.suffix.lower() == ".jpg":
+                p.unlink(missing_ok=True)
+                del_img += 1
+            else:
+                p.unlink(missing_ok=True)
+                del_meta += 1
+        except Exception:
+            pass
+    for d in sorted((x for x in ng_dir.rglob("*") if x.is_dir()), reverse=True):
+        try:
+            if not any(d.iterdir()):
+                d.rmdir()
+        except Exception:
+            pass
+    return {"deleted_images": del_img, "deleted_meta": del_meta}
 
 
 @app.get("/api/logs/ng")

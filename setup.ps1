@@ -43,4 +43,4 @@ Write-Host "`n[3/3] 설치 확인..." -ForegroundColor Yellow
 & $VenvPy -c "import sys, cv2, pymcprotocol, fastapi; print(f'Python {sys.version.split()[0]} | OpenCV {cv2.__version__} | FastAPI {fastapi.__version__}')"
 if ($LASTEXITCODE -ne 0) { throw "설치 확인 실패" }
 
-Write-Host "`n[완료] run_station.bat 을 실행하면 http://127.0.0.1:8510 에서 V2 스테이션이 열립니다." -ForegroundColor Green
+Write-Host "`n[완료] run_line.bat 을 실행하면 http://127.0.0.1:8510 에서 V2 스테이션이 열립니다." -ForegroundColor Green

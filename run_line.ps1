@@ -1,5 +1,5 @@
 ﻿# 라인 운전용 시작 스크립트 (V2 비전 (.130)). run_line.bat 더블클릭.
-# 하는 일: git pull -> .venv 확인 -> PLC ping -> 허브 주소·토큰·시계 확인 -> run_station.bat
+# 하는 일: git pull -> .venv 확인 -> PLC ping -> 허브 주소·토큰·시계 확인 -> V2 스테이션 실행
 # 점검은 알려 주기만 한다. 허브가 없어도 스테이션과 라인은 그대로 돈다 (라인 독립 원칙).
 #   .\run_line.ps1 -NoPull     git을 건드리지 않음
 #   .\run_line.ps1 -NoHub      허브 없이
@@ -55,7 +55,7 @@ Pop-Location
 Step '파이썬'
 $venv = Join-Path $Root '.venv\Scripts\python.exe'
 if (Test-Path $venv) { Ok "$venv ($(& $venv -c 'import sys; print(sys.version.split()[0])' 2>$null))" }
-else { Bad ".venv 없음. 먼저 $Setup 실행 (run_station.bat은 전역 python으로 돈다)" }
+else { Bad ".venv 없음. 먼저 $Setup 실행 (없으면 전역 python으로 실행)" }
 
 Step '장비 (ping)'
 foreach ($k in $Devices.Keys) {
@@ -104,6 +104,21 @@ if ($UsesHub) {
 
 if ($Notes.Count) { Step '시작 전'; foreach ($n in $Notes) { Info $n } }
 
-Step '스테이션 시작 (run_station.bat)'
+Step '스테이션 시작 (127.0.0.1:8510)'
 Push-Location $Root
-try { & (Join-Path $Root 'run_station.bat') } finally { Pop-Location }
+try {
+    $listening = @(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8510 -State Listen -ErrorAction SilentlyContinue)
+    if ($listening.Count -gt 0) {
+        $pids = ($listening | Select-Object -ExpandProperty OwningProcess -Unique) -join ', '
+        Bad "포트 8510이 이미 사용 중입니다 (PID: $pids). 기존 창을 닫고 다시 실행하세요."
+        Info "강제 종료: taskkill /PID $($listening[0].OwningProcess) /F"
+        exit 1
+    }
+    $pyExe = if (Test-Path $venv) { $venv } else { 'python' }
+    Info "Python: $pyExe"
+    Info 'URL: http://127.0.0.1:8510 (중지: Ctrl+C)'
+    Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', 'timeout /t 2 /nobreak >nul && start http://127.0.0.1:8510' -WindowStyle Hidden
+    & $pyExe -m uvicorn station.app:app --host 127.0.0.1 --port 8510 --no-access-log
+} finally {
+    Pop-Location
+}

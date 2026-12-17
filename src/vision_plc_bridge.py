@@ -14,6 +14,7 @@ import queue
 import sys
 import threading
 import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -93,6 +94,11 @@ class MockPLC:
         prefix = headdevice[0]
         base = int(headdevice[1:])
         return [self.bits.get(f"{prefix}{base + i}", 0) for i in range(readsize)]
+
+    def batchread_wordunits(self, headdevice: str, readsize: int = 1) -> list[int]:
+        prefix = headdevice[0]
+        base = int(headdevice[1:])
+        return [self.words.get(f"{prefix}{base + i}", 0) for i in range(readsize)]
 
     def batchwrite_wordunits(self, headdevice: str, values: list[int]) -> None:
         prefix = headdevice[0]
@@ -231,6 +237,214 @@ def write_result_then_done(
     plc.batchwrite_bitunits(headdevice=devs["v2_done"], values=[1])
 
 
+MONITOR_BITS: tuple[tuple[str, str], ...] = (
+    ("M101", "운전 중"),
+    ("M102", "알람"),
+    ("M505", "단독 우회"),
+    ("M507", "로봇 생략"),
+    ("M508", "비전2 생략"),
+)
+MONITOR_WORDS: tuple[tuple[str, str], ...] = (("D710", "내부 스텝"),)
+COMPARE_KEYS: tuple[str, ...] = (
+    "v2_busy",
+    "v2_done",
+    "v2_pass",
+    "v2_result",
+    "v2_ng_code",
+    "v2_chk_exist",
+    "v2_chk_dir",
+    "v2_chk_lift",
+    "v2_chk_tilt",
+    "sys_ready",
+)
+
+
+def _read_single_bit(plc: Any, dev: str) -> int:
+    return int(plc.batchread_bitunits(headdevice=dev, readsize=1)[0])
+
+
+def _read_single_word(plc: Any, dev: str) -> int:
+    return int(plc.batchread_wordunits(headdevice=dev, readsize=1)[0])
+
+
+def read_plc_snapshot(plc: Any, devs: dict[str, str]) -> dict[str, Any]:
+    """Read actual V2 handshake/result devices plus .130 monitoring bits from the PLC."""
+    actual: dict[str, int] = {}
+    bit_keys = (
+        "v2_trig",
+        "v2_busy",
+        "v2_done",
+        "v2_pass",
+        "heartbeat",
+        "sys_ready",
+        "v2_chk_exist",
+        "v2_chk_dir",
+        "v2_chk_lift",
+        "v2_chk_tilt",
+    )
+    word_keys = ("v2_result", "v2_ng_code")
+    for key in bit_keys:
+        dev = devs.get(key)
+        if dev:
+            actual[dev] = _read_single_bit(plc, dev)
+    for key in word_keys:
+        dev = devs.get(key)
+        if dev:
+            actual[dev] = _read_single_word(plc, dev)
+
+    monitor: dict[str, int] = {}
+    for dev, _ in MONITOR_BITS:
+        try:
+            monitor[dev] = _read_single_bit(plc, dev)
+        except Exception:
+            pass
+    for dev, _ in MONITOR_WORDS:
+        try:
+            monitor[dev] = _read_single_word(plc, dev)
+        except Exception:
+            pass
+    return {"actual": actual, "monitor": monitor}
+
+
+class PlcTraceRecorder:
+    """Thread-safe best-effort trace & register snapshot writer for the web UI."""
+
+    def __init__(
+        self,
+        trace_path: Path,
+        devs: dict[str, str],
+        plc_ip: str,
+        plc_port: int,
+        mock_cam: bool,
+        mock_plc: bool,
+    ) -> None:
+        self.trace_path = trace_path
+        self.devs = devs
+        self.plc_ip = plc_ip
+        self.plc_port = plc_port
+        self.mock_cam = mock_cam
+        self.mock_plc = mock_plc
+        self.connected = False
+        self.rx: dict[str, int] = {}
+        self.tx: dict[str, int] = {}
+        self.actual: dict[str, int] = {}
+        self.monitor: dict[str, int] = {}
+        self.events: deque[dict[str, str]] = deque(maxlen=80)
+        self.last_trig_at: str | None = None
+        self.last_tx_at: str | None = None
+        self.last_read_at: str | None = None
+        self.last_cycle_ms: float | None = None
+        self.last_verdict: dict[str, Any] | None = None
+        self.last_error: str | None = None
+
+    @staticmethod
+    def _now_str() -> str:
+        return datetime.now().strftime("%H:%M:%S.%f")[:-3]
+
+    def record_event(self, direction: str, summary: str) -> None:
+        self.events.append({"ts": self._now_str(), "dir": direction, "summary": summary})
+
+    def record_tx(self, updates: dict[str, int], summary: str | None = None) -> None:
+        self.tx.update({k: int(v) for k, v in updates.items()})
+        self.last_tx_at = self._now_str()
+        if summary:
+            self.record_event("TX", summary)
+
+    def record_verdict_tx(self, res: int, ng: int, dbg: dict[str, Any] | None = None) -> None:
+        bits = compute_v2_detail_bits(res, ng, dbg)
+        updates: dict[str, int] = {
+            self.devs["v2_result"]: int(res),
+            self.devs["v2_busy"]: 0,
+            self.devs["v2_done"]: 1,
+        }
+        if self.devs.get("v2_ng_code"):
+            updates[self.devs["v2_ng_code"]] = int(ng)
+        if self.devs.get("v2_pass"):
+            updates[self.devs["v2_pass"]] = bits["pass_bit"]
+        for key, bkey in (
+            ("v2_chk_exist", "exist_bit"),
+            ("v2_chk_dir", "dir_bit"),
+            ("v2_chk_lift", "lift_bit"),
+            ("v2_chk_tilt", "tilt_bit"),
+        ):
+            if self.devs.get(key):
+                updates[self.devs[key]] = bits[bkey]
+        verdict_lbl = "양품 PASS" if int(res) == RES_PASS else f"불량 NG({ng})"
+        res_dev = self.devs.get("v2_result", "D256")
+        ng_dev = self.devs.get("v2_ng_code", "D257")
+        pass_dev = self.devs.get("v2_pass", "M122")
+        done_dev = self.devs.get("v2_done", "M463")
+        summary = (
+            f"판정 송신 [{verdict_lbl}] · {res_dev}={int(res)} · {ng_dev}={int(ng)} · "
+            f"{pass_dev}={bits['pass_bit']} · 완료({done_dev})=1"
+        )
+        self.record_tx(updates, summary)
+
+    def refresh_from_plc(self, plc: Any, log_read: bool = False) -> None:
+        snap = read_plc_snapshot(plc, self.devs)
+        self.actual = snap["actual"]
+        self.monitor = snap["monitor"]
+        self.last_read_at = self._now_str()
+        if log_read:
+            mismatches = self.mismatches()
+            res_dev = self.devs.get("v2_result", "D256")
+            ng_dev = self.devs.get("v2_ng_code", "D257")
+            done_dev = self.devs.get("v2_done", "M463")
+            pass_dev = self.devs.get("v2_pass", "M122")
+            status = "일치" if not mismatches else f"불일치({', '.join(m['device'] for m in mismatches)})"
+            self.record_event(
+                "READ",
+                f"PLC 검증: {res_dev}={self.actual.get(res_dev)} · {ng_dev}={self.actual.get(ng_dev)} · "
+                f"{pass_dev}={self.actual.get(pass_dev)} · {done_dev}={self.actual.get(done_dev)} ({status})",
+            )
+
+    def mismatches(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for key in COMPARE_KEYS:
+            dev = self.devs.get(key)
+            if not dev or dev not in self.tx or dev not in self.actual:
+                continue
+            if int(self.tx[dev]) != int(self.actual[dev]):
+                out.append({"device": dev, "key": key, "tx": self.tx[dev], "actual": self.actual[dev]})
+        return out
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "connected": self.connected,
+            "plc_ip": self.plc_ip,
+            "plc_port": self.plc_port,
+            "mock_cam": self.mock_cam,
+            "mock_plc": self.mock_plc,
+            "updated_at": datetime.now().isoformat(timespec="seconds"),
+            "last_trig_at": self.last_trig_at,
+            "last_tx_at": self.last_tx_at,
+            "last_read_at": self.last_read_at,
+            "last_cycle_ms": self.last_cycle_ms,
+            "last_verdict": self.last_verdict,
+            "last_error": self.last_error,
+            "devices": dict(self.devs),
+            "rx": dict(self.rx),
+            "tx": dict(self.tx),
+            "actual": dict(self.actual),
+            "monitor": dict(self.monitor),
+            "mismatches": self.mismatches(),
+            "events": list(self.events),
+        }
+
+    def flush(self) -> None:
+        self.trace_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.trace_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.snapshot(), ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(self.trace_path)
+
+
+def _safe_trace(fn: Any, *args: Any, **kwargs: Any) -> None:
+    try:
+        fn(*args, **kwargs)
+    except Exception:
+        pass
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="V2 Vision-PLC MC 3E Binary Bridge")
     ap.add_argument("--config", default="configs/config.json")
@@ -265,6 +479,20 @@ def main() -> None:
     stop_event = threading.Event()
     plc = MockPLC(devs, stop_event=stop_event) if args.mock_plc else None
     backoffs, retry, prev, hb, lhb = [1.0, 2.0, 4.0, 5.0], 0, 0, 0, 0.0
+    trace_path = Path(cfg.get("logging", {}).get("trace_path", "logs/plc_trace.json"))
+    trace = PlcTraceRecorder(
+        trace_path,
+        devs,
+        cfg["plc"]["ip"],
+        int(cfg["plc"]["port"]),
+        args.mock_cam,
+        args.mock_plc,
+    )
+    if args.mock_plc and plc is not None:
+        trace.connected = True
+        _safe_trace(trace.record_event, "SYS", "MockPLC 시작")
+        _safe_trace(trace.refresh_from_plc, plc)
+        _safe_trace(trace.flush)
 
     hub = None
     if args.hub:
@@ -291,22 +519,43 @@ def main() -> None:
                     cli.connect(cfg["plc"]["ip"], int(cfg["plc"]["port"]))
                     plc = cli
                     retry = 0
+                    init_tx: dict[str, int] = {}
                     for clear_key in ("v2_done", "v2_pass"):
                         if devs.get(clear_key):
                             plc.batchwrite_bitunits(headdevice=devs[clear_key], values=[0])
+                            init_tx[devs[clear_key]] = 0
                     plc.batchwrite_bitunits(headdevice=devs["sys_ready"], values=[1])
+                    init_tx[devs["sys_ready"]] = 1
+                    trace.connected = True
+                    trace.last_error = None
+                    _safe_trace(trace.record_event, "SYS", f"PLC 연결 완료 ({cfg['plc']['ip']}:{cfg['plc']['port']})")
+                    _safe_trace(
+                        trace.record_tx,
+                        init_tx,
+                        f"초기화: 완료({devs.get('v2_done', 'M463')})=0 · 판정({devs.get('v2_pass', 'M122')})=0 · 준비({devs.get('sys_ready', 'M466')})=1",
+                    )
+                    _safe_trace(trace.refresh_from_plc, plc, log_read=True)
+                    _safe_trace(trace.flush)
                     print(f"[PLC] 연결 완료 ({cfg['plc']['ip']}:{cfg['plc']['port']})", flush=True)
 
                 now = time.monotonic()
+                hb_ticked = False
                 if now - lhb >= 1.0:  # 메인 루프 전용 1Hz Heartbeat
                     hb ^= 1
                     plc.batchwrite_bitunits(headdevice=devs["heartbeat"], values=[hb])
                     lhb = now
+                    hb_ticked = True
+                    _safe_trace(trace.record_tx, {devs["heartbeat"]: hb})
 
                 trig = plc.batchread_bitunits(headdevice=devs["v2_trig"], readsize=1)[0]
+                trace.rx[devs["v2_trig"]] = int(trig)
 
                 if prev == 0 and trig == 1:
+                    t_start = time.monotonic()
+                    trace.last_trig_at = PlcTraceRecorder._now_str()
+                    _safe_trace(trace.record_event, "RX", f"트리거 수신 {devs['v2_trig']}=1 (촬영·판정 시작)")
                     plc.batchwrite_bitunits(headdevice=devs["v2_busy"], values=[1])
+                    _safe_trace(trace.record_tx, {devs["v2_busy"]: 1})
                     dbg: dict[str, Any] = {}
                     fr = None
                     try:
@@ -318,6 +567,10 @@ def main() -> None:
                         print(f"[V2-ERR] {exc}", flush=True)
 
                     write_result_then_done(plc, devs, r, ng, dbg)
+                    cycle_ms = round((time.monotonic() - t_start) * 1000.0, 1)
+                    trace.last_cycle_ms = cycle_ms
+                    trace.last_verdict = {"res": int(r), "ng": int(ng), "cycle_ms": cycle_ms}
+                    _safe_trace(trace.record_verdict_tx, r, ng, dbg)
                     verdict = "PASS" if r == RES_PASS else f"NG({ng})"
                     lift_txt = f", lift={dbg['lift_px']}px" if "lift_px" in dbg else ""
                     print(
@@ -347,8 +600,18 @@ def main() -> None:
                             hub.report("pack.inspected", payload)
                         except Exception as e:
                             print(f"[HUB] {e}", flush=True)
+
+                    _safe_trace(trace.refresh_from_plc, plc, log_read=True)
+                    _safe_trace(trace.flush)
                 elif prev == 1 and trig == 0:
                     plc.batchwrite_bitunits(headdevice=devs["v2_done"], values=[0])
+                    _safe_trace(trace.record_event, "RX", f"트리거 해제 {devs['v2_trig']}=0 → 완료({devs['v2_done']})=0 초기화")
+                    _safe_trace(trace.record_tx, {devs["v2_done"]: 0})
+                    _safe_trace(trace.refresh_from_plc, plc)
+                    _safe_trace(trace.flush)
+                elif hb_ticked:
+                    _safe_trace(trace.refresh_from_plc, plc)
+                    _safe_trace(trace.flush)
 
                 prev = trig
                 time.sleep(0.02)
@@ -357,6 +620,10 @@ def main() -> None:
             except Exception as err:
                 w = backoffs[min(retry, len(backoffs) - 1)]
                 retry += 1
+                trace.connected = False
+                trace.last_error = str(err)
+                _safe_trace(trace.record_event, "SYS", f"연결 오류 ({w:.1f}s 후 재시도): {err}")
+                _safe_trace(trace.flush)
                 print(f"[RECONNECT {w:.1f}s] {err}", flush=True)
                 if not args.mock_plc and plc is not None:
                     try:
@@ -367,6 +634,9 @@ def main() -> None:
                 prev = 0
                 time.sleep(w)
     finally:
+        trace.connected = False
+        _safe_trace(trace.record_event, "SYS", "브리지 종료")
+        _safe_trace(trace.flush)
         if hub:
             try:
                 hub.stop()
