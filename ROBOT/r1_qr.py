@@ -162,6 +162,11 @@ TOOL = dict(tool="gripper", do_close=1, do_open=0)
 TOOL_Z = 0.0         # 위 좌표의 기준인 Conty 툴(TCP) z mm. 로봇 설정이 다르면 높이가 그만큼 틀어져서 움직이기 전에 맞춘다 (check_robot)
 #   툴 무게는 코드가 건드리지 않는 로봇 설정이다: 12/17에 0.38 -> 1.2 kg (무게중심 0, 0, 100). 가벼우면 그리퍼가 닫힐 때 충돌 알람이 뜬다
 
+# 충돌 감도 (Conty 단계, 1 = 가장 민감). 12/18: 노랑은 그리퍼가 닫힐 때 4번 관절 힘이 3~4.5 Nm 쌓이고
+#   알람 기준은 4.6이라, 들어 올리기 시작할 때 자주 걸렸다 (노랑 12번). 셀을 물고 칸에서 빠지는 동안만 둔감하게.
+COLL_SENS = 1        # 평소 (Conty 설정). 시작할 때 이 값이 아니면 맞춘다 (들다가 프로그램이 죽어 둔감한 채로 남은 경우)
+COLL_SENS_LIFT = 3   # 셀을 물고 트레이 칸에서 LIFT mm 빠지는 동안만. 빠지면 바로 COLL_SENS로
+
 
 def make_robot(ip):
     """R1 Indy7 연결 (TOOL 설정으로). r1_qr_plc.py, r1_pick_place.py도 이걸 쓴다"""
@@ -198,6 +203,28 @@ def check_robot(robot):
                 raise SystemExit(f"Conty 툴을 {TOOL_Z:g}으로 맞추지 못함 (지금 {[round(v, 1) for v in d['tool_frame']]}) - "
                                  "그대로 움직이면 부딪힙니다. Conty에서 툴을 맞춘 뒤 다시 실행하세요")
     print(f"  툴 z {TOOL_Z:g} 확인, 지금 위치 {fmt(d['p'])}")
+    lv = coll_sens(robot)
+    if lv != COLL_SENS:
+        print(f"  충돌 감도 {lv} -> {COLL_SENS}으로 맞춤 (평소 값)")
+        set_coll_sens(robot, COLL_SENS)
+    print(f"  충돌 감도 {COLL_SENS} 확인 (트레이에서 셀을 들 때만 {COLL_SENS_LIFT})")
+
+
+def coll_sens(robot):
+    """로봇의 충돌 감도 단계. 가짜 로봇이면 None"""
+    indy = getattr(robot, "indy", None)
+    return None if indy is None else int(indy.get_coll_sens_level()["level"])
+
+
+def set_coll_sens(robot, level):
+    """충돌 감도를 바꾸고 다시 읽어 확인한다. 안 바뀌면 StationError(9)"""
+    indy = getattr(robot, "indy", None)
+    if indy is None:
+        return
+    indy.set_coll_sens_level(level)
+    now = coll_sens(robot)
+    if now != level:
+        raise StationError(9, f"충돌 감도를 {level}로 바꾸지 못함 (지금 {now}) - Conty에서 확인")
 
 QR_WAIT = 0.3       # QR 위치 도착 후 읽기 시작하기 전에 멈춰 있는 시간 s (12/16: 3 -> 0.3, 병목)
 QR_TIMEOUT = 1.0    # 멈춘 채 QR을 읽어 보는 시간 s (12/16: 1초에 약 8번 읽음). 못 읽으면 아래 회전으로. None = 돌리지 않고 읽힐 때까지 계속
@@ -495,7 +522,7 @@ class R1QR:
             self.grip(True)
             at = "closed"
             self.grip_log(tray, idx, at)
-            self.move_l(up(p, LIFT), SPEED_PICK)      # 칸에서 똑바로 빼기 (중간에 멈췄다 다시 출발하지 않게 한 번에)
+            self.lift_out(up(p, LIFT))                # 칸에서 똑바로 빼기 (이 동안만 충돌 감도 둔감)
             at = "lifted"
             self.grip_log(tray, idx, at)
         except StationError as e:
@@ -508,6 +535,29 @@ class R1QR:
             self.grip(False)
             raise StationError(1, f"{tray} {idx}번 셀 잡기 실패")
         return p
+
+    def lift_out(self, target):
+        """셀을 문 채 트레이 칸에서 빠지기: 이 이동 동안만 충돌 감도 COLL_SENS_LIFT, 끝나면(에러여도) COLL_SENS.
+        둔감하게 못 바꾸면 그대로(평소 감도로) 올린다. 되돌리지 못하면 멈춘다 (둔감한 채로 계속 돌지 않게)"""
+        lowered = False
+        try:
+            set_coll_sens(self.robot, COLL_SENS_LIFT)
+            lowered = True
+        except Exception as e:  # noqa: BLE001
+            print(f"  충돌 감도를 낮추지 못함, 평소 감도로 올림: {e}")
+        moved = False
+        try:
+            self.move_l(target, SPEED_PICK)           # 중간에 멈췄다 다시 출발하지 않게 한 번에
+            moved = True
+        finally:
+            if lowered:
+                try:
+                    set_coll_sens(self.robot, COLL_SENS)
+                except Exception as e:  # noqa: BLE001
+                    msg = f"충돌 감도를 {COLL_SENS}로 되돌리지 못함 - Conty에서 확인 (다시 켜면 check_robot이 맞춤): {e}"
+                    if moved:                         # 올리기는 됐는데 못 되돌림: 멈춘다
+                        raise StationError(9, msg) from e
+                    print(f"  {msg}")                  # 올리다 에러: 원래 에러를 그대로 올린다
 
     def grip_log(self, tray, idx, at, error=None):
         """잡기 앞뒤의 위치와 관절 힘을 logs/r1_grip.jsonl에 남긴다 (닫을 때 충돌 감지 원인 찾기용). 실패해도 동작은 그대로"""
