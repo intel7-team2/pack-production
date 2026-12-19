@@ -13,7 +13,34 @@ window.Twin = (() => {
   }
   const block = (w, d, h, color, o) => edged(new THREE.BoxGeometry(w, d, h), color, o);
 
-  /* opt: {box, home:{pos, target}, jaw:{open, closed, z}, frame()} -> scene handle */
+  /* pneumatic gripper as on R2 (12/19 photos): mounting rings, cylinder, an aluminium plate on each side, white printed tips
+     with a dark pad, two air fittings with tubes. Sizes read off the photos (about +-5 mm). Returns the two jaws; their
+     position.x is the jaw centre, the pad face is 6 mm further in. end = flange -> tip end */
+  function gripper(flange, { open, closed, end = 210 }) {
+    const AL = 0xc3cbd5, HOLE = 0x2b3340, put3 = (p, o, x, y, z) => { o.position.set(x, y, z); p.add(o); return o; };
+    const rod = (r, h, color, axis) => { const g = new THREE.CylinderGeometry(r, r, h, 24); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); return new THREE.Mesh(g, flat(color)); };
+    const ring = (r, h, color) => { const g = new THREE.CylinderGeometry(r, r, h, 40); g.rotateX(Math.PI / 2); return edged(g, color); };
+    put3(flange, ring(39, 11, AL), 0, 0, 5.5); put3(flange, rod(36, 4, HOLE, 'z'), 0, 0, 13); put3(flange, ring(41, 12, AL), 0, 0, 21);
+    put3(flange, block(60, 44, 56, 0xa4aebb), 0, 0, 55); put3(flange, block(60.6, 44.6, 2.5, 0x6d7887), 0, 0, 68);
+    [[-13, 0xd2463b, 3.2], [13, 0xbcd3ea, 2.4]].forEach(([x, color, r], i) => {
+      put3(flange, rod(6, 14, 0xe3e7ec), x, -28, 58);
+      const c = new THREE.CatmullRomCurve3([V(x, -34, 58), V(x - 14, -46, 60), V(-58, -50, 44), V(-84, -40, 4 + i * 6), V(-80, -18, -48), V(-58, -6, -92)]);
+      flange.add(new THREE.Mesh(new THREE.TubeGeometry(c, 40, r, 10), flat(color)));
+    });
+    const up = Math.max(0, 38 - closed);                             // the plates ride outside the cylinder, narrow grips step inwards
+    return [-1, 1].map(s => {
+      const j = new THREE.Group(), x = s * up;
+      put3(j, block(11, 46, 62, AL), x, 0, 62);
+      for (const [y, z, bolt] of [[-11, 46, 0], [11, 46, 1], [-11, 70, 1], [11, 70, 0]]) { put3(j, rod(6.5, 1, HOLE, 'x'), x + s * 5.6, y, z); if (bolt) put3(j, rod(4, 3, 0xe3e7ec, 'x'), x + s * 6, y, z); }
+      if (up > 2) put3(j, block(up + 11, 40, 8, AL), x / 2, 0, 97);
+      put3(j, block(9, 18, 40, AL), up > 2 ? s * 1.5 : x, -13, 112);
+      put3(j, block(9, 46, end - 112, 0xe9edf2), s * 1.5, 0, (end + 112) / 2); put3(j, block(3, 42, end - 122, 0x54443f, { eo: .25 }), -s * 4.5, 0, (end + 120) / 2);
+      for (const [y, z] of [[-13, 124], [13, 124], [0, end - 28]]) put3(j, rod(3.6, 4, 0x98a3b0, 'x'), s * 7, y, z);
+      return put3(flange, j, s * open, 0, 0);
+    });
+  }
+
+  /* opt: {box, home:{pos, target}, jaw:{open, closed, end}, frame()} -> scene handle */
   async function create(opt) {
     const { $, put, esc } = Watch, box = opt.box;
     box.insertAdjacentHTML('afterbegin', '<canvas></canvas><svg class="lead"></svg><div class="cos"></div>');
@@ -28,8 +55,7 @@ window.Twin = (() => {
     const arm = await Indy7.create(); scene.add(arm.root);
     const add = (o, x = 0, y = 0, z = 0) => { o.position.set(x, y, z); scene.add(o); return o; };
     add(block(260, 260, 14, 0x5c6b7f), 0, 0, -7);
-    const body = block(74, 92, 96, 0x66717f); body.position.z = 48; arm.flange.add(body);
-    const jaws = [-1, 1].map(s => { const j = block(12, 34, 108, 0xb9c2cd); j.position.set(s * opt.jaw.open, 0, opt.jaw.z); arm.flange.add(j); return j; });
+    const jaws = gripper(arm.flange, opt.jaw);
     const T = { scene, arm, add, block, edged, marks: [], q: null, closed: false, home };
     let qn = null, w = 0, h = 0;
 
@@ -61,5 +87,5 @@ window.Twin = (() => {
     })();
     return T;
   }
-  return { create, block, edged, V };
+  return { create, gripper, block, edged, V };
 })();

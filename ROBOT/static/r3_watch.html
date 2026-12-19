@@ -39,7 +39,7 @@ body.only #hd,body.only main>:not(#tw){display:none}body.only main{display:block
  <section class="c con" id="con"><div class="ch" id="conh"></div><div class="out" id="out"></div></section>
 </main>
 <script src="/static/three.min.js"></script><script src="/static/OrbitControls.js"></script>
-<script src="/static/watch.js"></script><script src="/static/indy7_cad.js"></script>
+<script src="/static/watch.js"></script><script src="/static/indy7_cad.js"></script><script src="/static/watch_twin.js"></script>
 <script>
 'use strict';
 const { $, icon, put, num, esc } = Watch;
@@ -108,8 +108,7 @@ async function init3d() {
   const A = await Indy7.create(); scene.add(A.root);
   const add = (o, x, y, z) => { o.position.set(x, y, z); scene.add(o); return o; };
   add(block(260, 260, 14, 0x5c6b7f), 0, 0, -7);
-  const body = block(74, 92, 96, 0x66717f); body.position.z = 48; A.flange.add(body);
-  for (const s of [-1, 1]) { const j = block(12, 34, 108, 0xb9c2cd); j.position.set(s * 46, 0, 148); A.flange.add(j); jaws.push(j); }
+  jaws.push(...Twin.gripper(A.flange, { open: 46, closed: 33, end: 202 }));
   held = housing(); held.rotation.x = Math.PI; held.position.z = L.tcp; held.visible = false; A.flange.add(held);
   const P = L.points, cp = P.CONVEYOR_PICK, cd = P.CONVEYOR_PALLET_DROP || cp, belt = cp[2] - 35, cx = (cp[0] + cd[0]) / 2;
   add(block(170, 1500, 70, 0x5c6b7f), cx, -80, belt - 47);

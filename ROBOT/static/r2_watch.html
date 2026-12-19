@@ -86,10 +86,11 @@ function holder(x, y, z) {
 }
 const lid = o => { const g = T.block(66, 66, LID, 0xe6ebf1, o); return g; };
 async function init3d() {
-  T = await Twin.create({ box: $('#tw'), home: { pos: [2080, -560, 1180], target: [250, -170, 270] }, jaw: { open: 51, closed: 39, z: 156 }, frame: () => trace && trace.draw(Date.now() / 1000 + skew) });
+  T = await Twin.create({ box: $('#tw'), home: { pos: [2080, -560, 1180], target: [250, -170, 270] }, jaw: { open: 51, closed: 39 }, frame: () => trace && trace.draw(Date.now() / 1000 + skew) });
   const [px, py, pz] = L.place, P = L.picks, mz = P[0][2], zp = pz - LOW, zm = mz - LOW, stand = (x, y, top, w) => { const h = Math.max(top, 16); T.add(T.block(w, w, h, 0x5c6b7f), x, y, top - h / 2); };
-  stand(px, py, zp - BODY, 150); T.add(T.block(66, 66, BODY, 0xdfe5ec, { a: .4, e: 0xffffff, eo: 1 }), px, py, zp - BODY / 2);
-  for (const [x, y, c] of [[-13, -13, 0xf2c230], [13, -13, 0x4f8fe8], [-13, 13, 0x4f8fe8], [13, 13, 0xf2c230]]) { const q = new THREE.CylinderGeometry(9.3, 9.3, 65, 24); q.rotateX(Math.PI / 2); T.add(new THREE.Mesh(q, new THREE.MeshLambertMaterial({ color: c })), px + x, py + y, zp - 19.4); }
+  stand(px, py, zp - BODY - 8, 150); T.add(T.block(84, 84, 8, 0xdfe5ec), px, py, zp - BODY - 4); for (const a of [-1, 1]) for (const b of [-1, 1]) T.add(T.block(18, 18, 12, 0xe9edf2), px + a * 45, py + b * 45, zp - BODY - 2);   // printed pallet with four ears
+   T.add(T.block(66, 66, BODY, 0xdfe5ec, { a: .4, e: 0xffffff, eo: 1 }), px, py, zp - BODY / 2);
+  for (const [x, y, c] of [[-13, -13, 0x4f8fe8], [13, -13, 0xf2c230], [-13, 13, 0xf2c230], [13, 13, 0x4f8fe8]]) { const q = new THREE.CylinderGeometry(9.3, 9.3, 65, 24); q.rotateX(Math.PI / 2); T.add(new THREE.Mesh(q, new THREE.MeshLambertMaterial({ color: c })), px + x, py + y, zp - 19.4); }
   const xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs) - 36, x1 = Math.max(...xs) + 36, y0 = Math.min(...ys) - 36, y1 = Math.max(...ys) + 36, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
   T.add(T.block(x1 - x0, y1 - y0, BOX, 0x9aa8b9), mx, my, zm - GAP - BOX / 2); P.forEach(p => holder(p[0], p[1], zm - GAP));   // lids stand on the holders, GAP above the box
   const held = lid(); held.position.z = LOW - LID / 2; T.arm.flange.add(held);
