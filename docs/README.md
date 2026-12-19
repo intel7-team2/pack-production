@@ -26,7 +26,12 @@ docs/
   robot-control.md       로봇 R1~R3 제어 작업 목록, PLC 신호, Indy7 파이썬 코드
   pack-tracking.md       팩 ID · 뚜껑 QR · 재작업 연결 설계 (12/17)
   hmi-plan.md            HMI 1~4 작업자 조작·표시 정리, 12/18~12/21 계획
+  open-fixes.md          남은 일 모음: 첫 팩 전 · 촬영 전 · 발표 뒤 (12/19)
+  hmi-audit-1219.md      HMI 점검: 에러가 어디까지 가는지, 버튼이 먹는지, 넣을 래더 (12/19)
+  checklist-1221.md      실운전·촬영 체크리스트 (12/21)
 ```
+
+- [CellPacktory 발표 자료](presentation/README.md) — 발표 초안, 스토리보드, 시연 촬영 계획
 
 ## 규칙
 

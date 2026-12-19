@@ -153,6 +153,9 @@ class WatchBase:
     def picture(self):
         return b""
 
+    def frame(self, query):
+        return self.picture()
+
     def serve(self, port):
         watch = self
 
@@ -178,7 +181,7 @@ class WatchBase:
                 if path == "/api/layout":
                     return self._send(json.dumps(watch.meta, default=str).encode())
                 if path == "/api/frame":
-                    body = watch.picture()
+                    body = watch.frame(query)
                     return self._send(body, "image/jpeg", 200 if body else 404)
                 name = path.removeprefix("/static/")
                 f = STATIC / name

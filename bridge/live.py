@@ -10,6 +10,7 @@
     GET /stations      robot / vision / voltage programs that report to the hub (stations.py)
     GET /data          line data screen: yield, cycle times, voltage, pack history (bridge/static/data.html)
     GET /data.json     its numbers, from the events this hub collected (bridge/stats.py)
+    GET /voltage       voltage test screen, from the .120 values this hub reads (bridge/static/voltage.html)
     GET /mes           MES screen: plan vs actual (bridge/static/mes.html, data from bridge/mes.py)
     GET /mes.json      what the MES screen shows: battery-db /mes API, or a recorded day replayed
     POST /tracker/reset  clear all zones (line empty). Refused from browsers other than the page itself.
@@ -161,6 +162,8 @@ class LiveApi:
                         return api.send_file(self, STATIC / "overview.html", "text/html; charset=utf-8")
                     if path == "/mes":
                         return api.send_file(self, STATIC / "mes.html", "text/html; charset=utf-8")
+                    if path == "/voltage":
+                        return api.send_file(self, STATIC / "voltage.html", "text/html; charset=utf-8")
                     if path == "/data":
                         return api.send_file(self, STATIC / "data.html", "text/html; charset=utf-8")
                     if path in UI_FILES:

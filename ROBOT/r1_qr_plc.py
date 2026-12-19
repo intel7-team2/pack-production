@@ -28,6 +28,8 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
     D206 투입 완료 수량   D207 지금 집는 칸   D208 / D209 노랑(+) / 파랑(-) 남은 칸
   HMI 수동 버튼 (M203 수동 권한 = 운전 정지 중에만)
     M220 노랑(+) 트레이 교체 완료 -> 1번 칸부터   M221 파랑(-) 트레이 교체 완료
+    M220·M221은 사이클 사이면 수동 권한 없이도 받는다. 나머지는 M203이 켜져 있어야 한다
+    알람 비트 (로봇이 씀): M302 노랑(+) 트레이 빔   M303 파랑(-) 트레이 빔   M305 잡기·QR 실패
     M222 그리퍼 열기   M223 그리퍼 닫기   M227 홈으로 복귀   (번지 이름은 흡착 때의 VAC_OFF/VAC_ON 그대로)
     M228 재개: ERROR를 풀고 멈춘 슬롯부터 다시 (트레이 교체 뒤 누른다)
   프로그램을 다시 켜도 ERROR가 남아 있으면 풀고, 멈춘 슬롯(D201)부터 이어 간다 (놓인 셀 위에 또 놓지 않게)
@@ -101,6 +103,8 @@ CUR_CELL = "D207"        # 지금 집는 트레이 칸
 REMAIN = {"yellow": "D208", "blue": "D209"}    # 남은 칸 (+ / -)
 BTN = dict(YELLOW_NEW="M220", BLUE_NEW="M221", VAC_OFF="M222", VAC_ON="M223", HOME="M227",
            RESUME="M228")
+TRAY_EMPTY = {"yellow": "M302", "blue": "M303"}      # HMI 알람 (래더는 안 씀)
+GRIP_FAIL = "M305"
 
 # 슬롯 A~D: (트레이 색, PLACES 안의 자리 0 = Place1, 1 = Place2)
 SLOTS = (("yellow", 0), ("blue", 0), ("yellow", 1), ("blue", 1))
@@ -140,6 +144,7 @@ def safe(what, fn, *args, **kw):
 class R1QRStation(Station):
     name = "R1"
     perm = PERM
+    always = (BTN["YELLOW_NEW"], BTN["BLUE_NEW"])
     step_dev = STEP
     run_dev = RUN
     emg_dev = None           # .150에는 비상정지 번지가 아직 없음 (X104는 정지)
@@ -175,8 +180,25 @@ class R1QRStation(Station):
         self.show_trays()
         return idx
 
+    def on_button(self, dev, result, reason=""):
+        log_event("operator.result", {"device": dev, "result": result, "reason": reason, "by": "hmi"})
+
+    def on_error(self, e):
+        for tray, dev in TRAY_EMPTY.items():
+            self.plc.set_bit(dev, e.code == 2 and self.next_cell[tray] > TRAY_CELLS)
+        self.plc.set_bit(GRIP_FAIL, e.code == 1)
+
+    def clear_alarms(self):
+        for dev in (*TRAY_EMPTY.values(), GRIP_FAIL):
+            self.plc.set_bit(dev, False)
+
+    def resume(self):
+        super().resume()
+        self.clear_alarms()
+
     def new_tray(self, tray):
         self.next_cell[tray] = 1
+        self.plc.set_bit(TRAY_EMPTY[tray], False)
         safe("트레이 칸 저장", self.save_trays)
         self.show_trays()
         print(f"  {tray} 트레이 교체: 1번 칸부터")

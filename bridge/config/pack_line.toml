@@ -679,15 +679,15 @@ label = "랙 적재 수"
 note = "12/15 래더에 있음"
 
 [[tag]]
-plc = "main"
+plc = "r1"
 name = "tray_plus_ok"
 device = "M220"
 writer = "hmi"
 label = "+ 트레이 교체 확인"
-note = "HMI R1이 .110에 직접 쓰는 비트 (래더에는 없음). R1 HMI 연결 전까지 안 켜짐 (12/15)"
+note = "12/19: .110 → .150. r1_qr_plc.py가 .150에서 읽으므로 HMI 1도 .150에 써야 한다"
 
 [[tag]]
-plc = "main"
+plc = "r1"
 name = "tray_minus_ok"
 device = "M221"
 writer = "hmi"
@@ -815,7 +815,7 @@ destination = { "1" = "good", "101" = "good", "2" = "ng", "102" = "ng", "103" = 
 [[collector.rule]]
 event = "tray.loaded"
 name = "tray.loaded (+)"
-when = "main.tray_plus_ok"
+when = "r1.tray_plus_ok"
 station = "PACK-R1"
 entity = "counter:TRAY+"
 payload = { orientation = 1, capacity = 16, bind = "scan" }
@@ -824,7 +824,7 @@ note = "트레이 QR이 없어 브리지가 ID를 만든다. 12/14부터 라벨 
 [[collector.rule]]
 event = "tray.loaded"
 name = "tray.loaded (-)"
-when = "main.tray_minus_ok"
+when = "r1.tray_minus_ok"
 station = "PACK-R1"
 entity = "counter:TRAY-"
 payload = { orientation = 2, capacity = 16, bind = "scan" }
@@ -885,24 +885,59 @@ bits = { M404 = { code = "A-R1-ERR", what = "R1 로봇 에러", priority = "HIGH
 [[collector.alarms]]
 plc = "main"
 station = "PACK-R3"
-bits = { M444 = { code = "A-R3-ERR", what = "R3 로봇 에러", priority = "HIGH", detail = "main.error_code", detail_map = { "1" = "팩 잡기 실패 또는 뚜껑 없는 팩", "2" = "트레이 가득·적재 수량 모름", "3" = "시간 초과 또는 끝단 판정 없음", "9" = "로봇 정지·에러 (Conty 확인)" } }, M315 = { code = "A-R3-01", what = "R3 스토퍼 올린 뒤 60초 안에 로봇이 끝내지 않음 (T4)", priority = "HIGH" }, M301 = { code = "A-SYS-02", what = "R3 START 뒤 5초 안에 BUSY 없음 (로봇 프로그램 확인, T5)", priority = "HIGH" }, M450 = { code = "A-R3-450", what = "판정 없는 팩이 R3에서 5초 대기 (D312 = 0, 로봇은 집지 않음, T6)", priority = "HIGH" } }
+bits = { M444 = { code = "A-R3-ERR", what = "R3 로봇 에러", priority = "HIGH", detail = "main.error_code", detail_map = { "1" = "잡은 팩 없음", "2" = "박스 가득 또는 수량 모름", "3" = "로봇 이동 시간 초과", "4" = "경로가 측정기 금지 구역에 들어감", "5" = "빈 팔레트 없음", "6" = "재투입인데 RETRY-NG 박스가 빔", "7" = "판정 코드가 101·102·103·201이 아님", "8" = "티칭 안 된 좌표", "9" = "그리퍼 출력 이상·로봇 에러" } }, M315 = { code = "A-R3-01", what = "R3 스토퍼 올린 뒤 60초 안에 로봇이 끝내지 않음 (T4)", priority = "HIGH" }, M301 = { code = "A-SYS-02", what = "R3 START 뒤 5초 안에 BUSY 없음 (로봇 프로그램 확인, T5)", priority = "HIGH" }, M450 = { code = "A-R3-450", what = "판정 없는 팩이 R3에서 5초 대기 (D312 = 0, 로봇은 집지 않음, T6)", priority = "HIGH" } }
 # 12/16 .110 래더: M315·M301·M450은 래더가 래치, 해제 X103 | M141. M444는 래더가 따로 래치하지 않는다 (두 번 세지 않음)
 
 [[collector.alarms]]
 plc = "v1"
 station = "PACK-VIS1"
-bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-TO", what = "비전1 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M506 = { code = "A-V1-BYPASS", what = "비전1 자동 우회 켜짐 (시험): 이 동안 지나간 팩은 판정 없음", priority = "MEDIUM" } }
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-TO", what = "비전1 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M518 = { code = "A-V1-518", what = "비전1 다음 공정으로 12초 안에 못 보냄 (T11)", priority = "HIGH" }, M506 = { code = "A-V1-BYPASS", what = "비전1 자동 우회 켜짐 (시험): 이 동안 지나간 팩은 판정 없음", priority = "MEDIUM" } }
 
 [[collector.alarms]]
 plc = "r2"
 station = "PACK-R2"
-bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M309 = { code = "A-V2-TO", what = "비전2 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M307 = { code = "A-R2-307", what = "뚜껑 매거진 잔량 없음 (R2 에러 코드 2)", priority = "HIGH" }, M308 = { code = "A-R2-308", what = "R2 뚜껑 파지 불량 (R2 에러 코드 1)", priority = "HIGH" }, M517 = { code = "A-R2-517", what = "컨베이어 이동 시간 초과", priority = "HIGH" }, M518 = { code = "A-R2-518", what = "R2 로봇 시간 초과·에러 (코드 3·9, T14)", priority = "HIGH" }, M505 = { code = "A-R2-BYPASS-ALONE", what = "시험 스위치 단독 켜짐", priority = "MEDIUM" }, M507 = { code = "A-R2-BYPASS-ROBOT", what = "시험 스위치 로봇 생략 켜짐: 이 동안 팩은 뚜껑 없음", priority = "MEDIUM" }, M508 = { code = "A-R2-BYPASS-V2", what = "시험 스위치 비전2 생략 켜짐: 이 동안 팩은 판정 없음", priority = "MEDIUM" } }
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M309 = { code = "A-V2-TO", what = "비전2 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M307 = { code = "A-R2-307", what = "뚜껑 매거진 잔량 없음 (R2 에러 코드 2)", priority = "HIGH" }, M308 = { code = "A-R2-308", what = "R2 뚜껑 파지 불량 (R2 에러 코드 1)", priority = "HIGH" }, M517 = { code = "A-R2-517", what = "컨베이어 이동 시간 초과", priority = "HIGH" }, M518 = { code = "A-R2-518", what = "R2 로봇 시간 초과·에러 (코드 3·9, T14)", priority = "HIGH" }, M519 = { code = "A-V2-HB", what = "비전2 하트비트 5초 멈춤 (T15·T16)", priority = "HIGH" }, M505 = { code = "A-R2-BYPASS-ALONE", what = "시험 스위치 단독 켜짐", priority = "MEDIUM" }, M507 = { code = "A-R2-BYPASS-ROBOT", what = "시험 스위치 로봇 생략 켜짐: 이 동안 팩은 뚜껑 없음", priority = "MEDIUM" }, M508 = { code = "A-R2-BYPASS-V2", what = "시험 스위치 비전2 생략 켜짐: 이 동안 팩은 판정 없음", priority = "MEDIUM" } }
 
 [[collector.alarms]]
 plc = "vt"
 station = "PACK-VT"
 bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M313 = { code = "A-VT-313", what = "전압 측정기 무응답 5초 (T4)", priority = "HIGH" }, M314 = { code = "A-VT-314", what = "전압 측정기 하트비트 3초 멈춤 (T5)", priority = "HIGH" }, M137 = { code = "A-VT-BYPASS", what = "측정 우회 켜짐 (시험): 이 동안 팩은 측정 없이 OK", priority = "MEDIUM" } }
 # 12/16 .120 래더: M313 래치 (해제 X102 | M141), M314는 T5 · /M137 동안. M137은 ESP32를 쓸 때 OFF
+
+# ---- 작업자 조작 (12/19) ---------------------------------------------------------------------
+# HMI 버튼과 판넬 버튼이 켜질 때마다 operator.action 한 건. 허브는 누른 것을 기록만 한다 (동작은 래더·로봇).
+# 로봇이 받은 버튼의 결과(됨·막힘·실패)는 R1·R3 프로그램이 operator.result로 따로 보낸다.
+# M106·M107·M140·M141은 아직 래더에 없는 PLC도 있다 (docs/hmi-audit-1219.md). 들어가면 그대로 기록된다.
+# X100·X102는 .130·.140에서만 시작 버튼이다 (.150·.110의 X100은 센서)
+[[collector.operator]]
+plc = "r1"
+station = "PACK-R1"
+ack = "M140"
+buttons = { X103 = "운전 시작", X104 = "정지·리셋", M106 = "운전 시작", M107 = "운전 정지", M140 = "알람 확인", M141 = "알람 리셋", M220 = "+ 트레이 교체 확인", M221 = "− 트레이 교체 확인", M222 = "그리퍼 열기", M223 = "그리퍼 닫기", M227 = "복구 위치 이동", M228 = "재개" }
+
+[[collector.operator]]
+plc = "v1"
+station = "PACK-VIS1"
+ack = "M140"
+buttons = { X100 = "운전 시작", X101 = "정지", M106 = "운전 시작", M107 = "운전 정지", M140 = "알람 확인", M141 = "알람 리셋", M505 = "단독 시험 스위치" }
+
+[[collector.operator]]
+plc = "r2"
+station = "PACK-R2"
+ack = "M140"
+buttons = { X102 = "운전 시작", X103 = "비상정지", X104 = "컨베이어 수동", M106 = "운전 시작", M107 = "운전 정지", M140 = "알람 확인", M141 = "알람 리셋", M250 = "그리퍼 열기", M251 = "그리퍼 닫기", M252 = "뚜껑 픽업", M253 = "복구 위치 이동", M254 = "현재 팩 NG 지정", M255 = "재개", M258 = "매거진 보충 완료" }
+
+[[collector.operator]]
+plc = "vt"
+station = "PACK-VT"
+ack = "M140"
+buttons = { X102 = "운전 시작·리셋", X103 = "비상정지", M106 = "운전 시작", M107 = "운전 정지", M140 = "알람 확인", M141 = "알람 리셋" }
+
+[[collector.operator]]
+plc = "main"
+station = "PACK-R3"
+ack = "M140"
+buttons = { X103 = "운전 시작·리셋", X104 = "정지", M106 = "운전 시작", M107 = "운전 정지", M140 = "알람 확인", M141 = "알람 리셋", M274 = "그리퍼 열기", M275 = "그리퍼 닫기", M279 = "재개", M280 = "공정 정지", M281 = "GOOD 박스 비움", M282 = "FINAL-NG 박스 비움", M284 = "빈 팔레트 놓음", M285 = "재투입 요청" }
 
 # ---- 스테이션 보고 (bridge/stations.py) ------------------------------------------------------
 # 로봇·비전·전압 프로그램은 PLC 핸드셰이크를 지금처럼 직접 한다 (허브가 죽어도 라인은 돈다).
@@ -924,8 +959,8 @@ online_s = 15
 name = "R1"
 station_code = "PACK-R1"
 zone = "r1"
-direct = ["pack.cell_placed", "pack.cell_scan_failed", "pack.cell_rejected", "phys_cell.registered"]
-keep_entity = ["pack.cell_rejected", "phys_cell.registered"]
+direct = ["pack.cell_placed", "pack.cell_scan_failed", "pack.cell_rejected", "phys_cell.registered", "operator.result"]
+keep_entity = ["pack.cell_rejected", "phys_cell.registered", "operator.result"]
 note = "ROBOT/r1.py --hub: logs/r1_events.jsonl을 따라 보냄. phys_cell_id는 PLC에 없다 → PLC cell_placed 규칙 대신"
 
 [[stations.station]]
@@ -950,12 +985,14 @@ note = "12/15: ESP32가 .120에 직접 써서 pack.voltage는 PLC 규칙이 원�
 name = "R2"
 station_code = "PACK-R2"
 zone = "r2"
-note = "r2.py 기록(r2_lids.jsonl)은 이벤트 모양이 아니다. 보내는 것은 station.report로 남는다"
+note = "r2.py --hub: logs/r2_events.jsonl(pack.lidded)을 보냄 → station.report. 원본은 .130 pack.lidded 규칙"
 
 [[stations.station]]
 name = "R3"
 station_code = "PACK-R3"
 zone = "r3"
+direct = ["operator.result"]
+keep_entity = ["operator.result"]
 note = "12/17 r3_dashboard.py --hub (logs/r3_station.jsonl): pack.sorted(box·slot·cycle_ms)는 .110 pack.sorted 규칙에 attach (규칙 꺼져 있으면 station.report). 그 밖에 r3.refeed(201) · r3.job_failed · r3.test_job · r3.log(화면 기록 한 줄씩: 이동, PLC 신호, 그리퍼, 에러, 조작)는 station.report"
 
 # ---- 라인 그림 (화면 맨 위) -------------------------------------------------------------------

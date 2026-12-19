@@ -1,130 +1,40 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>팩 라인 · MES</title>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14213A"><title>MES</title><link rel="stylesheet" href="/ui/watch.css">
 <style>
-:root { --bg:#f6f6f4; --card:#fff; --ink:#1d1d1b; --mute:#6b6a66; --line:#e2e0da; --ok:#1d7a4f; --ok-bg:#e3f3ea;
-        --bad:#b3261e; --bad-bg:#fbe7e5; --warn:#8a5a00; --warn-bg:#fdf1d8; --acc:#3c3489; --acc-bg:#eeedfe; }
-@media (prefers-color-scheme: dark) {
-  :root { --bg:#161615; --card:#21211f; --ink:#ecebe6; --mute:#a3a29c; --line:#34332f; --ok:#7fd3a6; --ok-bg:#16392a;
-          --bad:#f3a29b; --bad-bg:#45201d; --warn:#f2c46b; --warn-bg:#3d2f12; --acc:#cecbf6; --acc-bg:#2c2860; }
-}
-* { box-sizing: border-box; }
-body { margin:0; font:14px/1.45 system-ui, "Malgun Gothic", sans-serif; background:var(--bg); color:var(--ink); }
-header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--card); flex-wrap:wrap; }
-h1 { font-size:17px; font-weight:600; margin:0; }
-h2 { font-size:14px; font-weight:600; margin:0 0 8px; color:var(--mute); }
-main { padding:16px; display:grid; gap:20px; max-width:1400px; margin:0 auto; }
-main > section, .col > section { min-width:0; }
-.tabs { display:flex; gap:4px; }
-.tab { display:inline-flex; align-items:center; height:26px; padding:0 10px; border-radius:6px; border:1px solid var(--line); color:var(--ink); text-decoration:none; font-size:13px; cursor:pointer; }
-.tab:hover { background:var(--bg); border-color:var(--mute); }
-.tab.cur { background:var(--acc-bg); color:var(--acc); border-color:transparent; font-weight:600; cursor:default; }
-.pill { display:inline-block; text-align:center; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; }
-.ok { background:var(--ok-bg); color:var(--ok); }
-.bad { background:var(--bad-bg); color:var(--bad); }
-.warn { background:var(--warn-bg); color:var(--warn); }
-.acc { background:var(--acc-bg); color:var(--acc); }
-.gray { background:var(--bg); color:var(--mute); border:1px solid var(--line); }
-.mute { color:var(--mute); }
-.mono { font-family: ui-monospace, Consolas, monospace; font-size:12px; }
-.num { font-variant-numeric: tabular-nums; }
-.head-r { margin-left:auto; display:flex; align-items:center; gap:10px; }
-button { font:inherit; font-size:12px; padding:0 10px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; height:26px; }
-button:hover:not(:disabled) { border-color:var(--mute); background:var(--bg); }
-button:disabled { cursor:not-allowed; opacity:.55; }
-button.primary { background:var(--acc-bg); color:var(--acc); border-color:transparent; font-weight:600; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
-.two { display:grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap:20px; align-items:start; }
-.col { display:grid; gap:20px; }
-.jobtop { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.jobtop .id { font-weight:600; font-size:16px; }
-.bar { position:relative; height:12px; border-radius:6px; background:var(--bg); border:1px solid var(--line); overflow:hidden; margin:10px 0 4px; }
-.bar i { position:absolute; top:0; bottom:0; transition: width .4s ease, left .4s ease; }
-.bar .okb { background:var(--ok); left:0; }
-.bar .wipb { background:var(--warn); opacity:.45; }
-.tiles { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:10px; margin-top:12px; }
-.tile { border:1px solid var(--line); border-radius:8px; padding:8px 10px; min-height:66px; }
-.tile .k { font-size:12px; color:var(--mute); }
-.tile .v { font-size:20px; font-weight:600; font-variant-numeric: tabular-nums; white-space:nowrap; }
-.tile.late { background:var(--warn-bg); border-color:transparent; }
-.tile.late .v, .tile.late .k { color:var(--warn); }
-.tile.early { background:var(--acc-bg); border-color:transparent; }
-.tile.early .v, .tile.early .k { color:var(--acc); }
-.sub { display:flex; gap:6px 14px; flex-wrap:wrap; color:var(--mute); font-size:12px; margin-top:8px; }
-.advice { display:grid; gap:8px; min-height:132px; align-content:start; }
-.adv { display:grid; grid-template-columns: auto minmax(0,1fr) auto; gap:4px 10px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
-.adv .msg { font-weight:600; }
-.adv .det { grid-column: 2 / 4; color:var(--mute); font-size:12px; }
-.adv .err { grid-column: 1 / 4; color:var(--bad); font-size:12px; }
-.empty { border:1px dashed var(--line); border-radius:10px; padding:16px; color:var(--mute); text-align:center; }
-table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-th, td { text-align:left; padding:6px 8px; border-top:1px solid var(--line); font-size:12px; vertical-align:middle; white-space:nowrap; }
-th { color:var(--mute); font-weight:600; border-top:none; }
-td.r, th.r { text-align:right; }
-tr.cur td { background:var(--acc-bg); }
-.scroll { overflow-x:auto; border-radius:10px; }
-.kpi { display:grid; gap:12px; }
-.kjob .kname { font-weight:600; font-size:13px; margin-bottom:4px; display:flex; gap:8px; align-items:baseline; }
-.krow { display:grid; grid-template-columns: 92px minmax(0,1fr) 64px; gap:8px; align-items:center; font-size:12px; padding:2px 0; }
-.ktrack { height:10px; background:var(--bg); border-radius:5px; overflow:hidden; }
-.ktrack i { display:block; height:100%; border-radius:5px; background:var(--warn); }
-.ktrack i.early { background:var(--acc); }
-.vs { position:relative; height:10px; background:var(--bg); border-radius:5px; min-width:90px; }
-.vs i { position:absolute; left:0; top:0; bottom:0; border-radius:5px; background:var(--ok); }
-.vs i.slow { background:var(--warn); }
-.vs b { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--mute); }
-.progress { height:3px; background:var(--line); position:relative; }
-.progress i { position:absolute; left:0; top:0; bottom:0; background:var(--acc); }
-#err { color:var(--bad); font-size:12px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:40ch; }
-@media (max-width: 860px) {
-  .two { grid-template-columns: minmax(0,1fr); }
-  .col { display:contents; }
-  #s-job { order:1; } #s-adv { order:2; } #s-plans { order:3; } #s-kpi { order:4; } #s-stn { order:5; } #s-jobs { order:6; }
-}
-@media (max-width: 480px) {
-  main { padding:12px; }
-  .tile .v { font-size:16px; }
-  .tiles { gap:6px; }
-  .tile { padding:6px 8px; }
-  .head-r { margin-left:0; width:100%; justify-content:space-between; }
-}
-</style>
-</head>
-<body>
-<header>
-  <h1>팩 라인</h1>
-  <nav class="tabs"><a class="tab" href="/">라인</a><a class="tab" href="/data">데이터</a><a class="tab cur" href="/mes">MES</a></nav>
-  <span id="mode" class="pill gray">–</span>
-  <span id="err"></span>
-  <div class="head-r">
-    <span id="clock" class="mono mute" title="화면 시각 (기록 재생이면 기록 속 시각)"></span>
-    <button id="restart" hidden title="기록을 처음부터 다시 재생">처음부터</button>
-  </div>
-</header>
-<div class="progress" id="prog" hidden><i></i></div>
+main{flex:1;min-height:0;display:grid;gap:.75rem;padding:.75rem;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:17.6rem minmax(0,1fr) minmax(0,.78fr)}
+.tg{display:inline-block;padding:0 .55rem;border-radius:.35rem;font-weight:700;font-size:.95rem;line-height:1.6rem;white-space:nowrap}
+.ok{background:var(--okb);color:var(--ok)}.bad{background:var(--alb);color:var(--al)}.warn{background:var(--wnb);color:var(--wn)}.acc{background:var(--inb);color:var(--in)}.gray{background:var(--sunk);color:var(--ink2)}
+.mute{color:var(--ink3)}
+.jobtop{display:flex;align-items:center;gap:.7rem;height:2.1rem}.jobtop .id{font-size:1.5rem;font-weight:700}.jobtop .big{margin-left:auto;font-size:1.9rem;font-weight:700;line-height:1}.jobtop .big small{font-size:1.1rem;color:var(--ink3);font-weight:600}
+.bar{position:relative;height:1.3rem;border-radius:.35rem;background:var(--sunk);overflow:hidden;margin:.6rem 0 .4rem}.bar i{position:absolute;top:0;bottom:0;transition:width .4s,left .4s}.bar .okb{background:var(--oks);left:0}.bar .wipb{background:#8FB8F2}
+.sub{display:flex;gap:1.2rem;color:var(--ink3);white-space:nowrap;overflow:hidden}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem;margin:.7rem 0}.tile{border-radius:.5rem;background:var(--sunk);padding:.5rem .8rem}.tile .k{color:var(--ink3)}.tile .v{font-size:1.75rem;line-height:1.25;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tile.late{background:var(--wnb)}.tile.late *{color:var(--wn)}.tile.early{background:var(--inb)}.tile.early *{color:var(--in)}
+.advice{display:flex;flex-direction:column;gap:.5rem;flex:1;min-height:0;overflow:hidden auto}
+.adv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.2rem .7rem;align-items:center;background:var(--sunk);border-radius:.5rem;padding:.55rem .8rem}.adv .msg{font-weight:700}.adv .det{grid-column:2/4;color:var(--ink3)}.adv .err{grid-column:1/4;color:var(--al)}
+.empty{margin:auto;color:var(--ink3)}
+table{width:100%;border-collapse:collapse}th{height:1.8rem;text-align:left;font-weight:600;color:var(--ink3);border-bottom:1px solid var(--line);white-space:nowrap}td{height:2.2rem;border-bottom:1px solid var(--app);white-space:nowrap}
+th,td{padding:0 .5rem 0 0}th:last-child,td:last-child{padding-right:0}td.r,th.r{text-align:right}tr:hover td{background:var(--sunk)}tr.cur td{font-weight:700}
+.scroll{flex:1;min-height:0;overflow:auto}
+.krow{display:grid;grid-template-columns:8.6rem minmax(0,1fr) 4rem;gap:.6rem;align-items:center;height:1.8rem}.kname{font-weight:700;display:flex;gap:.6rem}.ktrack{height:.9rem}.ktrack i{display:block;height:100%;border-radius:0 .25rem .25rem 0;background:var(--wns)}.ktrack i.early{background:var(--ins)}
+.vs{position:relative;height:.9rem;background:var(--sunk);min-width:7rem;margin-left:1rem}.vs i{position:absolute;left:0;top:0;bottom:0;border-radius:0 .25rem .25rem 0;background:#7F98C0}.vs i.slow{background:var(--wns)}.vs b{position:absolute;top:-.2rem;bottom:-.2rem;width:2px;background:var(--ink2)}
+button{font:inherit;font-weight:700;height:2.1rem;padding:0 .9rem;border-radius:.4rem;border:1px solid var(--line);background:#fff;color:var(--in);cursor:pointer}button:hover:not(:disabled){background:var(--inb);border-color:var(--ins)}button:disabled{cursor:not-allowed;color:var(--ink3)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.4rem;flex:1;min-height:0}.two>div{min-width:0;overflow:auto}
+@media (max-width:800px){main{display:flex;flex-direction:column}main>*{flex:none}.scroll{overflow-x:auto}.tile .v{font-size:1.2rem}.two{grid-template-columns:1fr}.sub{flex-wrap:wrap;gap:.2rem 1rem}.advice{min-height:6rem}.tiles{gap:.4rem}.tile{padding:.4rem .5rem}}
+</style></head><body>
+<header id="hd"></header>
 <main>
-  <div class="two">
-    <div class="col">
-      <section id="s-job"><h2>작업지시</h2><div id="job" class="card"><div class="empty">진행 중인 작업지시 없음</div></div></section>
-      <section id="s-plans"><h2>계획 차수</h2><div class="scroll"><table>
-        <thead><tr><th>차수</th><th>원인</th><th>만든 시각</th><th>예상 완료</th><th class="r" title="계획을 만들 때 쓴 생산 간격 (팩 1개당)">피치</th><th class="r" title="예상 완료 - 실제 완료. 음수 = 예상보다 늦게 끝남">오차</th></tr></thead>
-        <tbody id="plans"></tbody></table></div></section>
-      <section id="s-kpi"><h2 title="끝난 작업지시마다 계획 차수별 예상 완료 오차. 막대가 짧을수록 정확">계획 정확도</h2><div id="kpi" class="card kpi"></div></section>
-    </div>
-    <div class="col">
-      <section id="s-adv"><h2>이상 알림</h2><div id="advice" class="advice"></div></section>
-      <section id="s-stn"><h2 title="최근 20 사이클 중앙값. 세로선 = 표준 CT">스테이션</h2><div class="scroll"><table>
-        <thead><tr><th>스테이션</th><th class="r">CT 중앙값</th><th class="r">p90</th><th class="r">표준 CT</th><th>표준 대비</th></tr></thead>
-        <tbody id="stations"></tbody></table></div></section>
-      <section id="s-jobs"><h2>작업지시 목록</h2><div class="scroll"><table>
-        <thead><tr><th>작업지시</th><th>상태</th><th class="r">OK</th><th class="r">NG</th><th class="r">목표</th></tr></thead>
-        <tbody id="jobs"></tbody></table></div></section>
-    </div>
-  </div>
+ <section class="c"><div class="ch" id="h1"></div><div id="job" style="flex:1;display:flex;flex-direction:column;justify-content:space-between"></div></section>
+ <section class="c"><div class="ch" id="h2"></div><div id="advice" class="advice"></div></section>
+ <section class="c"><div class="ch" id="h3"></div><div class="scroll"><table>
+  <thead><tr><th>차수</th><th>원인</th><th>만든 시각</th><th>예상 완료</th><th class="r" title="계획을 만들 때 쓴 생산 간격 (팩 1개당)">피치</th><th class="r" title="예상 완료 - 실제 완료. 음수 = 예상보다 늦게 끝남">오차</th></tr></thead><tbody id="plans"></tbody></table></div></section>
+ <section class="c"><div class="ch" id="h4"></div><div class="scroll"><table>
+  <thead><tr><th>공정</th><th class="r">중앙값</th><th class="r">90%</th><th class="r">표준</th><th><span style="margin-left:1rem">표준 대비</span></th></tr></thead><tbody id="stations"></tbody></table></div></section>
+ <section class="c"><div class="ch" id="h5"></div><div id="kpi" class="scroll"></div></section>
+ <section class="c"><div class="ch" id="h6"></div><div class="scroll"><table>
+  <thead><tr><th>작업지시</th><th>상태</th><th class="r">OK</th><th class="r">NG</th><th class="r">목표</th></tr></thead><tbody id="jobs"></tbody></table></div></section>
 </main>
+<script src="/ui/watch.js"></script>
 <script>
 const STATUS = { created:["등록","gray"], released:["지시","acc"], loaded:["투입","acc"], running:["진행","ok"], held:["보류","bad"],
                  suspended:["일시정지","warn"], completed:["완료","gray"], closed:["마감","gray"], aborted:["중단","bad"], cancelled:["취소","gray"] };
@@ -133,8 +43,8 @@ const SRC = { job_pace:"실적 피치", measured_bottleneck:"측정 병목 CT", 
 const STN = { "PACK-R1":"R1 셀 삽입", "PACK-VIS1":"비전 1", "PACK-R2":"R2 뚜껑", "PACK-VIS2":"비전 2", "PACK-VT":"전압", "PACK-R3":"R3 분류" };
 const SEV = { alert:"bad", warn:"warn", info:"acc" };
 const ADV_TRIGGER = { drift:"drift", held_long:"held", no_plan:"initial", ng_streak:"ng_streak" };
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const $ = id => document.getElementById(id), { icon, put } = Watch;
+const esc = s => Watch.esc(s ?? "");
 const hms = d => [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, "0")).join(":");
 const tm = t => t ? hms(new Date(String(t).replace(" ", "T"))) : "–";
 const secs = ms => ms == null ? "–" : (ms / 1000).toFixed(1) + " s";
@@ -154,9 +64,9 @@ function renderJob(d) {
   const late = f.drift_s != null && f.drift_s > 0, early = f.drift_s != null && f.drift_s < 0;
   const flagged = (d.advice || []).some(a => a.kind === "drift" && a.job_id === f.job_id);
   $("job").innerHTML = `
-    <div class="jobtop"><span class="id mono">${esc(f.job_id)}</span><span class="pill ${sc}">${sl}</span></div>
-    <div class="bar" title="초록 = OK, 노랑 = 재공"><i class="okb" style="width:${okp}%"></i><i class="wipb" style="left:${okp}%;width:${wipp}%"></i></div>
-    <div class="sub"><span class="num">OK ${ok} / ${tgt}</span><span class="num">NG ${f.ng || 0}</span><span class="num">재공 ${wip}</span><span class="num">잔량 ${f.remaining ?? "–"}</span></div>
+    <div class="jobtop"><span class="id mono">${esc(f.job_id)}</span><span class="tg ${sc}">${sl}</span><span class="big num">${ok}<small> / ${tgt}팩</small></span></div>
+    <div class="bar" title="초록 = OK, 파랑 = 만드는 중"><i class="okb" style="width:${okp}%"></i><i class="wipb" style="left:${okp}%;width:${wipp}%"></i></div>
+    <div class="sub"><span class="num">OK ${ok}</span><span class="num">NG ${f.ng || 0}</span><span class="num">만드는 중 ${wip}</span><span class="num">남은 수 ${f.remaining ?? "–"}</span></div>
     <div class="tiles">
       <div class="tile"><div class="k">예상 완료</div><div class="v">${tm(f.predicted_end)}</div></div>
       <div class="tile"><div class="k">계획${f.plan_version ? " " + f.plan_version + "차" : ""}</div><div class="v">${tm(f.plan_end)}</div></div>
@@ -173,13 +83,13 @@ function renderAdvice(d) {
     const det = a.detail || {};
     let t = "";
     if (a.kind === "drift") t = `예상 ${tm(det.predicted_end)} · 계획 ${det.plan_version}차 ${tm(det.plan_end)} · ${dur(det.drift_s)}`;
-    else if (a.kind === "slow_station") t = `${STN[a.station_code] || a.station_code} · CT 중앙값 ${secs(det.median_ms)} · 표준 CT ${secs(det.std_ms)}`;
+    else if (a.kind === "slow_station") t = `${STN[a.station_code] || a.station_code} · 중앙값 ${secs(det.median_ms)} · 표준 ${secs(det.std_ms)}`;
     else if (a.kind === "held_long") t = `${tm(det.since)}부터${det.reason ? " · " + esc(det.reason) : ""}`;
     else if (a.kind === "ng_streak") t = (det.packs || []).map(esc).join(", ");
     const trig = a.job_id && ADV_TRIGGER[a.kind];
     const key = a.job_id + "/" + a.kind;
     const btn = trig ? `<button class="primary" data-job="${esc(a.job_id)}" data-trig="${trig}" ${mode !== "api" ? 'disabled title="기록 재생 중: 기록 속 작업자가 이미 재계획함"' : 'title="지금 예상으로 새 계획 차수"'}>재계획</button>` : "<span></span>";
-    return `<div class="adv"><span class="pill ${SEV[a.severity] || "gray"}">${esc(a.job_id || STN[a.station_code] || "")}</span>
+    return `<div class="adv"><span class="tg ${SEV[a.severity] || "gray"}">${esc(a.job_id || STN[a.station_code] || "")}</span>
       <span class="msg">${esc(a.message)}</span>${btn}<span class="det num">${t}</span>
       ${replanErr[key] ? `<span class="err">${esc(replanErr[key])}</span>` : ""}</div>`;
   }).join("");
@@ -217,10 +127,10 @@ function renderStations(d) {
   $("stations").innerHTML = rows.length ? rows.map(s => {
     const ratio = s.vs_std != null ? Number(s.vs_std) : null;
     const w = ratio != null ? Math.min(100, 100 * ratio / 2) : 0;
-    return `<tr><td>${STN[s.station_code] || esc(s.station_code)} ${s.bottleneck ? '<span class="pill warn" title="최근 중앙값이 가장 긴 스테이션">병목</span>' : ""}</td>
+    return `<tr><td>${STN[s.station_code] || esc(s.station_code)} ${s.bottleneck ? '<span class="tg warn" title="최근 중앙값이 가장 긴 스테이션">병목</span>' : ""}</td>
       <td class="r num">${secs(s.median_ms)}</td><td class="r num">${secs(s.p90_ms)}</td>
       <td class="r num" title="${s.std_basis === "measured" ? "측정값" : s.std_basis === "assumed" ? "가정값" : ""}">${secs(s.std_ms)}</td>
-      <td><div class="vs" title="${ratio != null ? "× " + ratio.toFixed(2) : "표준 CT 없음"}"><i class="${ratio > 1.3 ? "slow" : ""}" style="width:${w}%"></i><b style="left:50%"></b></div></td></tr>`;
+      <td><div class="vs" title="${ratio != null ? "× " + ratio.toFixed(2) : "표준 없음"}"><i class="${ratio > 1.3 ? "slow" : ""}" style="width:${w}%"></i><b style="left:50%"></b></div></td></tr>`;
   }).join("") : '<tr><td colspan="5" class="mute">사이클 없음</td></tr>';
 }
 
@@ -228,7 +138,7 @@ function renderJobs(d) {
   const cur = d.active && d.active.job_id;
   $("jobs").innerHTML = (d.jobs || []).length ? d.jobs.map(j => {
     const [sl, sc] = STATUS[j.status] || [j.status, "gray"];
-    return `<tr class="${j.job_id === cur ? "cur" : ""}"><td class="mono">${esc(j.job_id)}</td><td><span class="pill ${sc}">${sl}</span></td>
+    return `<tr class="${j.job_id === cur ? "cur" : ""}"><td class="mono">${esc(j.job_id)}</td><td><span class="tg ${sc}">${sl}</span></td>
       <td class="r num">${j.ok ?? 0}</td><td class="r num">${j.ng ?? 0}</td><td class="r num">${j.target_qty ?? "–"}</td></tr>`;
   }).join("") : '<tr><td colspan="5" class="mute">작업 없음</td></tr>';
 }
@@ -238,21 +148,18 @@ async function tick() {
     const r = await fetch("/mes.json", { cache: "no-store" });
     const d = await r.json();
     mode = d.mode;
-    $("mode").className = "pill " + (d.mode === "api" ? (d.error ? "bad" : "ok") : d.mode === "replay" ? "acc" : "bad");
-    $("mode").textContent = d.mode === "api" ? "실시간" : d.mode === "replay" ? `기록 재생 ×${d.speed}` : "데이터 없음";
-    $("mode").title = d.mode === "replay" ? (d.source || "") : "battery-db /mes API";
-    $("restart").hidden = d.mode !== "replay";
-    $("prog").hidden = d.mode !== "replay";
-    if (d.mode === "replay") $("prog").firstElementChild.style.width = (100 * d.progress).toFixed(1) + "%";
-    $("clock").textContent = d.at ? hms(new Date(d.at)) : "";
-    $("err").textContent = d.error || ""; $("err").title = d.error || "";
+    const at = d.at ? hms(new Date(d.at)) : "";
+    Watch.header({ id: "PACK", title: "생산 계획", icon: "list", tabs: Watch.HUB,
+      state: d.mode === "api" ? (d.error ? ["bad", "DB 응답 없음"] : ["run", "실시간"]) : d.mode === "replay" ? ["warn", "기록 재생"] : ["bad", "데이터 없음"],
+      msg: d.error || (d.mode === "replay" ? `기록 속 시각 ${at} · ×${d.speed}` : ""), msgKind: d.error ? "bad" : "", links: [] });
+    put($("h1"), `${icon("list")}작업지시${d.mode === "replay" ? '<button id="restart" style="margin-left:auto;height:1.8rem">처음부터</button>' : ""}`);
     const sig = JSON.stringify([d.active, d.advice, d.plans, d.accuracy, d.stations, d.jobs, replanErr]);
     if (sig !== last) {
       last = sig;
       renderJob(d); renderAdvice(d); renderPlans(d); renderKpi(d); renderStations(d); renderJobs(d);
     }
   } catch (e) {
-    $("err").textContent = "브리지 응답 없음"; $("err").title = e.message;
+    Watch.header({ id: "PACK", title: "생산 계획", icon: "list", tabs: Watch.HUB, state: ["bad", "연결 끊김"], msg: "허브의 응답이 없음", msgKind: "bad", links: [] });
   }
 }
 
@@ -269,9 +176,11 @@ $("advice").addEventListener("click", async e => {
   } catch (err) { replanErr[key] = err.message; }
   last = null; tick();
 });
-$("restart").addEventListener("click", async () => { await fetch("/mes/restart", { method: "POST" }); last = null; tick(); });
+document.addEventListener("click", async e => {
+  if (e.target.id !== "restart") return;
+  await fetch("/mes/restart", { method: "POST" }); last = null; tick(); });
+put($("h2"), icon("alert") + "이상 알림"); put($("h3"), icon("track") + "계획 차수"); put($("h4"), icon("clock") + '공정 속도<span class="r">최근 20회 · 세로선 = 표준</span>');
+put($("h5"), icon("checkc") + '계획 정확도<span class="r">예상 완료 − 실제 완료</span>'); put($("h6"), icon("pack") + "작업지시 목록");
 async function loop() { await tick(); setTimeout(loop, mode === "api" ? 3000 : 1000); }   // one request at a time
 loop();
-</script>
-</body>
-</html>
+</script></body></html>

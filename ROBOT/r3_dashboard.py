@@ -360,6 +360,15 @@ class Dash:
             clear_fn(code)
             self.report_box(R.BOXES[code]["key"], 0, "hmi")
         station.clear_box = reported_clear
+        pallet_fn = station.pallet_placed
+
+        def reported_pallet():                       # HMI "pallet placed" (M284)
+            pallet_fn()
+            self.report_box("pallets", 1, "hmi")
+        station.pallet_placed = reported_pallet
+        if not fake_plc:
+            station.on_button = lambda dev, result, reason="": self.report(
+                "operator.result", {"device": dev, "result": result, "reason": reason, "by": "hmi"})
 
     # ---- hub reports (only when --hub; one spool line each, never blocks or raises)
     def on_line(self):
@@ -500,6 +509,10 @@ class Dash:
             raise RuntimeError("자동 모드 - 수동으로 바꾼 뒤 조작하세요")
         if not self.s.motion.acquire(blocking=False):
             raise RuntimeError("로봇이 다른 동작 중")
+        if not self.s.paused:                         # an HMI resume got in between the check and the lock
+            self.s.motion.release()
+            raise RuntimeError("자동 모드 - 수동으로 바꾼 뒤 조작하세요")
+        self.s.hmi_paused = False                     # someone is at the arm: only the page's AUTO starts it again
 
         def work():
             self.busy_text, self.last_error, self.hold_motion = label, "", held
@@ -633,6 +646,7 @@ class Dash:
             raise ValueError(f"unknown point {name}")
         if self.s.motion.locked():
             raise RuntimeError("움직이는 중에는 저장하지 않음")
+        self.s.hmi_paused = False                     # teaching = someone is at the arm (see _run)
         rob = self.s.robot
         q = rob.joints()
         fk_pose = None
@@ -750,6 +764,7 @@ class Dash:
         if auto and not self.prog["alive"]:
             raise RuntimeError("R3 프로그램이 멈춰 있음 (다시 시작 중)")
         was = self.on_line()
+        self.s.hmi_paused = False
         if auto:
             self.s.paused = False
         LOG.add("cmd", f"page: {'AUTO - waiting for PLC START' if auto else 'MANUAL - PLC START ignored'}")
@@ -760,6 +775,7 @@ class Dash:
 
     def stop(self):
         self.s.soft_stop.set()
+        self.s.hmi_paused = False
         self.s.paused = True
         self.s.robot.stop()
         LOG.add("stop", "page: STOP")
