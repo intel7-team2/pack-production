@@ -322,6 +322,45 @@ class AlarmGroup:
         self.pending: dict[Device, tuple[int, float, dict]] = {}   # raised: (revision, at, edge snaps), waiting a scan
 
 
+class OperatorGroup:
+    """
+    [[collector.operator]]        buttons people press (HMI touch switches, panel push buttons)
+    plc = "r1"
+    station = "PACK-R1"
+    buttons = { M106 = "운전 시작", X104 = "정지", M140 = "알람 확인" }
+    ack = "M140"                  optional: this press also acknowledges the open alarms of this PLC
+    Every rise becomes operator.action {device, what, by}. Read only, like everything else here: the
+    bridge records the press, the ladder or the robot acts on it.
+    """
+
+    def __init__(self, cfg: dict, line: Line):
+        self.plc = cfg["plc"]
+        if self.plc not in line.plcs:
+            raise ValueError(f"[[collector.operator]] plc {self.plc!r} is not a [[plc]] name")
+        self.station = cfg["station"]
+        self.buttons = {Device.parse(d): str(what) for d, what in cfg.get("buttons", {}).items()}
+        self.ack = Device.parse(cfg["ack"]) if cfg.get("ack") else None
+        for d in self.buttons:
+            if not d.is_bit:
+                raise ValueError(f"[[collector.operator]] {d} is not a bit device")
+        if self.ack is not None and self.ack not in self.buttons:
+            raise ValueError(f"[[collector.operator]] ack {self.ack} is not in buttons")
+        self.prev: dict[Device, bool | None] = {d: None for d in self.buttons}
+        self.count = 0
+
+    def pressed(self, snap) -> list[Device]:
+        if snap.link is not Link.ONLINE:
+            self.prev = {d: None for d in self.buttons}   # a press during the drop is unknown, not new
+            return []
+        out = []
+        for d in self.buttons:
+            on = bool(snap.raw.get(d, 0))
+            if self.prev[d] is False and on:
+                out.append(d)
+            self.prev[d] = on
+        return out
+
+
 class Cycle:
     """
     Station cycle times for the MES (battery-db 14_mes_plan.sql). One station.cycle event per DONE rise:
@@ -374,10 +413,12 @@ class Cycle:
 
 
 def alarm_devices(cfg: dict) -> dict[str, set[Device]]:
-    """Alarm bits each PLC must poll even without a tag name (Line needs them before the collector exists)."""
+    """Alarm and button bits each PLC must poll even without a tag name (Line needs them before the collector)."""
     out: dict[str, set[Device]] = {}
     for g in cfg.get("collector", {}).get("alarms", []):
         out.setdefault(g["plc"], set()).update(Device.parse(d) for d in g.get("bits", {}))
+    for g in cfg.get("collector", {}).get("operator", []):
+        out.setdefault(g["plc"], set()).update(Device.parse(d) for d in g.get("buttons", {}))
     return out
 
 
@@ -389,6 +430,7 @@ class Collector:
             for r in self.rules:
                 r.enabled = True
         self.alarms = [AlarmGroup(g, line) for g in cfg.get("alarms", [])]
+        self.operators = [OperatorGroup(g, line) for g in cfg.get("operator", [])]
         self._track_resets = tracker.stats["resets"] if tracker is not None else 0
         self.cycles = [Cycle(c, line) for c in cfg.get("cycle", [])]
         self.outbox = Outbox(cfg.get("outbox_path", "bridge/logs/outbox.sqlite3"))
@@ -570,6 +612,18 @@ class Collector:
                     if no is not None:
                         payload["pallet_no"], entity = no, f"#{no}"
                 self._add("station.cycle", c.station, entity, payload, at)
+        for o in self.operators:
+            s = snaps[o.plc]
+            for d in o.pressed(s):
+                o.count += 1
+                self._add("operator.action", o.station, f"plc:{o.plc}",
+                          {"what": o.buttons[d], "device": str(d), "plc": o.plc,
+                           "by": "panel" if d.bank == "X" else "hmi"}, s.at)
+                if d == o.ack:
+                    for g in self.alarms:
+                        for a in sorted(g.active) if g.plc == o.plc else ():
+                            self._add("alarm.acked", g.station, f"plc:{g.plc}",
+                                      {"code": g.bits[a]["code"], "what": g.bits[a].get("what", ""), "by": "hmi"}, s.at)
         for g in self.alarms:
             s = snaps[g.plc]
             if s.link is not Link.ONLINE:
@@ -788,6 +842,7 @@ class Collector:
                           for r in self.rules],
                 "cycles": [{"station": c.station, "start": c.start_tag, "done": c.done_tag, "count": c.count,
                             "enabled": c.enabled} for c in self.cycles],
+                "operators": [{"plc": o.plc, "buttons": len(o.buttons), "count": o.count} for o in self.operators],
                 "alarms_active": [{"plc": g.plc, **g.bits[d], "device": str(d)}
                                   for g in self.alarms for d in sorted(g.active)]
                                  + ([{**TRACK_ALARM, "priority": "MEDIUM", "plc": None, "device": "tracker"}]

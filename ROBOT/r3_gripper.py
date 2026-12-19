@@ -773,6 +773,7 @@ class Op:
 class R3Gripper(Station):
     name = "R3"
     perm = PERM
+    always = ("M280", "M281", "M282", "M284")   # pause, box emptied, pallet placed: no arm motion
     run_dev = RUN
     emg_dev = EMG
     retreat_on_error = True
@@ -781,6 +782,7 @@ class R3Gripper(Station):
         super().__init__(plc, robot, HS, HOME, speed_scale=speed_scale, z_offset=z_offset)
         self.state = state
         self.motion = threading.Lock()       # one mover at a time (PLC job or dashboard)
+        self.shown = {}                      # HMI words already written
         self.soft_stop = threading.Event()   # dashboard STOP: holds until reset
         self.fence = KeepOut(D_1, D_2, D_3, KEEPOUT_MARGIN, KEEPOUT_ABOVE_Z)
 
@@ -1069,9 +1071,11 @@ class R3Gripper(Station):
                     if self.emg_dev and self.plc.bit(self.emg_dev):
                         raise EmergencyStop()
                     self.manual()
+                    self.show()
                     running = self.run_dev is None or self.plc.bit(self.run_dev)
                     if running and not self.paused and self.plc.bit(hs["START"]) and self.motion.acquire(blocking=False):
                         try:
+                            self.show(busy=True)
                             self.do_cycle()
                         finally:
                             self.motion.release()
@@ -1102,7 +1106,26 @@ class R3Gripper(Station):
             "M280": self.pause,
             "M281": lambda: self.clear_box(GOOD),
             "M282": lambda: self.clear_box(FINAL_NG),
+            "M284": self.pallet_placed,
         }
+
+    def pallet_placed(self):
+        self.state.d["pallets"] = 1
+        self.state.save()
+        print("  empty pallet placed by operator")
+
+    def show(self, busy=False):
+        """Numbers for the HMI (docs/hmi-plan.md HMI 4), written only when they change."""
+        st = self.state
+        n = {c: st.count(c) for c in (GOOD, FINAL_NG, RETRY_NG)}
+        spare = lambda c: 0 if n[c] is None else capacity(BOXES[c]) - n[c]     # unknown count = no room (robot refuses)
+        now = {"D157": 1 if busy else 2 if self.plc.bit(HS["ERROR"]) else 3 if self.paused else 0,
+               "D160": n[GOOD] or 0, "D161": n[FINAL_NG] or 0, "D162": spare(GOOD), "D163": spare(FINAL_NG),
+               "D165": n[RETRY_NG] or 0, "D166": st.d["pallets"] or 0}
+        for dev, v in now.items():
+            if self.shown.get(dev) != v:
+                self.plc.set_word(dev, v)
+                self.shown[dev] = v
 
     def _manual_open(self):
         self.robot.gripper(False)

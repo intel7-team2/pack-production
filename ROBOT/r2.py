@@ -114,6 +114,7 @@ SPEED_PRESS = 3              # 스프링 4개를 누르는 마지막 구간
 class R2(Station):
     name = "R2"
     perm = PERM
+    always = ("M258",)
     step_dev = STEP
     run_dev = RUN
     emg_dev = EMG
@@ -122,6 +123,7 @@ class R2(Station):
         super().__init__(*args, **kw)
         self.held = False         # 뚜껑을 들고 있다고 보는지
         self.placed = False       # 이번 사이클에 뚜껑을 이미 놓았는지
+        self.mag_full = MAG_MAX   # 매거진을 채우고 HMI '보충 완료'(M258)를 누르면 D159에 넣는 수 (--mag로 바꿈)
         self.ng_request = False
         self.pack_id = 0
 
@@ -252,7 +254,12 @@ class R2(Station):
             "M253": lambda: self.move_j(self.home, 20),       # 복구 위치 이동
             "M254": self.set_ng,                              # 현재 하우징 NG 지정
             "M255": self.resume,                              # 재개 단계 확인 (ERROR 해제)
+            "M258": self.refilled,                            # 매거진 보충 완료
         }
+
+    def refilled(self):
+        self.plc.set_word(MAG_CNT, self.mag_full)
+        print(f"  매거진 보충: 잔량 {self.mag_full}")
 
 
 # ======================================================== 시험용 가짜 PLC
@@ -333,6 +340,8 @@ def main():
     if a.mag is not None:
         plc.set_word(MAG_CNT, a.mag)
     r2 = R2(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset)
+    if a.mag:
+        r2.mag_full = a.mag
     r2.held = plc.word(HOLD) == 1                 # 다시 켰을 때 PLC에 남은 보유 상태를 따른다
     if r2.held:
         print("주의: D253 = 1 (뚜껑을 들고 있음)으로 시작합니다. 재개하면 바로 덮습니다.")

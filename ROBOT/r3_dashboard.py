@@ -360,6 +360,15 @@ class Dash:
             clear_fn(code)
             self.report_box(R.BOXES[code]["key"], 0, "hmi")
         station.clear_box = reported_clear
+        pallet_fn = station.pallet_placed
+
+        def reported_pallet():                       # HMI "pallet placed" (M284)
+            pallet_fn()
+            self.report_box("pallets", 1, "hmi")
+        station.pallet_placed = reported_pallet
+        if not fake_plc:
+            station.on_button = lambda dev, result, reason="": self.report(
+                "operator.result", {"device": dev, "result": result, "reason": reason, "by": "hmi"})
 
     # ---- hub reports (only when --hub; one spool line each, never blocks or raises)
     def on_line(self):

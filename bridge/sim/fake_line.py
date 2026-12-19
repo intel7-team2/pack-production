@@ -99,6 +99,15 @@ class FakeLine:
         self.sleep(s)
         self.set(qualified, 0)
 
+    def press(self, plc: str, device: str, s: float = 0.4) -> None:
+        """An HMI button that has no tag name."""
+        if plc not in self.line.plcs:
+            return
+        m, d = self.models[plc], Device.parse(device)
+        m.write(d, [1], True)
+        self.sleep(s)
+        m.write(d, [0], True)
+
     def sleep(self, s: float) -> None:
         self._stop.wait(s / self.speed)
 
@@ -168,7 +177,10 @@ class FakeLine:
         self.set("vt.rear", 0)
         self.sleep(0.6)
         self.set("vt.end_stop", 1)
-        self.sleep(1.5)
+        self.set("vt.cylinder", 1)
+        self.sleep(0.6)
+        self.set("vt.esp_trigger", 1)
+        self.sleep(0.9)
         volts = self.rng.randint(1380, 1420) if stage == "vt" else self.rng.randint(1480, 1520)  # 0.01 V
         self.set("vt.voltage", volts)
         self.set("vt.judge", 2 if stage == "vt" else 1)
@@ -177,7 +189,10 @@ class FakeLine:
         self.set("vt.esp_judge", 2 if stage == "vt" else 1)
         self.esp_count = (self.esp_count + 1) % 32768
         self.set("vt.esp_count", self.esp_count)
+        self.set("vt.esp_trigger", 0)
         self.pulse("vt.measured")
+        self.sleep(0.3)
+        self.set("vt.cylinder", 0)
         self.set("vt.end_stop", 0)
         self.sleep(1.5)
         # R3 at the .110 front stopper, then the pallet leaves to the rack
@@ -196,8 +211,8 @@ class FakeLine:
         for name in self.line.plcs:
             self.set(f"{name}.running", 1)
             self.set(f"{name}.conveyor", 1)
-        self.pulse("main.tray_plus_ok")
-        self.pulse("main.tray_minus_ok")
+        self.pulse("r1.tray_plus_ok")
+        self.pulse("r1.tray_minus_ok")
         while not self._stop.is_set():
             if self.max_pallets and self.spawned >= self.max_pallets:
                 self.sleep(1)
@@ -219,13 +234,16 @@ class FakeLine:
 
     def _trays(self) -> None:
         self.sleep(3)
-        self.pulse("main.tray_plus_ok")
-        self.pulse("main.tray_minus_ok")
+        self.pulse("r1.tray_plus_ok")
+        self.pulse("r1.tray_minus_ok")
 
     def _alarm(self) -> None:
         self.set("v1.alarm_timeout", 1)
         self.set("v1.alarm", 1)
-        self.sleep(4)
+        self.sleep(2)
+        self.press("v1", "M140")      # the operator acknowledges, then resets
+        self.sleep(2)
+        self.press("v1", "M141")
         self.set("v1.alarm_timeout", 0)
         self.set("v1.alarm", 0)
 

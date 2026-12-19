@@ -336,12 +336,16 @@ def stop_on_close():
         print(f"창 닫기 처리 없음: {e}")
 
 
+BTN_CLEAR_S = 0.5        # HMI 버튼을 처리한 뒤 이 시간이 지나도 켜져 있으면 로봇이 끈다
+
+
 class Station:
     name = "station"
     perm = None          # 수동 권한 번지 (R1 M203, R2 M244, R3 M266)
     step_dev = None      # 단계 번호 번지 (R1 D201, R2 D251)
     run_dev = "M101"     # 운전 중 번지. 이 비트가 1일 때만 새 사이클 시작
     emg_dev = "M300"     # 비상정지 번지. 없으면 None
+    always = ()          # 로봇을 움직이지 않는 버튼 (교체·비움 확인, 정지): 수동 권한 없이도 받는다
     retreat_on_error = False   # True면 에러로 멈출 때 위로 똑바로 빠진 뒤 홈으로 간다
     retreat_lift = 90          # 그때 위로 올리는 높이 mm
     retreat_speed = 10         # 그때 속도 % (배율 적용 전)
@@ -353,6 +357,7 @@ class Station:
         self.resume_step = 1             # 다음 사이클을 몇 단계부터 시작할지
         self.paused = False              # HMI '공정 정지' 뒤에는 '재개'까지 START를 받지 않음
         self.prev = {}                   # 버튼 이전 상태
+        self.handled = {}                # 처리한 버튼: 번지 -> 처리한 시각 (BTN_CLEAR_S 뒤에 로봇이 끔)
 
     # ---- 각 로봇 파일에서 만드는 부분
     def cycle(self, start):
@@ -362,6 +367,12 @@ class Station:
 
     def buttons(self):
         return {}
+
+    def on_button(self, dev, result, reason=""):
+        """HMI 버튼을 처리한 뒤 기록용. result: done / blocked / failed. 예외를 내지 않게 만든다"""
+
+    def on_error(self, e):
+        """ERROR를 켜기 전에 HMI 알람 비트 같은 것을 쓰는 곳"""
 
     # ---- 로봇 동작 (속도 배율 적용)
     def speed(self, s):
@@ -444,14 +455,36 @@ class Station:
         return now and not was
 
     def manual(self):
-        if self.perm and self.plc.bit(self.perm):
-            for dev, action in self.buttons().items():
-                if self.pressed(dev):
-                    print(f"  수동 버튼 {dev}")
-                    try:
-                        action()
-                    except StationError as e:
-                        print("  수동 동작 실패:", e)
+        """HMI 버튼. 눌린 비트는 처리하고 BTN_CLEAR_S 뒤에 로봇이 끈다. 그래서 HMI 버튼을 '비트 셋'으로 만들면
+        사이클 도중에 누른 것도 사이클이 끝난 뒤 처리된다 (모멘터리면 사이클 사이에 누른 것만).
+        바로 끄지 않는 것은 허브(0.1초마다 읽음)가 누른 것을 기록할 시간을 주기 위해서다."""
+        if not self.perm:
+            return
+        allowed = self.plc.bit(self.perm)
+        for dev, action in self.buttons().items():
+            first = dev not in self.prev
+            pressed = self.pressed(dev)
+            if not pressed:
+                at = self.handled.get(dev)
+                if at is not None and (not self.prev[dev] or time.time() - at > BTN_CLEAR_S):
+                    if self.prev[dev]:
+                        self.plc.set_bit(dev, False)
+                    del self.handled[dev]
+                continue
+            self.handled[dev] = time.time()
+            if dev not in self.always and (first or not allowed):
+                # 켜기 전부터 눌려 있던 동작 버튼은 하지 않는다 (누른 사람이 지금 있는지 모름)
+                why = "프로그램 켜기 전에 눌림" if first else f"수동 권한 {self.perm} 꺼짐"
+                print(f"  HMI 버튼 {dev} 막힘: {why}")
+                self.on_button(dev, "blocked", why)
+                continue
+            print(f"  HMI 버튼 {dev}")
+            try:
+                action()
+                self.on_button(dev, "done")
+            except StationError as e:
+                print("  수동 동작 실패:", e)
+                self.on_button(dev, "failed", str(e))
 
     # ---- 메인 루프
     def run(self, max_cycles=None):
@@ -509,6 +542,7 @@ class Station:
             self.remember_step()
             if self.retreat_on_error:
                 self.retreat()
+            self.on_error(e)
             self.plc.set_word(hs["CODE"], e.code)
             self.plc.set_bit(hs["ERROR"], True)
         finally:
