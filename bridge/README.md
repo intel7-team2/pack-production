@@ -78,6 +78,7 @@ $env:BATTERY_API_KEY = '<write:pack 키>'
 | `check_tags.py` | 설정 번지를 최신 래더 스냅숏(`PLC(R1~R3)/`)과 비교: `py -3 -m bridge.check_tags`. 래더를 바꾸면 실행 |
 | `sim/fake_line.py` | 가짜 라인: PLC마다 MC 서버 + 팔레트 흐름 + 가짜 스테이션 보고 |
 | `static/overview.html` | 라인 화면 |
+| `static/data.html` · `stats.py` | 데이터 화면 `/data`: 생산량, 양품률, 공정별 작업 시간, 전압, 팩 이력. 아웃박스를 읽기만 한다. 생산량·양품률·판정은 `pack.sorted`, 전압은 `pack.voltage` 규칙이 켜져 있어야 나온다 |
 
 ## 스테이션 보고 (`stations.py`, `hub_client.py`)
 

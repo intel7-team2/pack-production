@@ -1,0 +1,137 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14213A"><title>라인 데이터</title><link rel="stylesheet" href="/ui/watch.css">
+<style>
+main{flex:1;min-height:0;display:grid;gap:.75rem;padding:.75rem;grid-template-columns:repeat(12,1fr);grid-template-rows:7.4rem 15.5rem 1fr}
+.k{grid-column:span 2;justify-content:space-between;padding-bottom:.6rem}.k.w{grid-column:span 4}
+.k .v{display:flex;align-items:baseline;gap:.35rem;white-space:nowrap}.k .v b{font-size:2.5rem;line-height:1.05;font-weight:700;letter-spacing:-.02em}.k .v span{color:var(--ink3);font-weight:600}
+.k.t .v b{font-size:1.9rem;line-height:1.35}
+.k .s{color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k .ch{margin:0}
+.fl{flex:1;display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:.4rem}
+.fl div{display:flex;flex-direction:column;align-items:center;white-space:nowrap}.fl b{font-size:1.6rem;line-height:1.2}.fl span{color:var(--ink3)}
+.fl .i{color:#9AA8B8}
+#cy{grid-column:span 5}#vt{grid-column:span 4}#ng{grid-column:span 3}#pk{grid-column:span 8}#ev{grid-column:span 4}
+.bars{flex:1;display:flex;flex-direction:column;justify-content:space-between}
+.bar{display:grid;grid-template-columns:6.4rem 1fr 7.6rem;align-items:center;gap:.6rem;height:1.8rem;border-radius:.3rem;white-space:nowrap}
+.bar:hover{background:var(--sunk)}
+.bar .tk{position:relative;height:.9rem}.bar .tk i{position:absolute;left:0;top:0;height:100%;border-radius:0 .25rem .25rem 0;background:#7F98C0;transition:width .4s}
+.bar .tk em{position:absolute;top:.4rem;height:2px;background:var(--ink2)}
+.bar.bn .tk i{background:var(--acc)}.bar.bn b{color:var(--ink)}.bar b{color:var(--ink2);font-weight:600}
+.bar .x{text-align:right;color:var(--ink3)}.bar .x strong{color:var(--ink)}
+.tag{display:inline-block;margin-left:.4rem;padding:0 .4rem;border-radius:.3rem;background:var(--wnb);color:var(--wn);font-size:.9rem;font-weight:700}
+#ng .bar{grid-template-columns:4rem 1fr 3.4rem}
+#vtp{flex:1;min-height:0;position:relative}#vtp svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#vtp text{font-size:.86rem;fill:var(--ink3)}
+#tip{position:fixed;z-index:9;display:none;padding:.35rem .7rem;border-radius:.4rem;background:#111A28;color:#fff;white-space:nowrap;pointer-events:none}
+.tw{flex:1;min-height:0;overflow:hidden}
+table{width:100%;border-collapse:collapse}th{height:1.8rem;padding:0 .3rem;text-align:left;font-weight:600;color:var(--ink3);border-bottom:1px solid var(--line);white-space:nowrap}
+td{height:2.15rem;padding:0 .3rem;border-bottom:1px solid var(--app);white-space:nowrap}th:last-child,td:last-child{padding-right:0}td.q{font-size:.86rem;color:var(--ink2)}
+tr:hover td{background:var(--sunk)}
+.j{display:inline-flex;align-items:center;gap:.25rem;font-weight:700}.j .i{width:1.05rem;height:1.05rem;stroke-width:2.6}.j.ok{color:var(--ok)}.j.al{color:var(--al)}.j.no{color:#9AA8B8}.j.wn{color:var(--wn)}
+.em{margin:auto;color:var(--ink3)}
+@media (max-width:800px){.fl{grid-template-columns:auto auto auto auto auto;justify-content:space-between;gap:.2rem}.fl span{font-size:.85rem}main{display:flex;flex-direction:column}main>*{flex:none}#vtp{min-height:12rem}#ev{height:16rem}.tw{overflow-x:auto}.bar{height:2.1rem}}
+</style></head><body>
+<header id="hd"></header>
+<main>
+ <section class="c k" id="k1"></section><section class="c k" id="k2"></section><section class="c k" id="k3"></section><section class="c k t" id="k4"></section><section class="c k w" id="k5"></section>
+ <section class="c" id="cy"><div class="ch" id="cyh"></div><div class="bars" id="cyb"></div></section>
+ <section class="c" id="vt"><div class="ch" id="vth"></div><div id="vtp"></div></section>
+ <section class="c" id="ng"><div class="ch" id="ngh"></div><div class="bars" id="ngb" style="justify-content:space-evenly"></div></section>
+ <section class="c" id="pk"><div class="ch" id="pkh"></div><div class="tw" id="pkt"></div></section>
+ <section class="c con" id="ev"><div class="ch" id="evh"></div><div class="out" id="out"></div></section>
+</main><div id="tip"></div>
+<script src="/ui/watch.js"></script>
+<script>
+'use strict';
+const { $, icon, put, esc } = Watch;
+const head = (i, t, r = '') => `${icon(i)}${t}<span class="r num">${r}</span>`;
+const sec = ms => ms == null ? '–' : (ms / 1000).toFixed(1) + '초', volt = mv => (mv / 1000).toFixed(2);
+const J = { OK: ['ok', 'check', 'OK'], GOOD: ['ok', 'check', 'GOOD'], NG: ['al', 'x', 'NG'], 'FINAL-NG': ['al', 'x', 'FINAL-NG'], 'RETRY-NG': ['wn', 'x', 'RETRY-NG'] };
+const jd = v => v && J[v] ? `<span class="j ${J[v][0]}">${icon(J[v][1])}${J[v][2]}</span>` : '<span class="j no">–</span>';
+const ST = { 'PACK-R1': 'R1', 'PACK-VIS1': '비전 1', 'PACK-R2': 'R2', 'PACK-VIS2': '비전 2', 'PACK-VT': '전압', 'PACK-R3': 'R3' };
+let D = null, O = null, live = false, last = 0, seen = 0;
+
+/* one line of plain words per event */
+function words(e) {
+  const p = e.payload || {}, n = p.pallet_no ? `팩 #${p.pallet_no} ` : '';
+  switch (e.event_type) {
+    case 'pack.identified': return n + '라인에 들어옴';
+    case 'pack.cell_placed': return `${n}셀 ${'ABCD'[p.slot - 1] || p.slot} ← ${p.phys_cell_id || 'QR 없음'}`;
+    case 'pack.inspected': return `${n}검사 ${p.result}${p.confidence != null ? ` · 확신도 ${Math.round(p.confidence * 100)}%` : ''}`;
+    case 'pack.lidded': return `${n}뚜껑 ${p.result === 1 ? '체결' : 'NG'}`;
+    case 'pack.voltage': return `${n}${volt(p.pack_voltage_mv)} V · ${p.result}`;
+    case 'pack.sorted': return `${n}분류 ${{ 1: 'GOOD', 101: 'GOOD', 2: 'FINAL-NG', 102: 'FINAL-NG', 103: 'RETRY-NG', 201: '재투입' }[p.result] || p.result}`;
+    case 'station.cycle': return p.cycle_ms ? `${n}작업 시간 ${sec(p.cycle_ms)}` : null;
+    case 'tray.loaded': return '트레이 채움';
+    case 'alarm.raised': return `알람 · ${p.what || p.code}`;
+    case 'alarm.cleared': return `알람 해제 · ${p.what || p.code}`;
+    default: return e.event_type;
+  }
+}
+const con = new Watch.Console($('#out'), 60);
+function feed(list) {
+  const top = list.length ? list[0].seq : 0;
+  if (top < last) { last = 0; con.clear(); }              // new run: numbers start over
+  for (const e of list.slice().reverse()) {
+    if (e.seq <= last) continue;
+    last = e.seq; const w = words(e); if (!w) continue;
+    const bad = e.event_type === 'alarm.raised' || /NG/.test(w);
+    con.add(new Date(e.occurred_at).toTimeString().slice(0, 8), bad ? 'err' : e.event_type === 'station.cycle' ? 'info' : 'plc_w', w, ST[e.station_code] || '라인');
+  }
+}
+
+function voltage(v) {
+  const el = $('#vtp'), P = v.points, em = parseFloat(getComputedStyle(document.documentElement).fontSize), w = el.clientWidth, h = el.clientHeight;
+  if (!P.length) return put(el, '<div class="em" style="position:absolute;inset:0;display:grid;place-items:center">측정 기다림</div>');
+  const lo = Math.min(v.lo, ...P.map(p => p.mv)) - 250, hi = Math.max(v.hi, ...P.map(p => p.mv)) + 250, L = 2.9 * em, R = 3.2 * em;
+  const X = i => L + (P.length < 2 ? (w - L - R) / 2 : i * (w - L - R) / (P.length - 1)), Y = mv => (hi - mv) / (hi - lo) * h, r = .3 * em;
+  const rule = (mv, t, c, d) => `<line x1="${L}" x2="${w - R}" y1="${Y(mv)}" y2="${Y(mv)}" stroke="${c}" stroke-width="1.5" ${d ? 'stroke-dasharray="5 4"' : ''}/><text x="${w - R + 6}" y="${Y(mv) + .3 * em}">${t}</text><text x="0" y="${Y(mv) + .3 * em}">${volt(mv)}</text>`;
+  put(el, `<svg><rect x="${L}" width="${w - L - R}" y="${Y(v.hi)}" height="${Y(v.lo) - Y(v.hi)}" fill="#E3F4E8"/>${rule(v.hi, '상한', '#188049')}${rule(v.lo, '하한', '#188049')}
+    ${v.mean ? `<line x1="${L}" x2="${w - R}" y1="${Y(v.mean)}" y2="${Y(v.mean)}" stroke="#536277" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${w - R + 6}" y="${Y(v.mean) + .3 * em}">평균</text>` : ''}
+    <polyline points="${P.map((p, i) => X(i) + ',' + Y(p.mv)).join(' ')}" fill="none" stroke="#7F98C0" stroke-width="2"/>
+    ${P.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p.mv)}" r="${p.result === 'NG' ? r * 1.35 : r}" fill="${p.result === 'NG' ? '#D72339' : '#1F4C8F'}" stroke="#fff" stroke-width="2"/><rect data-tip="팩 #${p.no} · ${volt(p.mv)} V · ${p.result || ''}" x="${X(i) - em * .6}" y="0" width="${em * 1.2}" height="${h}" fill="transparent"/>`).join('')}</svg>`);
+}
+
+function draw() {
+  const on = O.plcs.filter(p => p.link === 'ONLINE').length, c = O.collector || {}, box = c.outbox || {}, al = c.alarms_active || [], d = D.error || !D.stations ? null : D;
+  const state = !live ? ['bad', '연결 끊김'] : on < O.plcs.length ? ['warn', 'PLC 끊김'] : al.length ? ['warn', '알람'] : ['run', '수집 중'];
+  Watch.header({ id: 'PACK', title: '라인 데이터', icon: 'line', state, msgKind: live ? '' : 'bad',
+    msg: !live ? '허브의 응답이 없음' : D.error ? D.error : al.length ? (al[0].what || al[0].code || '') : O.fake ? '시뮬레이션' : '',
+    links: O.plcs.map(p => [{ r1: 'R1', v1: 'V1', r2: 'R2', vt: '전압', main: 'R3' }[p.name] || p.name, live && p.link === 'ONLINE']) });
+  feed(c.recent || []);
+  put($('#k5'), `<div class="ch">${head('plug', '데이터 흐름')}</div><div class="fl"><div><b class="num">${on}/${O.plcs.length}</b><span>PLC · 신호 ${Object.keys(O.values).length}개</span></div>${icon('next')}<div><b class="num">${c.events ?? '–'}</b><span>이벤트</span></div>${icon('next')}<div><b class="num">${box.sent ?? '–'}</b><span>DB 저장${box.pending ? ` · 대기 ${box.pending}` : ''}</span></div></div>`);
+  put($('#evh'), head('list', '실시간 이벤트'));
+  if (!d) return;
+  const kpi = (id, i, t, v, u, s) => put($(id), `<div class="ch">${head(i, t)}</div><div class="v num"><b>${v}</b><span>${u}</span></div><div class="s num">${s}</div>`);
+  kpi('#k1', 'pack', '생산량', d.done, d.target ? `/ ${d.target}팩` : '팩', `양품 ${d.good} · 불량 ${d.ng}`);
+  kpi('#k2', 'checkc', '양품률', d.yield_pct ?? '–', '%', `셀 ${d.cells}개 추적`);
+  kpi('#k3', 'clock', '택트', d.takt_s ?? '–', '초/팩', `한 팩 완성 ${d.lead_s ?? '–'}초`);
+  const bn = d.stations.find(s => s.bottleneck);
+  kpi('#k4', 'alert', '가장 느린 공정', d.bottleneck || '–', '', bn ? `작업 시간 ${sec(bn.median_ms)}` : '');
+  put($('#cyh'), head('clock', '공정별 작업 시간', '막대 중앙값 · 선 90%'));
+  const mx = Math.max(1, ...d.stations.map(s => s.p90_ms || s.median_ms || 0));
+  put($('#cyb'), d.stations.map(s => `<div class="bar ${s.bottleneck ? 'bn' : ''}" data-tip="${s.label} · 중앙값 ${sec(s.median_ms)} · 90% ${sec(s.p90_ms)} · ${s.n}회"><b>${s.label}</b><span class="tk"><i style="width:${(s.median_ms || 0) / mx * 100}%"></i>${s.p90_ms ? `<em style="left:${s.median_ms / mx * 100}%;width:${(s.p90_ms - s.median_ms) / mx * 100}%"></em>` : ''}</span><span class="x num"><strong>${sec(s.median_ms)}</strong>${s.bottleneck ? '<span class="tag">병목</span>' : ''}</span></div>`).join(''));
+  put($('#vth'), head('bolt', '팩 전압', d.voltage.cpk != null ? `평균 ${volt(d.voltage.mean)} V · Cpk ${d.voltage.cpk}` : ''));
+  voltage(d.voltage);
+  const tot = d.causes.reduce((a, x) => a + x.n, 0), m = Math.max(1, ...d.causes.map(x => x.n));
+  put($('#ngh'), head('ng', '불량을 잡은 공정', `${tot}팩`));
+  put($('#ngb'), d.causes.map(x => `<div class="bar" data-tip="${x.name} · ${x.n}팩"><b>${x.name}</b><span class="tk"><i style="width:${x.n / m * 100}%"></i></span><span class="x num"><strong>${x.n}</strong>팩</span></div>`).join(''));
+  put($('#pkh'), head('track', '팩 이력'));
+  put($('#pkt'), `<table><thead><tr><th>팩</th><th>셀 A</th><th>셀 B</th><th>셀 C</th><th>셀 D</th><th>비전 1</th><th>뚜껑</th><th>비전 2</th><th>전압</th><th>판정</th></tr></thead><tbody>${d.packs.map(p => `<tr><td class="num"><b>#${p.no}</b></td>${[1, 2, 3, 4].map(i => `<td class="q num">${esc(p.cells[i] || '–')}</td>`).join('')}<td>${jd(p.v1)}</td><td>${jd(p.lid)}</td><td>${jd(p.v2)}</td><td class="num">${p.mv ? `<span class="j ${p.volt === 'NG' ? 'al' : ''}">${volt(p.mv)} V</span>` : '<span class="j no">–</span>'}</td><td>${jd(p.sorted)}</td></tr>`).join('')}</tbody></table>`);
+}
+document.addEventListener('pointermove', e => {
+  const t = e.target.closest('[data-tip]'), el = $('#tip');
+  if (!t) { el.style.display = 'none'; return; }
+  el.textContent = t.dataset.tip; el.style.display = 'block';
+  el.style.left = Math.min(e.clientX + 14, innerWidth - el.offsetWidth - 8) + 'px'; el.style.top = Math.max(e.clientY - 40, 8) + 'px';
+});
+async function poll() {
+  try {
+    const get = u => fetch(u, { signal: AbortSignal.timeout(3000) }).then(r => r.json());
+    [O, D] = await Promise.all([get('/overview.json'), get('/data.json')]); live = true; seen = Date.now();
+  } catch (e) { if (Date.now() - seen > 3000) live = false; }
+  if (O && D) draw();
+  setTimeout(poll, 700);
+}
+poll();
+</script></body></html>

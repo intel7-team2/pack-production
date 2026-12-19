@@ -3,6 +3,7 @@
 'use strict';
 window.Watch = (() => {
   const ICONS = {
+    next: '<path d="M4.5 12h14m-5.5-6 6 6-6 6"/>',
     robot: '<path d="M4.5 21h9M6.5 21v-2.5h5V21"/><path d="M9 18.5 7.6 11l7.2-3.4"/><circle cx="7.6" cy="11" r="1.7"/><circle cx="15" cy="7.4" r="1.7"/><path d="m16.6 8.2 2.6 1.4m0 0 1.6-2.2m-1.6 2.2.5 2.7"/>',
     line: '<rect x="2.5" y="14.5" width="19" height="5" rx="2.5"/><path d="M6.5 17h.01M12 17h.01M17.5 17h.01"/><rect x="4.5" y="6.5" width="6" height="6" rx="1"/><rect x="13.5" y="6.5" width="6" height="6" rx="1"/>',
     pack: '<rect x="4" y="4.5" width="16" height="16" rx="2.2"/><circle cx="9" cy="10" r="2.2"/><circle cx="15" cy="10" r="2.2"/><circle cx="9" cy="16" r="2.2"/><circle cx="15" cy="16" r="2.2"/>',
@@ -110,10 +111,10 @@ window.Watch = (() => {
   class Console {
     constructor(el, max = 80) { this.el = el; this.max = max; }
     clear() { this.el.textContent = ''; }
-    add(t, kind, text) {
+    add(t, kind, text, tag) {
       const d = document.createElement('div');
       d.className = 'ln k-' + kind;
-      d.innerHTML = `<span class="num">${esc(t)}</span><b>${KIND[kind] || esc(kind)}</b><span>${esc(text)}</span>`;
+      d.innerHTML = `<span class="num">${esc(t)}</span><b>${esc(tag || KIND[kind] || kind)}</b><span>${esc(text)}</span>`;
       this.el.appendChild(d);
       while (this.el.children.length > this.max) this.el.firstChild.remove();
       this.el.scrollTop = this.el.scrollHeight;
