@@ -34,10 +34,10 @@ window.Watch = (() => {
   const num = (v, d = 1) => v == null || isNaN(v) ? '–' : Number(v).toFixed(d);
   const PILL = { run: 'play', wait: 'idle', warn: 'alert', bad: 'octa', off: 'stop' };
 
-  /* header({id, title, icon, state:[kind,text], msg, msgKind, links:[[name, ok|null]]}) */
+  /* header({id, title, icon, state:[kind,text], msg, msgKind, links:[[name, ok|null]], tabs:[[name, href]]}) */
   function header(h) {
     const [k, t] = h.state;
-    put($('#hd'), `${icon(h.icon, 'lg')}<span class="id">${h.id}</span><h1>${esc(h.title)}</h1>
+    put($('#hd'), `${icon(h.icon, 'lg')}<span class="id">${h.id}</span><h1>${esc(h.title)}</h1>${h.tabs ? `<nav class="tabs">${h.tabs.map(([n, u]) => `<a href="${u}" ${u === location.pathname ? 'class="cur" aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav>` : ''}
       <span class="pill p-${k}">${k === 'work' ? '<i class="spin"></i>' : icon(PILL[k])}${esc(t)}</span>
       <span class="msg ${h.msgKind || ''}">${esc(h.msg || '')}</span>
       <span class="links">${h.links.map(([n, ok]) => `<span class="${ok == null ? 'na' : ok ? 'on' : 'no'}"><i></i>${esc(n)}</span>`).join('')}</span>
@@ -50,6 +50,8 @@ window.Watch = (() => {
     const c = i < cur ? 'sd' : i === cur ? (bad ? 'sx' : 'scu') : '';
     return `<li class="${c}"><span class="n num">${i < cur ? icon('check') : i + 1}</span><b>${esc(x.t)}</b><span class="r num">${esc(x.s || '')}</span></li>`;
   }).join('')}</ol>`;
+
+  const HUB = [['라인', '/'], ['데이터', '/data'], ['전압', '/voltage'], ['MES', '/mes']];
 
   const lamp = (n, on, yes, no, kind = 'ok') => `<div class="lp ${on ? 'on ' + kind : ''}"><i></i><span>${esc(n)}</span><b>${esc(on ? yes : no)}</b></div>`;
 
@@ -120,5 +122,5 @@ window.Watch = (() => {
       this.el.scrollTop = this.el.scrollHeight;
     }
   }
-  return { $, esc, icon, put, num, header, steps, lamp, Trace, Console };
+  return { $, esc, icon, put, num, HUB, header, steps, lamp, Trace, Console };
 })();

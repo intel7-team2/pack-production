@@ -1,0 +1,98 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14213A"><title>전압 검사</title><link rel="stylesheet" href="/ui/watch.css">
+<style>
+main{flex:1;min-height:0;display:grid;gap:.75rem;padding:.75rem;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1.18fr) minmax(0,1fr)}
+#big{justify-content:space-between}
+.rd{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.rd .v{font-size:6rem;line-height:1.05;font-weight:700;letter-spacing:-.03em;white-space:nowrap}.rd .v small{font-size:2.2rem;font-weight:600;color:var(--ink3);letter-spacing:0;margin-left:.5rem}
+#ver{display:flex;align-items:center;gap:.6rem;min-width:9rem;justify-content:center;padding:.6rem 1.1rem;border-radius:.6rem;color:#fff;background:#55627A;font-size:2rem;font-weight:700;line-height:1.2}#ver .i{width:2.1rem;height:2.1rem;stroke-width:2.6}
+#ver.ok{background:var(--oks)}#ver.ng{background:var(--als)}#ver.go{background:var(--ins)}#ver .spin{width:1.6rem;height:1.6rem}
+.ga{position:relative;height:5.6rem;margin:0 .4rem}.ga .b{position:absolute;left:0;right:0;top:2.1rem;height:1.5rem;border-radius:.3rem;background:#FBD5DA}.ga .g{position:absolute;top:2.1rem;height:1.5rem;background:#9FDDB2}
+.ga .m{position:absolute;top:1.5rem;width:.45rem;height:2.7rem;margin-left:-.22rem;border-radius:.2rem;background:var(--nav);box-shadow:0 0 0 .18rem #fff;transition:left .4s}
+.ga span{position:absolute;top:4rem;transform:translateX(-50%);color:var(--ink2);white-space:nowrap}.ga em{position:absolute;top:0;transform:translateX(-50%);font-style:normal;color:var(--ink3);white-space:nowrap}
+.cl{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;flex:1}.cl div{border-radius:.5rem;background:var(--sunk);padding:.45rem .8rem;display:flex;flex-direction:column;justify-content:center;min-width:0}.cl span{color:var(--ink3)}.cl b{font-size:1.15rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tr{grid-column:1/2}#hi{grid-column:2/4}
+#pl{flex:1;min-height:0;position:relative}#pl svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#pl text{font-size:.9rem;fill:var(--ink3)}
+#tip{position:fixed;z-index:9;display:none;padding:.35rem .7rem;border-radius:.4rem;background:#111A28;color:#fff;white-space:nowrap;pointer-events:none}
+@media (max-width:800px){main{display:flex;flex-direction:column}main>*{flex:none}#big{min-height:17rem}.rd{flex-wrap:wrap}.rd .v{font-size:4rem}#st{height:17rem}#ce{height:14rem}#tr,#hi{height:17rem}}
+</style></head><body>
+<header id="hd"></header>
+<main>
+ <section class="c" id="big"><div class="ch" id="h1"></div><div class="rd num"><div class="v" id="v"></div><div id="ver"></div></div><div class="ga num" id="ga"></div></section>
+ <section class="c" id="st"><div class="ch" id="h2"></div><div id="steps" style="flex:1;display:flex"></div></section>
+ <section class="c" id="ce"><div class="ch" id="h3"></div><div class="cl num" id="cells"></div></section>
+ <section class="c" id="tr"><div class="ch" id="h4"></div><canvas class="tr" id="tc"></canvas></section>
+ <section class="c" id="hi"><div class="ch" id="h5"></div><div id="pl"></div></section>
+</main><div id="tip"></div>
+<script src="/ui/watch.js"></script>
+<script>
+'use strict';
+const { $, icon, put, esc } = Watch, volt = mv => (mv / 1000).toFixed(2);
+const trace = new Watch.Trace($('#tc'), [
+  { dev: 'M101', name: '운전', color: '#188049' }, { dev: 'X0', name: '팩 도착', color: '#2563D8' }, { dev: 'Y120', name: '실린더', color: '#7A4D00' },
+  { dev: 'D800', name: '측정 요청', color: '#2563D8' }, { dev: 'M134', name: '측정 끝', color: '#188049' },
+  { dev: 'D803', name: '판정', word: true, tone: v => v === 1 ? '#188049' : '#D72339', text: v => v === 1 ? 'OK' : 'NG' }]);
+const TAG = { M101: 'running', X0: 'end_stop', Y120: 'cylinder', D800: 'esp_trigger', M134: 'measured', D803: 'esp_judge' };
+let O = null, D = null, live = false, ok_at = 0, count = null, pack = null, fresh = 0;
+
+function chart(v) {
+  const el = $('#pl'), P = v.points, em = parseFloat(getComputedStyle(document.documentElement).fontSize), w = el.clientWidth, h = el.clientHeight;
+  if (!P.length) return put(el, '<div style="position:absolute;inset:0;display:grid;place-items:center;color:var(--ink3)">측정 기록 없음</div>');
+  const lo = Math.min(v.lo, ...P.map(p => p.mv)) - 250, hi = Math.max(v.hi, ...P.map(p => p.mv)) + 250, L = 3.2 * em, R = 3.4 * em;
+  const X = i => L + (P.length < 2 ? (w - L - R) / 2 : i * (w - L - R) / (P.length - 1)), Y = mv => (hi - mv) / (hi - lo) * h, r = .32 * em;
+  const rule = (mv, t) => `<line x1="${L}" x2="${w - R}" y1="${Y(mv)}" y2="${Y(mv)}" stroke="#188049" stroke-width="1.5"/><text x="${w - R + 6}" y="${Y(mv) + .3 * em}">${t}</text><text x="0" y="${Y(mv) + .3 * em}">${volt(mv)}</text>`;
+  put(el, `<svg><rect x="${L}" width="${w - L - R}" y="${Y(v.hi)}" height="${Y(v.lo) - Y(v.hi)}" fill="#E3F4E8"/>${rule(v.hi, '상한')}${rule(v.lo, '하한')}
+    <polyline points="${P.map((p, i) => X(i) + ',' + Y(p.mv)).join(' ')}" fill="none" stroke="#7F98C0" stroke-width="2"/>
+    ${P.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p.mv)}" r="${p.result === 'NG' ? r * 1.35 : r}" fill="${p.result === 'NG' ? '#D72339' : '#1F4C8F'}" stroke="#fff" stroke-width="2"/><rect data-tip="팩 #${p.no} · ${volt(p.mv)} V · ${p.result || ''}" x="${X(i) - em * .6}" y="0" width="${em * 1.2}" height="${h}" fill="transparent"/>`).join('')}</svg>`);
+}
+
+function draw() {
+  const g = k => O.values['vt.' + k], p = O.plcs.find(x => x.name === 'vt'), link = live && p && p.link === 'ONLINE', s = D.voltage, now = O.now;
+  Object.entries(TAG).forEach(([d, k]) => { if (g(k) != null) trace.set(d, +g(k), now); });
+  if (g('esp_count') != null) { if (count != null && g('esp_count') !== count) fresh = Date.now(); count = g('esp_count'); }
+  const here = ((O.tracker.zones || []).find(z => z.name === 'vt') || {}).pallets || [];
+  const last = s && s.points.length ? s.points[s.points.length - 1] : null;
+  if (here.length) pack = here[0]; else if (pack == null && last) pack = last.no;
+  const measuring = !!g('cylinder') && !g('measured') && Date.now() - fresh > 900, arrived = !!g('end_stop');
+  const state = !live ? ['bad', '연결 끊김'] : !link ? ['bad', 'PLC 끊김'] : measuring ? ['work', '측정 중'] : g('running') ? ['run', '대기 중'] : ['off', '정지'];
+  Watch.header({ id: 'VT', title: '전압 검사', icon: 'bolt', tabs: Watch.HUB, state, msg: !live ? '허브의 응답이 없음' : O.fake ? '시뮬레이션' : '', msgKind: live ? '' : 'bad',
+    links: [['허브', live], ['PLC .120', link]] });
+  put($('#h1'), `${icon('bolt')}팩 전압${pack != null ? `<span class="r num">팩 #${pack}</span>` : ''}`);
+  const mv = g('esp_mv'), j = g('esp_judge'), has = mv > 0;
+  put($('#v'), `${has ? volt(mv) : '–'}<small>V</small>`);
+  const ver = $('#ver'); ver.className = measuring ? 'go' : !has ? '' : j === 1 ? 'ok' : 'ng';
+  put(ver, measuring ? '<i class="spin"></i>측정 중' : !has ? '대기' : j === 1 ? `${icon('checkc')}OK` : `${icon('ng')}NG`);
+  if (s) {
+    const a = s.lo - 1600, b = s.hi + 1600, at = x => Math.max(0, Math.min(100, (x - a) / (b - a) * 100));
+    put($('#ga'), `<div class="b"></div><div class="g" style="left:${at(s.lo)}%;width:${at(s.hi) - at(s.lo)}%"></div><span style="left:${at(s.lo)}%">${volt(s.lo)}</span><span style="left:${at(s.hi)}%">${volt(s.hi)}</span><em style="left:${(at(s.lo) + at(s.hi)) / 2}%">합격 범위</em><div class="m" id="mk"></div>`);
+    $('#mk').style.left = at(has ? mv : a) + '%'; $('#mk').style.visibility = has ? '' : 'hidden';
+  }
+  put($('#h2'), `${icon('track')}검사 순서`);
+  const step = Date.now() - fresh < 2500 ? 5 : g('esp_trigger') ? 3 : g('cylinder') ? 2 : arrived ? 1 : here.length ? 0 : -1;
+  put($('#steps'), Watch.steps([{ t: '팩 들어옴', s: 'X101' }, { t: '스토퍼에 멈춤', s: 'X0' }, { t: '측정 핀 내려옴', s: 'Y120' }, { t: 'ESP32가 전압 측정', s: 'D800 → D802' }, { t: 'PLC에 판정 기록', s: 'D803 → D312' }], step));
+  const pk = (D.packs || []).find(x => x.no === pack);
+  put($('#h3'), `${icon('pack')}이 팩의 셀${pack != null ? `<span class="r num">#${pack}</span>` : ''}`);
+  put($('#cells'), [1, 2, 4, 3].map(i => `<div><span>${'ABCD'[i - 1]}</span><b>${esc(pk && pk.cells[i] || '–')}</b></div>`).join(''));
+  put($('#h4'), `${icon('clock')}PLC .120 신호`);
+  if (s) { put($('#h5'), `${icon('list')}최근 측정<span class="r num">${s.mean != null ? `평균 ${volt(s.mean)} V · 표준편차 ${volt(s.sd || 0)} V${s.cpk != null ? ` · Cpk ${s.cpk}` : ''}` : ''}</span>`); chart(s); }
+}
+let t0 = 0, t1 = 0;
+(function frame() { if (O) trace.draw(t0 + (performance.now() - t1) / 1000); requestAnimationFrame(frame); })();
+document.addEventListener('pointermove', e => {
+  const t = e.target.closest('[data-tip]'), el = $('#tip');
+  if (!t) { el.style.display = 'none'; return; }
+  el.textContent = t.dataset.tip; el.style.display = 'block';
+  el.style.left = Math.min(e.clientX + 14, innerWidth - el.offsetWidth - 8) + 'px'; el.style.top = Math.max(e.clientY - 40, 8) + 'px';
+});
+let n = 0;
+async function poll() {
+  try {
+    const get = u => fetch(u, { signal: AbortSignal.timeout(3000) }).then(r => r.json());
+    const o = await get('/overview.json'); if (n++ % 4 === 0) { const d = await get('/data.json'); D = d.error || !d.voltage ? { ...d, voltage: null } : d; }
+    O = o; t0 = o.now; t1 = performance.now(); live = true; ok_at = Date.now();
+  } catch (e) { if (Date.now() - ok_at > 3000) live = false; }
+  if (O && D) draw();
+  setTimeout(poll, 250);
+}
+poll();
+</script></body></html>

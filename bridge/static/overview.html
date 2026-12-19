@@ -1,63 +1,27 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>팩 라인 · 브리지</title>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14213A"><title>팩 라인</title><link rel="stylesheet" href="/ui/watch.css">
 <style>
-:root { --bg:#f6f6f4; --card:#fff; --ink:#1d1d1b; --mute:#6b6a66; --line:#e2e0da; --ok:#1d7a4f; --ok-bg:#e3f3ea;
-        --bad:#b3261e; --bad-bg:#fbe7e5; --warn:#8a5a00; --warn-bg:#fdf1d8; --acc:#3c3489; --acc-bg:#eeedfe; }
-@media (prefers-color-scheme: dark) {
-  :root { --bg:#161615; --card:#21211f; --ink:#ecebe6; --mute:#a3a29c; --line:#34332f; --ok:#7fd3a6; --ok-bg:#16392a;
-          --bad:#f3a29b; --bad-bg:#45201d; --warn:#f2c46b; --warn-bg:#3d2f12; --acc:#cecbf6; --acc-bg:#2c2860; }
-}
-* { box-sizing: border-box; }
-body { margin:0; font:14px/1.45 system-ui, "Malgun Gothic", sans-serif; background:var(--bg); color:var(--ink); }
-header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--card); flex-wrap:wrap; }
-h1 { font-size:17px; font-weight:600; margin:0; }
-h2 { font-size:14px; font-weight:600; margin:0 0 8px; color:var(--mute); }
-main { padding:16px; display:grid; gap:20px; max-width:1400px; margin:0 auto; }
-.pill { display:inline-block; min-width:64px; text-align:center; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
-.ONLINE, .on { background:var(--ok-bg); color:var(--ok); }
-.OFFLINE, .bad { background:var(--bad-bg); color:var(--bad); }
-.CONNECTING, .warn { background:var(--warn-bg); color:var(--warn); }
-.fake { background:var(--acc-bg); color:var(--acc); }
-.mute { color:var(--mute); }
-.mono { font-family: ui-monospace, Consolas, monospace; font-size:12px; }
-.plcs { display:grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap:12px; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
-.card .top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
-.card .name { font-weight:600; }
-.card .sub { display:flex; justify-content:space-between; color:var(--mute); font-size:12px; margin:2px 0 8px; }
-.row { display:grid; grid-template-columns: 1fr auto; gap:8px; padding:3px 0; border-top:1px solid var(--line); cursor:default; }
-.row:hover { background:var(--bg); }
-.val { font-variant-numeric: tabular-nums; min-width:44px; text-align:right; }
-.dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--line); vertical-align:middle; }
-.dot.on { background:var(--ok); }
-.err { color:var(--bad); font-size:12px; margin-top:6px; overflow-wrap:anywhere; min-height:0; }
-.track { display:grid; grid-template-columns: repeat(7, minmax(80px, 1fr)); gap:8px; }
-.zone { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; min-height:88px; }
-.zone .zn { font-weight:600; font-size:13px; }
-.zone .ze { color:var(--mute); font-size:11px; }
-.chip { display:inline-block; margin:4px 4px 0 0; padding:1px 7px; border-radius:6px; background:var(--acc-bg); color:var(--acc); font-size:12px; font-weight:600; }
-.stats { display:flex; flex-wrap:wrap; gap:6px 16px; color:var(--mute); font-size:12px; margin-top:8px; }
-.two { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap:16px; }
-table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-td.t { white-space:nowrap; }
-th, td { text-align:left; padding:5px 8px; border-top:1px solid var(--line); font-size:12px; vertical-align:top; }
-th { color:var(--mute); font-weight:600; border-top:none; white-space:nowrap; }
-tbody tr:hover { background:var(--bg); }
-button { font:inherit; font-size:12px; padding:3px 10px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; height:26px; }
-button:hover { border-color:var(--mute); background:var(--bg); }
-.tabs { display:flex; gap:4px; }
-.tab { display:inline-flex; align-items:center; height:26px; padding:0 10px; border-radius:6px; border:1px solid var(--line); color:var(--ink); text-decoration:none; font-size:13px; cursor:pointer; }
-.tab:hover { background:var(--bg); border-color:var(--mute); }
-.tab.cur { background:var(--acc-bg); color:var(--acc); border-color:transparent; font-weight:600; cursor:default; }
-.head-r { margin-left:auto; display:flex; align-items:center; gap:10px; }
-.scroll { overflow-x:auto; border-radius:10px; }
+:root{--bg:#F3F6F9;--mute:#536277;--ok-bg:#E3F4E8;--bad:#D72339;--bad-bg:#FDE5E8;--warn:#B87A00;--warn-bg:#FFF2CC;--acc-bg:#1F4C8F}
+main{flex:1;min-height:0;overflow:hidden auto;display:flex;flex-direction:column;gap:.75rem;padding:.75rem}main>*{flex:none}
+.plcs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.75rem}
+.card .top{display:flex;align-items:center;gap:.5rem;height:1.7rem;font-size:1.1rem;font-weight:700;color:var(--ink2);white-space:nowrap}.card .top .name{overflow:hidden;text-overflow:ellipsis}
+.lk{margin-left:auto;display:inline-flex;align-items:center;gap:.4rem;font-size:.95rem;font-weight:600;color:var(--al)}.lk i{width:.75rem;height:.75rem;border-radius:50%;background:var(--als)}.lk.ONLINE{color:var(--ok)}.lk.ONLINE i{background:var(--oks)}
+.card .sub{display:flex;justify-content:space-between;color:var(--ink3);margin-bottom:.35rem}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;align-items:center;height:1.72rem;border-top:1px solid var(--app);white-space:nowrap}.row>span:first-child{overflow:hidden;text-overflow:ellipsis}.row:hover{background:var(--sunk)}
+.val{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}.dot{display:inline-block;width:.85rem;height:.85rem;border-radius:50%;background:#C5CED9;vertical-align:middle}.dot.on{background:var(--oks)}
+.err{color:var(--al);overflow-wrap:anywhere}.mute{color:var(--ink3)}.mono{font-family:Consolas,monospace}
+.card.flash{outline:.2rem solid var(--ins)}
+.lg{display:flex;flex-wrap:wrap;gap:.2rem 1.2rem;margin-left:auto;font-size:.95rem;font-weight:400;color:var(--ink3)}
+.track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.6rem}.zone{background:var(--sunk);border-radius:.5rem;padding:.5rem .7rem;min-height:5.2rem}.zn{font-weight:700}.ze{color:var(--ink3);font-size:.9rem;overflow:hidden;text-overflow:ellipsis}
+.chip{display:inline-block;margin:.25rem .25rem 0 0;padding:0 .5rem;border-radius:.35rem;background:var(--acc);color:#fff;font-weight:700}
+.stats{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;color:var(--ink3);margin-top:.6rem}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:.75rem}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:600;color:var(--ink3);white-space:nowrap}th,td{padding:.35rem .5rem .35rem 0;border-bottom:1px solid var(--app);vertical-align:top}tbody tr:hover td{background:var(--sunk)}td.t{white-space:nowrap}
+.scroll{overflow-x:auto}
+.tg{display:inline-block;padding:0 .5rem;border-radius:.35rem;font-weight:700;white-space:nowrap}.tg.on{background:var(--okb);color:var(--ok)}.tg.bad{background:var(--alb);color:var(--al)}.tg.warn{background:var(--wnb);color:var(--wn)}.tg.fake{background:var(--inb);color:var(--in)}
+button{font:inherit;height:2rem;padding:0 .9rem;border-radius:.4rem;border:1px solid var(--line);background:#fff;color:var(--in);font-weight:700;cursor:pointer;margin-left:auto}button:hover{background:var(--inb);border-color:var(--ins)}
 /* line diagram */
-main > section { min-width:0; }
-.dia { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow-x:auto; }
+.dia{overflow-x:auto}
 .dia svg { display:block; width:100%; min-width:1000px; height:auto; aspect-ratio:1200/250; }
 .dia text { fill:var(--ink); font-size:12px; }
 .dia .small { font-size:10.5px; fill:var(--mute); }
@@ -85,51 +49,26 @@ main > section { min-width:0; }
 .dia .res { font-size:11px; font-weight:600; }
 .dia .res.ok { fill:var(--ok); } .dia .res.ng { fill:var(--bad); } .dia .res.na { fill:var(--mute); }
 .dia .fix, .dia .hmi { fill:none; stroke:var(--mute); stroke-dasharray:3 3; }
-.dia .hmi { stroke-dasharray:none; fill:var(--acc-bg); stroke:var(--acc); }
-.dia .pal rect { fill:var(--acc-bg); stroke:var(--acc); }
-.dia .pal text { fill:var(--acc); font-weight:600; font-size:11px; }
+.dia .hmi { stroke-dasharray:none; fill:#E5EEFC; stroke:var(--acc); }
+.dia .pal rect { fill:var(--acc); stroke:#fff; stroke-width:1.5; }
+.dia .pal text { fill:#fff; font-weight:600; font-size:11px; }
 .dia .pal { transition: transform .6s ease; }
-.dia .pal.gone rect { stroke-dasharray:3 2; fill:var(--card); }
-.legend { display:flex; flex-wrap:wrap; gap:4px 14px; color:var(--mute); font-size:12px; margin-top:6px; }
-.card.flash { outline:2px solid var(--acc); }
-@media (prefers-reduced-motion: reduce) { .dia .flow.on { animation:none; } .dia .pal { transition:none; } }
-@media (max-width: 760px) {
-  .plcs { grid-template-columns: 1fr; }
-  .track { grid-template-columns: repeat(2, 1fr); }
-  .hide-sm { display:none; }
-  .two { grid-template-columns: 1fr; }
-  main { padding:10px; }
-}
-</style>
-</head>
-<body>
-<header>
-  <h1>팩 라인</h1>
-  <nav class="tabs"><a class="tab cur" href="/">라인</a><a class="tab" href="/data">데이터</a><a class="tab" href="/mes">MES</a></nav>
-  <span id="mode" class="pill fake" hidden>가짜 PLC</span>
-  <span id="online" class="pill warn">–</span>
-  <div class="head-r"><span id="clock" class="mono mute"></span></div>
-</header>
+.dia .pal.gone rect { stroke-dasharray:3 2; stroke:var(--acc); fill:var(--card); }
+.dia .pal.gone text { fill:var(--acc); }
+@media (prefers-reduced-motion:reduce){.dia .flow.on{animation:none}.dia .pal{transition:none}}
+@media (max-width:800px){main{overflow:visible}.plcs,.two{grid-template-columns:minmax(0,1fr)}.track{grid-template-columns:repeat(2,minmax(0,1fr))}.hide-sm{display:none}.lg{display:none}}
+</style></head><body>
+<header id="hd"></header>
 <main>
-  <section id="dsec"><h2>라인</h2>
-    <div class="dia"><svg id="dia" viewBox="0 0 1200 250" role="img" aria-label="라인 그림"></svg></div>
-    <div class="legend"><span>● 센서 켜짐</span><span>▮ 스토퍼 ON</span><span>노랑 = 동작 중 (BUSY · 촬영 · 측정)</span><span>초록 = 완료</span><span>#n = 팔레트 (점선 = 배출됨)</span></div>
-  </section>
-  <section><h2>PLC</h2><div id="plcs" class="plcs"></div></section>
-  <section>
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-      <h2 style="margin:0">팔레트</h2>
-      <button id="reset" title="라인이 비었을 때만: 모든 구역의 팔레트 번호를 지운다">구역 비우기</button>
-    </div>
-    <div id="track" class="track"></div>
-    <div id="tstats" class="stats"></div>
-  </section>
-  <section class="two">
-    <div><h2>수집 규칙</h2><div class="scroll"><table><thead><tr><th>이벤트</th><th class="hide-sm">신호</th><th>횟수</th><th>상태</th></tr></thead><tbody id="rules"></tbody></table></div>
-      <div id="cstats" class="stats"></div></div>
-    <div><h2>최근 이벤트</h2><div class="scroll"><table><thead><tr><th class="hide-sm">#</th><th>시각</th><th>이벤트</th><th>대상</th><th class="hide-sm">값</th><th>DB</th></tr></thead><tbody id="events"></tbody></table></div></div>
-  </section>
+ <section class="c" id="dsec"><div class="ch" id="h1"></div><div class="dia"><svg id="dia" viewBox="0 0 1200 250" role="img" aria-label="라인 그림"></svg></div></section>
+ <div id="plcs" class="plcs"></div>
+ <section class="c"><div class="ch" id="h2"></div><div id="track" class="track"></div><div id="tstats" class="stats"></div></section>
+ <div class="two">
+  <section class="c"><div class="ch" id="h3"></div><div class="scroll"><table><thead><tr><th>이벤트</th><th class="hide-sm">신호</th><th>횟수</th><th>상태</th></tr></thead><tbody id="rules"></tbody></table></div><div id="cstats" class="stats"></div></section>
+  <section class="c"><div class="ch" id="h4"></div><div class="scroll"><table><thead><tr><th class="hide-sm">#</th><th>시각</th><th>이벤트</th><th>대상</th><th class="hide-sm">값</th><th>DB</th></tr></thead><tbody id="events"></tbody></table></div></section>
+ </div>
 </main>
+<script src="/ui/watch.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -143,17 +82,19 @@ function fmt(tag) {
   if (tag.unit === "0.01 V") return (v / 100).toFixed(2) + " V";
   return esc(v);
 }
+function head(d) {
+  const up = d ? d.plcs.filter(p => p.link === "ONLINE").length : 0, al = d && d.collector && d.collector.alarms_active || [];
+  Watch.header({ id: "PACK", title: "라인", icon: "line", tabs: Watch.HUB, msgKind: !d || al.length ? "bad" : "",
+    state: !d ? ["bad", "연결 끊김"] : up < d.plcs.length ? ["warn", "PLC 끊김"] : al.length ? ["bad", "알람"] : ["run", "정상"],
+    msg: !d ? "허브의 응답이 없음" : al.length ? al.map(a => a.what || a.code).join(" · ") : d.fake ? "시뮬레이션" : "",
+    links: d ? d.plcs.map(p => [{ r1: "R1", v1: "V1", r2: "R2", vt: "전압", main: "R3" }[p.name] || p.name, p.link === "ONLINE"]) : [] });
+}
 function render(d) {
   updateDiagram(d);
-  $("mode").hidden = !d.fake;
-  const up = d.plcs.filter(p => p.link === "ONLINE").length;
-  const o = $("online");
-  o.textContent = `PLC ${up}/${d.plcs.length}`;
-  o.className = "pill " + (up === d.plcs.length ? "on" : up === 0 ? "bad" : "warn");
-  $("clock").textContent = hms(new Date(d.now * 1000));
+  head(d);
   $("plcs").innerHTML = d.plcs.map(p => `
-    <div class="card${flash.plc === p.name && Date.now() < flash.until ? " flash" : ""}" id="plc-${esc(p.name)}">
-      <div class="top"><span class="name">${esc(p.label)}</span><span class="pill ${p.link}">${p.link}</span></div>
+    <div class="c card${flash.plc === p.name && Date.now() < flash.until ? " flash" : ""}" id="plc-${esc(p.name)}">
+      <div class="top"><span class="name">${esc(p.label)}</span><span class="lk ${p.link}"><i></i>${p.link === "ONLINE" ? "연결" : "끊김"}</span></div>
       <div class="sub"><span class="mono">${esc(p.address)}</span><span>${p.link === "ONLINE" ? p.scan_ms + " ms" : ""}</span></div>
       ${p.tags.map(tg => `<div class="row" title="${esc(tg.device)} · ${esc(tg.note)}"><span>${esc(tg.label)}</span><span class="val">${fmt(tg)}</span></div>`).join("")}
       ${p.link !== "ONLINE" && p.error ? `<div class="err">${esc(p.error)}</div>` : ""}
@@ -170,7 +111,7 @@ function render(d) {
   if (c && c.rules) {
     $("rules").innerHTML = c.rules.map(r => `<tr title="${esc(r.note)}"><td>${esc(r.name)}<div class="mute">${esc(r.station)}</div></td>
       <td class="mono hide-sm">${esc(r.when)}</td><td>${r.fired}</td>
-      <td><span class="pill ${!r.enabled ? "warn" : r.configured ? "on" : "fake"}" title="${r.configured ? "" : "설정에서는 꺼짐. 가짜 라인에서만 켜짐"}">${!r.enabled ? "꺼짐" : r.configured ? "켜짐" : "가짜만"}</span></td></tr>`).join("");
+      <td><span class="tg ${!r.enabled ? "warn" : r.configured ? "on" : "fake"}" title="${r.configured ? "" : "설정에서는 꺼짐. 가짜 라인에서만 켜짐"}">${!r.enabled ? "꺼짐" : r.configured ? "켜짐" : "가짜만"}</span></td></tr>`).join("");
     const ob = c.outbox;
     $("cstats").innerHTML = `<span>run ${c.run_id ?? "–"}</span><span>대기 ${ob.pending}</span><span>보냄 ${ob.sent}</span><span${ob.dead ? ` style="color:var(--bad)" title="DB가 거절한 이벤트. 이유: py -3 -m bridge.outbox list, 고친 뒤: py -3 -m bridge.outbox retry"` : ""}>거절 ${ob.dead}</span>
       <span>${c.sending ? (c.key_set ? "DB 전송 중" : "키 없음 · 아웃박스에만") : "DB 전송 꺼짐"}</span>${c.last_error ? `<span style="color:var(--bad)">${esc(c.last_error)}</span>` : ""}`;
@@ -179,7 +120,7 @@ function render(d) {
         .slice(0, 4).map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join(" ");
       return `<tr title="${esc(p)}"><td class="hide-sm">${e.seq}</td><td class="mono t">${t(e.occurred_at)}</td><td>${esc(e.event_type)}<div class="mute">${esc(e.station_code)}</div></td>
         <td class="mono">${esc(ent(e.entity))}</td><td class="mono hide-sm">${esc(p)}</td>
-        <td>${e.sent === 1 ? '<span class="pill on">OK</span>' : e.sent === -1 ? '<span class="pill bad" title="' + esc(e.error) + '">거절</span>' : '<span class="pill warn">대기</span>'}</td></tr>`;
+        <td>${e.sent === 1 ? '<span class="tg on">OK</span>' : e.sent === -1 ? '<span class="tg bad" title="' + esc(e.error) + '">거절</span>' : '<span class="tg warn">대기</span>'}</td></tr>`;
     }).join("");
   }
 }
@@ -315,7 +256,7 @@ function updateDiagram(d) {
       it.res.setAttribute("class", "res " + (r ? r.cls : ""));
       if (it.valT) {
         const v = V(st.value), u = d.units[st.value];
-        it.valT.textContent = v === null ? "–" : u === "0.01 V" ? (v / 100).toFixed(2) + " V" : `${v}${u ? " " + u : ""}`;
+        it.valT.textContent = v === null ? "–" : u === "0.01 V" ? (v / 100).toFixed(2) + " V" : u === "mV" ? (v / 1000).toFixed(2) + " V" : `${v}${u ? " " + u : ""}`;
       }
     }
   }
@@ -346,10 +287,13 @@ async function tick() {
   try {
     const r = await fetch("overview.json", {cache: "no-store"});
     render(await r.json());
-  } catch (e) {
-    const o = $("online"); o.textContent = "브리지 응답 없음"; o.className = "pill bad";
+  } catch (e) { head(null);
   }
 }
+const hh = (i, t, r) => Watch.icon(i) + t + (r || "");
+$("h1").innerHTML = hh("line", "라인", '<span class="lg"><span>● 센서</span><span>▮ 스토퍼</span><span>노랑 동작 중</span><span>초록 완료</span><span>#번호 팩</span></span>');
+$("h2").innerHTML = hh("track", "팩 위치", '<button id="reset" title="라인이 비었을 때만: 모든 구역의 팩 번호를 지운다">구역 비우기</button>');
+$("h3").innerHTML = hh("plug", "수집 규칙"); $("h4").innerHTML = hh("list", "최근 이벤트");
 $("reset").onclick = async () => {
   if (!confirm("라인이 비었나요? 모든 구역의 팔레트 번호를 지웁니다.")) return;
   await fetch("tracker/reset", {method: "POST"});
@@ -357,6 +301,4 @@ $("reset").onclick = async () => {
 };
 tick();
 setInterval(tick, 500);
-</script>
-</body>
-</html>
+</script></body></html>

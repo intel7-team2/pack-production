@@ -20,6 +20,9 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--a
 .p-run{background:var(--oks)}.p-work{background:var(--ins)}.p-warn{background:var(--wns);color:#1A1400}.p-bad{background:var(--als)}
 .spin{width:1.1rem;height:1.1rem;border-radius:50%;border:.18rem solid currentColor;border-right-color:transparent;animation:sp .9s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+#hd .tabs{display:flex;gap:.2rem}
+#hd .tabs a{display:flex;align-items:center;height:2.2rem;padding:0 .8rem;border-radius:.45rem;color:#C3CEDD;text-decoration:none;cursor:pointer}
+#hd .tabs a:hover{background:rgba(255,255,255,.1);color:#fff}#hd .tabs .cur{background:rgba(255,255,255,.16);color:#fff;font-weight:700}
 #hd .msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:1.05rem;color:#C3CEDD}
 #hd .msg.bad{color:#FF9A9A;font-weight:700}
 #hd .links{display:flex;gap:1rem;color:#C3CEDD}
@@ -74,6 +77,6 @@ canvas.tr{flex:1;min-height:0;width:100%;font-family:inherit}
 @media (max-width:800px){
  html{font-size:15px}body{height:auto;overflow:hidden auto}
  #hd{flex-wrap:wrap;height:auto;padding:.6rem .8rem;gap:.5rem;position:sticky;top:0;z-index:5}
- #hd .links{order:8}#hd .msg{order:9;flex-basis:100%;min-height:1.5rem}#hd .clk{margin-left:auto}
+ #hd .links{order:8}#hd .tabs{order:7;flex-basis:100%}#hd .msg{order:9;flex-basis:100%;min-height:1.5rem}#hd .clk{margin-left:auto}
 }
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}

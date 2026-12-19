@@ -18,8 +18,8 @@ Initialize-Console "팩 라인 · $($Stations -join ' + ')"
 # Order = 켜는 순서 (로봇은 맨 뒤). Port = 켜졌는지 확인할 화면, Bridge = PLC 연결 시작까지 해야 하는 비전
 $All = [ordered]@{
     HUB = @{ Name = '허브'; File = 'hub.ps1'; Port = 8770 }
-    V1  = @{ Name = '비전1 (.140)'; Branch = 'vision-ai'; Port = 8500; Bridge = $true }
-    V2  = @{ Name = '비전2 (.130)'; Branch = 'vision-v2'; Port = 8510; Bridge = $true }
+    V1  = @{ Name = '비전1 (.140)'; Branch = 'vision-ai'; Port = 8500; Bridge = $true; Watch = 8783 }
+    V2  = @{ Name = '비전2 (.130)'; Branch = 'vision-v2'; Port = 8510; Bridge = $true; Watch = 8784 }
     VT  = @{ Name = '전압 (.120)'; Branch = 'voltage-station'; Port = 8600 }
     R1  = @{ Name = 'R1 로봇 (.150, QR 카메라 포함)'; File = 'r1.ps1'; Robot = $true }
     R2  = @{ Name = 'R2 로봇 (.130)'; File = 'r2.ps1'; Robot = $true }
@@ -116,6 +116,16 @@ function Start-Bridge([string]$Name, [int]$Port) {
     }
 }
 
+# 비전 보는 화면 (읽기만 하는 별도 프로그램. 꺼져도 판정·라인은 그대로)
+function Start-VisionWatch([string]$Key, [int]$Port) {
+    if (-not (Test-Listen $Port)) {
+        $py = Find-Python -Modules @('json')
+        if (-not $py) { return }
+        Start-Process $py -WindowStyle Minimized -WorkingDirectory (Join-Path $RepoRoot 'ROBOT') -ArgumentList 'vision_watch.py', $Key
+    }
+    Open-Watch $Port
+}
+
 $side = @($list | Where-Object { -not $All[$_].Robot })
 if ($Mode -eq 'robot') { $side = @() }
 $up = @()
@@ -143,6 +153,7 @@ foreach ($k in $up) {
     if (-not (Test-Listen $s.Port)) { Write-Bad "$($s.Name) 화면이 ${WaitSec}초 안에 안 뜸. 그 창의 글 확인"; continue }
     Write-Ok "$($s.Name) http://127.0.0.1:$($s.Port)"; $ready += $k
     if ($s.Bridge -and -not (Start-Bridge $s.Name $s.Port)) { $ready = @($ready | Where-Object { $_ -ne $k }) }
+    if ($s.Watch) { Start-VisionWatch $k $s.Watch }
     if ($k -eq 'HUB' -and $Auto) { Start-Process "http://127.0.0.1:$($s.Port)" }
 }
 

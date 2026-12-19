@@ -59,7 +59,7 @@ run\hub.bat -Purpose demo                # 12/22 실운전 run purpose
 run\hub.bat -ScreenOnLan                 # 라인 화면(8770)을 다른 PC에서도
 ```
 
-R1·R2는 보는 화면이 같이 열린다 (읽기만, `-NoWatch`로 끔): R1 http://127.0.0.1:8781 , R2 http://127.0.0.1:8782 . R2는 `run\r2.bat -Script r2_topplace.py`도 같은 화면이 뜬다. 장비 없이 화면만 보려면 `run\r1.bat -Mode dry -Extra "--watch"`, `run\r2.bat -Mode dry -Extra "--watch --cycles 0"` (numpy 필요).
+R1·R2·비전은 보는 화면이 같이 열린다 (읽기만, R1·R2는 `-NoWatch`로 끔. 비전은 최소화된 창을 닫으면 꺼짐): R1 http://127.0.0.1:8781 , R2 http://127.0.0.1:8782 , 비전1 http://127.0.0.1:8783 , 비전2 http://127.0.0.1:8784 . 전압은 허브 화면 http://127.0.0.1:8770/voltage . R2는 `run\r2.bat -Script r2_topplace.py`도 같은 화면이 뜬다. 장비 없이 화면만 보려면 `run\r1.bat -Mode dry -Extra "--watch"`, `run\r2.bat -Mode dry -Extra "--watch --cycles 0"` (numpy 필요).
 
 공통 옵션: `-NoPull` (git 안 건드림), `-NoHub` (허브 없이), `-Speed 0.2`.
 

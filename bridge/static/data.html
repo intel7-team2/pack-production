@@ -64,6 +64,9 @@ function words(e) {
     case 'station.cycle': return p.cycle_ms ? `${n}작업 시간 ${sec(p.cycle_ms)}` : null;
     case 'tray.loaded': return '트레이 채움';
     case 'alarm.raised': return `알람 · ${p.what || p.code}`;
+    case 'operator.action': return `작업자 · ${p.what || p.device}`;
+    case 'operator.result': return p.result === 'done' ? null : `작업자 조작 ${p.result === 'blocked' ? '막힘' : '실패'} · ${p.device} ${p.reason || ''}`;
+    case 'alarm.acked': return `알람 확인 · ${p.what || p.code}`;
     case 'alarm.cleared': return `알람 해제 · ${p.what || p.code}`;
     default: return e.event_type;
   }
@@ -95,7 +98,7 @@ function voltage(v) {
 function draw() {
   const on = O.plcs.filter(p => p.link === 'ONLINE').length, c = O.collector || {}, box = c.outbox || {}, al = c.alarms_active || [], d = D.error || !D.stations ? null : D;
   const state = !live ? ['bad', '연결 끊김'] : on < O.plcs.length ? ['warn', 'PLC 끊김'] : al.length ? ['warn', '알람'] : ['run', '수집 중'];
-  Watch.header({ id: 'PACK', title: '라인 데이터', icon: 'line', state, msgKind: live ? '' : 'bad',
+  Watch.header({ id: 'PACK', title: '라인 데이터', icon: 'line', state, tabs: Watch.HUB, msgKind: live ? '' : 'bad',
     msg: !live ? '허브의 응답이 없음' : D.error ? D.error : al.length ? (al[0].what || al[0].code || '') : O.fake ? '시뮬레이션' : '',
     links: O.plcs.map(p => [{ r1: 'R1', v1: 'V1', r2: 'R2', vt: '전압', main: 'R3' }[p.name] || p.name, live && p.link === 'ONLINE']) });
   feed(c.recent || []);

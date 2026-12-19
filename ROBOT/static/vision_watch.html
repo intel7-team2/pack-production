@@ -1,0 +1,120 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14213A"><title>비전 검사</title><link rel="stylesheet" href="/static/watch.css">
+<style>
+main{flex:1;min-height:0;display:grid;gap:.75rem;padding:.75rem;grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);grid-template-rows:minmax(0,1.12fr) minmax(0,1fr) 9.6rem}
+#pic{grid-row:1/3;position:relative;padding:0;background:#111A28;border-color:#111A28;overflow:hidden}
+#pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#pic .ch{position:absolute;left:0;right:0;top:0;height:2.6rem;padding:0 .9rem;background:#111A28;color:#fff}#pic .ch .i{color:#BFD0E6}
+#ver{position:absolute;right:1rem;bottom:1rem;display:flex;align-items:center;gap:.8rem;padding:.5rem 1.2rem;border-radius:.6rem;color:#fff;background:#3A475D;font-size:2rem;font-weight:700;line-height:1.2}
+#ver .i{width:2.2rem;height:2.2rem;stroke-width:2.6}#ver span{font-size:1.15rem;font-weight:600}
+#ver.ok{background:var(--oks)}#ver.ng{background:var(--als)}#ver.go{background:var(--ins)}#ver .spin{width:1.7rem;height:1.7rem}
+.no{position:absolute;inset:0;display:grid;place-items:center;color:#9FB0C6;font-size:1.1rem}
+#hist{flex-direction:row;gap:.6rem;padding:.6rem;overflow:hidden}
+.h{flex:0 0 calc((100% - 2.4rem)/5);min-width:0;position:relative;border-radius:.45rem;overflow:hidden;background:#1B273A;border:.18rem solid transparent;padding:0;font:inherit;color:#fff;cursor:pointer;text-align:left}
+.h img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.h:hover{border-color:#9AB4DD}.h.on{border-color:var(--ins)}
+.h b{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:.35rem;padding:.2rem .45rem;background:rgba(17,26,40,.86);font-size:.95rem;white-space:nowrap;overflow:hidden}
+.h .i{width:1.05rem;height:1.05rem;stroke-width:3}.h .ok{color:#7FE0A0}.h .ng{color:#FF9494}.h b span{margin-left:auto;font-weight:400;color:#C3CEDD}
+table{width:100%;border-collapse:collapse;flex:none}th{height:1.7rem;text-align:left;font-weight:600;color:var(--ink3);border-bottom:1px solid var(--line)}
+td{height:1.9rem;border-bottom:1px solid var(--app);white-space:nowrap}th:nth-child(n+3),td:nth-child(n+3){text-align:right}td b{font-weight:600}
+td .i{width:1.1rem;height:1.1rem;stroke-width:2.8;vertical-align:-.2rem}.y{color:var(--ok)}.x{color:var(--al)}.z{color:#9AA8B8}
+#out{font-size:.9rem}
+/* vision 1: the four cells as the camera sees them */
+.pk{flex:1;min-height:0;display:flex;align-items:center;gap:1.4rem}.pk svg{height:100%;max-height:15rem;flex:none}
+.pk text{font-weight:700;text-anchor:middle;dominant-baseline:central}
+.fx{flex:1;min-width:0;display:flex;flex-direction:column;gap:.5rem}.fx p{margin:0;display:flex;align-items:baseline;gap:.5rem;white-space:nowrap;border-bottom:1px solid var(--app);padding-bottom:.4rem}
+.fx p b{margin-left:auto;font-size:1.5rem;line-height:1.2}.fx p b small{font-size:1rem;font-weight:600;color:var(--ink3)}.fx p.x b{color:var(--al)}
+.fx em{font-style:normal;color:var(--al);font-weight:600}
+/* vision 2: measured top edge of the lid */
+.lc{flex:1;min-height:0;display:flex;flex-direction:column;gap:.5rem}.lc .g{flex:1;min-height:0;position:relative}.lc svg{position:absolute;inset:0;width:100%;height:100%}
+.lc text{font-size:.9rem;fill:var(--ink3)}.lc .fx{flex:none;flex-direction:row;gap:1.2rem}.lc .fx p{flex:1;flex-direction:column;gap:0;border:0;padding:0;color:var(--ink3)}.lc .fx p b{margin:0;color:var(--ink)}.lc .fx p.x b{color:var(--al)}
+@media (max-width:800px){main{display:flex;flex-direction:column}main>*{flex:none}#pic{height:17rem}#res{height:19rem}#co{height:14rem}#hist{overflow-x:auto;height:7.5rem}.h{flex:0 0 8rem}#ver{font-size:1.4rem;padding:.35rem .9rem}.pk svg{height:8rem}.pk{gap:.6rem!important}.fx{min-width:0}.fx p{flex-wrap:wrap}}
+</style></head><body>
+<header id="hd"></header>
+<main>
+ <section class="c" id="pic"><div class="no" id="no"></div><img id="im" alt="" hidden><div class="ch" id="ph"></div><div id="ver"></div></section>
+ <section class="c" id="res"><div class="ch" id="rh"></div><div id="rb" style="flex:1;min-height:0;display:flex"></div></section>
+ <section class="c"><div class="ch" id="sh"></div><div id="sb"></div></section>
+ <section class="c" id="hist"></section>
+ <section class="c con" id="co"><div class="ch" id="oh"></div><div class="out" id="out"></div></section>
+</main>
+<script src="/static/watch.js"></script>
+<script>
+'use strict';
+const { $, icon, put, esc, num } = Watch, con = new Watch.Console($('#out'), 60);
+const V = { V1: ['셀 검사', '비전 1 · 셀 유무와 극성', 'PLC .140'], V2: ['뚜껑 검사', '비전 2 · 뚜껑 유무와 들뜸', 'PLC .130'] };
+let L = null, S = null, last = 0, boot = 0, live = false, ok_at = 0, pick = null, newest = null;
+const src = id => '/api/frame?id=' + encodeURIComponent(id);
+
+/* slots named in the judge's reason, e.g. "셀 빠짐: A(왼쪽 위), C(...) / 극성 반대: B(...)" */
+function slots(it) {
+  const r = { A: 'ok', B: 'ok', C: 'ok', D: 'ok' };
+  if (it.res === 1) return r;
+  let any = false;
+  for (const part of it.reason.split(' / ')) {
+    const k = { '셀 빠짐': 'no', '극성 반대': 'flip', '인식 불확실': 'un' }[part.split(':')[0]];
+    if (k) for (const m of part.matchAll(/([ABCD])\(/g)) { r[m[1]] = k; any = true; }
+  }
+  if (/4곳 모두 반대/.test(it.reason)) return { A: 'flip', B: 'flip', C: 'flip', D: 'flip' };
+  return any ? r : { A: 'un', B: 'un', C: 'un', D: 'un' };
+}
+function pack(it) {
+  const s = slots(it), at = { A: [52, 52], B: [128, 52], C: [128, 128], D: [52, 128] };
+  const cells = 'ABCD'.split('').map((k, i) => {
+    const [x, y] = at[k], want = (L.cw || [])[i] === 'pos', w = s[k], plus = w === 'flip' ? !want : want;
+    const f = w === 'no' ? '#fff' : w === 'un' ? '#E6EBF1' : plus ? '#2FBF8B' : '#F5B921', st = w === 'ok' ? '#38475D' : w === 'un' ? '#9AA8B8' : '#D72339';
+    return `<circle cx="${x}" cy="${y}" r="31" fill="${f}" stroke="${st}" stroke-width="6" ${w === 'no' ? 'stroke-dasharray="9 7"' : ''}/><text x="${x}" y="${y}" font-size="30" fill="${w === 'no' ? '#B0102A' : w === 'un' ? '#536277' : plus ? '#06281C' : '#3A2C00'}">${w === 'no' ? '×' : w === 'un' ? '?' : plus ? '+' : '−'}</text><text x="${x < 90 ? 11 : 169}" y="${y}" font-size="15" fill="#536277">${k}</text>`;
+  }).join('');
+  const c = it.conf == null ? null : it.conf * 100;
+  return `<div class="pk"><svg viewBox="0 0 180 180"><rect x="3" y="3" width="174" height="174" rx="22" fill="#F3F6F9" stroke="#C5CED9" stroke-width="3"/>${cells}</svg>
+    <div class="fx num"><p>판정 시간<b>${it.ms == null ? '–' : Math.round(it.ms)} <small>ms</small></b></p><p class="${c != null && c < (L.need || 0) * 100 ? 'x' : ''}">가장 낮은 확신도<b>${c == null ? '–' : c.toFixed(1)} <small>%</small></b></p><em>${esc(it.res === 1 ? '' : it.reason || it.why)}</em></div></div>`;
+}
+function lid(it) {
+  const d = it.dbg || {}, P = d.profile || [], lim = d.lift_max_px, up = d.lift_px != null && d.lift_px > lim;
+  let g = '<div class="em" style="position:absolute;inset:0;display:grid;place-items:center;color:var(--ink3)">뚜껑 윗선 없음</div>';
+  if (P.length > 1 && d.ref_edge_y != null) {
+    const ref = d.ref_edge_y, hs = P.map(p => ref - p[1]), hi = Math.max(lim * 2, ...hs) * 1.15, lo = Math.min(-lim * 1.5, ...hs) * 1.15, x0 = P[0][0], x1 = P[P.length - 1][0];
+    const X = x => (x - x0) / (x1 - x0) * 100, Y = v => (hi - v) / (hi - lo) * 100, line = (v, c, dash) => `<line x1="0" x2="100" y1="${Y(v)}" y2="${Y(v)}" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke" ${dash ? 'stroke-dasharray="6 5"' : ''}/>`;
+    g = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><rect width="100" y="${Y(lim)}" height="${100 - Y(lim)}" fill="#E3F4E8"/>${line(lim, '#D72339', 1)}${line(0, '#188049', 1)}
+      <polyline points="${P.map((p, i) => X(p[0]) + ',' + Y(hs[i])).join(' ')}" fill="none" stroke="${up ? '#D72339' : '#1F4C8F'}" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>
+      <svg><text x="4" y="${Y(lim)}%" dy="-5" style="fill:#B0102A">한계 +${lim}px</text><text x="4" y="${Y(0)}%" dy="1.2em" style="fill:#137A38">정상 높이</text></svg>`;
+  }
+  return `<div class="lc"><div class="g">${g}</div><div class="fx num"><p class="${it.ng === 201 ? 'x' : ''}">뚜껑 영역<b>${num(d.mid_fill_pct, 0)} <small>%</small></b></p><p class="${up ? 'x' : ''}">가장 높이 뜬 곳<b>${num(d.lift_mm ?? d.lift_px, 1)} <small>${d.lift_mm != null ? 'mm' : 'px'}</small></b></p><p>기울기<b>${num(d.tilt_px, 1)} <small>px</small></b></p></div></div>`;
+}
+
+function draw() {
+  const [title, sub, plc] = V[L.id], st = S.st, c = S.counts, n = c.ok + c.ng;
+  const state = !live ? ['bad', '화면 끊김'] : !st.alive ? ['bad', '프로그램 꺼짐'] : !st.running ? ['off', '판정 꺼짐'] : !st.link ? ['bad', 'PLC 끊김'] : st.busy ? ['work', '검사 중'] : ['run', '대기 중'];
+  document.title = `${L.id} ${title}`;
+  Watch.header({ id: L.id, title, icon: L.id === 'V1' ? 'pack' : 'lid', state, msgKind: state[0] === 'bad' ? 'bad' : '', msg: st.mock ? '시뮬레이션' : state[0] === 'bad' ? st.why : '',
+    links: [['비전', live && st.alive && st.running], [plc, live && st.link]] });
+  if (S.items.length && S.items[0].id !== newest) { newest = S.items[0].id; pick = null; }       // a new verdict takes the screen back
+  const it = S.items.find(i => i.id === pick) || S.items[0];
+  put($('#ph'), `${icon('cam')}${sub}${it ? `<span class="num" style="font-weight:400">&nbsp;${it.t}</span>` : ''}`);
+  const im = $('#im'), want = it && it.photo ? src(it.id) : '';
+  if (want && im.dataset.s !== want) { im.dataset.s = want; im.src = want; }
+  im.hidden = !want; $('#no').textContent = want ? '' : it ? '사진 없음' : '첫 하우징 기다림';
+  const v = $('#ver'), go = st.busy && live;
+  v.className = go ? 'go' : !it ? '' : it.res === 1 ? 'ok' : 'ng'; v.hidden = !go && !it;
+  put(v, go ? '<i class="spin"></i>검사 중' : !it ? '' : it.res === 1 ? `${icon('checkc')}PASS` : `${icon('ng')}NG<span>${esc(it.why)}</span>`);
+  put($('#rh'), `${icon('eye')}${L.id === 'V1' ? '셀 4개 판정' : '뚜껑 윗선 측정'}<span class="r num">PASS ${c.ok} · NG ${c.ng}${n ? ` · ${(c.ok / n * 100).toFixed(1)}%` : ''}</span>`);
+  put($('#rb'), it ? (L.id === 'V1' ? pack(it) : lid(it)) : '');
+  put($('#sh'), `${icon('plug')}PLC 신호`);
+  put($('#sb'), `<table class="num"><thead><tr><th>신호</th><th>번지</th><th>보냄</th><th>PLC 값</th><th></th></tr></thead><tbody>${S.signals.map(([nm, d, a, b]) => `<tr><td><b>${nm}</b></td><td>${d}</td><td>${a ?? ''}</td><td>${b ?? '–'}</td><td>${a == null || b == null || nm === '하트비트' ? '' : a === b ? `<span class="y">${icon('check')}</span>` : `<span class="x">${icon('x')}</span>`}</td></tr>`).join('')}</tbody></table>`);
+  put($('#oh'), `${icon('list')}vision_plc_bridge.py`);
+  put($('#hist'), S.items.map(i => `<button class="h ${it && i.id === it.id ? 'on' : ''}" data-id="${esc(i.id)}" aria-label="${i.t} ${i.res === 1 ? 'PASS' : 'NG'}">${i.photo ? `<img src="${src(i.id)}" alt="">` : ''}<b class="num">${i.res === 1 ? `<i class="ok">${icon('check')}</i>PASS` : `<i class="ng">${icon('x')}</i>${esc(i.why || 'NG')}`}<span>${i.t}</span></b></button>`).join('') || '<div style="margin:auto;color:var(--ink3)">판정 기록 없음</div>');
+}
+$('#hist').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) { pick = b.dataset.id; draw(); } });
+async function poll() {
+  try {
+    const get = u => fetch(u, { signal: AbortSignal.timeout(2500) }).then(r => r.json());
+    let x = await get('/api/state?since=' + last);
+    if (!L || x.boot !== boot) { boot = x.boot; last = 0; con.clear(); x = await get('/api/state?since=0'); }
+    L = await get('/api/layout');
+    S = x; live = true; ok_at = Date.now();
+    for (const e of x.events) { last = e.n; con.add(new Date(e.at * 1000).toTimeString().slice(0, 8), e.k, e.x); }
+  } catch (e) { if (Date.now() - ok_at > 2500) live = false; }
+  if (L && S) draw();
+  setTimeout(poll, 350);
+}
+poll();
+</script></body></html>
