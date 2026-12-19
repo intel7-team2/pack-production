@@ -79,7 +79,7 @@ function onEvent(e) {
 }
 
 /* ---- 3D ---- */
-let scene, cam, ren, ctl, arm, held, path, L = null, S = null, qn = null, qt = null, live = false, skew = 0, marks = [];
+let scene, cam, ren, ctl, arm, held, heldPal, path, L = null, S = null, qn = null, qt = null, live = false, skew = 0, marks = [];
 const jaws = [], cell = {}, V = (...a) => new THREE.Vector3(...a), hex = c => new THREE.Color(c).getHex();
 function block(w, d, h, color, o = {}) {                // flat box with white edges
   const g = new THREE.BoxGeometry(w, d, h), gr = new THREE.Group();
@@ -114,6 +114,15 @@ async function init3d() {
   add(new THREE.Mesh(new THREE.PlaneGeometry(130, 1500), new THREE.MeshLambertMaterial({ color: 0x3f4c5e })), cx, -80, belt - 11);
   cell.pal = add(block(100, 100, 10, 0xc9b48a), cp[0], cp[1], belt - 5);
   cell.pack = add(housing(), cp[0], cp[1], cp[2]);
+  const pp = P.PALLET_PICK;                              // re-feed: spare pallet on its plate (the jaws hold it 2.6 below its middle)
+  if (pp) {
+    add(block(140, 140, 14, 0x1f4c8f, { e: 0x9fc0f5, eo: 1 }), pp[0], pp[1], pp[2] - 9.4);
+    cell.spare = add(block(100, 100, 10, 0xc9b48a), pp[0], pp[1], pp[2] + 2.6);
+    cell.out = add(block(100, 100, 10, 0xc9b48a), cd[0], cd[1], belt - 5);
+    cell.outPack = add(housing(), cd[0], cd[1], cp[2]);
+    heldPal = block(100, 100, 10, 0xc9b48a); heldPal.position.z = L.tcp - 2.6; A.flange.add(heldPal);
+    cell.plate = V(pp[0], pp[1], pp[2] + 8);
+  }
   for (const [k, , col, pre] of BOX) {
     const ps = [1, 2, 3, 4].map(i => P[pre + i]).filter(Boolean), xs = ps.map(p => p[0]), ys = ps.map(p => p[1]), z = Math.min(...ps.map(p => p[2])) - 38;
     const x0 = Math.min(...xs) - 48, x1 = Math.max(...xs) + 48, y0 = Math.min(...ys) - 48, y1 = Math.max(...ys) + 48, x = (x0 + x1) / 2, y = (y0 + y1) / 2;
@@ -200,7 +209,12 @@ function draw() {
 
   if (r.q && r.q.length === 6) qt = r.q;
   const grip = r.do1 && !r.do0, carrying = !!grip && !!(st.job && st.job.holding), sort = busy && job.code !== 201, waiting = sort && job.step <= 1 && !carrying;
-  held.visible = carrying && !(job.code === 201 && job.step < 2);
+  const feed = busy && job.code === 201, spare = st.pallets > 0;
+  held.visible = carrying && !(feed && job.step < 2);
+  if (heldPal) {
+    heldPal.visible = carrying && feed && job.step < 2; cell.spare.visible = spare;
+    cell.out.visible = feed && (job.step >= 2 || (job.step === 1 && !carrying)); cell.outPack.visible = feed && job.step >= 3 && !carrying;
+  }
   cell.pack.visible = waiting; cell.pal.visible = sort;
   for (const [k] of BOX) cell[k].packs.forEach((m, i) => { m.visible = i < (box[k] || 0); });
   const pk = busy && S.plan.length > 1 ? S.plan.length + ':' + S.plan[0] + S.plan[S.plan.length - 2] : '';
@@ -212,7 +226,8 @@ function draw() {
     ['r3', 'R3 로봇', fault ? fault[0] : busy ? j.steps[step] : state[1], tone, [.74, .04], () => arm.joints[3].getWorldPosition(V())],
     ['cv', '컨베이어', waiting ? '팩 있음' : '팩 없음', waiting ? 'g' : '', [.82, .34], () => V(P.CONVEYOR_PICK[0], P.CONVEYOR_PICK[1], P.CONVEYOR_PICK[2] + 45)],
     ['ms', '전압 측정기', S.in_keepout ? '로봇이 안에 있음' : '로봇 금지 구역', S.in_keepout ? 'r' : '', [.62, .84], () => cell.tester],
-    ...BOX.map(([k, n], i) => [k, n, box[k] == null ? '개수 모름' : `${box[k]} / 4`, tgt === k ? 'g' : box[k] >= 4 ? 'y' : '', [[.3, .84], [.03, .7], [.12, .36]][i], () => cell[k].at])
+    ...BOX.map(([k, n], i) => [k, n, box[k] == null ? '개수 모름' : `${box[k]} / 4`, tgt === k ? 'g' : box[k] >= 4 ? 'y' : '', [[.15, .84], [.03, .64], [.03, .41]][i], () => cell[k].at])
+    , ...(cell.plate ? [['pl', '재투입 팔레트', spare ? '있음' : '없음', feed && job.step < 2 ? 'g' : '', [.03, .18], () => cell.plate]] : [])
   ].filter(m => m[0] !== 'ms' || cell.tester);
   put($('#cos'), marks.map(([id, a, b, k]) => `<div class="co ${k}" id="co-${id}"><b>${a}</b><span>${esc(b)}</span></div>`).join(''));
   put($('#twt'), `${icon('robot')}디지털 트윈<span class="lv ${live ? '' : 'off'}"><i></i>${!live ? '끊김' : L.conn.robot_real ? '실시간' : '시뮬레이션'}</span>`);

@@ -3,6 +3,3 @@ r3_tray_state.json
 logs/
 __pycache__/
 r3_gripper_state.json
-
-# Indy7 CAD mesh: license not confirmed. Make it with tools/make_indy7_cad.py
-static/indy7_cad.bin

@@ -3,8 +3,8 @@ Indy7 CAD mesh for the watch pages: static/indy7_cad.bin from the studio HTML's 
 
   python tools/make_indy7_cad.py "C:/.../Neuromeka_Indy7_1stGen_Studio.html"
 
-The output is git-ignored: the license of the CAD parts is not confirmed. Without the file the
-pages draw a plain arm. Format (little endian), 7 links in order 0..6:
+The STLs are Neuromeka's (BSD-3-Clause, see static/indy7_cad.NOTICE.md). Without the file the pages
+draw a plain arm. Format (little endian), 7 links in order 0..6:
   u32 vertices, u32 indices, u32 edge points | f32 pos[v*3] (mm) | f32 normal[v*3] | u32 index[i] | f32 edge[e*3]
 """
 import base64

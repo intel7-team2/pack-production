@@ -1,5 +1,5 @@
-/* Indy7 arm for the watch pages (three.js r128). Real CAD links from indy7_cad.bin (tools/make_indy7_cad.py,
-   git-ignored); without that file a plain arm on the same joints. Joint frames match indy7_kin.py.
+/* Indy7 arm for the watch pages (three.js r128). Real CAD links from indy7_cad.bin (Neuromeka,
+   BSD-3, see indy7_cad.NOTICE.md); without that file a plain arm on the same joints. Joint frames match indy7_kin.py.
    Units mm, angles deg. Look: flat grey, white outlines, like the HMI line drawing. */
 'use strict';
 window.Indy7 = (() => {

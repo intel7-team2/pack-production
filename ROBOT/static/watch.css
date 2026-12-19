@@ -6,7 +6,7 @@
 html{font-size:min(1.25vw,2vh)}
 *{box-sizing:border-box}
 body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--app);color:var(--ink);overflow:hidden;
- font:400 1rem/1.4 "Pretendard Variable","Pretendard","Malgun Gothic",sans-serif}
+ font:400 1rem/1.4 "Malgun Gothic",sans-serif}
 .num{font-variant-numeric:tabular-nums}
 .i{width:1.4rem;height:1.4rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 
