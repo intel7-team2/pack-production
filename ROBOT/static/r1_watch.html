@@ -83,8 +83,24 @@ function crate(x0, x1, y0, y1, z, xs, ys) {
   for (const y of cuts(ys, y0, y1)) pts.push(V(x0, y, top + .6), V(x1, y, top + .6));
   T.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x7fa6f5 })));
 }
+/* QR stand (12/19 photo): aluminium upright past the blue crate, short bar on top, RealSense under its end looking at the label.
+   23 cm from the cell (qr/README.md); the stand's own place is read off the photo, not measured */
+function qrStand([x, y, z]) {
+  const AL = 0xc6ced8, c = y + 230, p = c + 75, h = z - 192, top = h + 62, lens = new THREE.CylinderGeometry(5, 5, 3, 20);
+  T.add(T.block(64, 64, 8, 0x8f9aa8), x, p, 66); T.add(T.block(30, 30, top - 70, AL), x, p, (top + 70) / 2);
+  for (const k of [-1, 1]) T.add(T.block(3, 30.6, top - 74, 0x7d8998, { eo: 0 }), x + k * 14, p, (top + 70) / 2);
+  T.add(T.block(30, 112, 30, AL), x, c + 34, top + 15); T.add(T.block(22, 8, 44, 0x3b4654), x, c + 20, h + 40);
+  T.add(T.block(90, 25, 25, 0x2a323d), x, c + 13, h);
+  for (const k of [-30, -8, 14, 32]) T.add(new THREE.Mesh(lens, new THREE.MeshLambertMaterial({ color: 0x0b1016 })), x + k, c, h);
+  const g = new THREE.BufferGeometry(), a = [x, c - 2, h], q = [[-42, -26], [42, -26], [42, 26], [-42, 26]].map(([i, j]) => [x + i, y, h + j]);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap((v, i) => [...a, ...v, ...q[(i + 1) % 4]]), 3));
+  qrEye = T.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x8be04a, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false })));
+  qrEye.visible = false; qrEye.cell = T.add(new THREE.Object3D(), x, y, z); qrEye.at = V(x, c + 13, h);
+}
+let qrEye, reading;
+const eye = () => { if (qrEye) qrEye.visible = reading && T.arm.flange.getWorldPosition(V()).distanceTo(qrEye.cell.getWorldPosition(V())) < 25; };
 async function init3d() {
-  T = await Twin.create({ box: $('#tw'), home: { pos: [2120, 1010, 1330], target: [235, 215, 345] }, jaw: { open: 27, closed: 15.5, end: 182, tip: 'finger' }, frame: () => trace.draw(Date.now() / 1000 + skew) });
+  T = await Twin.create({ box: $('#tw'), home: { pos: [2220, 1110, 1390], target: [225, 285, 320] }, jaw: { open: 27, closed: 15.5, end: 182, tip: 'finger' }, frame: () => { eye(); trace.draw(Date.now() / 1000 + skew); } });
   for (const t in L.trays) {
     const P = L.trays[t], xs = P.map(p => p[0]), ys = P.map(p => p[1]), z = P[0][2] - FOOT, x0 = Math.min(...xs) - 28, x1 = Math.max(...xs) + 28, y0 = Math.min(...ys) - 22, y1 = Math.max(...ys) + 22;
     crate(x0, x1, y0, y1, z, xs, ys);
@@ -95,6 +111,7 @@ async function init3d() {
   T.add(T.block(60, 60, 56, 0xdfe5ec, { a: .28, e: 0xffffff, eo: 1 }), cx, cy, z + 26);
   put4 = SLOT.map(([t, i]) => { const p = L.places[t][i], m = T.add(cell(TRAY[t][3]), p[0], p[1], p[2] - FOOT); m.visible = false; return m; });
   put4.at = V(cx, cy, z + 70);
+  qrStand(L.qr);
   held = {}; for (const t in TRAY) { const m = cell(TRAY[t][3]); m.rotation.x = Math.PI; m.position.z = FOOT; m.visible = false; T.arm.flange.add(m); held[t] = m; }
 }
 
@@ -135,6 +152,7 @@ function draw() {
 
   if (r.q && r.q.length === 6) T.q = r.q;
   T.closed = !!S.grip;
+  reading = st[0] === 'rd';
   const hold = busy && S.grip && !cur.done && cur.tray;
   for (const t in TRAY) { held[t].visible = hold === t; cells[t].m.forEach((m, i) => { m.visible = out[t].has(i + 1); }); }
   put4.forEach((m, i) => { const s = S.slots[i + 1]; m.visible = !!s && (!!s.done || !!s.old || (busy && S.slot === i + 1 && S.phase === 'place' && !S.grip)); });
@@ -143,9 +161,9 @@ function draw() {
   T.marks = [
     { id: 'r1', name: 'R1 로봇', text: fault ? fault[0] : busy ? doing || '작업 중' : state[1], kind: tone, pos: [.04, .2], at: T.arm.joints[3].getWorldPosition(V()) },
     { id: 'ho', name: '하우징', text: `셀 ${placed} / 4`, kind: ph === 'place' ? 'g' : '', pos: [.04, .84], at: put4.at },
-    { id: 'qr', name: 'QR 위치', text: c.code || (ph === 'scan' ? '읽는 중' : '대기'), kind: ph === 'scan' ? 'g' : '', pos: [.76, .12], at: V(L.qr[0], L.qr[1], L.qr[2] - 176) },
+    { id: 'qr', name: 'QR 카메라', text: c.code || (ph === 'scan' ? '읽는 중' : '대기'), kind: ph === 'scan' ? 'g' : '', pos: [.8, .86], at: qrEye.at },
     { id: 'ye', name: '노랑 (+)', text: `${left('yellow')} / 16`, kind: tk('yellow'), pos: [.42, .84], at: cells.yellow.at },
-    { id: 'bl', name: '파랑 (−)', text: `${left('blue')} / 16`, kind: tk('blue'), pos: [.8, .78], at: cells.blue.at }];
+    { id: 'bl', name: '파랑 (−)', text: `${left('blue')} / 16`, kind: tk('blue'), pos: [.78, .14], at: cells.blue.at }];
   T.draw();
   put($('#twt'), `${icon('robot')}디지털 트윈<span class="lv ${live ? '' : 'off'}"><i></i>${!live ? '끊김' : L.conn.robot ? '실시간' : '시뮬레이션'}</span>`);
 }
