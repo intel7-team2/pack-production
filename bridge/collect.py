@@ -38,6 +38,10 @@ PRIORITIES = {"EMERGENCY", "HIGH", "MEDIUM", "LOW"}
 TRACK_ALARM = {"code": "A-TRK-01", "station": "팔레트 추적",
                "what": "팔레트 추적 끊김 (놓침·유령): 이 뒤 팩 번호가 틀릴 수 있음. 라인을 비우고 RESET"}
 
+MISSING_ALARM = "A-TRK-02"     # a pallet that never reached the next zone, or was lifted off a station
+VERDICT_ALARM = "A-QC-01"      # R3 put a pack in a box its own inspections do not allow
+CHECKS = (("v1", "비전1"), ("lid", "뚜껑"), ("v2", "비전2"), ("volt", "전압"))
+
 
 def event_uuid(run_id: int, seq: int) -> str:
     return str(uuid.uuid5(EVENT_NAMESPACE, f"run:{run_id}/seq:{seq}"))
@@ -224,6 +228,11 @@ def _norm(v) -> str | None:
     return str(v)
 
 
+def _verdict(v) -> str | None:
+    """1/OK/PASS -> OK, 2/NG -> NG (the same words battery-db 13 takes)."""
+    return {"1": "OK", "OK": "OK", "PASS": "OK", "2": "NG", "NG": "NG"}.get(str(_norm(v)).upper())
+
+
 def _expr(text: str) -> tuple[str, float]:
     tag, _, factor = str(text).partition("*")
     return tag.strip(), float(factor) if factor else 1.0
@@ -345,6 +354,9 @@ class OperatorGroup:
                 raise ValueError(f"[[collector.operator]] {d} is not a bit device")
         if self.ack is not None and self.ack not in self.buttons:
             raise ValueError(f"[[collector.operator]] ack {self.ack} is not in buttons")
+        self.clears = {str(Device.parse(d)) for d in cfg.get("clears_verdict", [])}   # e.g. alarm reset on the R3 panel
+        if not self.clears <= {str(d) for d in self.buttons}:
+            raise ValueError(f"[[collector.operator]] clears_verdict {sorted(self.clears)}: must be in buttons")
         self.prev: dict[Device, bool | None] = {d: None for d in self.buttons}
         self.count = 0
 
@@ -447,9 +459,17 @@ class Collector:
         self.health_s = float(cfg.get("health_s", 30))
         self.run_id: int | None = self.outbox.meta("run_id")
         self._track_open = bool(self.outbox.meta("tracker_alarm_open", 0))   # survives a bridge restart
+        # what each pack's own stations said, so R3's box can be checked against it
+        self._book_lock = threading.Lock()
+        self.book: dict[str, dict] = {} if fake else dict(self.outbox.meta("book", {}) or {})
+        self._book_saved = 0.0
+        self.hub_alarms: dict[str, dict] = {} if fake else dict(self.outbox.meta("hub_alarms", {}) or {})
+        self._qc: list[tuple[str, str, float]] = []      # (entity, what, at) from _judge, raised by the loop
         self.counters: dict[str, int] = dict(self.outbox.meta("counters", {}) or {})
         if tracker is not None:
             tracker.next_no = max(tracker.next_no, int(self.outbox.meta("pallet_no", 0)))
+            if not fake:
+                tracker.restore(self.outbox.meta("tracker", {}) or {})
         self.stats = {"events": 0, "posted": 0, "inserted": 0, "duplicates": 0, "values_missing": 0}
         self.stations = None   # StationHub, set by the app after both exist
         self.awaiting: list[tuple] = []   # (rule, event bodies, edge time, deadline) waiting for a station report
@@ -466,8 +486,99 @@ class Collector:
     def event_body(self, event_type: str, station: str, entity: str | None, payload: dict, at: float) -> dict:
         """What the outbox stores. Station reports build theirs here too, then store it with the report."""
         self.stats["events"] += 1
+        if entity and entity.startswith("#"):
+            self._judge(event_type, station, entity, payload, at)
         return {"event_type": event_type, "station_code": station, "entity": entity,
                 "payload": payload, "occurred_at": iso(at)}
+
+    def _judge(self, event_type: str, station: str, entity: str, p: dict, at: float) -> None:
+        """Keep each pack's results. At pack.sorted compare them with the box R3 chose:
+        check = ok | mismatch (an NG pack in GOOD, or a pack with no NG thrown out) | incomplete (no record)."""
+        with self._book_lock:
+            b = self.book.setdefault(entity, {})
+            if event_type == "pack.cell_placed" and p.get("slot"):
+                cells = b.setdefault("cells", [])
+                if p["slot"] not in cells:
+                    cells.append(p["slot"])
+            elif event_type == "pack.inspected":
+                b["v2" if station == "PACK-VIS2" else "v1"] = _verdict(p.get("result"))
+            elif event_type == "pack.lidded":
+                b["lid"] = _verdict(p.get("result"))
+            elif event_type == "pack.voltage":
+                b["volt"] = _verdict(p.get("result"))
+            elif event_type == "pack.sorted":
+                ng = [name for k, name in CHECKS if b.get(k) == "NG"]
+                none = [name for k, name in CHECKS if not b.get(k)]
+                if len(b.get("cells", [])) < 4:
+                    none.insert(0, "셀")
+                sorted_as = _verdict(p.get("result"))
+                if sorted_as == "OK" and ng:
+                    p["check"], p["check_why"] = "mismatch", f"{'·'.join(ng)} NG인데 GOOD 박스로 감"
+                elif sorted_as == "NG" and not ng and not [n for n in none if n != "셀"]:
+                    p["check"], p["check_why"] = "mismatch", "검사는 모두 OK인데 NG 박스로 감"
+                elif sorted_as == "OK" and none:
+                    p["check"], p["check_why"] = "incomplete", f"기록 없음: {'·'.join(none)}"
+                else:
+                    p["check"] = "ok"
+                if p["check"] == "mismatch":
+                    self._qc.append((entity, p["check_why"], at))
+            else:
+                return
+            while len(self.book) > 50:
+                self.book.pop(next(iter(self.book)))
+
+    def _save_state(self) -> None:
+        """Pallets and results survive a bridge restart (crash, Windows update). Once a second at most."""
+        t = self.tracker
+        now = time.monotonic()
+        if t is None or now - self._book_saved < 1.0:
+            return
+        self._book_saved = now
+        if t.changed:
+            self.outbox.set_meta("tracker", t.state())
+        with self._book_lock:
+            book = json.loads(json.dumps(self.book))
+        if book != getattr(self, "_book_last", None):
+            self._book_last = book
+            self.outbox.set_meta("book", book)
+
+    # ---- alarms the bridge itself raises ----------------------------------------
+    def _hub_raise(self, code: str, station: str, entity: str, what: str, at: float, **extra) -> None:
+        key = f"{code}/{entity}"
+        if key in self.hub_alarms:
+            return
+        self.hub_alarms[key] = {"code": code, "priority": "HIGH", "station": station, "entity": entity, "what": what, **extra}
+        self.outbox.set_meta("hub_alarms", self.hub_alarms)
+        self._add("alarm.raised", station, entity, {k: v for k, v in self.hub_alarms[key].items() if k != "entity"}, at)
+
+    def _hub_clear(self, at: float, code: str | None = None, entity: str | None = None, by: str = "hub", **match) -> None:
+        for key, a in list(self.hub_alarms.items()):
+            if (code and a["code"] != code) or (entity and a["entity"] != entity) or any(a.get(k) != v for k, v in match.items()):
+                continue
+            del self.hub_alarms[key]
+            self.outbox.set_meta("hub_alarms", self.hub_alarms)
+            self._add("alarm.cleared", a["station"], a["entity"],
+                      {**{k: v for k, v in a.items() if k != "entity"}, "by": by}, at)
+
+    def _zone_label(self, zone: str) -> str:
+        return (self.cfg.get("zone_labels") or {}).get(zone, zone)
+
+    def _zone_station(self, zone: str) -> str:
+        z = self.tracker.by_name.get(zone)
+        plc = self.line.plcs.get(z.enter.split(".", 1)[0]) if z else None
+        return (plc.cfg.get("station") if plc else None) or self.pack_station
+
+    def _missing(self, no: int, at: float) -> None:
+        m = next((x for x in reversed(self.tracker.missing) if x["no"] == no), None)
+        if m is None:           # found again within the same scan
+            return
+        a, b = self._zone_label(m["zone"]), self._zone_label(m["next"])
+        what = (f"팩 #{no} 사라짐: {a}에서 들어 올림" if m["reason"] == "station"
+                else f"팩 #{no} 사라짐: {a} → {b} 이동 중")
+        st = self._zone_station(m["zone"])
+        self._add("pack.missing", st, f"#{no}", {"pallet_no": no, "last_zone": m["zone"], "next_zone": m["next"],
+                                                 "reason": m["reason"], "transit_s": m["transit_s"], "what": what}, at)
+        self._hub_raise(MISSING_ALARM, st, f"#{no}", what, at, next_zone=m["next"])
 
     def _add(self, event_type: str, station: str, entity: str | None, payload: dict, at: float) -> None:
         self.outbox.add(self.event_body(event_type, station, entity, payload, at))
@@ -569,6 +680,14 @@ class Collector:
                 kind, zone, no, at = self.tracker.events.popleft()
                 if kind in ("lost", "phantom") and broke_at is None:
                     broke_at = at
+                if kind == "missing":
+                    self._missing(no, at)
+                elif kind == "found":
+                    st = self._zone_station(zone)
+                    self._add("pack.found", st, f"#{no}", {"pallet_no": no, "zone": zone}, at)
+                    self._hub_clear(at, MISSING_ALARM, f"#{no}")
+                elif kind == "entered":         # the next pack came through: the section is fine again
+                    self._hub_clear(at, MISSING_ALARM, next_zone=zone)
                 if kind == "created":
                     self.outbox.set_meta("pallet_no", no)
                     self._add("pack.identified", self.pack_station, f"#{no}",
@@ -619,6 +738,8 @@ class Collector:
                 self._add("operator.action", o.station, f"plc:{o.plc}",
                           {"what": o.buttons[d], "device": str(d), "plc": o.plc,
                            "by": "panel" if d.bank == "X" else "hmi"}, s.at)
+                if str(d) in o.clears:
+                    self._hub_clear(s.at, VERDICT_ALARM, by="hmi" if d.bank != "X" else "panel")
                 if d == o.ack:
                     for g in self.alarms:
                         for a in sorted(g.active) if g.plc == o.plc else ():
@@ -651,6 +772,10 @@ class Collector:
                         self._alarm(g, d, on, s.at, None)
                 g.prev[d] = on
         self._tracker_alarm(broke_at)
+        while self._qc:
+            entity, why, at = self._qc.pop(0)
+            self._hub_raise(VERDICT_ALARM, "PACK-R3", entity, f"팩 {entity} 판정 불일치: {why}. 꺼내서 확인", at)
+        self._save_state()
 
     def _alarm(self, g: AlarmGroup, d: Device, on: bool, at: float, snaps, fallback=None) -> None:
         spec = g.bits[d]
@@ -665,6 +790,8 @@ class Collector:
             payload["detail"] = v
             if v is not None:
                 payload["what"] = f"{payload['what']}: {spec['detail_map'].get(str(v), f'코드 {v}')}"
+        if on and payload["priority"] == "EMERGENCY" and self.tracker is not None:
+            payload["packs"] = {z["name"]: z["pallets"] for z in self.tracker.status()["zones"] if z["pallets"]}
         self._add("alarm.raised" if on else "alarm.cleared", g.station, f"plc:{g.plc}", payload, at)
         (g.active.add if on else g.active.discard)(d)
 
@@ -676,6 +803,7 @@ class Collector:
             return
         if t.stats["resets"] != self._track_resets:
             self._track_resets = t.stats["resets"]
+            self._hub_clear(time.time(), by="reset")
             if self._track_open:
                 self._set_track_open(False)
                 self._add("alarm.cleared", self.pack_station, "tracker", {**TRACK_ALARM, "priority": "MEDIUM"},
@@ -807,9 +935,10 @@ class Collector:
             return
         if status in (200, 409):
             self.outbox.reset(self.run_id)
-            for k, v in (("run_id", None), ("counters", {}), ("pallet_no", 0)):
+            for k, v in (("run_id", None), ("counters", {}), ("pallet_no", 0), ("tracker", {}), ("book", {})):
                 self.outbox.set_meta(k, v)
             self.run_id, self.counters = None, {}
+            self.book = {}
 
     # ---- loop -----------------------------------------------------------------
     def _loop(self) -> None:
@@ -846,7 +975,8 @@ class Collector:
                 "alarms_active": [{"plc": g.plc, **g.bits[d], "device": str(d)}
                                   for g in self.alarms for d in sorted(g.active)]
                                  + ([{**TRACK_ALARM, "priority": "MEDIUM", "plc": None, "device": "tracker"}]
-                                    if self._track_open else [])}
+                                    if self._track_open else [])
+                                 + [{**a, "plc": None, "device": "hub"} for a in list(self.hub_alarms.values())]}
 
     def start(self) -> None:
         if not self.send_enabled:

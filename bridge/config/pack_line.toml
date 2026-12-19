@@ -523,6 +523,12 @@ note = "12/15: .110으로 보내는 판정"
 
 [[tag]]
 plc = "vt"
+name = "handed"
+device = "M136"
+note = "12/19 래더: 측정 끝 → R3로 보냄 (B200). 허브 팔레트 추적용"
+
+[[tag]]
+plc = "vt"
 name = "r2_ng"
 device = "M138"
 note = "12/15: R2 NG 팩"
@@ -699,32 +705,58 @@ note = "HMI R1"
 [tracker]
 enabled = true
 max_in_zone = 3
+# leave = 스테이션이 팩을 보낸 순간, moving = 팩이 타고 가는 컨베이어, max_transit_s = 컨베이어가 돈 시간으로 이만큼
+# 지나도 다음 센서가 못 보면 "사라짐"(A-TRK-02). lift = 스토퍼에 선 동안 센서가 켜져 있는 곳: 보내기 전에 꺼지면 손으로 뺀 것.
+# max_transit_s는 어림값이다 (12/19). 첫 실운전 뒤 /tracker의 transit_s(실제 이동 시간 중앙값)를 보고 고친다.
 
 [[tracker.zone]]
 name = "r1"
 enter = "r1.housing"
 create = true
 min_gap_ms = 2000
+leave = "r1.release_v1"        # M204: DONE 뒤 스토퍼 내림 (1초)
+moving = "v1.conveyor"
+max_transit_s = 15
+lift = true
 
 [[tracker.zone]]
 name = "v1"
 enter = "v1.arrive"
+leave = "v1.step==4"           # D700 = 4: 다음으로 보냄
+moving = "r2.conveyor"
+max_transit_s = 10            # .130 T10 12초보다 짧게 (그 뒤엔 컨베이어가 선다)
+lift = true
 
 [[tracker.zone]]
 name = "r2"
 enter = "r2.front"
+leave = "r2.step==4|8"         # 8: 비전1 NG는 뚜껑 없이 바로 지나간다
+moving = "r2.conveyor"
+max_transit_s = 8             # .130 T11 10초보다 짧게
+lift = true
 
 [[tracker.zone]]
 name = "v2"
 enter = "r2.rear"
+leave = "r2.step==8"
+moving = "vt.conveyor"
+max_transit_s = 15
+lift = true
 
 [[tracker.zone]]
 name = "vt"
 enter = "vt.rear"
+leave = "vt.handed"            # M136: 측정 끝, R3로 보냄. X101은 지나가는 센서라 lift 없음
+moving = "main.conveyor"
+max_transit_s = 20
 
 [[tracker.zone]]
 name = "r3"
 enter = "main.front"
+leave = "main.stopper_down"    # M104
+moving = "main.conveyor"
+max_transit_s = 30
+last = true                   # 팩은 박스에 있다. 빈 팔레트는 찾지 않는다
 
 [[tracker.zone]]
 name = "out"
@@ -740,6 +772,7 @@ outbox_path = "bridge/logs/outbox.sqlite3"
 pack_station = "PACK-R1"                 # pack.identified (트래커가 새 팔레트를 볼 때)
 pack_id_format = "R{run:04d}-PK{no:04d}" # 팩 ID 형식 미정 (pack-collection Q2). 바꿔도 된다
 flush_ms = 1000
+zone_labels = { r1 = "R1", v1 = "비전1", r2 = "R2", v2 = "비전2", vt = "전압", r3 = "R3" }   # 알람 글에 쓰는 이름
 
 [[collector.rule]]
 event = "pack.cell_placed"
@@ -937,6 +970,7 @@ buttons = { X102 = "운전 시작·리셋", X103 = "비상정지", M106 = "운�
 plc = "main"
 station = "PACK-R3"
 ack = "M140"
+clears_verdict = ["M141", "X103"]   # 판정 불일치(A-QC-01)를 닫는 버튼: 팩을 꺼내 확인한 뒤 알람 리셋
 buttons = { X103 = "운전 시작·리셋", X104 = "정지", M106 = "운전 시작", M107 = "운전 정지", M140 = "알람 확인", M141 = "알람 리셋", M274 = "그리퍼 열기", M275 = "그리퍼 닫기", M279 = "재개", M280 = "공정 정지", M281 = "GOOD 박스 비움", M282 = "FINAL-NG 박스 비움", M284 = "빈 팔레트 놓음", M285 = "재투입 요청" }
 
 # ---- 스테이션 보고 (bridge/stations.py) ------------------------------------------------------
@@ -1089,3 +1123,4 @@ port_base = 15010
 spawn_s = 9
 speed = 1.0
 ng_rate = 0.15
+remove_rate = 0            # 0.1이면 열에 하나는 이동 중에 손으로 뺀다 (A-TRK-02 화면 시험)
