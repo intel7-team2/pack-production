@@ -1,5 +1,5 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>R3 팩 분류 로봇</title><link rel="stylesheet" href="/static/watch.css">
+<meta name="theme-color" content="#14213A"><title>R3 팩 분류 로봇</title><link rel="stylesheet" href="/static/watch.css">
 <style>
 main{flex:1;min-height:0;display:grid;gap:.75rem;padding:.75rem;grid-template-columns:29rem 19rem 1fr;grid-template-rows:1fr 14.5rem;grid-template-areas:"tw tw side" "sig arm con"}
 #tw{grid-area:tw}.side{grid-area:side;display:flex;flex-direction:column;gap:.75rem;min-height:0}#sig{grid-area:sig}#arm{grid-area:arm}#con{grid-area:con}
@@ -22,8 +22,10 @@ main{flex:1;min-height:0;display:grid;gap:.75rem;padding:.75rem;grid-template-co
 .jn s i{position:absolute;top:0;height:100%;border-radius:.25rem;background:var(--acc)}
 .tcp{display:grid;grid-template-columns:repeat(3,1fr);margin-top:.4rem;padding-top:.4rem;border-top:1px solid var(--line);font-weight:700;white-space:nowrap}
 .tcp i{font-style:normal;font-weight:400;color:var(--ink3);margin-right:.35rem}
-@media (max-width:800px){main{display:flex;flex-direction:column}main>*{flex:none}#tw{height:21rem}#sig{height:16rem}#con{height:16rem}.jn div{height:1.6rem}.stp{gap:.3rem}.co,.lead{display:none}}
+@media (max-width:800px){main{display:flex;flex-direction:column}main>*{flex:none}#tw{height:21rem}#sig{height:16rem}#con{height:16rem}.jn div{height:1.6rem}.stp{gap:.3rem}body:not(.only) .co,body:not(.only) .lead{display:none}}
+body.only #hd,body.only main>:not(#tw){display:none}body.only main{display:block;padding:0}body.only{height:100vh;overflow:hidden}body.only #tw{height:100vh;border-radius:0}
 </style></head><body>
+<script>if (new URLSearchParams(location.search).get('only') === 'twin') { document.body.className = 'only'; document.documentElement.style.fontSize = 'max(11px,min(1.9vw,3vh))'; }</script>
 <header id="hd"></header>
 <main>
  <section class="twin" id="tw"><canvas id="c3d"></canvas><svg class="lead" id="leads"></svg><div id="cos"></div><div class="twt" id="twt"></div></section>
