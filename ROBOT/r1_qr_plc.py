@@ -282,6 +282,8 @@ def main():
     ap.add_argument("--port", type=int, default=PLC_PORT, help=f"MC 프로토콜 포트 (기본 {PLC_PORT})")
     ap.add_argument("--fake-plc", action="store_true", help="PLC 없이 (래더 흉내)")
     ap.add_argument("--camera", type=int, default=None, help="카메라 번호로 직접 고르기. 안 주면 r1_qr.QR_CAMERA 장치를 찾음")
+    ap.add_argument("--camera-backend", choices=["msmf", "dshow"], default=r1_qr.QR_BACKEND,
+                    help=f"카메라 여는 방식 (기본 {r1_qr.QR_BACKEND}. 12/18까지는 dshow)")
     ap.add_argument("--fake-qr", action="store_true", help="카메라 없이 가짜 QR ID")
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
     ap.add_argument("--cycles", type=int, default=None, help="하우징 몇 개만 하고 끝 (기본: 계속)")
@@ -335,7 +337,7 @@ def main():
             hub = None
             print(f"허브 연결 준비 실패, 허브 없이 진행: {type(e).__name__}: {e}")
 
-    cam = FakeCamera() if a.fake_qr else Camera(a.camera)
+    cam = FakeCamera() if a.fake_qr else Camera(a.camera, a.camera_backend)
     try:
         station = R1QRStation(plc, robot, cam, a.speed, load_trays(a))
         if a.new_housing:
