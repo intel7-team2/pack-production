@@ -10,6 +10,7 @@ Conty 프로그램 'prj_topplace'(12/15 사진)를 그대로 옮긴 것
   python r2_topplace.py --fake-robot       장비 없이 순서와 좌표만 확인
   python r2_topplace.py --speed 0.2        실제 로봇 1번 (처음엔 천천히)
   python r2_topplace.py --count 3          3번 반복 (한 번 끝날 때마다 Enter를 기다림)
+  ... --watch                              보는 화면 http://127.0.0.1:8782 (r2_watch.py, 읽기만)
 
 Ctrl+C = 그 자리에 정지 (그리퍼는 그대로 둔다)
 
@@ -114,16 +115,27 @@ def main():
     ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2)")
     ap.add_argument("--count", type=int, default=1, help="반복 횟수 (기본 1)")
+    ap.add_argument("--watch", type=int, nargs="?", const=8782, help="보는 화면 포트 (기본 8782)")
     a = ap.parse_args()
 
     if a.fake_robot:
         robot = FakeRobot()
+        if a.watch:
+            from r2_watch import SimArm
+            robot = SimArm(HOME)
     else:
         print(f"로봇 {a.robot} 연결")
         robot = Indy7(a.robot, tool="gripper", do_close=1, do_open=0)
         check_robot(robot)
 
     job = TopPlace(robot, a.speed)
+    if a.watch:  # 덧붙임: 화면을 못 띄워도 로봇은 그대로 돈다
+        try:
+            import r2_watch
+            r2_watch.start_top(a.watch, sys.modules[__name__], {"robot": not a.fake_robot, "speed": a.speed}).attach_top(
+                job, sys.modules[__name__], a.count)
+        except Exception as e:  # noqa: BLE001
+            print(f"보는 화면 준비 실패, 화면 없이 진행: {type(e).__name__}: {e}")
     try:
         for n in range(1, a.count + 1):
             if n > 1 and not a.fake_robot:

@@ -68,8 +68,5 @@ if ($Rest) {
 Write-Step '시작 전'
 Write-Info 'Conty 대기 상태, 비상정지 손 닿는 곳, 그리퍼 공압 ON'
 if ($Mode -eq 'run') { Write-Info '.150 RUN, M101(운전 중) ON. 처음엔 -Speed 0.2~0.3' }
-if ($a -contains '--watch') {
-    Write-Ok '보는 화면: http://127.0.0.1:8781'
-    Start-Process (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep 5; Start-Process 'http://127.0.0.1:8781'"
-}
+if ($a -contains '--watch') { Open-Watch 8781 }
 Invoke-Station $py (Join-Path $RepoRoot 'ROBOT') $first $a

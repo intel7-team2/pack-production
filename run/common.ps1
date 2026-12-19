@@ -181,6 +181,12 @@ function Stop-Duplicate([string]$Pattern) {
 }
 
 # 프로그램 실행. 끝나면 Enter로 다시 시작 (두 번째부터는 $Next 인자: 예) --trays-empty 빼기).
+# 보는 화면을 브라우저로 연다 (프로그램이 뜰 때까지 5초 뒤). 로봇 프로그램과 따로 돈다
+function Open-Watch([int]$Port) {
+    Write-Ok "보는 화면: http://127.0.0.1:$Port"
+    Start-Process (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep 5; Start-Process 'http://127.0.0.1:$Port'"
+}
+
 function Invoke-Station([string]$Py, [string]$WorkDir, [string[]]$First, [string[]]$Next = $null) {
     if ($null -eq $Next) { $Next = $First }
     $argv = $First; $n = 1; $quick = 0
