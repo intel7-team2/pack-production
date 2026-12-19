@@ -41,7 +41,7 @@ PLC 번지를 바꾸면 `bridge/config/pack_line.toml`의 태그도 같이 고�
 
 ### 12/21 실운전
 
-[docs/checklist-1221.md](docs/checklist-1221.md) 순서대로. HMI 버튼·알람에서 빠진 것과 넣을 래더는 [docs/hmi-audit-1219.md](docs/hmi-audit-1219.md).
+[docs/checklist-1221.md](docs/checklist-1221.md) 순서대로. 남은 일은 [docs/open-fixes.md](docs/open-fixes.md). HMI 버튼·알람에서 빠진 것과 넣을 래더는 [docs/hmi-audit-1219.md](docs/hmi-audit-1219.md).
 
 ### 12/15 PLC 라인 독립 점검 결과 (각 PLC 담당, 남은 래더 작업)
 
