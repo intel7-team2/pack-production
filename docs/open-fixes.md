@@ -8,11 +8,10 @@
 
 | | 할 일 | 누가 |
 |---|---|---|
-| 🔴 | `feat/station-watch-pages`를 `main`에 합치기. 안 합치면 각 PC에서 `git pull` 해도 새 화면과 로봇 버튼 수정이 안 온다 | 최예현 |
 | 🔴 | 로봇 버튼 수정(움직이는 중·비상정지 중 누른 버튼 무시)을 실물에서 확인. 지금은 시뮬레이션만 | R1 · R3 |
 | 🔴 | R2: `r2.py`가 래더에 없는 센서 번지(`M114` · `M240`~`M243`)를 기다린다. 번지를 정하거나 코드에서 빼기. 그 전에는 실제 운전 금지 | R2 · `.130` |
-| 🔴 | R2: 실제 좌표·비전 픽 코드 push. [PR 27](https://github.com/intel7-team2/pack-production/pull/27)(뚜껑 기록)은 `main`과 충돌 | R2 |
-| 🟡 | V2 허브 보고 [PR 12](https://github.com/intel7-team2/pack-production/pull/12): 충돌 상태. `vision-v2`에 `--hub` 보고가 이미 있으니 빠진 것이 없는지 보고 닫기 | V2 |
+| 🔴 | R2: 실제 좌표·비전 픽 코드 push (`r2.py` 티칭 값은 아직 예시) | R2 |
+| 🟡 | V2 허브 보고 [PR 12](https://github.com/intel7-team2/pack-production/pull/12): 합치지 않는다. `vision-v2`에 `--hub`가 이미 있고, 합치면 그 뒤에 넣은 PLC 추적 화면이 빠진다. 빠진 것이 없는지 보고 닫기 | V2 |
 | ⚪ | 시험 1개 실패 (`test_repo_config_matches_the_latest_ladders`, `main`도 같음): `.130`의 `D421` `D257` `M464` `M465` `M466` `M519`에 주석이 없다 → 주석을 넣고 다시 내보내기, 번지가 맞는지 확인 | `.130` |
 
 ## 래더
@@ -55,7 +54,7 @@
 | 🟡 | 비전1 PC 시계 (12/16에 16.8초 차이) |
 | 🟡 | 허브를 끈 채 팩 한 개. 라인이 계속 도는지 |
 
-## 발표 자료 ([v8](https://github.com/intel7-team2/pack-production/tree/docs/presentation-v7/docs/presentation/v8))
+## 발표 자료 ([v8](presentation/v8/README.md))
 
 | | 할 일 |
 |---|---|
