@@ -60,7 +60,7 @@ function words(e) {
     case 'pack.inspected': return `${n}검사 ${p.result}${p.confidence != null ? ` · 확신도 ${Math.round(p.confidence * 100)}%` : ''}`;
     case 'pack.lidded': return `${n}뚜껑 ${p.result === 1 ? '체결' : 'NG'}`;
     case 'pack.voltage': return `${n}${volt(p.pack_voltage_mv)} V · ${p.result}`;
-    case 'pack.sorted': return `${n}분류 ${{ 1: 'GOOD', 101: 'GOOD', 2: 'FINAL-NG', 102: 'FINAL-NG', 103: 'RETRY-NG', 201: '재투입' }[p.result] || p.result}`;
+    case 'pack.sorted': return `${n}분류 ${{ 1: 'GOOD', 101: 'GOOD', 2: 'FINAL-NG', 102: 'FINAL-NG', 103: 'RETRY-NG' }[p.job_code] || p.result}`;
     case 'station.cycle': return p.cycle_ms ? `${n}작업 시간 ${sec(p.cycle_ms)}` : null;
     case 'tray.loaded': return '트레이 채움';
     case 'alarm.raised': return `알람 · ${p.what || p.code}`;

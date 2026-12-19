@@ -287,6 +287,19 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual([e["event_type"] for e in self.events()], ["pack.voltage", "pack.voltage"])
         self.assertEqual(self.c.status()["rules"][0]["when"], "~b.volt")
 
+    def test_r3_job_codes_become_what_the_db_takes(self):
+        with open(CONFIG, "rb") as f:                     # the real rule, pointed at the small line's tags
+            rule = next(r for r in tomllib.load(f)["collector"]["rule"] if r["event"] == "pack.sorted")
+        self.assertTrue(rule["enabled"])
+        rule = {**rule, "when": "b.vdone", "entity": "none", "attach": None, "values": {k: "b.volt" for k in rule["values"]}}
+        self.make([rule])
+        for code in (101, 102, 103, 201):
+            self.ml.poke("b.D158", code)
+            self.step("b.M461", 1)
+            self.step("b.M461", 0)
+        self.assertEqual([(p["job_code"], p["result"], p["destination"]) for p in (e["payload"] for e in self.events())],
+                         [(101, "OK", "good"), (102, "NG", "ng"), (103, "NG", "rework")])   # 201 = re-feed: no event
+
     def test_disabled_rule_does_not_fire(self):
         self.make([{"event": "pack.sorted", "when": "b.vdone", "station": "PACK-R3", "enabled": False}])
         self.step("b.M461", 1)
@@ -707,6 +720,10 @@ class FakeLineTest(unittest.TestCase):
             for k in ("pack.lidded", "pack.voltage", "pack.sorted"):
                 self.assertIn(k, kinds)
         self.assertTrue(any(e["event_type"] == "tray.loaded" for e in ev))
+        for e in ev:                                                         # the DB takes OK/NG, not the job code
+            if e["event_type"] == "pack.sorted":
+                self.assertIn((e["payload"]["job_code"], e["payload"]["result"], e["payload"]["destination"]),
+                              ((101, "OK", "good"), (102, "NG", "ng")))
         cyc = [e for e in ev if e["event_type"] == "station.cycle"]
         timed = {e["station_code"] for e in cyc if e["payload"]["cycle_ms"]}
         self.assertLessEqual({"PACK-R1", "PACK-R2", "PACK-R3"}, timed, cyc)   # robots: BUSY rise -> DONE rise

@@ -23,7 +23,7 @@ def pack(no, t, v1="OK", v2="OK", mv=15800, out=101):
             ev("station.cycle", "PACK-R2", t + 8, no, cycle_ms=2000),
             ev("pack.inspected", "PACK-VIS2", t + 9, no, result=v2),
             ev("pack.voltage", "PACK-VT", t + 10, no, pack_voltage_mv=mv, result="OK" if mv >= 14400 else "NG"),
-            ev("pack.sorted", "PACK-R3", t + 12, no, result=out)]
+            ev("pack.sorted", "PACK-R3", t + 12, no, job_code=out)]
 
 
 class StatsTest(unittest.TestCase):
@@ -33,7 +33,7 @@ class StatsTest(unittest.TestCase):
         self.assertEqual((p["v1"], p["lid"], p["v2"], p["mv"], p["sorted"]), ("OK", "OK", "OK", 15800, "GOOD"))
 
     def test_numbers(self):
-        s = summarize(pack(1, 0) + pack(2, 20, v1="NG", out=102) + pack(3, 40, mv=14000, out=2) + pack(4, 60), LIMITS, 10)
+        s = summarize(pack(1, 0) + pack(2, 20, v1="NG", out=102) + pack(3, 40, mv=14000, out=103) + pack(4, 60), LIMITS, 10)
         self.assertEqual((s["done"], s["good"], s["ng"], s["yield_pct"], s["takt_s"], s["lead_s"]), (4, 2, 2, 50.0, 20.0, 12.0))
         self.assertEqual(s["bottleneck"], "R1 셀 삽입")
         self.assertEqual({c["name"]: c["n"] for c in s["causes"]}, {"비전 1": 1, "비전 2": 0, "전압": 1})

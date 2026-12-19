@@ -244,6 +244,7 @@ class Rule:
     attach_window_ms = 5000                  #   how far apart the report and the PLC edge may be
     attach_wait_ms = 3000                    #   how long to wait for the report after the edge
     skip_zero = "tray_pos"                   # with each: skip items whose value is 0 or missing
+    skip = { job_code = [201] }              # no event when the value is one of these
     enabled = true                           # false: kept in the config, shown as disabled
     """
 
@@ -262,6 +263,7 @@ class Rule:
         self.extra = dict(cfg.get("payload", {}))
         self.each = list(cfg.get("each", []))
         self.skip_zero = cfg.get("skip_zero")
+        self.skip = {k: {_norm(x) for x in v} for k, v in cfg.get("skip", {}).items()}
         self.enabled = self.configured = bool(cfg.get("enabled", True))
         self.note = cfg.get("note", "")
         self.attach = cfg.get("attach")
@@ -476,9 +478,11 @@ class Collector:
             payload = self._payload(r, snaps, item)
             if r.each and r.skip_zero and payload.get(r.skip_zero) in (None, 0):
                 continue
+            if any(_norm(payload.get(k)) in v for k, v in r.skip.items()):
+                continue
             entity = self._entity(r, snaps, payload)  # now: the pallet is at the station now, not later
             bodies.append((entity, payload))
-        if r.attach and self.stations is not None:
+        if r.attach and self.stations is not None and bodies:
             self.awaiting.append((r, bodies, at, time.monotonic() + r.attach_wait_s))
             self._settle()
             return

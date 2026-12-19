@@ -51,8 +51,8 @@ def build_packs(events: list[dict]) -> list[dict]:
             r["lid"] = "OK" if p.get("result") == 1 else "NG"
         elif kind == "pack.voltage":
             r["mv"], r["volt"] = p.get("pack_voltage_mv"), p.get("result")
-        elif kind == "pack.sorted" and p.get("result") in SORTED:
-            r["sorted"], r["end"] = SORTED[p["result"]], at
+        elif kind == "pack.sorted" and p.get("job_code") in SORTED:
+            r["sorted"], r["end"] = SORTED[p["job_code"]], at
     return packs
 
 

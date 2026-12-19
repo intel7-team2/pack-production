@@ -34,7 +34,7 @@ V1        pack.inspected (조립)      → PK n
 R2        pack.lidded                → PK n
 V2        pack.inspected (최종)      → PK n  + lid_id (뚜껑 QR)       ← 새로 넣을 것
 전압      pack.voltage               → PK n
-R3        pack.sorted                → PK n  + box, slot, job_code    (R3 보고 attach, 규칙은 실물 시험 뒤 켬)
+R3        pack.sorted                → PK n  + box, slot, job_code    (R3 보고 attach, 규칙 12/19 켬)
           r3.box_count               → 박스 비움 / 수량 수정 (칸 기록이 여기서 새로 시작)
           r3.refeed (201)            → 꺼낸 RETRY-NG 칸 (box retry_ng, slot)
 R1 입구   pack.identified            → PK m (재투입된 하우징)  →  PK m.rework_of = PK n
@@ -76,7 +76,7 @@ R1 입구   pack.identified            → PK m (재투입된 하우징)  →  P
 | 할 일 | 어디 | 상태 |
 |---|---|---|
 | R3: 박스 칸 · 꺼낸 칸 · 박스 비움 보고 (`pack.sorted`, `r3.refeed`, `r3.box_count`), 운전 중만 허브로 | `ROBOT/r3_dashboard.py` | **됨** (12/17) |
-| `.110 pack.sorted` 규칙 켜기 (R3 보고가 attach) | `bridge/config/pack_line.toml` | R3 실물 사이클 시험 뒤 |
+| `.110 pack.sorted` 규칙 켜기 (R3 보고가 attach) | `bridge/config/pack_line.toml` | **됨** (12/19), 실물 확인 전 |
 | V2: 뚜껑 QR 판독 → 최종 `pack.inspected` 보고에 `lid_id`, `lid_read` | `vision-v2` 브랜치 (V2 담당) | 안 함 |
 | 뚜껑 라벨: 크기·위치·내용 (셀 라벨처럼 ID 문자열만, 1.5 cm 이상) · 매거진에 넣기 전 부착 | 현장 | 안 함 |
 | DB: 팩 ↔ `lid_id` 별칭, `rework_of`, 재작업 횟수, R3 박스 칸 지도 (박스 회차) | battery-db | 안 함 |
