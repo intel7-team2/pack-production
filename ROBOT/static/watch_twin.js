@@ -1,0 +1,65 @@
+/* 3D scene of a watch page: Indy7 arm, gripper, flat boxes with white edges, callouts whose lines follow the machine.
+   Needs three.min.js, OrbitControls.js, watch.js, indy7_cad.js. mm, z up, robot base at the origin. */
+'use strict';
+window.Twin = (() => {
+  const V = (...a) => new THREE.Vector3(...a);
+  const flat = (color, o = {}) => new THREE.MeshLambertMaterial({ color, transparent: !!o.a, opacity: o.a || 1, depthWrite: !o.a });
+
+  function edged(g, color, o = {}) {
+    const gr = new THREE.Group();
+    gr.add(new THREE.Mesh(g, flat(color, o)),
+      new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), new THREE.LineBasicMaterial({ color: o.e || 0xe6ecf3, transparent: true, opacity: o.eo || .8 })));
+    return gr;
+  }
+  const block = (w, d, h, color, o) => edged(new THREE.BoxGeometry(w, d, h), color, o);
+
+  /* opt: {box, home:{pos, target}, jaw:{open, closed, z}, frame()} -> scene handle */
+  async function create(opt) {
+    const { $, put, esc } = Watch, box = opt.box;
+    box.insertAdjacentHTML('afterbegin', '<canvas></canvas><svg class="lead"></svg><div class="cos"></div>');
+    const canvas = box.querySelector('canvas'), leads = box.querySelector('.lead'), cos = box.querySelector('.cos');
+    const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 10, 9000); cam.up.set(0, 0, 1);
+    const ren = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); ren.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const ctl = new THREE.OrbitControls(cam, canvas); ctl.enableDamping = true;
+    const home = () => { cam.position.set(...opt.home.pos); ctl.target.set(...opt.home.target); ctl.update(); };
+    home(); canvas.addEventListener('dblclick', home);
+    const a = new THREE.DirectionalLight(0xffffff, .55), b = new THREE.DirectionalLight(0xffffff, .22);
+    a.position.set(900, 500, 1600); b.position.set(-700, -900, 500); scene.add(new THREE.AmbientLight(0xffffff, .55), a, b);
+    const arm = await Indy7.create(); scene.add(arm.root);
+    const add = (o, x = 0, y = 0, z = 0) => { o.position.set(x, y, z); scene.add(o); return o; };
+    add(block(260, 260, 14, 0x5c6b7f), 0, 0, -7);
+    const body = block(74, 92, 96, 0x66717f); body.position.z = 48; arm.flange.add(body);
+    const jaws = [-1, 1].map(s => { const j = block(12, 34, 108, 0xb9c2cd); j.position.set(s * opt.jaw.open, 0, opt.jaw.z); arm.flange.add(j); return j; });
+    const T = { scene, arm, add, block, edged, marks: [], q: null, closed: false, home };
+    let qn = null, w = 0, h = 0;
+
+    function size() {
+      w = box.clientWidth; h = box.clientHeight; if (!w || !h) return;
+      ren.setSize(w, h, false); cam.aspect = w / h; cam.fov = w / h < 1.4 ? 40 : 30; cam.updateProjectionMatrix(); arm.resize(w, h);
+    }
+    new ResizeObserver(size).observe(box); size();
+
+    /* marks: {id, name, text, kind, pos:[x,y] share of the window, at: Vector3} */
+    T.draw = () => put(cos, T.marks.map(m => `<div class="co ${m.kind || ''}" id="co-${m.id}"><b>${esc(m.name)}</b><span class="num">${esc(m.text)}</span></div>`).join(''));
+    function leaders() {
+      put(leads, T.marks.map(m => {
+        const el = $('#co-' + m.id); if (!el) return '';
+        const p = m.at.clone().project(cam), ax = Math.round((p.x + 1) / 2 * w), ay = Math.round((1 - p.y) / 2 * h), bw = el.offsetWidth, bh = el.offsetHeight;
+        const bx = Math.round(m.pos[0] * w), by = Math.round(m.pos[1] * h); el.style.transform = `translate(${bx}px,${by}px)`;
+        const side = ay > by && ay < by + bh, ey = side ? ay : ay >= by + bh ? by + bh : by;
+        const ex = side ? (ax < bx ? bx : bx + bw) : Math.min(Math.max(ax, bx + 10), bx + bw - 10);
+        return `<g class="${m.kind || ''}"><path d="M${ex} ${ey}L${ax} ${ay}"/><circle cx="${ax}" cy="${ay}" r="5"/></g>`;
+      }).join(''));
+    }
+    (function loop() {
+      requestAnimationFrame(loop);
+      if (T.q) { qn = qn ? qn.map((v, i) => v + (T.q[i] - v) * .3) : T.q.slice(); arm.setQ(qn); }
+      const x = T.closed ? opt.jaw.closed : opt.jaw.open;
+      jaws.forEach((j, i) => { j.position.x += ((i ? x : -x) - j.position.x) * .25; });
+      ctl.update(); ren.render(scene, cam); leaders();
+      if (opt.frame) opt.frame();
+    })();
+    return T;
+  }
+  return { create, block, edged, V };
+})();

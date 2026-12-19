@@ -7,6 +7,7 @@ param(
     [double]$Speed = 0.3,
     [switch]$NoPull,
     [switch]$NoHub,
+    [switch]$NoWatch,            # 보는 화면(http://127.0.0.1:8781) 끄기
     [string]$Extra = ''          # 파이썬 스크립트에 그대로 넘길 인자, 예: -Extra "--cycles 1"
 )
 . "$PSScriptRoot\common.ps1"
@@ -46,6 +47,8 @@ if ($Mode -ne 'dry') {
     if ($hub) { $a += @('--hub', $hub) }
 }
 
+if ($Mode -ne 'dry' -and -not $NoWatch) { $a += @('--watch', '8781') }   # 읽기만. 로봇 동작은 같다
+
 Write-Step '트레이'
 Write-Info '저장된 남은 칸: ROBOT\logs\r1_qr_plc_tray.json'
 $first = $a
@@ -65,4 +68,8 @@ if ($Rest) {
 Write-Step '시작 전'
 Write-Info 'Conty 대기 상태, 비상정지 손 닿는 곳, 그리퍼 공압 ON'
 if ($Mode -eq 'run') { Write-Info '.150 RUN, M101(운전 중) ON. 처음엔 -Speed 0.2~0.3' }
+if ($a -contains '--watch') {
+    Write-Ok '보는 화면: http://127.0.0.1:8781'
+    Start-Process (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep 5; Start-Process 'http://127.0.0.1:8781'"
+}
 Invoke-Station $py (Join-Path $RepoRoot 'ROBOT') $first $a
