@@ -31,6 +31,8 @@ docs/
   checklist-1221.md      실운전·촬영 체크리스트 (12/21)
 ```
 
+- [CellPacktory 발표 자료](presentation/README.md) — 발표 초안, 스토리보드, 시연 촬영 계획
+
 ## 규칙
 
 - 문서는 `docs/`에만. 루트에 파일 늘리지 않기.
