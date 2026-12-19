@@ -43,7 +43,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import indy7_kin as kin
 import r3_gripper as R
-from common import EmergencyStop, FakePLC, PLC, StationError
+from common import EmergencyStop, FakePLC, PLC, StationError, stop_on_close
 
 STATIC = R.HERE / "static"
 HOLD_TIMEOUT = 0.45          # s without a heartbeat from the held button = released (deadman)
@@ -81,6 +81,7 @@ class Log:
 
 
 LOG = Log()
+BOOT = time.time()           # tells a page that this process is a new one (its log starts over)
 
 
 class Tee(io.TextIOBase):
@@ -407,7 +408,8 @@ class Dash:
 
     # ---- background workers
     def start(self):
-        threading.Thread(target=self._loop, daemon=True).start()
+        self.loop_thread = threading.Thread(target=self._loop, daemon=True)
+        self.loop_thread.start()
         threading.Thread(target=self._poll, daemon=True).start()
         threading.Thread(target=self._watch_others, daemon=True).start()
 
@@ -815,6 +817,7 @@ class Dash:
             "speed": self.s.speed_scale,
             "robot": rs, "in_keepout": bool(p) and self.s.fence.violates(p),
             "signals": self.signals, "state": self.s.state.d, "events": LOG.since(since),
+            "now": time.time(), "boot": BOOT,
             "plan": self.last_plan, "held": self.hold_motion,
             "prog": {k: v for k, v in self.prog.items() if k != "restart_req"} | {
                 "uptime": int(time.time() - self.prog["since"]) if self.prog["since"] else 0,
@@ -874,6 +877,8 @@ def make_handler(dash: Dash, pin: str = ""):
         def do_GET(self):
             if self.path == "/" or self.path.startswith("/index"):
                 return self._send(200, (STATIC / "r3_dashboard.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path.split("?")[0] == "/watch":                  # read-only screen (monitor, video)
+                return self._send(200, (STATIC / "r3_watch.html").read_bytes(), "text/html; charset=utf-8")
             if self.path.startswith("/static/"):
                 name = self.path[len("/static/"):].split("?")[0]
                 f = STATIC / name
@@ -1022,6 +1027,7 @@ def main():
             print(f"  태블릿 (같은 네트워크): http://{ip}:{a.http_port}")
         print(f"  조작 PIN: {pin}   (보기는 PIN 없이, STOP은 언제나 PIN 없이)")
         LOG.add("cmd", f"LAN 열림: {', '.join(f'http://{ip}:{a.http_port}' for ip in ips)} - 조작 PIN 필요")
+    stop_on_close()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -1029,6 +1035,7 @@ def main():
     finally:
         dash.quit = True
         station.robot.stop()
+        dash.loop_thread.join(2)                     # READY, BUSY OFF
         srv.server_close()
 
 

@@ -3,6 +3,8 @@
 
 $ErrorActionPreference = 'Continue'
 $script:RepoRoot = Split-Path -Parent $PSScriptRoot
+$script:Auto = [bool]$env:PACK_AUTO                # START_*.bat: 글자로 묻지 않고 예/아니오 창만 띄운다
+$script:Trouble = @()                              # 마지막 [없음]·[주의] 줄 (창에 이유로 보여 준다)
 $script:DefaultHub = 'http://192.168.3.92:8771'   # 브리지 PC (라인 PC .92, 12/16)
 
 function Initialize-Console([string]$Title) {
@@ -14,12 +16,31 @@ function Initialize-Console([string]$Title) {
 }
 
 function Write-Ok([string]$m)   { Write-Host "  [ok]   $m" -ForegroundColor Green }
-function Write-Warn([string]$m) { Write-Host "  [주의] $m" -ForegroundColor Yellow }
-function Write-Bad([string]$m)  { Write-Host "  [없음] $m" -ForegroundColor Red }
+function Write-Warn([string]$m) { $script:Trouble += $m; Write-Host "  [주의] $m" -ForegroundColor Yellow }
+function Write-Bad([string]$m)  { $script:Trouble += $m; Write-Host "  [없음] $m" -ForegroundColor Red }
 function Write-Info([string]$m) { Write-Host "         $m" -ForegroundColor DarkGray }
 function Write-Step([string]$m) { Write-Host ''; Write-Host "-- $m" -ForegroundColor Cyan }
 
+# 예/아니오(또는 확인) 창. $env:PACK_ANSWER = yes·no 는 시험용 (창 없이 그 답으로)
+function Show-Box([string]$Text, [switch]$Ask, [bool]$Default = $false) {
+    if ($env:PACK_ANSWER) { Write-Info "[창] $Text -> $env:PACK_ANSWER"; return ($env:PACK_ANSWER -eq 'yes') }
+    Add-Type -AssemblyName System.Windows.Forms
+    $b = 'OK'; $i = 'Warning'; $d = 'Button1'
+    if ($Ask) { $b = 'YesNo'; $i = 'Question'; if (-not $Default) { $d = 'Button2' } }
+    $t = '팩 라인'; try { $t = $Host.UI.RawUI.WindowTitle } catch {}
+    $f = New-Object Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false; Opacity = 0; StartPosition = 'CenterScreen' }   # 창이 맨 위에 뜨게
+    $f.Show(); $f.Activate()
+    $r = [Windows.Forms.MessageBox]::Show($f, $Text, $t, $b, $i, $d); $f.Dispose()
+    return ("$r" -eq 'Yes')
+}
+
+function Wait-Close {
+    if ($script:Auto) { $null = Show-Box ((@('시작하지 못했습니다.', '') + @($script:Trouble | Select-Object -Last 3)) -join "`n") }
+    else { $null = Read-Host 'Enter로 닫기' }
+}
+
 function Read-YesNo([string]$q, [bool]$Default = $false) {
+    if ($script:Auto) { return (Show-Box $q -Ask -Default $Default) }
     if ([Console]::IsInputRedirected) { return $false }   # 창 없이 돌릴 때는 아무것도 바꾸지 않는다
     $hint = 'y/N'; if ($Default) { $hint = 'Y/n' }
     $a = Read-Host "$q [$hint]"
@@ -27,8 +48,13 @@ function Read-YesNo([string]$q, [bool]$Default = $false) {
     return ($a.Trim().ToLower() -in @('y', 'yes', 'ㅛ'))
 }
 
+function Confirm-Stale([string]$Why, [switch]$Ask) {   # 옛 코드로 실제 로봇을 켜기 전에 한 번 묻는다
+    if (-not $Ask -or -not $script:Auto) { return }
+    if (-not (Show-Box "최신 코드가 아닙니다.`n$Why`n`n그래도 시작할까요?" -Ask)) { exit 0 }
+}
+
 # 저장소를 최신으로. 실패해도 계속 (지금 있는 코드로 돈다).
-function Update-Repo([string]$Root, [switch]$NoPull, [string]$WantBranch = '') {
+function Update-Repo([string]$Root, [switch]$NoPull, [string]$WantBranch = '', [switch]$Ask) {
     Write-Step '저장소'
     Push-Location $Root
     try {
@@ -36,7 +62,8 @@ function Update-Repo([string]$Root, [switch]$NoPull, [string]$WantBranch = '') {
         if (-not $branch) { Write-Warn "git 저장소가 아님: $Root (pull 건너뜀)"; return }
         if ($WantBranch -and $branch -ne $WantBranch) {
             Write-Warn "지금 브랜치 '$branch' (라인 운전은 '$WantBranch')"
-            if (-not $NoPull -and -not [Console]::IsInputRedirected -and
+            Confirm-Stale "브랜치가 $WantBranch 이(가) 아니라 $branch 입니다." -Ask:$Ask
+            if (-not $NoPull -and -not $script:Auto -and -not [Console]::IsInputRedirected -and
                 (Read-YesNo "'$WantBranch'로 바꿀까요? (로컬 수정은 stash로 보관)" $false)) {
                 git stash push -m "run script $(Get-Date -Format s)" 2>$null | Out-Null
                 git switch $WantBranch
@@ -51,10 +78,11 @@ function Update-Repo([string]$Root, [switch]$NoPull, [string]$WantBranch = '') {
             Write-Warn '이 PC에서 고친 파일이 있어 pull 건너뜀 (지금 코드로 진행):'
             $dirty | Select-Object -First 6 | ForEach-Object { Write-Info "$_" }
             Write-Info '최신으로 받으려면: 고친 것을 커밋하거나 git stash, 그다음 다시 실행'
+            Confirm-Stale '이 PC에서 고친 파일이 있어 새 코드를 받지 않았습니다.' -Ask:$Ask
         } else {
             $out = git pull --ff-only 2>&1
             if ($LASTEXITCODE -eq 0) { Write-Ok "git pull ($branch): $(($out | Select-Object -Last 1))" }
-            else { Write-Warn "git pull 실패, 지금 코드로 진행:"; $out | Select-Object -Last 4 | ForEach-Object { Write-Info "$_" } }
+            else { Write-Warn "git pull 실패, 지금 코드로 진행:"; $out | Select-Object -Last 4 | ForEach-Object { Write-Info "$_" }; Confirm-Stale '새 코드를 받지 못했습니다 (인터넷 확인).' -Ask:$Ask }
         }
         Write-Info "커밋 $(git log -1 --format='%h %ad %s' --date=format:'%m/%d %H:%M')"
     } finally { Pop-Location }
@@ -132,7 +160,7 @@ function Get-HubUrl([switch]$NoHub) {
     if (-not $env:PACK_HUB_TOKEN) { $env:PACK_HUB_TOKEN = [Environment]::GetEnvironmentVariable('PACK_HUB_TOKEN', 'User') }
     if (-not $env:PACK_HUB_TOKEN) {
         Write-Warn 'PACK_HUB_TOKEN이 이 PC에 없음 (허브 PC의 값과 같아야 함)'
-        if ([Console]::IsInputRedirected) { Write-Info '허브 없이 진행'; return '' }
+        if ($script:Auto -or [Console]::IsInputRedirected) { Write-Info '허브 없이 진행'; return '' }
         $s = Read-Host '토큰 붙여넣기 (Enter = 이번엔 허브 없이)' -AsSecureString
         $t = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
         if (-not $t) { Write-Info '허브 없이 진행'; return '' }
@@ -181,18 +209,28 @@ function Stop-Duplicate([string]$Pattern) {
 }
 
 # 프로그램 실행. 끝나면 Enter로 다시 시작 (두 번째부터는 $Next 인자: 예) --trays-empty 빼기).
+# 보는 화면을 브라우저로 연다 (프로그램이 뜰 때까지 5초 뒤). 로봇 프로그램과 따로 돈다
+function Open-Watch([int]$Port) {
+    Write-Ok "보는 화면: http://127.0.0.1:$Port"
+    Start-Process (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep 5; Start-Process 'http://127.0.0.1:$Port'"
+}
+
 function Invoke-Station([string]$Py, [string]$WorkDir, [string[]]$First, [string[]]$Next = $null) {
     if ($null -eq $Next) { $Next = $First }
     $argv = $First; $n = 1; $quick = 0
     while ($true) {
         Write-Step "시작 #$n  ($(Get-Date -Format 'HH:mm:ss'))"
         Write-Info "$Py $($argv -join ' ')"
-        Write-Info '멈추기: Ctrl+C'
+        if ($script:Auto) { Write-Info '끄기: 이 창 닫기 (로봇은 멈춘 뒤 꺼진다)' } else { Write-Info '멈추기: Ctrl+C' }
         $t0 = Get-Date
         Push-Location $WorkDir
         try { & $Py @argv; $code = $LASTEXITCODE } finally { Pop-Location }
         Write-Host ''
         Write-Host "  끝남 (코드 $code, $(Get-Date -Format 'HH:mm:ss'))" -ForegroundColor Yellow
+        if ($script:Auto) {
+            if ([Console]::IsInputRedirected -or -not (Show-Box "프로그램이 꺼졌습니다 (코드 $code).`n다시 시작할까요?" -Ask)) { break }
+            $argv = $Next; $n++; continue
+        }
         if ([Console]::IsInputRedirected) { break }          # 창 없이 돌린 경우 (시험): 한 번만
         if (((Get-Date) - $t0).TotalSeconds -lt 10) { $quick++ } else { $quick = 0 }
         if ($quick -ge 3) {

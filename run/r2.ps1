@@ -9,6 +9,7 @@ param(
     [string]$Script = 'r2.py',
     [switch]$NoPull,
     [switch]$NoHub,
+    [switch]$NoWatch,            # 보는 화면(http://127.0.0.1:8782) 끄기
     [string]$Extra = ''          # 파이썬 스크립트에 그대로 넘길 인자, 예: -Extra "--cycles 1"
 )
 . "$PSScriptRoot\common.ps1"
@@ -17,11 +18,12 @@ Initialize-Console 'R2 뚜껑 · .130'
 $plc = '192.168.3.130'; $port = 5011; $robot = '192.168.3.6'
 $robotDir = Join-Path $RepoRoot 'ROBOT'
 
-Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main'
-if (-not (Test-Path (Join-Path $robotDir $Script))) { Write-Bad "ROBOT\$Script 없음"; Read-Host 'Enter로 닫기'; exit 1 }
+Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main' -Ask:($Mode -ne 'dry')
+if (-not (Test-Path (Join-Path $robotDir $Script))) { Write-Bad "ROBOT\$Script 없음"; Wait-Close; exit 1 }
 
 $src = Get-Content (Join-Path $robotDir $Script) -Raw -Encoding UTF8
 $hasHub = $src -match '"--hub"'
+$hasWatch = $src -match '"--watch"'
 $isR2 = $Script -eq 'r2.py'
 
 if (-not $Mode -and $isR2) {
@@ -35,9 +37,9 @@ if (-not $Mode -and $isR2) {
 $mods = @('pymcprotocol', 'neuromeka')
 if ($Mode -eq 'dry') { $mods = @() }
 $py = Find-Python -Modules $mods -Extra @('E:\kjw\envs\indy312\Scripts\python.exe') -Pip 'neuromeka pymcprotocol'
-if (-not $py) { Read-Host 'Enter로 닫기'; exit 1 }
+if (-not $py) { Wait-Close; exit 1 }
 
-if (-not (Stop-Duplicate 'r2\.py|r2_topplace\.py')) { Read-Host 'Enter로 닫기'; exit 1 }
+if (-not (Stop-Duplicate 'r2\.py|r2_topplace\.py')) { Wait-Close; exit 1 }
 
 Write-Step '장비'
 if ($Mode -ne 'dry') { $null = Test-Device 'R2 로봇' $robot 20002 }
@@ -56,19 +58,28 @@ if ($isR2) {
         else { Write-Info '이 r2.py는 허브 보고가 없음 (PR #27 전). R2 기록은 .130 PLC 규칙으로만' }
         Write-Step '매거진'
         Write-Info '12/15 .130 래더는 D159(매거진 잔량)를 쓰지 않는다. 처음 한 번 넣어야 함'
-        if ($Mag -lt 0) {
+        if ($Mag -lt 0 -and -not $Auto) {
             $m = Read-Host '매거진에 채운 뚜껑 수 (Enter = PLC 값 그대로)'
             if ($m -match '^\d+$') { $Mag = [int]$m }
         }
     }
+    if ($Mode -ne 'dry' -and -not $NoWatch) { $a += @('--watch', '8782') }   # 읽기만. 로봇 동작은 같다
     if ($Mag -ge 0) { $first = $a + @('--mag', "$Mag") } else { $first = $a }
-} else { $first = $a }
+} else {
+    if ($hasWatch -and -not $NoWatch) { $a += @('--watch', '8782') }
+    $first = $a
+}
 if ($Rest) { $first += $Rest; $a += @($Rest | Where-Object { $_ -notin @('--trays-empty', '--trays-full') }) }   # 다시 시작할 때 트레이 초기화 반복 금지
 
 Write-Step '시작 전'
+if ($isR2 -and $Mode -ne 'dry' -and $Auto -and $src -match '티칭 값 \(예시\)') {   # 예시 좌표로 실제 로봇을 움직이지 않는다
+    Write-Bad 'R2 로봇: r2.py가 아직 예시 좌표라 켜지 않았습니다. R2 담당이 실제 좌표를 넣고 그 줄의 "(예시)"를 지우면 켜집니다.'
+    Wait-Close; exit 0
+}
 if ($isR2 -and $Mode -ne 'dry') {
     Write-Warn 'r2.py 좌표는 예시 값 (실제 티칭은 r2_topplace.py에만). 센서 M114·M240~M243이 .130 래더에 없으면 에러 2로 멈춘다 (PR #27)'
     if (-not (Read-YesNo 'R2 담당과 확인했나요? 계속' $false)) { exit 0 }
 }
 Write-Info 'Conty 대기 상태, 비상정지 손 닿는 곳, 그리퍼 공압 ON'
+if ($a -contains '--watch') { Open-Watch 8782 }
 Invoke-Station $py $robotDir $first $a

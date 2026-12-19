@@ -185,7 +185,7 @@ class FakeLine:
         self.sleep(0.5)
         self.set("main.robot_busy", 1)
         self.sleep(2.0)
-        self.set("main.r3_result", 2 if ng else 1)
+        self.set("main.r3_result", 102 if ng else 101)
         self.pulse("main.robot_done")
         self.set("main.robot_busy", 0)
         self.set("main.front", 0)

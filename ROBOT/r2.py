@@ -11,6 +11,8 @@ Vision 1 PASS인 하우징에 매거진의 자석 뚜껑을 집어, 포켓 A+/D-
         PLC 없이 로봇만 1사이클 (티칭 좌표 확인용)
   python r2.py --robot 192.168.3.6 --plc 192.168.3.130 --port 5011
         실제 운전 (PLC START를 기다림)
+  ... --watch
+        보는 화면 http://127.0.0.1:8782 (r2_watch.py, 읽기만)
 
 아래 '티칭 값'은 모두 예시다. Conty에서 TCP를 설정하고 실제 좌표로 바꾼 뒤 쓴다.
 
@@ -46,6 +48,7 @@ GX Works2 내장 이더넷 오픈 설정에 MC 프로토콜 포트(TCP, 바이�
 """
 import argparse
 import json
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -262,6 +265,8 @@ def make_fake_plc():
     def ladder(plc, dev, value):
         if dev in (HS["DONE"], HS["ERROR"]) and value == 1:
             plc.mem[HS["START"]] = 0
+        if dev == HS["DONE"] and value == 0 and not plc.mem.get(HS["ERROR"]):    # 다음 하우징
+            plc.mem[HS["START"]] = 1
         if dev == STEP:
             plc.mem[OPEN_OK] = 1 if value == 5 else 0
         plc.mem[LID_DIR] = plc.mem[ALIGN] = plc.mem.get(GRIP_SENSOR, 0)
@@ -294,11 +299,18 @@ def main():
                     help="허공 운전: 대기 위치를 뺀 좌표를 이만큼(mm) 띄움 (하우징 없이 시험, 예: 100)")
     ap.add_argument("--mag", type=int, help="매거진에 실제로 채운 뚜껑 수 (D159에 씀)")
     ap.add_argument("--fake-plc", action="store_true", help="PLC 없이 1사이클만 실행")
+    ap.add_argument("--cycles", type=int, help="이만큼만 돌고 끝 (--fake-plc면 기본 1, 0 = 계속)")
+    ap.add_argument("--watch", type=int, nargs="?", const=8782, help="보는 화면 포트 (기본 8782)")
     ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
     a = ap.parse_args()
 
     if a.fake_robot:
+        import r2_topplace as t          # 위 좌표는 아직 예시라, 시뮬레이션은 12/15에 잡은 R2 실제 자리로 움직인다
+        globals().update(MAG_PICK=P(*t.PICK[:3]), PLACE=P(*t.PLACE[:3]))
         robot = FakeRobot()
+        if a.watch:
+            from r2_watch import SimRobot
+            robot = SimRobot(HOME)
     elif a.robot:
         robot = Indy7(a.robot, tool="gripper", do_close=1, do_open=0)   # R2는 공압 그리퍼
     else:
@@ -310,13 +322,27 @@ def main():
     else:
         plc = PLC(a.plc, a.port)
 
+    watch = None
+    if a.watch:  # 덧붙임: 화면을 못 띄워도 로봇은 그대로 돈다
+        try:
+            import r2_watch
+            watch, plc = r2_watch.start(plc, a.watch, sys.modules[__name__], {"robot": not a.fake_robot, "speed": a.speed})
+        except Exception as e:  # noqa: BLE001
+            print(f"보는 화면 준비 실패, 화면 없이 진행: {type(e).__name__}: {e}")
+
     if a.mag is not None:
         plc.set_word(MAG_CNT, a.mag)
     r2 = R2(plc, robot, HS, HOME, speed_scale=a.speed, z_offset=a.z_offset)
     r2.held = plc.word(HOLD) == 1                 # 다시 켰을 때 PLC에 남은 보유 상태를 따른다
     if r2.held:
         print("주의: D253 = 1 (뚜껑을 들고 있음)으로 시작합니다. 재개하면 바로 덮습니다.")
-    r2.run(max_cycles=1 if a.fake_plc else None)
+    if watch:
+        try:
+            watch.attach(r2)
+        except Exception as e:  # noqa: BLE001
+            print(f"보는 화면 연결 실패, 화면 없이 진행: {type(e).__name__}: {e}")
+    cycles = a.cycles if a.cycles is not None else 1 if a.fake_plc else 0
+    r2.run(max_cycles=cycles or None)
 
 
 if __name__ == "__main__":

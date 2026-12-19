@@ -42,6 +42,9 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
 
   --hub http://<허브 PC>:8771 : 셀마다 남긴 이벤트(logs/r1_events.jsonl)를 팩 라인 허브로 보냄 (덧붙임, 없어도 똑같이 돈다)
 
+  --watch [포트] : 보는 화면 http://127.0.0.1:8781 (r1_watch.py, 읽기만. 이 프로그램이 주고받는 값과 카메라 화면을 옆에서 베낀다.
+                   PLC·로봇·카메라에 따로 요청하지 않고, 화면이 고장 나도 로봇은 그대로 돈다)
+
   기록 (덧붙임, 라인 독립 원칙 bridge/README.md)
     logs/r1_events.jsonl  셀마다 battery-db 이벤트 한 줄: pack.cell_placed (phys_cell_id = QR, scan_attempts),
                           pack.cell_scan_failed (QR 실패로 트레이에 되돌림). r1.py와 같은 파일·모양이라 허브 설정 R1 그대로.
@@ -263,12 +266,11 @@ def load_trays(a):
 
 
 def make_fake_plc():
-    """PLC 없이 시험: .150 래더 흉내. DONE이 켜지면 START를 끄고, DONE이 꺼지면 다음 하우징 START"""
+    """PLC 없이 시험: .150 래더 흉내. DONE이 켜지면 START를 끄고, DONE이 꺼지면 다음 하우징 START.
+    ERROR가 켜져 있는 동안은 START를 내지 않는다 (실제 래더의 M404(b))"""
     def ladder(plc, dev, value):
-        if dev == HS["DONE"]:
-            plc.mem[HS["START"]] = 0 if value else 1
-        if dev == HS["ERROR"] and value:
-            plc.mem[HS["START"]] = 0
+        if dev in (HS["DONE"], HS["ERROR"]):
+            plc.mem[HS["START"]] = 0 if plc.mem.get(HS["DONE"]) or plc.mem.get(HS["ERROR"]) else 1
     init = {RUN: 1, HS["START"]: 1, HOUSING_SEN: 1, STOPPER_UP: 1}
     return FakePLC(init, on_set=ladder)
 
@@ -293,6 +295,8 @@ def main():
     ap.add_argument("--yellow-start", type=int, default=0, help="노랑(+)을 N번 칸부터")
     ap.add_argument("--blue-start", type=int, default=0, help="파랑(-)을 N번 칸부터")
     ap.add_argument("--hub", help="팩 라인 허브 주소 (예: http://192.168.3.x:8771). 주면 logs/r1_events.jsonl을 허브로 보냄")
+    ap.add_argument("--watch", nargs="?", type=int, const=8781, default=None, metavar="포트",
+                    help="보는 화면 (읽기만) http://127.0.0.1:8781")
     ap.add_argument("--pick-down", type=float, default=r1_qr.PICK_DOWN,
                     help=f"트레이 칸에서 티칭 좌표보다 더 내려가는 깊이 mm (기본 {r1_qr.PICK_DOWN})")
     a = ap.parse_args()
@@ -317,6 +321,9 @@ def main():
 
     if a.fake_robot:
         robot = FakeRobot()
+        if a.watch:
+            from r1_watch import SimRobot
+            robot = SimRobot(HOME)
     else:
         robot = make_robot(a.robot)
 
@@ -325,6 +332,15 @@ def main():
     else:
         print(f"PLC {a.plc}:{a.port} 연결")
         plc = PLC(a.plc, a.port)
+
+    watch = None
+    if a.watch:  # 덧붙임: 화면을 못 띄워도 로봇은 그대로 돈다
+        try:
+            import r1_watch
+            watch, plc = r1_watch.start(plc, a.watch, r1_qr, {"robot": not a.fake_robot, "plc": not a.fake_plc,
+                                                              "speed": a.speed})
+        except Exception as e:  # noqa: BLE001
+            print(f"보는 화면 준비 실패, 화면 없이 진행: {type(e).__name__}: {e}")
 
     hub = None
     if a.hub:  # 덧붙임: 허브가 꺼져 있거나 여기서 실패해도 로봇은 그대로 돈다
@@ -340,6 +356,9 @@ def main():
     cam = FakeCamera() if a.fake_qr else Camera(a.camera, a.camera_backend)
     try:
         station = R1QRStation(plc, robot, cam, a.speed, load_trays(a))
+        if watch:
+            watch.hub = hub
+            safe("보는 화면 연결", watch.attach, station, cam, r1_qr.QR_ROI)
         if a.new_housing:
             station.resume_step = 1            # 첫 사이클만. 도는 중 에러가 나면 다시 멈춘 슬롯부터
             print("  빈 하우징: 단계 1부터 시작")

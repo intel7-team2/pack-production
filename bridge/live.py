@@ -8,6 +8,8 @@
     GET /tracker       pallet zones
     GET /collector     rules, outbox, recent events
     GET /stations      robot / vision / voltage programs that report to the hub (stations.py)
+    GET /data          line data screen: yield, cycle times, voltage, pack history (bridge/static/data.html)
+    GET /data.json     its numbers, from the events this hub collected (bridge/stats.py)
     GET /mes           MES screen: plan vs actual (bridge/static/mes.html, data from bridge/mes.py)
     GET /mes.json      what the MES screen shows: battery-db /mes API, or a recorded day replayed
     POST /tracker/reset  clear all zones (line empty). Refused from browsers other than the page itself.
@@ -30,10 +32,13 @@ from pathlib import Path
 from .core import Link
 from .httpbody import TIMEOUT_S, content_length, drain
 from .mes import Mes
+from .stats import Stats
 
 log = logging.getLogger("bridge.live")
 JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 STATIC = Path(__file__).parent / "static"
+UI = Path(__file__).parent.parent / "ROBOT" / "static"      # look shared with the robot PCs' watch pages
+UI_FILES = {"/ui/watch.css": "text/css; charset=utf-8", "/ui/watch.js": "text/javascript; charset=utf-8"}
 
 
 TAG_KEYS = ("conveyor", "busy", "done", "error", "result", "value", "tag")
@@ -139,6 +144,7 @@ class LiveApi:
         self.watch = StationWatch(self.diagram, bridge.line)
         self.bridge, self.cfg = bridge, cfg
         self.mes = Mes(bridge, bridge.cfg.get("mes", {}))
+        self.stats = Stats(bridge, bridge.cfg.get("stats", {}))
         api = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -155,7 +161,11 @@ class LiveApi:
                         return api.send_file(self, STATIC / "overview.html", "text/html; charset=utf-8")
                     if path == "/mes":
                         return api.send_file(self, STATIC / "mes.html", "text/html; charset=utf-8")
-                    routes = {"/overview.json": api.overview, "/health": api.health, "/snapshot": api.snapshot,
+                    if path == "/data":
+                        return api.send_file(self, STATIC / "data.html", "text/html; charset=utf-8")
+                    if path in UI_FILES:
+                        return api.send_file(self, UI / path.rsplit("/", 1)[1], UI_FILES[path])
+                    routes = {"/data.json": api.stats.body, "/overview.json": api.overview, "/health": api.health, "/snapshot": api.snapshot,
                               "/tags": api.tags, "/tracker": api.tracker, "/collector": api.collector,
                               "/stations": api.stations, "/mes.json": api.mes.bundle}
                     if path not in routes:

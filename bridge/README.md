@@ -78,6 +78,7 @@ $env:BATTERY_API_KEY = '<write:pack 키>'
 | `check_tags.py` | 설정 번지를 최신 래더 스냅숏(`PLC(R1~R3)/`)과 비교: `py -3 -m bridge.check_tags`. 래더를 바꾸면 실행 |
 | `sim/fake_line.py` | 가짜 라인: PLC마다 MC 서버 + 팔레트 흐름 + 가짜 스테이션 보고 |
 | `static/overview.html` | 라인 화면 |
+| `static/data.html` · `stats.py` | 데이터 화면 `/data`: 생산량, 양품률, 공정별 작업 시간, 전압, 팩 이력. 아웃박스를 읽기만 한다. 생산량·양품률·판정은 `pack.sorted`, 전압은 `pack.voltage` 규칙이 켜져 있어야 나온다 |
 
 ## 스테이션 보고 (`stations.py`, `hub_client.py`)
 
@@ -98,7 +99,7 @@ V1·V2는 NG 사유(`ng_code`)·신뢰도·증거 사진, 전압 스테이션은
 | V2 | `pack.inspected`(뚜껑) 규칙에 attach (12/15) | 판정 원본은 `.130 M463`·`D256`·`D257` (12/15 확정). 보고는 세부 NG 사유·증거 사진 |
 | VT | 없음 (보내면 `station.report`) | 12/15: ESP32가 `.120`에 직접 씀 (`D801` 완료 카운터, `D802` mV, `D803` 판정). PC가 중간에 없어서 `pack.voltage`는 PLC 규칙 |
 | R2 | 없음 (보내면 `station.report`) | `r2_lids.jsonl`은 이벤트 모양이 아니다 |
-| R3 | 없음 (`r3.py --hub`가 `pack.sorted`를 보내면 `station.report`) | 12/16: `r3_events.jsonl`은 이벤트 모양. 분류 원본은 `.110` `pack.sorted` 규칙(`M443`↑ · `D441`)으로 두고, 실물 시험 뒤 규칙을 켠다. 한 이벤트는 한 곳에서만이라 R3를 direct로 두지 않는다 |
+| R3 | 없음 (`r3.py --hub`가 `pack.sorted`를 보내면 `station.report`) | 12/16: `r3_events.jsonl`은 이벤트 모양. 분류 원본은 `.110` `pack.sorted` 규칙(`M443`↑ · `D441`)으로 둔다 (12/19 켬). 한 이벤트는 한 곳에서만이라 R3를 direct로 두지 않는다 |
 
 - **한 이벤트는 한 곳에서만.** 켜진 규칙과 같은 (이벤트, station_code)를 `direct`에 두면 브리지가 시작하지 않는다. DB에 두 번 들어가는 것을 막는다.
 - **팔레트:** 보고가 일어난 시각에 그 스테이션 `zone`에 있던 팔레트 (트래커가 구역별 이력을 둔다). 스테이션 자체 팩 번호는 `station_pack_ref`로 남는다. 팔레트가 없으면 추측하지 않고 `pack_missing`.
@@ -164,8 +165,8 @@ hub.report("pack.inspected", {"result": "NG", "ng_code": 102, "confidence": 0.91
 | `pack.cell_placed` | **R1 보고** (`r1.py --hub`). PLC 규칙 `.150 M403` ↑, `D410`~`D413`은 꺼 둠 | 켜짐: 보고에 `phys_cell_id`가 있다 |
 | `pack.cell_scan_failed` · `pack.cell_rejected` | **R1 보고** | 켜짐 (PLC에는 없음) |
 | `pack.inspected` 뚜껑 | `.130 M463` ↑, 판정 `D256` (1 PASS / 2 NG), NG 코드 `D257`. V2 보고 attach | 켜짐 (12/15 확정 번지) |
-| `pack.voltage` | `.120 D801` **값이 바뀔 때** (`when = "~vt.esp_count"`), `D802` mV, `D803` 판정 | **꺼짐**: ESP32 연결·시험 뒤 켠다 |
-| `pack.sorted` | `.110 M443` ↑, `D441` | **꺼짐**: R3 핸드셰이크는 12/15 래더에 들어감, 실물 시험 끝나면 켠다 |
+| `pack.voltage` | `.120 D801` **값이 바뀔 때** (`when = "~vt.esp_count"`), `D802` mV, `D803` 판정 | **켜짐** (12/19, 허브로 실물 확인 전) |
+| `pack.sorted` | `.110 M443` ↑, `D441` → `job_code` 그대로, `result` OK/NG, `destination` good/ng/rework. 201(재투입)은 건너뜀 | **켜짐** (12/19, 허브로 실물 확인 전) |
 | `station.cycle` | `[[collector.cycle]]` 스테이션마다 시작 ↑ (로봇 BUSY, 비전 트리거, 전압 실린더) → 완료 ↑ | 켜짐 (12/15). `cycle_ms` 작업 시간, `interval_ms` 완료 간격, `pallet_no`. MES 계획 대비 실적용 (battery-db `14_mes_plan.sql`). 14가 없으면 DB는 `event_log`에만 둔다. `PACK-VT`는 꺼 둠 (완료 `M134`가 아직 5초 타이머) |
 
 규칙 `when`: `"tag"` 0→1, `"!tag"` 1→0, `"~tag"` 워드 값이 바뀔 때 (완료 카운터. 허브 시작·재연결 직후의 값은 이벤트가 아니다).

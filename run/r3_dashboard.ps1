@@ -16,7 +16,7 @@ param(
 Initialize-Console 'R3 대시보드'
 $plc = '192.168.3.110'; $port = 5012; $robot = '192.168.3.5'
 
-Update-Repo $RepoRoot -NoPull:$NoPull
+Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main' -Ask:($Mode -ne 'sim')
 
 if (-not $Mode) {
     Write-Step '모드'
@@ -30,15 +30,15 @@ if (-not $Mode) {
 $mods = @('neuromeka', 'pymcprotocol', 'numpy')
 if ($Mode -eq 'sim') { $mods = @('numpy') }
 $py = Find-Python -Modules $mods -Extra @('E:\kjw\envs\indy312\Scripts\python.exe') -Pip 'neuromeka pymcprotocol numpy'
-if (-not $py) { Read-Host 'Enter로 닫기'; exit 1 }
-if (-not (Stop-Duplicate 'r3_dashboard\.py|r3_gripper\.py|r3\.py')) { Read-Host 'Enter로 닫기'; exit 1 }
+if (-not $py) { Wait-Close; exit 1 }
+if (-not (Stop-Duplicate 'r3_dashboard\.py|r3_gripper\.py|r3\.py')) { Wait-Close; exit 1 }
 
 Write-Step '장비'
 if ($Mode -ne 'sim') {
-    if (-not (Test-Device 'R3 로봇' $robot 20002)) { Write-Warn 'R3에 연결할 수 없음 - Conty 전원 · 랜선 확인'; Read-Host 'Enter로 닫기'; exit 1 }
+    if (-not (Test-Device 'R3 로봇' $robot 20002)) { Write-Warn 'R3에 연결할 수 없음 - Conty 전원 · 랜선 확인'; Wait-Close; exit 1 }
 }
 if ($Mode -eq 'line' -and -not (Test-Device 'PLC .110 (R3 MC 포트)' $plc $port)) {
-    Write-Warn 'PLC에 연결할 수 없음 - 1번(PLC 없이)으로 하거나 .110 오픈 설정(5012) 확인'; Read-Host 'Enter로 닫기'; exit 1
+    Write-Warn 'PLC에 연결할 수 없음 - 1번(PLC 없이)으로 하거나 .110 오픈 설정(5012) 확인'; Wait-Close; exit 1
 }
 
 $a = @('r3_dashboard.py', '--speed', "$Speed", '--http-port', "$HttpPort")
@@ -83,4 +83,4 @@ Write-Ok "브라우저: http://127.0.0.1:$HttpPort  (이 창을 닫으면 대시
 Start-Process (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep 3; Start-Process 'http://127.0.0.1:$HttpPort'"
 Push-Location (Join-Path $RepoRoot 'ROBOT')
 try { & $py @a } finally { Pop-Location }
-if ($LASTEXITCODE) { Read-Host 'Enter로 닫기' }
+if ($LASTEXITCODE) { Wait-Close }

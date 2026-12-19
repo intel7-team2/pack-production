@@ -1,0 +1,196 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14213A"><title>R1 셀 삽입 로봇</title><link rel="stylesheet" href="/static/watch.css">
+<style>
+main{flex:1;min-height:0;display:grid;gap:.75rem;padding:.75rem;grid-template-columns:29rem 19rem 1fr;grid-template-rows:1fr 14.5rem;grid-template-areas:"tw tw side" "sig tray con"}
+#tw{grid-area:tw}.side{grid-area:side;display:flex;flex-direction:column;gap:.75rem;min-height:0}#sig{grid-area:sig}#tray{grid-area:tray}#con{grid-area:con}
+#camc{flex:1;background:#111A28;border-color:#111A28;color:#fff;padding:0;position:relative;overflow:hidden}
+#camc canvas{position:absolute;inset:0;width:100%;height:100%}
+#camc .ch{position:absolute;left:.9rem;top:.6rem;color:#fff;text-shadow:0 0 .4rem #000}#camc .ch .i{color:#BFD0E6}
+#cst{position:absolute;right:.8rem;top:.6rem;padding:.1rem .7rem;border-radius:.9rem;font-weight:700;background:#55627A}#cst.rd{background:var(--ins)}#cst.ok{background:var(--oks)}#cst.ng{background:var(--als)}
+#cid{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:baseline;gap:.8rem;padding:1.4rem .9rem .5rem;background:linear-gradient(transparent,rgba(9,14,24,.9));white-space:nowrap}
+#cid b{font-size:1.9rem;line-height:1.2;letter-spacing:-.01em}#cid span{margin-left:auto;color:#C3CEDD}
+#hs{flex:none;height:12.2rem}#hs .stp .n{font-size:1rem}#hs .stp b{min-width:7rem}#hs .r{overflow:hidden;text-overflow:ellipsis}#hs .scu .r{color:var(--in);font-weight:700}#hs .sd .r{color:var(--ink)}
+.trs{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:1rem;min-height:0}.trs div{display:flex;flex-direction:column;gap:.35rem;min-height:0}
+.trs p{margin:0;display:flex;justify-content:space-between;font-weight:700;color:var(--ink2);white-space:nowrap}.trs p span{font-weight:400;color:var(--ink3)}
+.gr{flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);gap:.25rem}
+.gr i{font-style:normal;display:flex;align-items:center;justify-content:center;border-radius:.3rem;font-size:.9rem;font-weight:700;background:var(--k);color:var(--t);border:2px solid transparent}
+.gr i.u{background:var(--sunk);color:#8492A4;font-weight:400;border-color:#E2E8EF}.gr i.f{background:var(--alb);color:var(--al);border-color:var(--als)}.gr i.cu{background:#fff;color:var(--in);border-color:var(--ins)}
+@media (max-width:800px){main{display:flex;flex-direction:column}main>*{flex:none}#tw{height:21rem}#camc{flex:none;height:13.5rem}#sig{height:16rem}#tray{height:15rem}#con{height:16rem}body:not(.only) .co,body:not(.only) .lead{display:none}}
+body.only #hd,body.only main>:not(#tw){display:none}body.only main{display:block;padding:0}body.only{height:100vh;overflow:hidden}body.only #tw{height:100vh;border-radius:0}
+</style></head><body>
+<script>if (new URLSearchParams(location.search).get('only') === 'twin') { document.body.className = 'only'; document.documentElement.style.fontSize = 'max(11px,min(1.9vw,3vh))'; }</script>
+<header id="hd"></header>
+<main>
+ <section class="twin" id="tw"><div class="twt" id="twt"></div></section>
+ <div class="side">
+  <section class="c" id="camc"><canvas id="cam"></canvas><div class="ch" id="camh"></div><span id="cst"></span><div id="cid"></div></section>
+  <section class="c" id="hs"><div class="ch" id="hsh"></div><ol class="stp" id="slots"></ol></section>
+ </div>
+ <section class="c" id="sig"><div class="ch" id="sigh"></div><canvas class="tr" id="trace"></canvas></section>
+ <section class="c" id="tray"><div class="ch" id="trh"></div><div class="trs" id="trs"></div></section>
+ <section class="c con" id="con"><div class="ch" id="conh"></div><div class="out" id="out"></div></section>
+</main>
+<script src="/static/three.min.js"></script><script src="/static/OrbitControls.js"></script>
+<script src="/static/watch.js"></script><script src="/static/indy7_cad.js"></script><script src="/static/watch_twin.js"></script>
+<script>
+'use strict';
+const { $, icon, put, esc } = Watch, V = Twin.V;
+const TRAY = { yellow: ['노랑 (+)', '#F2C230', '#3A2C00', 0xf2c230], blue: ['파랑 (−)', '#2F6FD0', '#fff', 0x4f8fe8] };
+const SLOT = [['yellow', 0], ['blue', 0], ['yellow', 1], ['blue', 1]], AZ = 'ABCD';      // same order as SLOTS in r1_qr_plc.py
+const PH = { pick: '집는 중', scan: 'QR 읽는 중', place: '놓는 중', back: '트레이에 되돌리는 중', home: '대기 자리로' };
+const OP = { '-1': '응답 없음', 0: '꺼짐', 2: '위반 (VIOLATE)', 3: '복구 중', 4: '복구 중', 7: '직접교시', 8: '충돌 감지', 9: '정지 후 꺼짐' };
+const sec = s => s == null || s < 0 ? '–' : s.toFixed(1) + '초';
+let L = null, S = null, T = null, live = false, skew = 0, since = 0, seen = 0, boot = 0, held, cells = {}, put4 = [];
+
+const trace = new Watch.Trace($('#trace'), [
+  { dev: 'D152', name: '상태', word: true, tone: v => v === 5 ? '#188049' : '#1F4C8F', text: v => v === 5 ? '완료' : AZ[v - 1] || String(v) },
+  { dev: 'M401', name: 'START', color: '#2563D8' }, { dev: 'M400', name: 'READY', color: '#188049' }, { dev: 'M402', name: 'BUSY', color: '#2563D8' },
+  { dev: 'M403', name: 'DONE', color: '#188049' }, { dev: 'M404', name: 'ERROR', color: '#D72339' }]);
+const con = new Watch.Console($('#out'));
+put($('#sigh'), `${icon('plug')}PLC 신호<span class="r">.150 ↔ R1</span>`);
+put($('#trh'), `${icon('pack')}트레이`);
+put($('#conh'), `${icon('list')}r1_qr_plc.py<span class="r num" id="conr"></span>`);
+put($('#camh'), `${icon('cam')}QR 카메라`);
+
+/* ---- camera: the program's own frames, with the code it found ---- */
+const pic = new Image(); let picN = 0, asked = 0;
+pic.onload = () => { picN = asked; drawCam(); };
+function drawCam() {
+  const c = $('#cam'), r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, g = c.getContext('2d'); if (!w) return;
+  c.width = w * r; c.height = h * r; g.setTransform(r, 0, 0, r, 0, 0);
+  if (!picN) return;
+  const k = Math.max(w / pic.width, h / pic.height), iw = pic.width * k, ih = pic.height * k, x = (w - iw) / 2, y = (h - ih) / 2;
+  g.drawImage(pic, x, y, iw, ih);
+  const hit = S && S.cam.n === picN && S.cam.hit; if (!hit) return;
+  g.beginPath(); hit.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](x + a * iw, y + b * ih)); g.closePath();
+  g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#8BE04A'; g.fillStyle = 'rgba(139,224,74,.18)'; g.fill(); g.stroke();
+}
+new ResizeObserver(drawCam).observe($('#camc'));
+
+/* ---- 3D: tray cells stand 100..165 mm above the base, the jaws hold them where the program picks (flange 208.6 above the cell's foot) ---- */
+const FOOT = 208.6;
+function cell(color) {
+  const g = new THREE.Group(), m = (a, b, h, c, z) => { const x = new THREE.CylinderGeometry(a, b, h, 24); x.rotateX(Math.PI / 2); const o = new THREE.Mesh(x, new THREE.MeshLambertMaterial({ color: c })); o.position.z = z; g.add(o); };
+  m(9.3, 9.3, 56, color, 28); m(9.3, 9.3, 8, 0xe9eef4, 60); m(3.4, 3.4, 2, 0x8493a6, 65); return g;
+}
+/* blue crate with square dividers; a cell stands in every other one, about 50 mm of it above them (12/19 photo) */
+function crate(x0, x1, y0, y1, z, xs, ys) {
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = x1 - x0, d = y1 - y0, B = 0x2d5fd6, o = { e: 0x9dbcf7, eo: .9 }, top = z + 12, pts = [];
+  T.add(T.block(w, d, 50, 0x24489f, o), cx, cy, top - 25);
+  for (const k of [-1, 1]) { T.add(T.block(6, d + 12, 58, B, o), cx + k * (w / 2 + 3), cy, top - 21); T.add(T.block(w, 6, 58, B, o), cx, cy + k * (d / 2 + 3), top - 21); }
+  const cuts = (v, a, b) => { const lo = Math.min(...v), p = (Math.max(...v) - lo) / 3 / 2, r = []; for (let q = lo - p / 2; q > a; q -= p) r.push(q); for (let q = lo + p / 2; q < b; q += p) r.push(q); return r; };
+  for (const x of cuts(xs, x0, x1)) pts.push(V(x, y0, top + .6), V(x, y1, top + .6));
+  for (const y of cuts(ys, y0, y1)) pts.push(V(x0, y, top + .6), V(x1, y, top + .6));
+  T.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x7fa6f5 })));
+}
+/* QR stand (12/19 photo): aluminium upright past the blue crate, short bar on top, RealSense under its end looking at the label.
+   23 cm from the cell (qr/README.md); the stand's own place is read off the photo, not measured */
+function qrStand([x, y, z]) {
+  const AL = 0xc6ced8, c = y + 230, p = c + 75, h = z - 192, top = h + 62, lens = new THREE.CylinderGeometry(5, 5, 3, 20);
+  T.add(T.block(64, 64, 8, 0x8f9aa8), x, p, 66); T.add(T.block(30, 30, top - 70, AL), x, p, (top + 70) / 2);
+  for (const k of [-1, 1]) T.add(T.block(3, 30.6, top - 74, 0x7d8998, { eo: 0 }), x + k * 14, p, (top + 70) / 2);
+  T.add(T.block(30, 112, 30, AL), x, c + 34, top + 15); T.add(T.block(22, 8, 44, 0x3b4654), x, c + 20, h + 40);
+  T.add(T.block(90, 25, 25, 0x2a323d), x, c + 13, h);
+  for (const k of [-30, -8, 14, 32]) T.add(new THREE.Mesh(lens, new THREE.MeshLambertMaterial({ color: 0x0b1016 })), x + k, c, h);
+  const g = new THREE.BufferGeometry(), a = [x, c - 2, h], q = [[-42, -26], [42, -26], [42, 26], [-42, 26]].map(([i, j]) => [x + i, y, h + j]);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap((v, i) => [...a, ...v, ...q[(i + 1) % 4]]), 3));
+  qrEye = T.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x8be04a, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false })));
+  qrEye.visible = false; qrEye.cell = T.add(new THREE.Object3D(), x, y, z); qrEye.at = V(x, c + 13, h);
+}
+let qrEye, reading;
+const eye = () => { if (qrEye) qrEye.visible = reading && T.arm.flange.getWorldPosition(V()).distanceTo(qrEye.cell.getWorldPosition(V())) < 25; };
+async function init3d() {
+  T = await Twin.create({ box: $('#tw'), home: { pos: [2220, 1110, 1390], target: [225, 285, 320] }, jaw: { open: 27, closed: 15.5, end: 182, tip: 'finger' }, frame: () => { eye(); trace.draw(Date.now() / 1000 + skew); } });
+  for (const t in L.trays) {
+    const P = L.trays[t], xs = P.map(p => p[0]), ys = P.map(p => p[1]), z = P[0][2] - FOOT, x0 = Math.min(...xs) - 28, x1 = Math.max(...xs) + 28, y0 = Math.min(...ys) - 22, y1 = Math.max(...ys) + 22;
+    crate(x0, x1, y0, y1, z, xs, ys);
+    cells[t] = { at: V((x0 + x1) / 2, y0 + 12, z + 50), m: P.map(p => T.add(cell(TRAY[t][3]), p[0], p[1], p[2] - FOOT)) };
+  }
+  const all = SLOT.map(([t, i]) => L.places[t][i]), cx = all.reduce((a, p) => a + p[0], 0) / 4, cy = all.reduce((a, p) => a + p[1], 0) / 4, z = Math.min(...all.map(p => p[2])) - FOOT - 4;
+  T.add(T.block(100, 100, 10, 0xc9b48a), cx, cy, z - 7); T.add(T.block(150, 150, z - 12, 0x5c6b7f), cx, cy, (z - 12) / 2);
+  T.add(T.block(60, 60, 56, 0xdfe5ec, { a: .28, e: 0xffffff, eo: 1 }), cx, cy, z + 26);
+  put4 = SLOT.map(([t, i]) => { const p = L.places[t][i], m = T.add(cell(TRAY[t][3]), p[0], p[1], p[2] - FOOT); m.visible = false; return m; });
+  put4.at = V(cx, cy, z + 70);
+  qrStand(L.qr);
+  held = {}; for (const t in TRAY) { const m = cell(TRAY[t][3]); m.rotation.x = Math.PI; m.position.z = FOOT; m.visible = false; T.arm.flange.add(m); held[t] = m; }
+}
+
+function draw() {
+  const g = S.sig, r = S.robot || {}, now = Date.now() / 1000 + skew, c = S.cam, cur = S.slots[S.slot] || {};
+  const arms = live && !!r.q && r.op >= 0, opBad = arms && ![1, 5, 6].includes(r.op), busy = !!g.M402 && S.t0 && !S.t1, err = !!g.M404;
+  const fault = !live ? ['연결 끊김', 'R1 프로그램의 응답이 없음'] : err ? ['에러', `${g.D400 ? `코드 ${g.D400} · ` : ''}${S.error}`] : opBad || r.op < 0 ? ['로봇 이상', OP[r.op] || String(r.op)] : null;
+  const run = g.M101 !== 0, doing = busy && PH[S.phase] ? (S.phase === 'home' ? PH.home : `셀 ${AZ[S.slot - 1]} ${PH[S.phase]}`) : '';
+  const state = fault ? ['bad', fault[0]] : busy ? ['work', '작업 중'] : run ? ['run', '자동 운전'] : ['wait', '라인 정지'];
+  Watch.header({ id: 'R1', title: '셀 삽입 로봇', icon: 'pack', state, msgKind: fault ? 'bad' : '', msg: fault ? fault[1] : busy ? doing : run ? '다음 하우징 기다림' : '',
+    links: [['로봇', arms], ['PLC .150', live && g.M400 != null], ['카메라', live && c.real ? true : live ? null : false], ...(S.hub ? [['허브', live && !S.hub.error]] : [])] });
+
+  const st = c.reading || (S.phase === 'scan' && !c.code && c.scan_s == null) ? ['rd', '읽는 중'] : c.code ? ['ok', '읽음'] : c.scan_s != null ? ['ng', '못 읽음'] : ['', '대기'];
+  $('#cst').className = st[0]; $('#cst').textContent = st[1];
+  put($('#cid'), `<b class="num">${esc(c.code || (st[0] === 'ng' ? 'QR 없음' : ''))}</b><span class="num">${c.scan_s != null ? `${c.scan_s.toFixed(2)}초${c.spin ? ` · ${c.spin}° 돌림` : ''}` : ''}</span>`);
+  if (c.n && c.n !== asked) { asked = c.n; pic.src = '/api/frame?n=' + c.n; } else if (S._hit !== !!c.hit) drawCam();
+  S._hit = !!c.hit;
+
+  const placed = SLOT.filter((_, i) => { const s = S.slots[i + 1]; return s && (s.done || s.old); }).length;
+  put($('#hsh'), `${icon('box')}하우징<span class="r num">${S.housing ? `${S.housing}번째 · 셀 ${placed}/4 · ${sec((S.t1 || now) - S.t0)}` : ''}</span>`);
+  put($('#slots'), SLOT.map(([t], i) => {
+    const s = S.slots[i + 1], now_ = busy && S.slot === i + 1 && s && !s.done, bad = err && S.slot === i + 1 && !(s && s.done);
+    const cls = s && (s.done || s.old) ? 'sd' : bad ? 'sx' : now_ ? 'scu' : '';
+    const txt = !s ? '' : s.done ? `${s.code} · ${s.scan_s == null ? '–' : s.scan_s.toFixed(2) + '초'}` : s.old ? '이미 놓음' : bad ? '멈춤' : now_ ? PH[S.phase] || '' : '';
+    return `<li class="${cls}"><span class="n">${AZ[i]}</span><b>${TRAY[t][0]}${s && s.idx ? ` ${s.idx}번` : ''}</b><span class="r num">${esc(txt)}${s && s.tries > 1 ? ` · ${s.tries}번째` : ''}</span></li>`;
+  }).join(''));
+
+  const out = {};
+  put($('#trs'), Object.keys(TRAY).map(t => {
+    const nx = S.next[t] || 1, bad = S.failed[t] || [], take = busy && !cur.done && cur.tray === t ? cur.idx : 0;
+    const has = i => i >= nx || (bad.includes(i) && !(take === i)) || (take === i && S.phase === 'pick' && !S.grip);
+    out[t] = { left: Math.max(0, 17 - nx), take, has };
+    const [n, k, ink] = TRAY[t], ord = [13, 14, 15, 16, 9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4];
+    return `<div style="--k:${k};--t:${ink}"><p>${n}<span class="num">${out[t].left}/16</span></p><section class="gr num">${ord.map(i => `<i class="${i === take ? 'cu' : bad.includes(i) ? 'f' : i < nx ? 'u' : ''}">${i}</i>`).join('')}</section></div>`;
+  }).join(''));
+  $('#conr').textContent = `속도 ${Math.round(L.conn.speed * 100)}%`;
+  if (!T || !held) return;
+
+  if (r.q && r.q.length === 6) T.q = r.q;
+  T.closed = !!S.grip;
+  reading = st[0] === 'rd';
+  const hold = busy && S.grip && !cur.done && cur.tray;
+  for (const t in TRAY) { held[t].visible = hold === t; cells[t].m.forEach((m, i) => { m.visible = out[t].has(i + 1); }); }
+  put4.forEach((m, i) => { const s = S.slots[i + 1]; m.visible = !!s && (!!s.done || !!s.old || (busy && S.slot === i + 1 && S.phase === 'place' && !S.grip)); });
+  const tone = fault ? 'r' : busy ? 'g' : '', ph = busy ? S.phase : '', left = t => out[t].left, tk = t => ph === 'pick' && out[t].take ? 'g' : left(t) ? (left(t) <= 2 ? 'y' : '') : 'r';
+  T.arm.outline({ r: 0xff5a5a, g: 0x8be04a }[tone] || 0xf4f7fb, tone ? 2.2 : 1.4);
+  T.marks = [
+    { id: 'r1', name: 'R1 로봇', text: fault ? fault[0] : busy ? doing || '작업 중' : state[1], kind: tone, pos: [.04, .2], at: T.arm.joints[3].getWorldPosition(V()) },
+    { id: 'ho', name: '하우징', text: `셀 ${placed} / 4`, kind: ph === 'place' ? 'g' : '', pos: [.04, .84], at: put4.at },
+    { id: 'qr', name: 'QR 카메라', text: c.code || (ph === 'scan' ? '읽는 중' : '대기'), kind: ph === 'scan' ? 'g' : '', pos: [.8, .86], at: qrEye.at },
+    { id: 'ye', name: '노랑 (+)', text: `${left('yellow')} / 16`, kind: tk('yellow'), pos: [.42, .84], at: cells.yellow.at },
+    { id: 'bl', name: '파랑 (−)', text: `${left('blue')} / 16`, kind: tk('blue'), pos: [.78, .14], at: cells.blue.at }];
+  T.draw();
+  put($('#twt'), `${icon('robot')}디지털 트윈<span class="lv ${live ? '' : 'off'}"><i></i>${!live ? '끊김' : L.conn.robot ? '실시간' : '시뮬레이션'}</span>`);
+}
+
+function onEvent(e) {
+  const m = e.x.match(/^([A-Z]+\d+) = (-?\d+)/);
+  if (m && e.k.startsWith('plc')) trace.set(m[1], +m[2], e.at);
+  const d = new Date(e.at * 1000);
+  con.add(d.toTimeString().slice(0, 8) + '.' + Math.floor(d.getMilliseconds() / 100), e.k, e.x);
+}
+async function poll() {
+  try {
+    const get = n => fetch('/api/state?since=' + n, { signal: AbortSignal.timeout(2500) }).then(r => r.json());
+    let x = await get(since);
+    if (x.boot !== boot) {                               // first answer, or the program was started again
+      if (boot) { L = await (await fetch('/api/layout')).json(); x = await get(0); picN = asked = 0; drawCam(); }
+      boot = x.boot; con.clear(); trace.clear();
+    }
+    S = x; live = true; seen = Date.now(); skew = x.now - seen / 1000;
+    for (const e of x.events) { since = e.n; onEvent(e); }
+    for (const l of trace.lanes) if (x.sig[l.dev] != null && !trace.h[l.dev].length) trace.set(l.dev, x.sig[l.dev], x.now);
+  } catch (e) { if (Date.now() - seen > 1500) live = false; }
+  if (S) draw();
+  setTimeout(poll, 100);
+}
+(async () => {
+  for (;;) { try { L = await (await fetch('/api/layout')).json(); break; } catch (e) { await new Promise(r => setTimeout(r, 1000)); } }
+  init3d(); poll();
+})();
+</script></body></html>

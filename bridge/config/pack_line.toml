@@ -1,7 +1,7 @@
 # 팩 라인 브리지 설정 (12/10 초안, se4nchoi)
 #
 # 번지는 저장소의 PLC 작업 기록에서 옮겼다 (12/3 ~ 12/10). note = 출처와 상태.
-# 12/15: PLC 담당 점검 결과 반영 (.110·.120·.150·.160, .140, .130). 실물 시험 전인 규칙(R3 분류, 전압)은 enabled = false.
+# 12/15: PLC 담당 점검 결과 반영 (.110·.120·.150·.160, .140, .130). 12/19: R3 분류 · 전압 규칙 켬 (허브로 실물 확인 전).
 # 이 브리지는 PLC를 읽기만 한다 (read_only). 래더·로봇·비전 번지에 쓰지 않는다.
 #
 #   python -m bridge --config bridge/config/pack_line.toml          # 실물 PLC
@@ -668,7 +668,7 @@ name = "r3_result"
 device = "D441"
 kind = "word"
 writer = "robot"
-note = "r3.py: 1 OK, 2 NG"
+note = "r3_gripper.py: 101 GOOD, 102 FINAL-NG, 103 RETRY-NG, 201 재투입 (r3.py: 1 OK, 2 NG)"
 
 [[tag]]
 plc = "main"
@@ -795,18 +795,22 @@ station = "PACK-VT"
 entity = "zone:vt"
 values = { pack_voltage_mv = "vt.esp_mv", result = "vt.esp_judge" }
 map = { result = { "1" = "OK", "2" = "NG" } }
-enabled = false
-note = "12/15: ESP32가 .120에 직접 씀 → PC 보고 대신 PLC 규칙. D801이 바뀔 때 D802 mV · D803 판정. ESP32 연결·시험 뒤 켠다"
+enabled = true
+note = "12/15: ESP32가 .120에 직접 씀 → PC 보고 대신 PLC 규칙. D801이 바뀔 때 D802 mV · D803 판정. 12/19 켬 (허브로 실물 확인 전)"
 
 [[collector.rule]]
 event = "pack.sorted"
 when = "main.robot_done"
 station = "PACK-R3"
 entity = "zone:r3"
-values = { result = "main.r3_result" }
+values = { job_code = "main.r3_result", result = "main.r3_result", destination = "main.r3_result" }
+skip = { job_code = [201] }   # 재투입은 분류가 아니다 (R3가 r3.refeed로 보고)
 attach = "R3"             # r3_dashboard.py --hub: 박스(box)·칸(slot)·작업 코드·사이클 시간을 붙인다
-enabled = false
-note = "12/15 .110 R3 핸드셰이크 래더에 들어감. 실물 시험 끝나면 켠다 (PLC 담당 요청)"
+enabled = true
+note = "12/19 켬 (허브로 실물 확인 전). DB는 result OK/NG만 받아서 작업 코드를 바꿔 보낸다. D441 원래 값은 job_code"
+[collector.rule.map]
+result = { "1" = "OK", "101" = "OK", "2" = "NG", "102" = "NG", "103" = "NG" }
+destination = { "1" = "good", "101" = "good", "2" = "ng", "102" = "ng", "103" = "rework" }
 
 [[collector.rule]]
 event = "tray.loaded"

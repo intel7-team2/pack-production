@@ -22,6 +22,26 @@
 | R3 PC (`.110`) | pack-production `main` | `run\r3.bat` | `ROBOT\r3.py --robot --hub …` |
 | R3 PC (그리퍼, 12/17~) | pack-production `main` | `run\r3_dashboard.bat` | `ROBOT\r3_dashboard.py` → 브라우저 http://127.0.0.1:8780 (1 R3만 · 2 R3+PLC · 3 시뮬레이션). 태블릿: "태블릿에서도 열기" 예 → `http://192.168.3.109:8780`, 조작은 창에 나온 PIN (STOP은 PIN 없이). 처음 한 번 방화벽 규칙 필요 (스크립트가 명령을 보여 줌) |
 
+## 한 번에 시작: 맨 위 폴더의 `START_*.bat`
+
+PC마다 자기 파일 하나만 더블클릭한다. 글자를 입력할 일이 없고, 꼭 물어볼 것(트레이를 채웠는지 등)은 예/아니오 창으로 뜬다. 끄기는 창 닫기 (로봇 프로그램은 로봇을 세우고 READY를 끈 뒤 꺼진다). 이 PC의 코드가 최신 `main`이 아니면 실제 로봇을 켜기 전에 묻는다.
+
+| 파일 | 켜지는 것 |
+|---|---|
+| `START_R1.bat` | R1 (QR 카메라는 `r1_qr_plc.py` 안에 있다) |
+| `START_V1.bat` | 비전1 + 판정 시작 |
+| `START_V2_R2.bat` | 비전2 + 판정 시작 → R2 |
+| `START_VOLTAGE_R3.bat` | 전압 화면 → R3 대시보드 (수동으로 시작, 자동은 화면 버튼) |
+| `START_HUB.bat` | 허브 |
+
+- 비전·전압은 최소화된 자기 창에서 돈다. 프로그램을 합치지 않은 이유: 비전이 죽어도 로봇이 동작 중에 멈추지 않고, 로봇만 다시 시작할 수 있다.
+- 비전·전압 프로그램이 PC에 없으면 "설치할까요?" 창이 뜬다 (처음 한 번, 인터넷 필요). 다른 폴더에 있으면 `setx PACK_V2_DIR <폴더>` (`V1`·`VT`도 같음).
+- `r2.py`에 "티칭 값 (예시)" 제목이 남아 있는 동안 R2 로봇은 켜지 않는다 (비전2는 켜진다).
+- 허브 토큰이 PC에 없으면 묻지 않고 허브 없이 돈다. 토큰은 처음 한 번 아래 `run\*.bat`이 물을 때 넣는다.
+- 장비 없이: `START_R1.bat -Mode dry`.
+
+## 하나씩
+
 비전·전압 브랜치는 역사가 따로라 `run_line.bat`을 각 브랜치에 따로 넣었다 (같은 점검).
 
 ## 모드 (r1 · r2 · r3)
@@ -38,6 +58,8 @@ run\r1.bat -Mode run -Extra "--cycles 1"  # 파이썬 스크립트에 그대로 
 run\hub.bat -Purpose demo                # 12/22 실운전 run purpose
 run\hub.bat -ScreenOnLan                 # 라인 화면(8770)을 다른 PC에서도
 ```
+
+R1·R2는 보는 화면이 같이 열린다 (읽기만, `-NoWatch`로 끔): R1 http://127.0.0.1:8781 , R2 http://127.0.0.1:8782 . R2는 `run\r2.bat -Script r2_topplace.py`도 같은 화면이 뜬다. 장비 없이 화면만 보려면 `run\r1.bat -Mode dry -Extra "--watch"`, `run\r2.bat -Mode dry -Extra "--watch --cycles 0"` (numpy 필요).
 
 공통 옵션: `-NoPull` (git 안 건드림), `-NoHub` (허브 없이), `-Speed 0.2`.
 
