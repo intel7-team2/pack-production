@@ -17,11 +17,11 @@ $cfg = 'bridge/config/pack_line.toml'
 
 Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main'
 $py = Find-Python -Modules @('tomllib')
-if (-not $py) { Read-Host 'Enter로 닫기'; exit 1 }
+if (-not $py) { Wait-Close; exit 1 }
 $v = & $py -c 'import sys; print(sys.version_info >= (3, 11))'
-if ($v -ne 'True') { Write-Bad 'Python 3.11 이상 필요 (tomllib)'; Read-Host 'Enter로 닫기'; exit 1 }
+if ($v -ne 'True') { Write-Bad 'Python 3.11 이상 필요 (tomllib)'; Wait-Close; exit 1 }
 
-if (-not (Stop-Duplicate '-m bridge( |$)')) { Read-Host 'Enter로 닫기'; exit 1 }
+if (-not (Stop-Duplicate '-m bridge( |$)')) { Wait-Close; exit 1 }
 foreach ($p in 8770, 8771) {
     if (Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue) { Write-Warn "포트 $p 를 이미 누가 쓰고 있음 (예전 브리지 창?)" }
 }

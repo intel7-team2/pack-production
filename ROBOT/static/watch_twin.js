@@ -15,8 +15,9 @@ window.Twin = (() => {
 
   /* pneumatic gripper as on R2 (12/19 photos): mounting rings, cylinder, an aluminium plate on each side, white printed tips
      with a dark pad, two air fittings with tubes. Sizes read off the photos (about +-5 mm). Returns the two jaws; their
-     position.x is the jaw centre, the pad face is 6 mm further in. end = flange -> tip end */
-  function gripper(flange, { open, closed, end = 210 }) {
+     position.x is the jaw centre, the pad face is 6 mm further in. end = flange -> tip end.
+     tip 'finger' = R1 (12/19 photos): white wedges step inwards to a flat ribbed blade on each side of one cell */
+  function gripper(flange, { open, closed, end = 210, tip = 'plate' }) {
     const AL = 0xc3cbd5, HOLE = 0x2b3340, put3 = (p, o, x, y, z) => { o.position.set(x, y, z); p.add(o); return o; };
     const rod = (r, h, color, axis) => { const g = new THREE.CylinderGeometry(r, r, h, 24); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); return new THREE.Mesh(g, flat(color)); };
     const ring = (r, h, color) => { const g = new THREE.CylinderGeometry(r, r, h, 40); g.rotateX(Math.PI / 2); return edged(g, color); };
@@ -32,6 +33,16 @@ window.Twin = (() => {
       const j = new THREE.Group(), x = s * up;
       put3(j, block(11, 46, 62, AL), x, 0, 62);
       for (const [y, z, bolt] of [[-11, 46, 0], [11, 46, 1], [-11, 70, 1], [11, 70, 0]]) { put3(j, rod(6.5, 1, HOLE, 'x'), x + s * 5.6, y, z); if (bolt) put3(j, rod(4, 3, 0xe3e7ec, 'x'), x + s * 6, y, z); }
+      if (tip === 'finger') {
+        put3(j, block(9, 18, 8, AL), x, 0, 94);
+        // wedge: two ribs with a scooped slope between them; blade: flat, tip cut at an angle, ribbed on the grip side
+        const o = up + 6, pull = (pts, d, y) => { const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(s * p[0], p[1]))), { depth: d, bevelEnabled: false }); g.rotateX(Math.PI / 2); g.translate(0, y + d / 2, 0); j.add(edged(g, 0xe9edf2)); };
+        const rib = [[o, 96], [o, 127], [-6, 127], [-6, 113], [5, 111], [o - 12, 96]];
+        pull(rib, 5, 13); pull(rib, 5, -13); pull([[o, 96], [o, 127], [-6, 127], [-6, 116], [5, 116], [o - 8, 106], [o - 8, 96]], 21, 0);
+        pull([[-5, 127], [-5, end], [0, end], [4, end - 5], [4, 127]], 15, 0);
+        for (let z = 132; z < end - 2; z += 4) put3(j, new THREE.Mesh(new THREE.BoxGeometry(1.4, 14, 1.6), flat(0xc9d1da)), -s * 5.5, 0, z);
+        return put3(flange, j, s * open, 0, 0);
+      }
       if (up > 2) put3(j, block(up + 11, 40, 8, AL), x / 2, 0, 97);
       put3(j, block(9, 18, 40, AL), up > 2 ? s * 1.5 : x, -13, 112);
       put3(j, block(9, 46, end - 112, 0xe9edf2), s * 1.5, 0, (end + 112) / 2); put3(j, block(3, 42, end - 122, 0x54443f, { eo: .25 }), -s * 4.5, 0, (end + 120) / 2);

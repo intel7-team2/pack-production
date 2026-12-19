@@ -3,6 +3,8 @@
 
 $ErrorActionPreference = 'Continue'
 $script:RepoRoot = Split-Path -Parent $PSScriptRoot
+$script:Auto = [bool]$env:PACK_AUTO                # START_*.bat: 글자로 묻지 않고 예/아니오 창만 띄운다
+$script:Trouble = @()                              # 마지막 [없음]·[주의] 줄 (창에 이유로 보여 준다)
 $script:DefaultHub = 'http://192.168.3.92:8771'   # 브리지 PC (라인 PC .92, 12/16)
 
 function Initialize-Console([string]$Title) {
@@ -14,12 +16,31 @@ function Initialize-Console([string]$Title) {
 }
 
 function Write-Ok([string]$m)   { Write-Host "  [ok]   $m" -ForegroundColor Green }
-function Write-Warn([string]$m) { Write-Host "  [주의] $m" -ForegroundColor Yellow }
-function Write-Bad([string]$m)  { Write-Host "  [없음] $m" -ForegroundColor Red }
+function Write-Warn([string]$m) { $script:Trouble += $m; Write-Host "  [주의] $m" -ForegroundColor Yellow }
+function Write-Bad([string]$m)  { $script:Trouble += $m; Write-Host "  [없음] $m" -ForegroundColor Red }
 function Write-Info([string]$m) { Write-Host "         $m" -ForegroundColor DarkGray }
 function Write-Step([string]$m) { Write-Host ''; Write-Host "-- $m" -ForegroundColor Cyan }
 
+# 예/아니오(또는 확인) 창. $env:PACK_ANSWER = yes·no 는 시험용 (창 없이 그 답으로)
+function Show-Box([string]$Text, [switch]$Ask, [bool]$Default = $false) {
+    if ($env:PACK_ANSWER) { Write-Info "[창] $Text -> $env:PACK_ANSWER"; return ($env:PACK_ANSWER -eq 'yes') }
+    Add-Type -AssemblyName System.Windows.Forms
+    $b = 'OK'; $i = 'Warning'; $d = 'Button1'
+    if ($Ask) { $b = 'YesNo'; $i = 'Question'; if (-not $Default) { $d = 'Button2' } }
+    $t = '팩 라인'; try { $t = $Host.UI.RawUI.WindowTitle } catch {}
+    $f = New-Object Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false; Opacity = 0; StartPosition = 'CenterScreen' }   # 창이 맨 위에 뜨게
+    $f.Show(); $f.Activate()
+    $r = [Windows.Forms.MessageBox]::Show($f, $Text, $t, $b, $i, $d); $f.Dispose()
+    return ("$r" -eq 'Yes')
+}
+
+function Wait-Close {
+    if ($script:Auto) { $null = Show-Box ((@('시작하지 못했습니다.', '') + @($script:Trouble | Select-Object -Last 3)) -join "`n") }
+    else { $null = Read-Host 'Enter로 닫기' }
+}
+
 function Read-YesNo([string]$q, [bool]$Default = $false) {
+    if ($script:Auto) { return (Show-Box $q -Ask -Default $Default) }
     if ([Console]::IsInputRedirected) { return $false }   # 창 없이 돌릴 때는 아무것도 바꾸지 않는다
     $hint = 'y/N'; if ($Default) { $hint = 'Y/n' }
     $a = Read-Host "$q [$hint]"
@@ -36,7 +57,7 @@ function Update-Repo([string]$Root, [switch]$NoPull, [string]$WantBranch = '') {
         if (-not $branch) { Write-Warn "git 저장소가 아님: $Root (pull 건너뜀)"; return }
         if ($WantBranch -and $branch -ne $WantBranch) {
             Write-Warn "지금 브랜치 '$branch' (라인 운전은 '$WantBranch')"
-            if (-not $NoPull -and -not [Console]::IsInputRedirected -and
+            if (-not $NoPull -and -not $script:Auto -and -not [Console]::IsInputRedirected -and
                 (Read-YesNo "'$WantBranch'로 바꿀까요? (로컬 수정은 stash로 보관)" $false)) {
                 git stash push -m "run script $(Get-Date -Format s)" 2>$null | Out-Null
                 git switch $WantBranch
@@ -132,7 +153,7 @@ function Get-HubUrl([switch]$NoHub) {
     if (-not $env:PACK_HUB_TOKEN) { $env:PACK_HUB_TOKEN = [Environment]::GetEnvironmentVariable('PACK_HUB_TOKEN', 'User') }
     if (-not $env:PACK_HUB_TOKEN) {
         Write-Warn 'PACK_HUB_TOKEN이 이 PC에 없음 (허브 PC의 값과 같아야 함)'
-        if ([Console]::IsInputRedirected) { Write-Info '허브 없이 진행'; return '' }
+        if ($script:Auto -or [Console]::IsInputRedirected) { Write-Info '허브 없이 진행'; return '' }
         $s = Read-Host '토큰 붙여넣기 (Enter = 이번엔 허브 없이)' -AsSecureString
         $t = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
         if (-not $t) { Write-Info '허브 없이 진행'; return '' }
@@ -193,12 +214,16 @@ function Invoke-Station([string]$Py, [string]$WorkDir, [string[]]$First, [string
     while ($true) {
         Write-Step "시작 #$n  ($(Get-Date -Format 'HH:mm:ss'))"
         Write-Info "$Py $($argv -join ' ')"
-        Write-Info '멈추기: Ctrl+C'
+        if ($script:Auto) { Write-Info '이 창을 닫으면 프로그램이 꺼진다' } else { Write-Info '멈추기: Ctrl+C' }
         $t0 = Get-Date
         Push-Location $WorkDir
         try { & $Py @argv; $code = $LASTEXITCODE } finally { Pop-Location }
         Write-Host ''
         Write-Host "  끝남 (코드 $code, $(Get-Date -Format 'HH:mm:ss'))" -ForegroundColor Yellow
+        if ($script:Auto) {
+            if ([Console]::IsInputRedirected -or -not (Show-Box "프로그램이 꺼졌습니다 (코드 $code).`n다시 시작할까요?" -Ask)) { break }
+            $argv = $Next; $n++; continue
+        }
         if ([Console]::IsInputRedirected) { break }          # 창 없이 돌린 경우 (시험): 한 번만
         if (((Get-Date) - $t0).TotalSeconds -lt 10) { $quick++ } else { $quick = 0 }
         if ($quick -ge 3) {

@@ -73,11 +73,21 @@ function cell(color) {
   const g = new THREE.Group(), m = (a, b, h, c, z) => { const x = new THREE.CylinderGeometry(a, b, h, 24); x.rotateX(Math.PI / 2); const o = new THREE.Mesh(x, new THREE.MeshLambertMaterial({ color: c })); o.position.z = z; g.add(o); };
   m(9.3, 9.3, 56, color, 28); m(9.3, 9.3, 8, 0xe9eef4, 60); m(3.4, 3.4, 2, 0x8493a6, 65); return g;
 }
+/* blue crate with square dividers; a cell stands in every other one, about 50 mm of it above them (12/19 photo) */
+function crate(x0, x1, y0, y1, z, xs, ys) {
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = x1 - x0, d = y1 - y0, B = 0x2d5fd6, o = { e: 0x9dbcf7, eo: .9 }, top = z + 12, pts = [];
+  T.add(T.block(w, d, 50, 0x24489f, o), cx, cy, top - 25);
+  for (const k of [-1, 1]) { T.add(T.block(6, d + 12, 58, B, o), cx + k * (w / 2 + 3), cy, top - 21); T.add(T.block(w, 6, 58, B, o), cx, cy + k * (d / 2 + 3), top - 21); }
+  const cuts = (v, a, b) => { const lo = Math.min(...v), p = (Math.max(...v) - lo) / 3 / 2, r = []; for (let q = lo - p / 2; q > a; q -= p) r.push(q); for (let q = lo + p / 2; q < b; q += p) r.push(q); return r; };
+  for (const x of cuts(xs, x0, x1)) pts.push(V(x, y0, top + .6), V(x, y1, top + .6));
+  for (const y of cuts(ys, y0, y1)) pts.push(V(x0, y, top + .6), V(x1, y, top + .6));
+  T.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x7fa6f5 })));
+}
 async function init3d() {
-  T = await Twin.create({ box: $('#tw'), home: { pos: [2120, 1010, 1330], target: [235, 215, 345] }, jaw: { open: 27, closed: 15.5 }, frame: () => trace.draw(Date.now() / 1000 + skew) });
+  T = await Twin.create({ box: $('#tw'), home: { pos: [2120, 1010, 1330], target: [235, 215, 345] }, jaw: { open: 27, closed: 15.5, end: 182, tip: 'finger' }, frame: () => trace.draw(Date.now() / 1000 + skew) });
   for (const t in L.trays) {
     const P = L.trays[t], xs = P.map(p => p[0]), ys = P.map(p => p[1]), z = P[0][2] - FOOT, x0 = Math.min(...xs) - 28, x1 = Math.max(...xs) + 28, y0 = Math.min(...ys) - 22, y1 = Math.max(...ys) + 22;
-    T.add(T.block(x1 - x0, y1 - y0, 36, TRAY[t][3], { a: .38, e: 0xffffff, eo: .9 }), (x0 + x1) / 2, (y0 + y1) / 2, z + 10);
+    crate(x0, x1, y0, y1, z, xs, ys);
     cells[t] = { at: V((x0 + x1) / 2, y0 + 12, z + 50), m: P.map(p => T.add(cell(TRAY[t][3]), p[0], p[1], p[2] - FOOT)) };
   }
   const all = SLOT.map(([t, i]) => L.places[t][i]), cx = all.reduce((a, p) => a + p[0], 0) / 4, cy = all.reduce((a, p) => a + p[1], 0) / 4, z = Math.min(...all.map(p => p[2])) - FOOT - 4;

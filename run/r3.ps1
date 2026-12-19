@@ -28,9 +28,9 @@ if (-not $Mode) {
 $mods = @('pymcprotocol', 'neuromeka')
 if ($Mode -eq 'dry') { $mods = @() }
 $py = Find-Python -Modules $mods -Extra @('E:\kjw\envs\indy312\Scripts\python.exe') -Pip 'neuromeka pymcprotocol'
-if (-not $py) { Read-Host 'Enter로 닫기'; exit 1 }
+if (-not $py) { Wait-Close; exit 1 }
 
-if (-not (Stop-Duplicate 'r3\.py')) { Read-Host 'Enter로 닫기'; exit 1 }
+if (-not (Stop-Duplicate 'r3\.py')) { Wait-Close; exit 1 }
 
 Write-Step '장비'
 if ($Mode -ne 'dry') { $null = Test-Device 'R3 로봇' $robot 20002 }
