@@ -56,6 +56,7 @@ if ($Mode -eq 'robot' -and -not ($Rest -contains '--z-offset')) {
 
 Write-Step '트레이'
 Write-Info '적재 수량 복구 순서: PLC D160/D161 -> ROBOT\logs\r3_tray_state.json. 둘 다 없으면 놓지 않고 멈춤'
+Write-Info 'r3_dashboard.py를 쓴 뒤라면 D160/D161은 GOOD/FINAL-NG 박스 수량이라 맞지 않는다: 트레이를 비우고 y'
 $first = $a
 if ($Mode -eq 'dry' -or (Read-YesNo 'OK·NG 트레이를 지금 비웠나요? (첫 실행이면 비우고 y)' $false)) { $first = $a + '--trays-empty' }
 if ($Rest) { $first += $Rest; $a += @($Rest | Where-Object { $_ -notin @('--trays-empty', '--trays-full') }) }   # 다시 시작할 때 트레이 초기화 반복 금지

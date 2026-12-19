@@ -759,6 +759,7 @@ class Dash:
         if auto and not self.prog["alive"]:
             raise RuntimeError("R3 프로그램이 멈춰 있음 (다시 시작 중)")
         was = self.on_line()
+        self.s.hmi_paused = False
         if auto:
             self.s.paused = False
         LOG.add("cmd", f"page: {'AUTO - waiting for PLC START' if auto else 'MANUAL - PLC START ignored'}")
@@ -769,6 +770,7 @@ class Dash:
 
     def stop(self):
         self.s.soft_stop.set()
+        self.s.hmi_paused = False
         self.s.paused = True
         self.s.robot.stop()
         LOG.add("stop", "page: STOP")

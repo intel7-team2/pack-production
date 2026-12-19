@@ -774,6 +774,8 @@ class R3Gripper(Station):
     name = "R3"
     perm = PERM
     always = ("M280", "M281", "M282", "M284")   # pause, box emptied, pallet placed: no arm motion
+    during = ("M280",)                          # pause pressed while the arm moves: taken after the cycle
+    hmi_paused = False                          # paused by HMI M280 (not by the dashboard's MANUAL or STOP)
     run_dev = RUN
     emg_dev = EMG
     retreat_on_error = True
@@ -1090,6 +1092,7 @@ class R3Gripper(Station):
                         if should_quit():
                             break
                         time.sleep(0.2)
+                    self.drop_stale()
         except KeyboardInterrupt:
             print("\nCtrl+C: robot stop")
             self.robot.stop()
@@ -1101,13 +1104,31 @@ class R3Gripper(Station):
     def buttons(self):
         return {
             "M274": self._manual_open,
-            "M275": lambda: self.robot.gripper(True),
-            "M279": self.resume,
-            "M280": self.pause,
+            "M275": self._manual_close,
+            "M279": self._hmi_resume,
+            "M280": self._hmi_pause,
             "M281": lambda: self.clear_box(GOOD),
             "M282": lambda: self.clear_box(FINAL_NG),
             "M284": self.pallet_placed,
         }
+
+    def permitted(self, dev):
+        # undoing an HMI pause is normal running, not recovery: no manual permission, as long as there is no error
+        if dev == "M279" and self.hmi_paused and not self.plc.bit(self.hs["ERROR"]):
+            return True
+        return super().permitted(dev)
+
+    def _hmi_pause(self):
+        if not self.paused:
+            self.hmi_paused = True
+        self.pause()
+
+    def _hmi_resume(self):
+        """Only undoes an HMI pause or an error. The dashboard's MANUAL / STOP is released on the dashboard."""
+        if self.soft_stop.is_set() or (self.paused and not self.hmi_paused):
+            raise StationError(9, "R3 화면이 수동 또는 STOP - 화면에서 자동으로 바꾸세요")
+        self.hmi_paused = False
+        self.resume()
 
     def pallet_placed(self):
         self.state.d["pallets"] = 1
@@ -1127,8 +1148,19 @@ class R3Gripper(Station):
                 self.plc.set_word(dev, v)
                 self.shown[dev] = v
 
+    def _manual_grip(self, close):
+        if not self.motion.acquire(blocking=False):
+            raise StationError(9, "로봇이 움직이는 중")
+        try:
+            self.robot.gripper(close)
+        finally:
+            self.motion.release()
+
+    def _manual_close(self):
+        self._manual_grip(True)
+
     def _manual_open(self):
-        self.robot.gripper(False)
+        self._manual_grip(False)
         job = self.state.d["job"]
         if job and job["holding"]:
             print("  manual open: the held part is now the operator's - job cancelled")

@@ -86,7 +86,94 @@ class StationButtonTest(unittest.TestCase):
         self.assertIn(("M227", "blocked"), self.s.told)
 
 
+    def test_pressed_during_a_cycle_or_estop_is_refused_even_if_permission_comes_on(self):
+        self.s.manual()
+        self.plc.mem.update(M220=1, M227=1)                # set-bits pressed while the arm moved
+        self.s.drop_stale()
+        self.plc.mem["M203"] = 1                           # the error turns permission on
+        self.s.manual()
+        self.assertEqual(self.s.did, [])
+        self.assertEqual(self.s.told, [("M220", "blocked"), ("M227", "blocked")])
+        self.plc.mem["M227"] = 0
+        self.s.manual()
+        self.press("M227")                                 # pressed again: now it counts
+        self.assertEqual(self.s.did, ["home"])
+
+    def test_a_press_before_the_error_is_dropped_and_one_after_it_counts(self):
+        def cycle(start):
+            self.plc.mem["M227"] = 1
+            raise common.StationError(1, "grip")
+
+        def ladder(plc, dev, value):
+            if dev == "M404" and value:
+                plc.mem.update(M401=0, M203=1, M220=1)     # error lamp on, START off, operator confirms the tray
+        self.s.run_dev, self.s.cycle, self.plc.on_set = None, cycle, ladder
+        self.plc.mem["M401"] = 1
+        self.s.run(max_cycles=1)
+        self.s.manual()
+        self.assertEqual(self.s.did, ["tray"])
+        self.assertIn(("M227", "blocked"), self.s.told)
+
+    def test_the_main_loop_drops_presses_made_in_the_cycle_and_in_the_estop(self):
+        def cycle(start):
+            self.plc.mem.update(M227=1, M401=0)
+            return 1
+        self.s.run_dev, self.s.cycle = None, cycle
+        self.plc.mem.update(M401=1, M203=1)
+        self.s.run(max_cycles=1)
+        self.s.manual()
+        self.assertEqual((self.s.did, self.s.told), ([], [("M227", "blocked")]))
+
+        self.s.prev, self.s.told = {"M227": False}, []
+        self.plc.mem.update(M300=1, M227=0, M401=0)
+
+        def release(_):                                    # someone presses during the E-stop, then it is released
+            if self.plc.mem.get("M300"):
+                self.plc.mem.update(M227=1, M300=0)
+            else:
+                raise KeyboardInterrupt
+        with mock.patch.object(common.time, "sleep", release):
+            self.s.run()
+        self.assertEqual((self.s.did, self.s.told), ([], [("M227", "blocked")]))
+
+
 class RobotButtonTest(unittest.TestCase):
+    def r3(self):
+        import r3_gripper as r3
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        s = r3.R3Gripper(common.FakePLC(), r3.FakeR3Robot(r3.HOME), r3.State(Path(tmp.name) / "s.json"))
+        s.manual()
+        return s
+
+    def tap(self, s, dev):
+        s.plc.mem[dev] = 1
+        s.manual()
+        s.plc.mem[dev] = 0
+        s.manual()
+
+    def test_r3_hmi_pause_can_be_undone_from_the_hmi(self):
+        s = self.r3()
+        self.tap(s, "M280")
+        self.assertTrue(s.paused)
+        self.tap(s, "M279")
+        self.assertFalse(s.paused)
+
+    def test_r3_hmi_resume_does_not_take_the_dashboard_out_of_manual(self):
+        s = self.r3()
+        s.paused = True                                    # dashboard MANUAL
+        s.plc.mem["M266"] = 1
+        self.tap(s, "M280")
+        self.tap(s, "M279")
+        self.assertTrue(s.paused)
+
+    def test_r3_resume_after_an_error_still_needs_permission(self):
+        s = self.r3()
+        self.tap(s, "M280")
+        s.plc.mem["M444"] = 1
+        self.tap(s, "M279")
+        self.assertEqual((s.paused, s.plc.mem["M444"]), (True, 1))
+
     def test_r1_raises_the_hmi_alarm_bits_and_clears_them(self):
         import r1_qr_plc as r1
         plc = common.FakePLC()
