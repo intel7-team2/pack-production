@@ -1,0 +1,240 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R3 팩 분류 로봇</title><link rel="stylesheet" href="/static/watch.css">
+<style>
+main{flex:1;min-height:0;display:grid;gap:.75rem;padding:.75rem;grid-template-columns:29rem 19rem 1fr;grid-template-rows:1fr 14.5rem;grid-template-areas:"tw tw side" "sig arm con"}
+#tw{grid-area:tw}.side{grid-area:side;display:flex;flex-direction:column;gap:.75rem;min-height:0}#sig{grid-area:sig}#arm{grid-area:arm}#con{grid-area:con}
+#vd{flex:none;height:7rem;border-radius:.65rem;padding:.65rem 1.1rem;color:#fff;background:#55627A;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr}
+#vd.j101{background:var(--oks)}#vd.j102{background:var(--als)}#vd.j103{background:#A86100}#vd.j201{background:var(--acc)}
+#vd small{font-size:1.05rem;font-weight:600}#vd b{font-size:2.9rem;line-height:1;font-weight:700;align-self:end;white-space:nowrap;letter-spacing:-.02em}
+#vd .t{text-align:right}#vd .tm{align-self:end;font-size:1.9rem;font-weight:700;line-height:1.1;text-align:right}
+#stc{flex:1}#steps{flex:1;display:flex;flex-direction:column;min-height:0}
+#bxc{flex:none}#bx{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem}
+.b{display:flex;flex-direction:column;align-items:center;gap:.35rem;font-weight:700;color:var(--ink2);white-space:nowrap}
+.b .g{display:grid;grid-template-columns:1fr 1fr;gap:.25rem;padding:.35rem;border:2px solid #8D99A8;border-top:0;border-radius:0 0 .35rem .35rem;background:var(--sunk)}
+.b .g i{width:1.75rem;height:1.45rem;border-radius:.2rem;border:1.5px solid #D2DAE3}
+.b .g i.f{border-color:transparent;background:var(--k)}.b .g i.nx{border:2px dashed var(--k)}
+.b span{font-size:.95rem}.b em{font-style:normal;font-weight:400;color:var(--ink3)}
+.jn{flex:1;display:flex;flex-direction:column;justify-content:space-between}
+.jn div{display:grid;grid-template-columns:1.8rem 1fr 4rem;align-items:center;gap:.5rem}
+.jn b{color:var(--ink2)}.jn .num{text-align:right;font-weight:600}
+.jn s{position:relative;height:.5rem;border-radius:.25rem;background:#E2E8EF}
+.jn s::before{content:"";position:absolute;left:50%;top:-.15rem;width:1px;height:.8rem;background:#9AA8B8}
+.jn s i{position:absolute;top:0;height:100%;border-radius:.25rem;background:var(--acc)}
+.tcp{display:grid;grid-template-columns:repeat(3,1fr);margin-top:.4rem;padding-top:.4rem;border-top:1px solid var(--line);font-weight:700;white-space:nowrap}
+.tcp i{font-style:normal;font-weight:400;color:var(--ink3);margin-right:.35rem}
+@media (max-width:800px){main{display:flex;flex-direction:column}main>*{flex:none}#tw{height:21rem}#sig{height:16rem}#con{height:16rem}.jn div{height:1.6rem}.stp{gap:.3rem}.co,.lead{display:none}}
+</style></head><body>
+<header id="hd"></header>
+<main>
+ <section class="twin" id="tw"><canvas id="c3d"></canvas><svg class="lead" id="leads"></svg><div id="cos"></div><div class="twt" id="twt"></div></section>
+ <div class="side">
+  <section id="vd"></section>
+  <section class="c" id="stc"><div class="ch" id="sth"></div><div id="steps"></div></section>
+  <section class="c" id="bxc"><div id="bx"></div></section>
+ </div>
+ <section class="c" id="sig"><div class="ch" id="sigh"></div><canvas class="tr" id="trace"></canvas></section>
+ <section class="c" id="arm"><div class="ch" id="armh"></div><div class="jn" id="jn"></div><div class="tcp num" id="tcp"></div></section>
+ <section class="c con" id="con"><div class="ch" id="conh"></div><div class="out" id="out"></div></section>
+</main>
+<script src="/static/three.min.js"></script><script src="/static/OrbitControls.js"></script>
+<script src="/static/watch.js"></script><script src="/static/indy7_cad.js"></script>
+<script>
+'use strict';
+const { $, icon, put, num, esc } = Watch;
+const sorted = t => ({ t, steps: ['팩 위로 이동', '팩 집기', t + ' 상자로 이동', '상자에 놓기', '대기 자리로'] });
+const JOB = { 101: { ...sorted('GOOD'), box: 'good' }, 102: { ...sorted('FINAL-NG'), box: 'final_ng' }, 103: { ...sorted('RETRY-NG'), box: 'retry_ng' },
+  201: { t: '재투입', steps: ['팔레트 집기', '컨베이어에 놓기', '하우징 집기', '팔레트에 놓기', '대기 자리로'] } };
+const IDLE = ['팩 위로 이동', '팩 집기', '상자로 이동', '상자에 놓기', '대기 자리로'];
+const BOX = [['good', 'GOOD', '#188049', 'GOOD_'], ['final_ng', 'FINAL-NG', '#D72339', 'FNG_'], ['retry_ng', 'RETRY-NG', '#F2A900', 'RNG_']];
+const MOVE = { LIFT: '올라가기', VIA: '돌아가기', HOP: '건너가기', TRAVEL: '이동', APPROACH: '내려가기', PLUNGE: '천천히 내려가기', EXTRACT: '빼기' };
+
+/* ---- the job, rebuilt only from the program's own log lines (phase names, done, error) ---- */
+const job = { code: null, step: -1, at: [], phase: '', bad: false, t0: 0, t1: 0, last: null };
+function stepOf(code, ph) {
+  if (/^HOME/.test(ph)) return 4;
+  const pick = /^PICK/.test(ph);
+  if (code === 201) return (/RETRY-HOUSING/.test(ph) ? 2 : 0) + (pick ? 0 : 1);
+  if (pick) return /PLUNGE/.test(ph) ? 1 : /EXTRACT/.test(ph) ? 2 : 0;
+  return /PLUNGE|EXTRACT/.test(ph) ? 3 : 2;
+}
+function secOf(s) {                                      // log time HH:MM:SS.mmm -> epoch seconds
+  const [h, m, x] = s.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0);
+  const t = d / 1000 + x; return t > Date.now() / 1000 + 3600 ? t - 86400 : t;
+}
+function onEvent(e) {
+  const t = secOf(e.t); let m;
+  const mv = e.x.match(/^(\S+)\s+\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+).*?\)\s+(v\S+)/);          // one line per move: step name, target, speed
+  if (e.k === 'info' && mv) con.add(e.t.slice(0, 10), 'move', `${mv[1]} (${mv.slice(2, 5).map(v => Math.round(v)).join(', ')}) ${mv[5]}`);
+  else if (e.k !== 'move' || !job.code || job.step > 4) con.add(e.t.slice(0, 10), e.k, e.x);
+  if ((m = e.x.match(/^([MD]\d+) = (\d+)/))) { trace.set(m[1], +m[2], t); if (m[1] === 'M444' && !+m[2] && job.bad) Object.assign(job, { code: null, step: -1, at: [], bad: false }); return; }
+  if (e.k === 'info' && job.code && job.step < 5 && (m = e.x.match(/에러 (\d+): (.+)/))) { Object.assign(job, { bad: true, why: m[2], t1: t, phase: '' }); return; }
+  if (e.k === 'info' && (m = e.x.match(/^job (\d+) .*?( done)?$/))) {
+    if (m[2]) Object.assign(job, { step: 5, t1: t, last: t - job.t0, phase: '' });
+    else Object.assign(job, { code: +m[1], step: 0, at: [t], phase: '', bad: false, t0: t, t1: 0 });
+  } else if (e.k === 'info' && job.code && !job.bad && (m = e.x.match(/^((?:PICK|PLACE)\[[^\]]+\]|HOME)_([A-Z]+)/))) {
+    const s = stepOf(job.code, m[0]);
+    if (s !== job.step) { job.step = s; job.at[s] = t; }
+    job.phase = MOVE[m[2]] || '';
+  }
+}
+
+/* ---- 3D ---- */
+let scene, cam, ren, ctl, arm, held, path, L = null, S = null, qn = null, qt = null, live = false, skew = 0, marks = [];
+const jaws = [], cell = {}, V = (...a) => new THREE.Vector3(...a), hex = c => new THREE.Color(c).getHex();
+function block(w, d, h, color, o = {}) {                // flat box with white edges
+  const g = new THREE.BoxGeometry(w, d, h), gr = new THREE.Group();
+  gr.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, transparent: !!o.a, opacity: o.a || 1, depthWrite: !o.a })),
+    new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: o.e || 0xe6ecf3, transparent: true, opacity: o.eo || .8 })));
+  return gr;
+}
+function housing() {                                     // 54 x 54 x 81 pack, origin where the jaws hold it (35 above the base)
+  const g = new THREE.Group(), b = block(54, 54, 56, 0xdfe5ec), l = block(54, 54, 25, 0x8fa3bd);
+  b.position.z = -7; l.position.z = 33.5; g.add(b, l);
+  for (const x of [-10.5, 10.5]) for (const y of [-10.5, 10.5]) {
+    const r = new THREE.Mesh(new THREE.RingGeometry(6, 8, 24), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    r.position.set(x, y, 46.5); g.add(r);
+  }
+  return g;
+}
+async function init3d() {
+  scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 10, 9000); cam.up.set(0, 0, 1);
+  ren = new THREE.WebGLRenderer({ canvas: $('#c3d'), antialias: true, alpha: true }); ren.setPixelRatio(Math.min(devicePixelRatio, 2));
+  ctl = new THREE.OrbitControls(cam, ren.domElement); ctl.enableDamping = true; home();
+  ren.domElement.addEventListener('dblclick', home);
+  const a = new THREE.DirectionalLight(0xffffff, .55), b = new THREE.DirectionalLight(0xffffff, .22);
+  a.position.set(900, 500, 1600); b.position.set(-700, -900, 500); scene.add(new THREE.AmbientLight(0xffffff, .55), a, b);
+  const A = await Indy7.create(); scene.add(A.root);
+  const add = (o, x, y, z) => { o.position.set(x, y, z); scene.add(o); return o; };
+  add(block(260, 260, 14, 0x5c6b7f), 0, 0, -7);
+  const body = block(74, 92, 96, 0x66717f); body.position.z = 48; A.flange.add(body);
+  for (const s of [-1, 1]) { const j = block(12, 34, 108, 0xb9c2cd); j.position.set(s * 46, 0, 148); A.flange.add(j); jaws.push(j); }
+  held = housing(); held.rotation.x = Math.PI; held.position.z = L.tcp; held.visible = false; A.flange.add(held);
+  const P = L.points, cp = P.CONVEYOR_PICK, cd = P.CONVEYOR_PALLET_DROP || cp, belt = cp[2] - 35, cx = (cp[0] + cd[0]) / 2;
+  add(block(170, 1500, 70, 0x5c6b7f), cx, -80, belt - 47);
+  add(new THREE.Mesh(new THREE.PlaneGeometry(130, 1500), new THREE.MeshLambertMaterial({ color: 0x3f4c5e })), cx, -80, belt - 11);
+  cell.pal = add(block(100, 100, 10, 0xc9b48a), cp[0], cp[1], belt - 5);
+  cell.pack = add(housing(), cp[0], cp[1], cp[2]);
+  for (const [k, , col, pre] of BOX) {
+    const ps = [1, 2, 3, 4].map(i => P[pre + i]).filter(Boolean), xs = ps.map(p => p[0]), ys = ps.map(p => p[1]), z = Math.min(...ps.map(p => p[2])) - 38;
+    const x0 = Math.min(...xs) - 48, x1 = Math.max(...xs) + 48, y0 = Math.min(...ys) - 48, y1 = Math.max(...ys) + 48, x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+    add(block(x1 - x0, y1 - y0, 60, hex(col), { a: .3, e: new THREE.Color(col).lerp(new THREE.Color('#fff'), .45).getHex(), eo: 1 }), x, y, z + 30);
+    cell[k] = { at: V(x, y, z + 60), packs: ps.map(p => { const h = add(housing(), ...p); h.visible = false; return h; }) };
+  }
+  if (L.zone) {                                          // voltage tester on its taught edges, and the keep-out area
+    const zone = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(L.zone.map(p => new THREE.Vector2(p[0], p[1])))),
+      new THREE.MeshBasicMaterial({ color: 0xff5a5a, transparent: true, opacity: .14, depthWrite: false, side: THREE.DoubleSide }));
+    add(zone, 0, 0, belt - 60);
+    const D = ['D_1', 'D_2', 'D_3'].map(k => P[k]).filter(Boolean), top = Math.max(...D.map(p => p[2]));
+    if (D.length === 3) {
+      const t = add(block(Math.abs(D[2][0] - D[0][0]), Math.abs(D[1][1] - D[0][1]), top - belt + 60, 0x7a8798), (D[0][0] + D[2][0]) / 2, (D[0][1] + D[1][1]) / 2, (top + belt - 60) / 2);
+      cell.tester = V(t.position.x, t.position.y, top);
+    }
+  }
+  path = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0x8be04a, dashSize: 18, gapSize: 12, transparent: true, opacity: .75 }));
+  path.visible = false; scene.add(path);
+  arm = A; new ResizeObserver(size).observe($('#tw')); size(); loop();
+}
+function home() { cam.position.set(2180, -1100, 1400); ctl.target.set(235, -205, 235); ctl.update(); }
+function size() {
+  const w = $('#tw').clientWidth, h = $('#tw').clientHeight;
+  ren.setSize(w, h, false); cam.aspect = w / h; cam.fov = w / h < 1.4 ? 40 : 30; cam.updateProjectionMatrix(); arm.resize(w, h);
+}
+function loop() {
+  requestAnimationFrame(loop);
+  if (qt) { qn = qn ? qn.map((v, i) => v + (qt[i] - v) * .3) : qt.slice(); arm.setQ(qn); }
+  const x = S && S.robot.do1 && !S.robot.do0 ? 33.5 : 46;
+  jaws.forEach((j, i) => { j.position.x += ((i ? x : -x) - j.position.x) * .25; });
+  ctl.update(); ren.render(scene, cam); leaders(); trace.draw(Date.now() / 1000 + skew);
+}
+function leaders() {                                     // callout boxes keep their place, the lines follow the machine
+  const w = $('#tw').clientWidth, h = $('#tw').clientHeight;
+  put($('#leads'), marks.map(([id, , , kind, pos, at]) => {
+    const el = $('#co-' + id); if (!el) return '';
+    const p = at().clone().project(cam), ax = Math.round((p.x + 1) / 2 * w), ay = Math.round((1 - p.y) / 2 * h), bw = el.offsetWidth, bh = el.offsetHeight;
+    const bx = Math.round(pos[0] * w), by = Math.round(pos[1] * h); el.style.transform = `translate(${bx}px,${by}px)`;
+    const side = ay > by && ay < by + bh, ey = side ? ay : ay >= by + bh ? by + bh : by;
+    const ex = side ? (ax < bx ? bx : bx + bw) : Math.min(Math.max(ax, bx + 10), bx + bw - 10);
+    return `<g class="${kind}"><path d="M${ex} ${ey}L${ax} ${ay}"/><circle cx="${ax}" cy="${ay}" r="5"/></g>`;
+  }).join(''));
+}
+
+/* ---- panels ---- */
+const trace = new Watch.Trace($('#trace'), [
+  { dev: 'D312', name: '판정', word: true, tone: v => ({ 101: '#188049', 102: '#D72339', 103: '#A86100', 201: '#1F4C8F' }[v] || '#536277'), text: v => JOB[v] ? `${v} ${JOB[v].t}` : String(v) },
+  { dev: 'M441', name: 'START', color: '#2563D8' }, { dev: 'M440', name: 'READY', color: '#188049' }, { dev: 'M442', name: 'BUSY', color: '#2563D8' },
+  { dev: 'M443', name: 'DONE', color: '#188049' }, { dev: 'M444', name: 'ERROR', color: '#D72339' }]);
+const con = new Watch.Console($('#out')), sec = s => s == null || s < 0 ? '–' : s.toFixed(1) + '초';
+put($('#sigh'), `${icon('plug')}PLC 신호<span class="r">.110 ↔ R3</span>`);
+put($('#armh'), `${icon('robot')}관절<span class="r">Indy7</span>`);
+put($('#conh'), `${icon('list')}r3_gripper.py<span class="r num" id="conr"></span>`);
+
+function draw() {
+  const g = S.signals || {}, r = S.robot || {}, st = S.state || {}, box = st.boxes || {}, now = Date.now() / 1000 + skew;
+  const plc = live && !g.error && g.M440 != null, arms = live && !!r.q, bad = job.bad || !!g.M444, j = JOB[job.code];
+  const busy = !!j && job.step >= 0 && job.step < 5 && (S.prog.cycle_busy || !!S.busy), step = Math.min(job.step, 4);
+  const fault = !live ? ['연결 끊김', 'R3 프로그램의 응답이 없음'] : !S.prog.alive ? ['프로그램 멈춤', S.prog.error] : g.M300 ? ['비상정지', '']
+    : S.stop ? ['정지', S.error] : !plc ? ['PLC 끊김', g.error || ''] : !arms || (r.ok === false) ? ['로봇 이상', r.op_state || ''] : bad ? ['에러', `${g.D440 ? `코드 ${g.D440} · ` : ''}${job.bad ? job.why : S.error}`] : null;
+  const state = fault ? ['bad', fault[0]] : busy ? ['work', '작업 중'] : S.mode === 'AUTO' ? ['run', '자동 운전'] : ['wait', '수동'];
+  Watch.header({ id: 'R3', title: '팩 분류 로봇', icon: 'sort', state, msgKind: fault ? 'bad' : '',
+    msg: fault ? fault[1] : busy ? j.steps[step] + (job.phase ? ' · ' + job.phase : '') : S.mode === 'AUTO' ? '다음 팩 기다림' : '',
+    links: [['로봇', arms], ['PLC .110', plc], ...(S.hub ? [['허브', live && !S.hub.last_error]] : [])] });
+
+  const shown = busy || (bad && !!j);
+  $('#vd').className = shown ? 'j' + job.code : '';
+  put($('#vd'), `<small>${shown ? (job.code === 201 ? '이번 작업' : '이번 팩 판정') : '이번 팩'}</small><small class="t num">${shown ? 'D312 = ' + job.code : ''}</small><b>${shown ? j.t : '대기'}</b><span class="tm num">${shown ? sec((job.t1 || now) - job.t0) : ''}</span>`);
+  const lap = i => job.at[i] == null ? '' : sec((job.at.slice(i + 1).find(Boolean) || job.t1 || now) - job.at[i]);
+  put($('#sth'), `${icon('track')}작업 순서<span class="r num">${job.last ? '지난 작업 ' + sec(job.last) : ''}</span>`);
+  put($('#steps'), Watch.steps((j ? j.steps : IDLE).map((t, i) => ({ t, s: j && i <= job.step ? lap(i) : '' })), j ? job.step : -1, bad));
+  const tgt = busy ? j.box : null;
+  put($('#bx'), BOX.map(([k, n, c]) => {
+    const v = box[k], next = tgt === k && !(job.step > 3 || (job.step === 3 && r.do0));
+    return `<div class="b" style="--k:${c}"><div class="g">${[0, 1, 2, 3].map(i => `<i class="${i < v ? 'f' : i === v && next ? 'nx' : ''}"></i>`).join('')}</div><span>${n} <em class="num">${v == null ? '?' : v}/4</em></span></div>`;
+  }).join(''));
+  put($('#jn'), [0, 1, 2, 3, 4, 5].map(i => {
+    const v = r.q ? r.q[i] : 0, p = Math.min(Math.abs(v) / 175, 1) * 50;
+    return `<div><b>J${i + 1}</b><s><i style="left:${v < 0 ? 50 - p : 50}%;width:${p}%"></i></s><span class="num">${r.q ? num(v) + '°' : '–'}</span></div>`;
+  }).join(''));
+  put($('#tcp'), ['X', 'Y', 'Z'].map((a, i) => `<span><i>${a}</i>${r.p ? num(r.p[i], 0) : '–'}</span>`).join(''));
+  $('#conr').textContent = `속도 ${Math.round(S.speed * 100)}%`;
+  if (!arm) return;
+
+  if (r.q && r.q.length === 6) qt = r.q;
+  const grip = r.do1 && !r.do0, carrying = !!grip && !!(st.job && st.job.holding), sort = busy && job.code !== 201, waiting = sort && job.step <= 1 && !carrying;
+  held.visible = carrying && !(job.code === 201 && job.step < 2);
+  cell.pack.visible = waiting; cell.pal.visible = sort;
+  for (const [k] of BOX) cell[k].packs.forEach((m, i) => { m.visible = i < (box[k] || 0); });
+  const pk = busy && S.plan.length > 1 ? S.plan.length + ':' + S.plan[0] + S.plan[S.plan.length - 2] : '';
+  path.visible = !!pk;
+  if (pk && path._k !== pk) { path._k = pk; path.geometry.dispose(); path.geometry = new THREE.BufferGeometry().setFromPoints(S.plan.map(p => V(...p))); path.computeLineDistances(); }
+  const tone = fault ? 'r' : busy ? 'g' : '', P = L.points;
+  arm.outline({ r: 0xff5a5a, g: 0x8be04a }[tone] || 0xf4f7fb, tone ? 2.2 : 1.4);
+  marks = [
+    ['r3', 'R3 로봇', fault ? fault[0] : busy ? j.steps[step] : state[1], tone, [.74, .04], () => arm.joints[3].getWorldPosition(V())],
+    ['cv', '컨베이어', waiting ? '팩 있음' : '팩 없음', waiting ? 'g' : '', [.82, .34], () => V(P.CONVEYOR_PICK[0], P.CONVEYOR_PICK[1], P.CONVEYOR_PICK[2] + 45)],
+    ['ms', '전압 측정기', S.in_keepout ? '로봇이 안에 있음' : '로봇 금지 구역', S.in_keepout ? 'r' : '', [.62, .84], () => cell.tester],
+    ...BOX.map(([k, n], i) => [k, n, box[k] == null ? '개수 모름' : `${box[k]} / 4`, tgt === k ? 'g' : box[k] >= 4 ? 'y' : '', [[.3, .84], [.03, .7], [.12, .36]][i], () => cell[k].at])
+  ].filter(m => m[0] !== 'ms' || cell.tester);
+  put($('#cos'), marks.map(([id, a, b, k]) => `<div class="co ${k}" id="co-${id}"><b>${a}</b><span>${esc(b)}</span></div>`).join(''));
+  put($('#twt'), `${icon('robot')}디지털 트윈<span class="lv ${live ? '' : 'off'}"><i></i>${!live ? '끊김' : L.conn.robot_real ? '실시간' : '시뮬레이션'}</span>`);
+}
+
+let since = 0, seen = 0, up = 0;
+async function poll() {
+  try {
+    let x = await (await fetch('/api/state?since=' + since, { signal: AbortSignal.timeout(2500) })).json();
+    if (x.boot !== up) {                                 // first answer, or the program was started again: read the log from the top
+      if (up) x = await (await fetch('/api/state?since=0')).json();
+      up = x.boot; con.clear(); trace.clear(); Object.assign(job, { code: null, step: -1, at: [], bad: false });
+    }
+    S = x; live = true; seen = Date.now(); skew = x.now - seen / 1000;
+    for (const e of x.events) { since = e.n; onEvent(e); }
+    for (const l of trace.lanes) if (x.signals && x.signals[l.dev] != null && !trace.h[l.dev].length) trace.set(l.dev, x.signals[l.dev], x.now);
+  } catch (e) { if (Date.now() - seen > 1500) live = false; }
+  if (S) draw();
+  setTimeout(poll, 100);
+}
+(async () => {
+  for (;;) { try { L = await (await fetch('/api/layout')).json(); break; } catch (e) { await new Promise(r => setTimeout(r, 1000)); } }
+  init3d(); poll();
+})();
+</script></body></html>

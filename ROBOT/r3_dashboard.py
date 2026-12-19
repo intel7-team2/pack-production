@@ -81,6 +81,7 @@ class Log:
 
 
 LOG = Log()
+BOOT = time.time()           # tells a page that this process is a new one (its log starts over)
 
 
 class Tee(io.TextIOBase):
@@ -815,6 +816,7 @@ class Dash:
             "speed": self.s.speed_scale,
             "robot": rs, "in_keepout": bool(p) and self.s.fence.violates(p),
             "signals": self.signals, "state": self.s.state.d, "events": LOG.since(since),
+            "now": time.time(), "boot": BOOT,
             "plan": self.last_plan, "held": self.hold_motion,
             "prog": {k: v for k, v in self.prog.items() if k != "restart_req"} | {
                 "uptime": int(time.time() - self.prog["since"]) if self.prog["since"] else 0,
@@ -874,6 +876,8 @@ def make_handler(dash: Dash, pin: str = ""):
         def do_GET(self):
             if self.path == "/" or self.path.startswith("/index"):
                 return self._send(200, (STATIC / "r3_dashboard.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path.split("?")[0] == "/watch":                  # read-only screen (monitor, video)
+                return self._send(200, (STATIC / "r3_watch.html").read_bytes(), "text/html; charset=utf-8")
             if self.path.startswith("/static/"):
                 name = self.path[len("/static/"):].split("?")[0]
                 f = STATIC / name
