@@ -116,7 +116,8 @@ PLACE2_Z = 324.3
 PLACES = {
     # 노랑 Place1은 계산값 (파랑P1 + 파랑P2 - 노랑P2). 티칭 값 (558.93, -100.48, 122.79)은
     #   파랑 Place2와 16.4 mm 거리라 셀(지름 18.6)끼리 겹친다. 현장 확인 필요
-    "yellow": ((565.33, -109.53, PLACE1_Z + HOLD_UP["yellow"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["yellow"]),   # Place1
+    # 놓는 자리 미세 조정 (사진 기준 오른쪽 = +Y): 12/17 노랑·파랑 Place1, 파랑 Place2 +1 mm, 12/19 노랑 Place1 +2 mm 더
+    "yellow": ((565.33, -107.53, PLACE1_Z + HOLD_UP["yellow"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["yellow"]),   # Place1
                (535.79, -83.40, PLACE2_Z + HOLD_UP["yellow"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["yellow"])),   # Place2
     "blue":   ((538.54, -108.45, PLACE1_Z + HOLD_UP["blue"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["blue"]),     # Place1
                (562.58, -83.48, PLACE2_Z + HOLD_UP["blue"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["blue"])),     # Place2
@@ -240,8 +241,12 @@ QR_SETTLE = 0.3     # (r1_pick_place.py에서 씀) 카메라 앞 도착 후 기�
 
 # 카메라 (RealSense D435 RGB, qr/README.md: 약 23 cm에서 1080p 기준 6 px/mm, 1.5 cm 라벨 모듈 약 3.6 px)
 # QR 카메라의 USB 장치 경로 일부. 이 PC에는 비전1 카메라(같은 D435)도 꽂혀 있고 번호는 바뀔 수 있어서 번호로 고르지 않는다.
-#   USB 포트를 옮기면 바뀐다: python dshow_cameras.py 로 목록을 보고 고친다 (mi_03 = 컬러, mi_00 = 깊이라 못 씀)
-QR_CAMERA = r"usb#vid_8086&pid_0b07&mi_03#6&d94720d&1&0003"   # 12/16 확인 (비전1은 6&1b78680)
+#   USB 포트를 옮기면 바뀐다: python msmf_devices.py 로 목록을 보고 고친다 (mi_03 = 컬러(RGB), mi_00 = 깊이라 못 씀)
+QR_CAMERA = r"usb#vid_8086&pid_0b07&mi_03#6&14713725&1&0003"   # 12/19 포트 옮김 (12/16~12/19 오전 6&d94720d. 비전1은 지금 6&d94720d)
+# 여는 방식. 12/19: DirectShow("dshow")로 1280x720을 받으면 검은 화면(밝기 0, 초당 1장)이 나오거나 열리지 않았다.
+#   같은 카메라를 Media Foundation("msmf", V1과 같은 방식)으로 열면 정상 (1280x720, 초당 약 5장). 원인은 확인 전
+#   (V1 카메라와 같은 USB 허브라 대역 부족으로 추정). --camera-backend dshow 로 예전 방식
+QR_BACKEND = "msmf"
 CAM_W, CAM_H = 1920, 1080   # 640x480이면 모듈이 1 px대라 읽히지 않는다. USB 2.1에서 1080p는 약 6 fps
 QR_ROI = (0.25, 0.20, 0.80, 0.95)   # 확대해서 다시 읽을 영역 (화면 비율 x0, y0, x1, y1). 셀이 걸리는 자리
 QR_ZOOM = 2.5               # 그 영역을 몇 배로 키워서 읽을지 (크롬 스캐너 scan.html과 같은 값)
@@ -310,28 +315,43 @@ def flip_w(pose):
 
 
 # ======================================================== QR 판독
+def find_qr_camera(backend):
+    """QR_CAMERA 장치 경로로 카메라 번호를 찾는다 (backend마다 번호 순서가 다르다). 없으면 None과 지금 목록"""
+    if backend == "msmf":
+        from msmf_devices import list_msmf_devices
+        devs = list_msmf_devices()
+        for d in devs:
+            if QR_CAMERA.lower() in d["device_path"].lower():
+                return d["index"], []
+        return None, [f'{d["index"]} {d["name"]} {d["device_path"]}' for d in devs]
+    from dshow_cameras import find_camera, list_cameras
+    return find_camera(QR_CAMERA), list_cameras()
+
+
 class Camera:
-    def __init__(self, index=None):
+    def __init__(self, index=None, backend=QR_BACKEND):
         """index = None이면 QR_CAMERA 장치를 찾아서 연다. 없으면 다른 카메라로 넘어가지 않고 멈춘다"""
         import cv2
         import zxingcpp
         if index is None:
-            from dshow_cameras import find_camera, list_cameras
-            index = find_camera(QR_CAMERA)
+            index, others = find_qr_camera(backend)
             if index is None:
                 raise SystemExit("QR 카메라가 연결되어 있지 않습니다. USB를 확인하세요.\n"
                                  "다른 USB 포트로 옮겼다면 r1_qr.py의 QR_CAMERA를 고치세요. 지금 있는 카메라:\n  "
-                                 + "\n  ".join(list_cameras()))
+                                 + "\n  ".join(others))
         self.cv2, self.zx = cv2, zxingcpp
-        self.cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if hasattr(cv2, "CAP_DSHOW") else cv2.VideoCapture(index)
+        api = cv2.CAP_MSMF if backend == "msmf" else cv2.CAP_DSHOW
+        self.cap = cv2.VideoCapture(index, api)
         if not self.cap.isOpened():
-            raise SystemExit(f"카메라 {index}번을 열 수 없습니다 (--camera 번호 확인, 크롬 QR 스캐너 탭은 닫기)")
+            raise SystemExit(f"카메라 {index}번({backend})을 열 수 없습니다 (다른 프로그램이 쓰는지, 크롬 QR 스캐너 탭은 닫기)")
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAM_W)
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAM_H)
         ok, frame = self.cap.read()
         if not ok:
             raise SystemExit(f"카메라 {index}번에서 영상이 안 나옵니다 (크롬 QR 스캐너 탭 등 다른 프로그램이 쓰는지 확인)")
-        print(f"카메라 {index}번: {frame.shape[1]}x{frame.shape[0]}")
+        print(f"카메라 {index}번({backend}): {frame.shape[1]}x{frame.shape[0]}")
+        if float(frame.mean()) < 1:
+            print("  주의: 첫 화면이 완전히 검다. QR을 못 읽으면 USB를 다시 꽂거나 --camera-backend를 바꿔 본다")
 
     def decode(self, gray):
         """화면 전체에서 한 번, 못 읽으면 QR_ROI 영역을 선명하게 보정해서(QR_SHARPEN), 그래도 안 되면 QR_ZOOM배로 키워서"""
@@ -765,7 +785,9 @@ def main():
     ap.add_argument("--robot", nargs="?", const=ROBOT_IP, default=ROBOT_IP,
                     help=f"Indy7 IP. 안 주면 코드의 ROBOT_IP ({ROBOT_IP})")
     ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
-    ap.add_argument("--camera", type=int, default=None, help="카메라 번호로 직접 고르기 (DirectShow 기준). 안 주면 QR_CAMERA 장치를 찾음")
+    ap.add_argument("--camera", type=int, default=None, help="카메라 번호로 직접 고르기 (--camera-backend 기준). 안 주면 QR_CAMERA 장치를 찾음")
+    ap.add_argument("--camera-backend", choices=["msmf", "dshow"], default=QR_BACKEND,
+                    help=f"카메라 여는 방식 (기본 {QR_BACKEND}. 12/18까지는 dshow)")
     ap.add_argument("--fake-qr", action="store_true", help="카메라 없이 가짜 QR ID")
     ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
     ap.add_argument("--count", type=int, default=ROWS * COLS, help="색마다 몇 개 (기본 16)")
@@ -789,7 +811,7 @@ def main():
 
     print_tray_info()
 
-    cam = FakeCamera() if a.fake_qr else Camera(a.camera)
+    cam = FakeCamera() if a.fake_qr else Camera(a.camera, a.camera_backend)
     wait = not a.no_wait and not a.fake_robot
     try:
         R1QR(robot, cam, speed_scale=a.speed, wait_after_place=wait).run(count, a.start)

@@ -18,13 +18,14 @@ R1~R3 로봇(뉴로메카 Indy7)을 파이썬으로 제어하는 코드를 모�
 | [common.py](common.py) | 공통 코드. PLC(MC 프로토콜)·Indy7·가짜 PLC/로봇, START→BUSY→DONE/ERROR 사이클, 결과 워드, 수동 버튼, 재개 처리. |
 | [cell_scan.py](cell_scan.py) | R1 셀 QR 스캔 스테이션 (12/14). 카메라(D435 RGB·웹캠)를 스레드에서 계속 zxing-cpp로 디코딩하고 판정(ok / no_read / unknown_cell / duplicate / wrong_orientation). `check`: 라벨 붙인 32셀의 앞·뒤 라벨·방향 확인, `live`: 거리·조명 맞추기, `register`: battery-db 라벨 등록 이벤트. `r1.py --scan`이 쓴다. |
 | [r1.py](r1.py) | R1 셀 투입, **예전 흡착판(DO.2). 지금 라인에서는 쓰지 않는다** (`r1_qr_plc.py`를 쓴다). .150 래더 번지(M0, X101, Y20)에 맞춤. 트레이 재고 복구, 흡착 중 멈춘 셀 재개, NG 지정(D401 = 2), 슬롯별 실제 트레이 칸(D410~D413)과 `logs/r1_events.jsonl` 기록(battery-db 이벤트 모양). `--hub <주소>`면 그 기록을 팩 라인 허브([bridge](../bridge/README.md))로 보낸다. 맨 위 설명에 .150 래더 추가 사항이 있다. |
-| [r1_qr.py](r1_qr.py) | R1 좌표·속도·카메라 설정과 동작, 단독 시험 (PLC 없이). 노랑·파랑 트레이(4×4)에서 번갈아 집어 카메라 앞에서 셀 QR을 읽고(RealSense RGB 1080p, zxing-cpp, 확대 판독. 못 읽으면 제자리에서 +90도, −60도까지 돌려 읽는다), 색마다 Place 2자리(한 벌 4개)에 놓는다. 칸 간격은 트레이 1·4·13번 티칭으로 계산. Ctrl+C면 위로 빠진 뒤 HOME. 기록 `logs/r1_qr.jsonl`, 잡을 때의 관절 힘 `logs/r1_grip.jsonl`. |
+| [r1_qr.py](r1_qr.py) | R1 좌표·속도·카메라 설정과 동작, 단독 시험 (PLC 없이). 노랑·파랑 트레이(4×4)에서 번갈아 집어 카메라 앞에서 셀 QR을 읽고(RealSense RGB, Media Foundation으로 USB 장치 경로 `QR_CAMERA`를 찾아 연다, zxing-cpp, 확대 판독. 못 읽으면 제자리에서 +90도, −60도까지 돌려 읽는다), 색마다 Place 2자리(한 벌 4개)에 놓는다. 칸 간격은 트레이 1·4·13번 티칭으로 계산. Ctrl+C면 위로 빠진 뒤 HOME. 기록 `logs/r1_qr.jsonl`, 잡을 때의 관절 힘 `logs/r1_grip.jsonl`. |
 | [r1_pick_place.py](r1_pick_place.py) | `r1_qr.py`에서 QR 판독만 뺀 것 (카메라 앞에는 들름). 좌표는 `r1_qr.py`에서 가져온다. |
 | [r1_qr_plc.py](r1_qr_plc.py) | `r1_qr.py`의 .150 PLC 연동판. **실제 운전은 이 파일** (12/17 실물 확인). .150 START(M401)를 기다려 셀 4개(슬롯 A~D)를 넣고 DONE(M403)·결과 D401·슬롯별 트레이 칸 D410~D413을 쓴다. 운전 중 번지는 12/14 .150 래더의 M101. 좌표·카메라는 `r1_qr.py`에서 가져온다. 트레이 남은 칸은 `logs/r1_qr_plc_tray.json`에 저장. 셀마다 `logs/r1_events.jsonl`에 `pack.cell_placed`(QR = `phys_cell_id`)·`pack.cell_scan_failed`, `--hub URL`이면 팩 라인 허브로 보냄 (12/15, 기록 실패해도 사이클 계속). `--fake-*`로 돌리면 기록은 `logs/fake/`에 따로 (허브 스풀과 섞이지 않게). 트레이 칸 파일은 `--fake-robot`일 때만 따로 (실물 로봇이 집으면 칸은 실제로 빈다). `r1.py`는 기록은 같고, 트레이 재고 백업 `r1_tray_state.json`은 `--fake-plc`일 때 따로. |
 | [r2.py](r2.py) | R2 뚜껑 덮기. .130 래더(M420~M424·D420, 인터록 M245, 파지 센서 M240, 자석 안착 M243, 매거진 D159)에 맞춤. 뚜껑을 든 채 멈추면 재개 때 바로 덮고, 놓은 뒤 멈추면 안착만 확인한다. 결과 D421. **티칭 값이 아직 예시다** (코드의 "티칭 값 (예시)": 매거진 집기·놓는 위치·HOME). 실제 좌표로 바꾸기 전에는 실제 운전(`run\r2.bat` 1번)을 하지 않는다. |
 | [r2_topplace.py](r2_topplace.py) | R2 뚜껑 집기 → 놓기 단독 시험 (PLC 없이). Conty 프로그램 `prj_topplace`(12/15 사진)를 옮긴 것: 집기 접근·후퇴 50 mm, 놓기 100 mm, 끝나면 HOME. `--fake-robot`, `--speed 0.2`, `--count N`. |
 | [r3_gripper.py](r3_gripper.py) | 12/17 R3 새 버전 (그리퍼 DO0 열기 / DO1 닫기, 동시 ON 금지). D312 작업 코드: 101 GOOD · 102 FINAL-NG · 103 RETRY-NG 박스(각 2 × 2 = 4칸)로, 201 = 팔레트 스택 → 컨베이어, RETRY-NG 하우징 → 그 팔레트. D_1~D_3 접근 금지선(전압 측정기)을 넘는 경로는 움직이기 전에 거부. 12/17 실물 티칭 (관절값 `TAUGHT_J`. 박스는 1~3번 칸을 티칭하고 4번 칸은 계산). `--check`로 모든 작업·칸의 경로 검사 (12/18 통과), `--fake-robot --fake-plc --code 101`로 PC 시험. 따로 켜지 않고 `r3_dashboard.py` 안에서 돈다. |
 | [r3_dashboard.py](r3_dashboard.py) | R3 웹 펜던트 (http://127.0.0.1:8780, 화면은 [static/r3_dashboard.html](static/r3_dashboard.html)). neuromeka-digitaltwin 방식: 3D Indy7(같은 MDH 모델)과 셀, **누르고 있는 동안만** 움직이는 조그(직교·관절)와 위치 이동(접근/파지), **현재 위치 저장**(티칭 → `r3_points.json`), 그리퍼, 속도, STOP·RESET, 시험 작업, AUTO(PLC START 대기), PLC 신호 흐름·타임라인. **이 대시보드가 곧 R3 프로그램** (r3_gripper 운전 루프가 안에서 돎, 죽으면 3초 뒤 재시작) - `r3_gripper.py`·`r3.py`를 따로 켜지 않는다. "프로그램" 탭: 운전/대기/다시 시작, 마지막 작업, 이 PC에 따로 도는 R3 프로그램 감지·종료(있으면 자동 운전 거부). MANUAL로 시작. 실제 PLC에는 쓰지 않음. `--lan`이면 태블릿에서 (조작은 PIN). `--fake-robot --fake-plc`로 PC 시험 (티칭은 `logs/fake/`에만 저장). |
+| [msmf_devices.py](msmf_devices.py) | Media Foundation 카메라 목록과 USB 장치 경로 (V1 `src/msmf_devices.py`와 같은 코드). QR 카메라를 다른 포트로 옮기면 `python msmf_devices.py`로 보고 `r1_qr.py`의 `QR_CAMERA`를 고친다. 경로는 카메라가 아니라 **포트**에 붙으니, 두 카메라를 맞바꿔 꽂으면 R1이 V1 카메라를 연다 |
 | [indy7_kin.py](indy7_kin.py) | Indy7 FK/IK (디지털 트윈에서 가져옴, 컨트롤러 FK와 0.1 mm 일치 확인). 시뮬레이션 팔, 관절 조그 금지 구역 검사, 다시 티칭한 점의 높이 한계 계산 |
 | `r3_points.json` | 펜던트에서 다시 티칭한 점의 관절값 (없으면 `r3_gripper.py`의 TAUGHT_J 그대로). R3 PC에서 생김 - 커밋할지 정할 것 |
 | [r3.py](r3.py) | **예전 흡착 R3** OK/NG 분류 (`run\r3.bat`이 켜는 것). 그리퍼 R3는 `r3_dashboard.py`. 이 파일과 `run\r3.bat`을 계속 둘지는 R3 담당 확인 필요. 핸드셰이크(M440~M444·D440~D442)는 12/15부터 **.110** 래더에 있다 (`--plc` 기본값 .110, 포트 5012, 실물 사이클 시험 전). 판정 D312로 OK/NG 트레이 다음 칸에 놓고, 적재 수량을 복구한다(모르면 놓지 않음). 분류마다 `logs/r3_events.jsonl`에 `pack.sorted`(battery-db 이벤트 모양), `--hub URL`이면 팩 라인 허브로 보냄 (12/16, 실패해도 사이클 계속). `--fake-*` 기록과 `--fake-plc` 트레이 백업은 `logs/fake/`에 따로. |
@@ -104,6 +105,13 @@ python indy7_step1.py <로봇 IP>
 | `r1_grip.jsonl` | 잡기 앞(`down`)·닫은 뒤(`closed`)·올린 뒤(`lifted`)의 위치와 관절 힘. `down` → `closed`에서 `tau_ext` 4번째 값이 크게 늘면 (12/17 알람은 약 4.6 Nm) 잡는 위치가 셀 가운데에서 벗어난 것으로 본다 |
 | `r1_qr.jsonl` | 셀마다 QR, 놓은 자리, 판독 시간 |
 | `qr_fail_*.jpg` | QR을 못 읽은 화면 |
+
+### QR 카메라 (12/19)
+
+- 12/19 15:02부터 DirectShow로 연 화면이 완전히 검게 나와 노랑 5·6번을 못 읽었다. 같은 카메라를 Media Foundation으로 열면 나올 때도 있고 안 나올 때도 있었다.
+- 두 RealSense(R1 QR, V1)가 같은 USB 허브(`5&7CF90EA`)에 있었고, 한 대만 꽂으면 1080p 초당 8장으로 정상이었다. USB 대역을 나눠 써서 생긴 것으로 본다 (확인 전).
+- 고친 것: 기본을 Media Foundation으로 바꿈(`QR_BACKEND`, `--camera-backend dshow`로 예전 방식). QR 카메라를 다른 포트로 옮김. 지금 경로는 `6&14713725`이고, 두 대를 동시에 열어도 둘 다 화면이 나왔다 (QR 1280x720 초당 약 5장).
+- 아직 같은 허브라 또 생길 수 있다. 검은 화면이 다시 나오면 QR 카메라를 PC의 다른 USB 컨트롤러(뒷면 다른 묶음)로 옮긴다.
 
 ### 아직 확인 안 된 것 (12/17)
 
