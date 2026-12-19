@@ -16,7 +16,7 @@ param(
 Initialize-Console 'R3 대시보드'
 $plc = '192.168.3.110'; $port = 5012; $robot = '192.168.3.5'
 
-Update-Repo $RepoRoot -NoPull:$NoPull
+Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main' -Ask:($Mode -ne 'sim')
 
 if (-not $Mode) {
     Write-Step '모드'

@@ -18,7 +18,7 @@ Initialize-Console 'R2 뚜껑 · .130'
 $plc = '192.168.3.130'; $port = 5011; $robot = '192.168.3.6'
 $robotDir = Join-Path $RepoRoot 'ROBOT'
 
-Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main'
+Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main' -Ask:($Mode -ne 'dry')
 if (-not (Test-Path (Join-Path $robotDir $Script))) { Write-Bad "ROBOT\$Script 없음"; Wait-Close; exit 1 }
 
 $src = Get-Content (Join-Path $robotDir $Script) -Raw -Encoding UTF8
@@ -73,7 +73,7 @@ if ($Rest) { $first += $Rest; $a += @($Rest | Where-Object { $_ -notin @('--tray
 
 Write-Step '시작 전'
 if ($isR2 -and $Mode -ne 'dry' -and $Auto -and $src -match '티칭 값 \(예시\)') {   # 예시 좌표로 실제 로봇을 움직이지 않는다
-    Write-Bad 'R2 로봇: r2.py가 아직 예시 좌표라 켜지 않았습니다. R2 담당이 실제 좌표를 넣으면 자동으로 켜집니다.'
+    Write-Bad 'R2 로봇: r2.py가 아직 예시 좌표라 켜지 않았습니다. R2 담당이 실제 좌표를 넣고 그 줄의 "(예시)"를 지우면 켜집니다.'
     Wait-Close; exit 0
 }
 if ($isR2 -and $Mode -ne 'dry') {

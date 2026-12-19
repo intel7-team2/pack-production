@@ -15,7 +15,7 @@ $Rest = @(); if ($Extra.Trim()) { $Rest = @($Extra.Trim() -split '\s+') }
 Initialize-Console 'R1 셀 삽입 · .150'
 $plc = '192.168.3.150'; $port = 5010; $robot = '192.168.3.7'
 
-Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main'
+Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main' -Ask:($Mode -ne 'dry')
 
 if (-not $Mode) {
     Write-Step '모드'

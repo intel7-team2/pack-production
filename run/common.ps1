@@ -48,8 +48,13 @@ function Read-YesNo([string]$q, [bool]$Default = $false) {
     return ($a.Trim().ToLower() -in @('y', 'yes', 'ㅛ'))
 }
 
+function Confirm-Stale([string]$Why, [switch]$Ask) {   # 옛 코드로 실제 로봇을 켜기 전에 한 번 묻는다
+    if (-not $Ask -or -not $script:Auto) { return }
+    if (-not (Show-Box "최신 코드가 아닙니다.`n$Why`n`n그래도 시작할까요?" -Ask)) { exit 0 }
+}
+
 # 저장소를 최신으로. 실패해도 계속 (지금 있는 코드로 돈다).
-function Update-Repo([string]$Root, [switch]$NoPull, [string]$WantBranch = '') {
+function Update-Repo([string]$Root, [switch]$NoPull, [string]$WantBranch = '', [switch]$Ask) {
     Write-Step '저장소'
     Push-Location $Root
     try {
@@ -57,6 +62,7 @@ function Update-Repo([string]$Root, [switch]$NoPull, [string]$WantBranch = '') {
         if (-not $branch) { Write-Warn "git 저장소가 아님: $Root (pull 건너뜀)"; return }
         if ($WantBranch -and $branch -ne $WantBranch) {
             Write-Warn "지금 브랜치 '$branch' (라인 운전은 '$WantBranch')"
+            Confirm-Stale "브랜치가 $WantBranch 이(가) 아니라 $branch 입니다." -Ask:$Ask
             if (-not $NoPull -and -not $script:Auto -and -not [Console]::IsInputRedirected -and
                 (Read-YesNo "'$WantBranch'로 바꿀까요? (로컬 수정은 stash로 보관)" $false)) {
                 git stash push -m "run script $(Get-Date -Format s)" 2>$null | Out-Null
@@ -72,10 +78,11 @@ function Update-Repo([string]$Root, [switch]$NoPull, [string]$WantBranch = '') {
             Write-Warn '이 PC에서 고친 파일이 있어 pull 건너뜀 (지금 코드로 진행):'
             $dirty | Select-Object -First 6 | ForEach-Object { Write-Info "$_" }
             Write-Info '최신으로 받으려면: 고친 것을 커밋하거나 git stash, 그다음 다시 실행'
+            Confirm-Stale '이 PC에서 고친 파일이 있어 새 코드를 받지 않았습니다.' -Ask:$Ask
         } else {
             $out = git pull --ff-only 2>&1
             if ($LASTEXITCODE -eq 0) { Write-Ok "git pull ($branch): $(($out | Select-Object -Last 1))" }
-            else { Write-Warn "git pull 실패, 지금 코드로 진행:"; $out | Select-Object -Last 4 | ForEach-Object { Write-Info "$_" } }
+            else { Write-Warn "git pull 실패, 지금 코드로 진행:"; $out | Select-Object -Last 4 | ForEach-Object { Write-Info "$_" }; Confirm-Stale '새 코드를 받지 못했습니다 (인터넷 확인).' -Ask:$Ask }
         }
         Write-Info "커밋 $(git log -1 --format='%h %ad %s' --date=format:'%m/%d %H:%M')"
     } finally { Pop-Location }
@@ -214,7 +221,7 @@ function Invoke-Station([string]$Py, [string]$WorkDir, [string[]]$First, [string
     while ($true) {
         Write-Step "시작 #$n  ($(Get-Date -Format 'HH:mm:ss'))"
         Write-Info "$Py $($argv -join ' ')"
-        if ($script:Auto) { Write-Info '이 창을 닫으면 프로그램이 꺼진다' } else { Write-Info '멈추기: Ctrl+C' }
+        if ($script:Auto) { Write-Info '끄기: 이 창 닫기 (로봇은 멈춘 뒤 꺼진다)' } else { Write-Info '멈추기: Ctrl+C' }
         $t0 = Get-Date
         Push-Location $WorkDir
         try { & $Py @argv; $code = $LASTEXITCODE } finally { Pop-Location }

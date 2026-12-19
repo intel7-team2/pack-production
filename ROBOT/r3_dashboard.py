@@ -43,7 +43,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import indy7_kin as kin
 import r3_gripper as R
-from common import EmergencyStop, FakePLC, PLC, StationError
+from common import EmergencyStop, FakePLC, PLC, StationError, stop_on_close
 
 STATIC = R.HERE / "static"
 HOLD_TIMEOUT = 0.45          # s without a heartbeat from the held button = released (deadman)
@@ -408,7 +408,8 @@ class Dash:
 
     # ---- background workers
     def start(self):
-        threading.Thread(target=self._loop, daemon=True).start()
+        self.loop_thread = threading.Thread(target=self._loop, daemon=True)
+        self.loop_thread.start()
         threading.Thread(target=self._poll, daemon=True).start()
         threading.Thread(target=self._watch_others, daemon=True).start()
 
@@ -1026,6 +1027,7 @@ def main():
             print(f"  태블릿 (같은 네트워크): http://{ip}:{a.http_port}")
         print(f"  조작 PIN: {pin}   (보기는 PIN 없이, STOP은 언제나 PIN 없이)")
         LOG.add("cmd", f"LAN 열림: {', '.join(f'http://{ip}:{a.http_port}' for ip in ips)} - 조작 PIN 필요")
+    stop_on_close()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -1033,6 +1035,7 @@ def main():
     finally:
         dash.quit = True
         station.robot.stop()
+        dash.loop_thread.join(2)                     # READY, BUSY OFF
         srv.server_close()
 
 

@@ -15,7 +15,7 @@ $Rest = @(); if ($Extra.Trim()) { $Rest = @($Extra.Trim() -split '\s+') }
 Initialize-Console 'R3 분류 · .110'
 $plc = '192.168.3.110'; $port = 5012; $robot = '192.168.3.5'
 
-Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main'
+Update-Repo $RepoRoot -NoPull:$NoPull -WantBranch 'main' -Ask:($Mode -ne 'dry')
 
 if (-not $Mode) {
     Write-Step '모드'

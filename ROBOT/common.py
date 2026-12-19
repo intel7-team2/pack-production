@@ -8,6 +8,7 @@
 
 각 로봇 파일(r1.py ...)은 Station을 상속해 cycle()과 buttons()만 만든다.
 """
+import sys
 import time
 
 
@@ -310,6 +311,31 @@ def grid_pose(p0, idx, cols, pitch_row, pitch_col):
 
 
 # ---------------------------------------------------------------- 스테이션
+def stop_on_close():
+    """콘솔 창을 닫아도 Ctrl+C와 같은 정리(로봇 정지, READY·BUSY OFF)를 하게 한다. 윈도우가 기다려 주는 시간은 약 5초."""
+    if sys.platform != "win32":
+        return
+    import _thread
+    import atexit
+    import ctypes
+    import threading
+    done = threading.Event()
+    atexit.register(done.set)
+
+    def closing(event):
+        if event not in (2, 5, 6):                   # 창 닫기, 로그오프, 종료. Ctrl+C는 원래대로
+            return False
+        _thread.interrupt_main()
+        done.wait(4.5)
+        return True
+
+    try:
+        stop_on_close.keep = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)(closing)   # 지워지면 안 된다
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(stop_on_close.keep, 1)
+    except Exception as e:  # noqa: BLE001 - 없어도 로봇은 돌아야 한다
+        print(f"창 닫기 처리 없음: {e}")
+
+
 class Station:
     name = "station"
     perm = None          # 수동 권한 번지 (R1 M203, R2 M244, R3 M266)
@@ -430,6 +456,7 @@ class Station:
     # ---- 메인 루프
     def run(self, max_cycles=None):
         hs = self.hs
+        stop_on_close()
         print(f"{self.name} 시작. 대기 위치로 이동")
         if self.z_offset:
             print(f"  허공 운전: 집기·놓기 좌표를 {self.z_offset:g} mm 띄워서 움직입니다")
