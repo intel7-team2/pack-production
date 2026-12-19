@@ -509,6 +509,10 @@ class Dash:
             raise RuntimeError("자동 모드 - 수동으로 바꾼 뒤 조작하세요")
         if not self.s.motion.acquire(blocking=False):
             raise RuntimeError("로봇이 다른 동작 중")
+        if not self.s.paused:                         # an HMI resume got in between the check and the lock
+            self.s.motion.release()
+            raise RuntimeError("자동 모드 - 수동으로 바꾼 뒤 조작하세요")
+        self.s.hmi_paused = False                     # someone is at the arm: only the page's AUTO starts it again
 
         def work():
             self.busy_text, self.last_error, self.hold_motion = label, "", held
@@ -642,6 +646,7 @@ class Dash:
             raise ValueError(f"unknown point {name}")
         if self.s.motion.locked():
             raise RuntimeError("움직이는 중에는 저장하지 않음")
+        self.s.hmi_paused = False                     # teaching = someone is at the arm (see _run)
         rob = self.s.robot
         q = rob.joints()
         fk_pose = None

@@ -62,6 +62,7 @@ Run
 """
 
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -1123,16 +1124,29 @@ class R3Gripper(Station):
             self.hmi_paused = True
         self.pause()
 
+    @contextlib.contextmanager
+    def _still(self):
+        """HMI buttons that resume or change a count: only while nobody (job or pendant) is moving the arm."""
+        if not self.motion.acquire(blocking=False):
+            raise StationError(9, "로봇이 움직이는 중")
+        try:
+            yield
+        finally:
+            self.motion.release()
+
     def _hmi_resume(self):
-        """Only undoes an HMI pause or an error. The dashboard's MANUAL / STOP is released on the dashboard."""
-        if self.soft_stop.is_set() or (self.paused and not self.hmi_paused):
-            raise StationError(9, "R3 화면이 수동 또는 STOP - 화면에서 자동으로 바꾸세요")
-        self.hmi_paused = False
-        self.resume()
+        """Only undoes an HMI pause or an error. The dashboard's MANUAL / STOP is released on the dashboard,
+        and so is an HMI pause once someone has used the pendant (Dash._run clears hmi_paused)."""
+        with self._still():
+            if self.soft_stop.is_set() or (self.paused and not self.hmi_paused):
+                raise StationError(9, "R3 화면이 수동 또는 STOP - 화면에서 자동으로 바꾸세요")
+            self.hmi_paused = False
+            self.resume()
 
     def pallet_placed(self):
-        self.state.d["pallets"] = 1
-        self.state.save()
+        with self._still():
+            self.state.d["pallets"] = 1
+            self.state.save()
         print("  empty pallet placed by operator")
 
     def show(self, busy=False):
@@ -1149,12 +1163,8 @@ class R3Gripper(Station):
                 self.shown[dev] = v
 
     def _manual_grip(self, close):
-        if not self.motion.acquire(blocking=False):
-            raise StationError(9, "로봇이 움직이는 중")
-        try:
+        with self._still():
             self.robot.gripper(close)
-        finally:
-            self.motion.release()
 
     def _manual_close(self):
         self._manual_grip(True)
@@ -1168,8 +1178,9 @@ class R3Gripper(Station):
             self.state.save()
 
     def clear_box(self, code):
-        self.state.set_count(code, 0)
-        self.state.save()
+        with self._still():
+            self.state.set_count(code, 0)
+            self.state.save()
         print(f"  {BOXES[code]['name']} emptied by operator")
 
 

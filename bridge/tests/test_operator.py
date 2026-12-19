@@ -136,6 +136,29 @@ class StationButtonTest(unittest.TestCase):
             self.s.run()
         self.assertEqual((self.s.did, self.s.told), ([], [("M227", "blocked")]))
 
+    def test_presses_made_while_a_button_moves_the_arm_are_dropped(self):
+        for fails in (False, True):
+            with self.subTest(fails=fails), mock.patch.object(common.time, "time") as now:
+                self.setUp()
+                now.return_value = 100.0
+
+                def home():
+                    self.plc.mem["M229"] = 1               # someone presses resume during the move
+                    now.return_value = 105.0
+                    if fails:
+                        raise common.StationError(3, "stuck")
+                self.s.buttons = lambda: {"M227": home, "M229": lambda: self.s.did.append("resume")}
+                self.s.manual()
+                self.plc.mem["M203"] = 1
+                self.press("M227")
+                self.s.manual()
+                self.assertEqual((self.s.did, self.s.told),
+                                 ([], [("M227", "failed" if fails else "done"), ("M229", "blocked")]))
+                self.plc.mem["M229"] = 0
+                self.s.manual()
+                self.press("M229")                         # pressed again after the move: counts
+                self.assertEqual(self.s.did, ["resume"])
+
 
 class RobotButtonTest(unittest.TestCase):
     def r3(self):
@@ -158,6 +181,33 @@ class RobotButtonTest(unittest.TestCase):
         self.assertTrue(s.paused)
         self.tap(s, "M279")
         self.assertFalse(s.paused)
+
+    def test_r3_hmi_resume_is_refused_once_someone_used_the_pendant(self):
+        import r3_dashboard as d
+        s = self.r3()
+        dash = d.Dash.__new__(d.Dash)
+        dash.s = s
+        self.tap(s, "M280")
+        with mock.patch.object(d.threading, "Thread"):     # the jog itself is not needed, only that it took the arm
+            dash._run("jog", lambda: None)
+        self.tap(s, "M279")                                # while it moves
+        self.assertTrue(s.paused)
+        s.motion.release()
+        self.tap(s, "M279")                                # and between two jogs
+        self.assertTrue(s.paused)
+
+    def test_r3_counts_and_resume_are_refused_while_the_arm_moves(self):
+        import r3_gripper as r3
+        s = self.r3()
+        s.state.set_count(r3.GOOD, 2)
+        s.state.d["pallets"] = 0
+        self.tap(s, "M280")
+        with s.motion:
+            for dev in ("M281", "M284", "M279"):
+                self.tap(s, dev)
+        self.assertEqual((s.state.count(r3.GOOD), s.state.d["pallets"], s.paused), (2, 0, True))
+        self.tap(s, "M281")
+        self.assertEqual(s.state.count(r3.GOOD), 0)
 
     def test_r3_hmi_resume_does_not_take_the_dashboard_out_of_manual(self):
         s = self.r3()

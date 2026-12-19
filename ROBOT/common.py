@@ -336,6 +336,7 @@ def stop_on_close():
         print(f"창 닫기 처리 없음: {e}")
 
 
+BTN_MOVED_S = 0.2     # 버튼 동작이 이보다 오래 걸리면 로봇이 움직인 것으로 보고, 그동안 눌린 버튼은 버린다
 BTN_CLEAR_S = 0.5        # HMI 버튼을 처리한 뒤 이 시간이 지나도 켜져 있으면 로봇이 끈다
 
 
@@ -494,12 +495,16 @@ class Station:
                 self.on_button(dev, "blocked", why)
                 continue
             print(f"  HMI 버튼 {dev}")
+            t0 = time.time()
             try:
                 action()
                 self.on_button(dev, "done")
             except StationError as e:
                 print("  수동 동작 실패:", e)
                 self.on_button(dev, "failed", str(e))
+            if time.time() - t0 > BTN_MOVED_S:       # 홈 이동 중에 누른 재개·그리퍼가 도착하자마자 실행되지 않게
+                self.drop_stale()
+                return
 
     # ---- 메인 루프
     def run(self, max_cycles=None):
