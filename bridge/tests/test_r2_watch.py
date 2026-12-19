@@ -130,10 +130,10 @@ class PageTest(unittest.TestCase):
         self.assertEqual((s["count"], s["placed"], s["error"]), (1, True, ""))
 
     def test_lid_box(self):
-        self.assertEqual([p[:2] for p in r2_watch.lid_box((224, -302, 213))], [(224, -302), (324, -302), (224, -402), (324, -402)])
+        self.assertEqual([p[:2] for p in r2_watch.lid_box((224, -302, 213))], [(224, -302), (344, -302), (224, -447), (344, -447)])
         w = r2_watch.Watch({"dev": {}, "picks": r2_watch.lid_box((224, -302, 213))})
         taken = []
-        for x, y in ((224, -302), (326, -300), (224, -402), (323, -402), (224, -302)):
+        for x, y in ((224, -302), (346, -300), (224, -447), (343, -447), (224, -302)):
             w.step = r2_watch.PICK
             w.at_pick((x, y, 263))
             w.on_held(True)

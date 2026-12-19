@@ -44,26 +44,26 @@ function setup() {
   put($('#senh'), `${icon(plc ? 'eye' : 'robot')}${plc ? '센서' : '로봇'}`);
 }
 
-/* ---- side view: lid above the housing, from the arm's own height. 54 x 54 pack, lid 25, body + plate 56.4, spring touches 4.5 before the seat ---- */
+/* ---- side view: lid above the housing, from the arm's own height. 66 x 66 v7 pack, lid 24.5, body + plate 65.3, spring touches 4.5 before the seat ---- */
 function fit(h, over) {
   const c = $('#fitc'), r = devicePixelRatio || 1, w = c.clientWidth, H = c.clientHeight, g = c.getContext('2d'); if (!w) return;
   if (c.width !== Math.round(w * r) || c.height !== Math.round(H * r)) { c.width = Math.round(w * r); c.height = Math.round(H * r); }
   g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, H);
   const em = parseFloat(getComputedStyle(document.documentElement).fontSize), fam = getComputedStyle(c).fontFamily;
-  const k = (H - .3 * em) / 103, cx = w * .3, y0 = H + 24 * k, X = x => cx + x * k, Y = y => y0 - y * k;      // mm -> px; cut off 24 mm above the floor, 103 mm shown
+  const k = (H - .3 * em) / 103, cx = w * .3, y0 = H + 33 * k, X = x => cx + x * k, Y = y => y0 - y * k;      // mm -> px; cut off 33 mm above the floor, 103 mm shown
   const rr = (x, y, a, b, q) => { g.beginPath(); g.roundRect(X(x), Y(y + b), a * k, b * k, q * k); };
   g.lineWidth = 1.5;
-  rr(-27, 0, 54, 56.4, 2); g.fillStyle = '#D5DEE8'; g.fill(); g.strokeStyle = '#8FA0B4'; g.stroke();
-  for (const [x, col] of [[-10.5, '#F2C230'], [10.5, '#4F8FE8']]) { rr(x - 9.3, 5, 18.6, 62.5, 1.5); g.fillStyle = col; g.fill(); rr(x - 3.4, 67.5, 6.8, 2.2, .6); g.fillStyle = '#8493A6'; g.fill(); }
+  rr(-33, 0, 66, BODY, 2); g.fillStyle = '#D5DEE8'; g.fill(); g.strokeStyle = '#8FA0B4'; g.stroke();
+  for (const [x, col] of [[-13, '#F2C230'], [13, '#4F8FE8']]) { rr(x - 9.3, BODY - 51.4, 18.6, 62.5, 1.5); g.fillStyle = col; g.fill(); rr(x - 3.4, BODY + 11.1, 6.8, 2.2, .6); g.fillStyle = '#8493A6'; g.fill(); }
   if (over) {
-    const up = Math.min(Math.max(h, 0), 44), b = 56.4 + up;
+    const up = Math.min(Math.max(h, 0), 44), b = BODY + up;
     const spring = Math.max(0, 4.5 - h);
-    g.fillStyle = 'rgba(31,76,143,.2)'; rr(-27, b, 54, 25, 2); g.fill(); g.strokeStyle = '#1F4C8F'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = 'rgba(31,76,143,.2)'; rr(-33, b, 66, LID, 2); g.fill(); g.strokeStyle = '#1F4C8F'; g.lineWidth = 2; g.stroke();
     g.strokeStyle = spring ? '#B57500' : '#536277'; g.lineWidth = 1.8;
-    for (const x of [-10.5, 10.5]) {                           // springs 10.5 mm free, 6.0 mm when the lid is seated
-      const len = 10.5 - spring; g.beginPath(); for (let i = 0; i <= 8; i++) g[i ? 'lineTo' : 'moveTo'](X(x + (i % 2 ? 3.6 : -3.6)), Y(b + 23.6 - len * i / 8)); g.stroke();
+    for (const x of [-13, 13]) {                           // springs 10.5 mm free, 6.0 mm when the lid is seated
+      const len = 10.5 - spring; g.beginPath(); for (let i = 0; i <= 8; i++) g[i ? 'lineTo' : 'moveTo'](X(x + (i % 2 ? 3.6 : -3.6)), Y(b + 23.1 - len * i / 8)); g.stroke();
     }
-    const gx = X(36), top = Y(b), bot = Y(56.4);
+    const gx = X(42), top = Y(b), bot = Y(BODY);
     g.strokeStyle = '#2563D8'; g.lineWidth = 2;
     g.beginPath(); if (h > .05) g.moveTo(gx - .4 * em, bot); if (h > .05) { g.lineTo(gx + .4 * em, bot); g.moveTo(gx - .4 * em, top); g.lineTo(gx + .4 * em, top); g.moveTo(gx, bot); g.lineTo(gx, top); } g.stroke();
   }
@@ -74,17 +74,26 @@ function fit(h, over) {
   g.fillText(L.spring ? '안착까지' : '놓는 높이까지', tx, H * .44 - 2.7 * em);
 }
 
-const LOW = 215, BODY = 56.4;                       // flange -> bottom of the lid in the jaws (same jaws as R1; the lid depth is an estimate)
-const lid = o => { const g = T.block(54, 54, 25, 0x3d6fb8, o); return g; };
+const LOW = 215, BODY = 65.3, LID = 24.5, BOX = 65, GAP = 10;                       // flange -> bottom of the lid in the jaws (same jaws as R1; the lid depth is an estimate)
+/* lid holder on the box: square frame, two stepped posts on the diagonal where the cells go */
+function holder(x, y, z) {
+  const g = new THREE.Group(), put3 = (o, a, b, c) => { o.position.set(a, b, c); g.add(o); }, K = 0x20262f;
+  for (const s of [-1, 1]) {
+    put3(T.block(66, 6, 5, K), 0, s * 30, 2.5); put3(T.block(6, 54, 5, K), s * 30, 0, 2.5);
+    for (const [r, h, c] of [[13, 12, 6], [9, 16, 20]]) { const q = new THREE.CylinderGeometry(r * .88, r, h, 24); q.rotateX(Math.PI / 2); put3(new THREE.Mesh(q, new THREE.MeshLambertMaterial({ color: 0x343c48 })), -s * 13, s * 13, c); }
+  }
+  T.add(g, x, y, z);
+}
+const lid = o => { const g = T.block(66, 66, LID, 0xe6ebf1, o); return g; };
 async function init3d() {
-  T = await Twin.create({ box: $('#tw'), home: { pos: [1900, 990, 1330], target: [250, -60, 285] }, jaw: { open: 45, closed: 33, z: 156 }, frame: () => trace && trace.draw(Date.now() / 1000 + skew) });
+  T = await Twin.create({ box: $('#tw'), home: { pos: [2080, -560, 1180], target: [250, -170, 270] }, jaw: { open: 51, closed: 39, z: 156 }, frame: () => trace && trace.draw(Date.now() / 1000 + skew) });
   const [px, py, pz] = L.place, P = L.picks, mz = P[0][2], zp = pz - LOW, zm = mz - LOW, stand = (x, y, top, w) => { const h = Math.max(top, 16); T.add(T.block(w, w, h, 0x5c6b7f), x, y, top - h / 2); };
-  stand(px, py, zp - BODY, 150); T.add(T.block(54, 54, BODY, 0xdfe5ec, { a: .4, e: 0xffffff, eo: 1 }), px, py, zp - BODY / 2);
-  for (const [x, y, c] of [[-10.5, -10.5, 0xf2c230], [10.5, -10.5, 0x4f8fe8], [-10.5, 10.5, 0x4f8fe8], [10.5, 10.5, 0xf2c230]]) { const q = new THREE.CylinderGeometry(9.3, 9.3, 65, 24); q.rotateX(Math.PI / 2); T.add(new THREE.Mesh(q, new THREE.MeshLambertMaterial({ color: c })), px + x, py + y, zp - BODY + 37); }
-  const xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs) - 48, x1 = Math.max(...xs) + 48, y0 = Math.min(...ys) - 48, y1 = Math.max(...ys) + 48, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-  T.add(T.block(x1 - x0, y1 - y0, 60, 0x4f8fe8, { a: .3, e: 0xa7c7f5, eo: 1 }), mx, my, zm + 26);                  // same box as R3
-  const held = lid(); held.position.z = LOW - 12.5; T.arm.flange.add(held);
-  G = { held, box: P.map(p => T.add(lid(), p[0], p[1], zm + 12.5)), on: T.add(lid(), px, py, zp + 12.5), pick: V(mx, my, zm + 56), place: V(px, py, zp + 20) };
+  stand(px, py, zp - BODY, 150); T.add(T.block(66, 66, BODY, 0xdfe5ec, { a: .4, e: 0xffffff, eo: 1 }), px, py, zp - BODY / 2);
+  for (const [x, y, c] of [[-13, -13, 0xf2c230], [13, -13, 0x4f8fe8], [-13, 13, 0x4f8fe8], [13, 13, 0xf2c230]]) { const q = new THREE.CylinderGeometry(9.3, 9.3, 65, 24); q.rotateX(Math.PI / 2); T.add(new THREE.Mesh(q, new THREE.MeshLambertMaterial({ color: c })), px + x, py + y, zp - 19.4); }
+  const xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs) - 36, x1 = Math.max(...xs) + 36, y0 = Math.min(...ys) - 36, y1 = Math.max(...ys) + 36, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  T.add(T.block(x1 - x0, y1 - y0, BOX, 0x9aa8b9), mx, my, zm - GAP - BOX / 2); P.forEach(p => holder(p[0], p[1], zm - GAP));   // lids stand on the holders, GAP above the box
+  const held = lid(); held.position.z = LOW - LID / 2; T.arm.flange.add(held);
+  G = { held, box: P.map(p => T.add(lid(), p[0], p[1], zm + LID / 2)), on: T.add(lid(), px, py, zp + LID / 2), pick: V(mx, my, zm - GAP), place: V(px, py, zp + 20) };
 }
 
 function draw() {
@@ -129,7 +138,7 @@ function draw() {
   G.held.visible = !!S.held; G.on.visible = !!S.placed; const inBox = G.box.map((_, i) => left !== 0 && !S.taken.includes(i + 1) && !(S.grip && n === 3 && S.slot === i + 1)); G.box.forEach((m, i) => { m.visible = inBox[i]; });
   const tone = fault ? 'r' : busy ? 'g' : '';
   T.arm.outline({ r: 0xff5a5a, g: 0x8be04a }[tone] || 0xf4f7fb, tone ? 2.2 : 1.4);
-  const sx = p => -990 * p[0] + 1530 * p[1], magLeft = sx([0, 1].map(i => (L.picks[0][i] + L.picks[3][i]) / 2)) < sx(L.place);      // left or right of the housing as seen from the home view
+  const sx = p => 390 * p[0] + 1830 * p[1], magLeft = sx([0, 1].map(i => (L.picks[0][i] + L.picks[3][i]) / 2)) < sx(L.place);      // left or right of the housing as seen from the home view
   T.marks = [
     { id: 'r2', name: 'R2 로봇', text: fault ? fault[0] : busy ? doing : state[1], kind: tone, pos: [.04, .2], at: T.arm.joints[3].getWorldPosition(V()) },
     { id: 'ma', pos: magLeft ? [.04, .82] : [.78, .74], name: '뚜껑 박스', text: n === 3 && S.slot ? `${S.slot}번 칸` : left != null ? `뚜껑 ${left}개` : '2 × 2', kind: n === 3 ? 'g' : left === 0 ? 'r' : left != null && left <= 2 ? 'y' : '', at: G.pick },

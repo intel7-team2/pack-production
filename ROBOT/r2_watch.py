@@ -7,10 +7,10 @@ import time
 
 from robot_watch import SimRobot, TapPLC, WatchBase, tap  # noqa: F401 - SimRobot: r2.py, r2_topplace.py
 
-# The lids lie in a 2 x 2 box of the same size as R3's GOOD/NG boxes (slots about 100 mm apart). The programs have one
-# taught pick point, so the screen takes it as slot 1 (nearest to the robot, like R3) and places 2-4 from the pitch:
+# The lids sit on four printed holders on top of a box (two posts each). Spacing measured from a 12/19 photo with the
+# 66 mm lid as the ruler, so about +-10 mm. The programs have one taught pick point, so the screen takes it as slot 1 (nearest to the robot, like R3) and places 2-4 from the pitch:
 # 2 = further in x, 3 = further in y. If the taught point is another corner, change these signs.
-LID_PITCH = (100.0, 100.0)
+LID_PITCH = (120.0, 145.0)
 SLOT_NEAR = 40.0                                             # mm: a pick this close to a slot counts as that slot
 
 

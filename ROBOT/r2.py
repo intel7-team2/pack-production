@@ -305,6 +305,8 @@ def main():
     a = ap.parse_args()
 
     if a.fake_robot:
+        import r2_topplace as t          # 위 좌표는 아직 예시라, 시뮬레이션은 12/15에 잡은 R2 실제 자리로 움직인다
+        globals().update(MAG_PICK=P(*t.PICK[:3]), PLACE=P(*t.PLACE[:3]))
         robot = FakeRobot()
         if a.watch:
             from r2_watch import SimRobot
