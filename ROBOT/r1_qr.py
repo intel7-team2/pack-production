@@ -463,7 +463,18 @@ class R1QR:
         h = max(HOME_TRAVEL_Z, pose[2])
         if z < h - 1:
             self.move_l((x, y, h, *cur[3:]), speed)
-        self.joint_move((pose[0], pose[1], h, *pose[3:]), speed)
+        try:
+            self.joint_move((pose[0], pose[1], h, *pose[3:]), speed)   # 역기구학을 다 푼 뒤에만 움직인다
+        except StationError as e:
+            if "역기구학" not in str(e):
+                raise
+            # 12/19: 켠 뒤 첫 셀이 노랑 13번, 파랑 4·8·12·16번이면 여기서 바로 못 감 (계산 결과와 실제 에러 같음).
+            # 노랑 1번 위(이 높이)를 거쳐 평소 이동(TRAVEL_Z)으로 간다. 이 5칸 모두 이 길은 계산상 풀린다
+            via = cell_pose("yellow", 1)
+            print(f"  바로 못 감 -> 노랑 1번 위를 거쳐 감")
+            self.joint_move((via[0], via[1], h, *via[3:]), speed)
+            self.travel(pose, speed)
+            return
         if h - pose[2] > 1:
             self.move_l(pose, speed)
 
