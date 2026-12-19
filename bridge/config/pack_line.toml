@@ -985,7 +985,7 @@ note = "12/15: ESP32가 .120에 직접 써서 pack.voltage는 PLC 규칙이 원�
 name = "R2"
 station_code = "PACK-R2"
 zone = "r2"
-note = "r2.py 기록(r2_lids.jsonl)은 이벤트 모양이 아니다. 보내는 것은 station.report로 남는다"
+note = "r2.py --hub: logs/r2_events.jsonl(pack.lidded)을 보냄 → station.report. 원본은 .130 pack.lidded 규칙"
 
 [[stations.station]]
 name = "R3"
