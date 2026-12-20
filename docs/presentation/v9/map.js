@@ -70,15 +70,16 @@ exports.client = () => {
     $('mpack').setAttribute('transform', `translate(${px} 626)`); [0, 1, 2, 3].forEach(k => $('mc' + k).style.opacity = cells > k ? 1 : 0); $('mlid').style.opacity = lid;
     $('mring').style.opacity = ring; $('mring').style.stroke = R.bad ? '#E23B4E' : '#3DDC97';
   };
-  if (document.body.classList.contains('all') || matchMedia('(prefers-reduced-motion:reduce)').matches) return draw(good, good.end);
+  if (document.body.classList.contains('all')) return draw(good, good.end);
+  const still = matchMedia('(prefers-reduced-motion:reduce)').matches;   // 움직임을 끈 PC: 끝 장면만
   let t0 = 0, was = false, mode = good;
   const step = () => [...slide.querySelectorAll('[data-s]')].filter(e => !e.classList.contains('off')).reduce((m, e) => Math.max(m, +e.dataset.s), 0);
   const tick = now => {
     const on = slide.classList.contains('on');
     if (on) {
       const R = step() >= 3 ? ng : good; if (!was || R !== mode) { t0 = now; mode = R; }
-      let t = now - t0; if (t > R.end + 2200) { t0 = now; t = 0; }
-      draw(R, Math.min(t, R.end)); $('belt').style.strokeDashoffset = -now / 22 % 26;
+      let t = still ? R.end : now - t0; if (t > R.end + 2200) { t0 = now; t = 0; }
+      draw(R, Math.min(t, R.end)); if (!still) $('belt').style.strokeDashoffset = -now / 22 % 26;
     }
     was = on; requestAnimationFrame(tick);
   };
