@@ -1,0 +1,23 @@
+/* v9: v8/deck.css 위에 더하는 것만 */
+.v1{position:relative;width:100%;aspect-ratio:1;border-radius:12px;overflow:hidden;background:#0E1622}
+.v1 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.v1 i{position:absolute;border:4px solid #22B573;border-radius:8px;font-style:normal}
+.v1 i b{position:absolute;left:-4px;top:-32px;min-width:36px;text-align:center;background:#178A56;color:#fff;font-size:20px;line-height:30px;padding:0 9px;border-radius:6px}
+.v1 i.bad{border-color:#E23B4E;border-width:6px}.v1 i.bad b{background:var(--red)}
+.three{left:90px;width:1420px;display:grid;grid-template-columns:repeat(3,1fr);gap:40px}
+.three h3{margin:16px 0 0;font-size:30px;display:flex;align-items:center;gap:14px}
+/* 목적: 네 기술이 한 줄로 */
+.four{left:90px;top:262px;width:1420px;display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.four>div{border-radius:14px;background:var(--pale);padding:28px;height:290px}
+.four em{font-style:normal;font-size:20px;font-weight:700;color:#178A56}.four b{display:block;font-size:40px;margin:8px 0 16px}.four span{font-size:24px;line-height:1.55;color:var(--mut)}
+.join{left:90px;width:1420px;border-radius:14px;background:var(--navy);color:#fff;text-align:center;padding:26px;font-size:34px;font-weight:800}
+/* 공정 */
+.fl{left:90px;top:262px;width:1420px;display:grid;grid-template-columns:repeat(7,1fr);gap:22px}
+.fl>div{position:relative}.fl .ft{position:relative;height:170px;width:100%}.fl .ft.none{font-size:18px;padding:8px}
+.fl>div:not(:last-child)::after{content:"→";position:absolute;right:-22px;top:62px;font-size:24px;font-weight:800;color:#22B573;z-index:1}
+.fl .sim{font-size:13px;padding:2px 8px;right:8px;top:8px}.fl b{display:block;font-size:27px;margin-top:14px}.fl span{font-size:20px;line-height:1.4;color:var(--mut)}.fl .ft span{color:#1B2A41}
+/* 신호 흐름 */
+.seq{left:90px;top:250px;width:860px;height:580px}
+.side{left:1010px;top:262px;width:500px}.side div{border-top:4px solid var(--navy);padding:18px 0 30px}.side b{font-size:30px}.side p{margin:8px 0 0;font-size:24px;line-height:1.5;color:var(--mut)}
+/* 정리 */
+.ans{left:90px;top:262px;width:1420px}.ans>div{display:grid;grid-template-columns:420px 1fr;gap:30px;align-items:center;border-bottom:1px solid var(--line);padding:26px 0;font-size:28px}.ans b{font-size:34px}
