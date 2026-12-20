@@ -28,6 +28,7 @@ docs/
   hmi-plan.md            HMI 1~4 작업자 조작·표시 정리, 12/18~12/21 계획
   open-fixes.md          남은 일 모음: 첫 팩 전 · 촬영 전 · 발표 뒤 (12/19)
   ladder-fixes-1221/     GX Works2로 읽어 들일 래더 CSV와 넣는 방법 (12/19, 실물 전)
+  hmi-changes-1221.md    HMI 화면·파트별로 바꿀 것 (12/21)
   hmi-audit-1219.md      HMI 점검: 에러가 어디까지 가는지, 버튼이 먹는지, 넣을 래더 (12/19)
   checklist-1221.md      실운전·촬영 체크리스트 (12/21)
 ```
