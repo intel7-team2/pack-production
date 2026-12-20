@@ -57,6 +57,7 @@ class FakeLine:
         self.spawn_s = float(fake.get("spawn_s", 9))
         self.speed = float(fake.get("speed", 1.0))
         self.ng_rate = float(fake.get("ng_rate", 0.1))
+        self.remove_rate = float(fake.get("remove_rate", 0))   # packs somebody takes off between two stations
         self.max_pallets = int(fake.get("max_pallets", 0))  # 0 = forever
         self.line = line
         self.models: dict[str, MemModel] = {}
@@ -123,6 +124,7 @@ class FakeLine:
     def pallet(self, n: int) -> None:
         ng = self.rng.random() < self.ng_rate
         stage = self.rng.choice(["v1", "v2", "vt"]) if ng else None
+        gone = self.rng.choice(["v1", "r2", "vt", "r3"]) if self.rng.random() < self.remove_rate else None   # never gets there
         # R1: cell insert
         self.set("r1.housing", 1)
         self.sleep(0.6)
@@ -136,7 +138,10 @@ class FakeLine:
         self.set("r1.result", 1)
         self.pulse("r1.robot_done")
         self.set("r1.robot_busy", 0)
+        self.pulse("r1.release_v1", 0.3)
         self.set("r1.housing", 0)
+        if gone == "v1":
+            return
         self.sleep(1.5)
         # vision 1 at the end of the .140 conveyor
         self.set("v1.arrive", 1)
@@ -147,10 +152,17 @@ class FakeLine:
         self.report("V1", "pack.inspected", {"result": "NG" if stage == "v1" else "OK",
                                              "ng_code": 102 if stage == "v1" else 0,
                                              "confidence": round(self.rng.uniform(0.8, 0.99), 3)})
+        self.set("v1.judge_state", 3 if stage == "v1" else 2)
         self.pulse("v1.done")
         self.set("v1.trigger", 0)
-        self.sleep(0.4)
+        self.sleep(0.1)
+        self.set("v1.step", 4)
+        self.sleep(0.3)
         self.set("v1.arrive", 0)
+        self.set("v1.step", 0)
+        self.set("v1.judge_state", 0)
+        if gone == "r2":
+            return
         self.sleep(1.5)
         # R2: lid, then vision 2 (both on .130)
         self.set("r2.front", 1)
@@ -160,6 +172,8 @@ class FakeLine:
         self.set("r2.result", 2 if stage == "v1" else 1)
         self.pulse("r2.robot_done")
         self.set("r2.robot_busy", 0)
+        self.set("r2.step", 4)
+        self.sleep(0.3)
         self.set("r2.front", 0)
         self.sleep(1.0)
         self.set("r2.rear", 1)
@@ -168,8 +182,15 @@ class FakeLine:
         self.set("r2.v2_ng_code", 202 if stage == "v2" else 0)
         self.report("V2", "pack.inspected", {"result": "NG" if stage == "v2" else "OK",
                                              **({"ng_code": 202} if stage == "v2" else {})})
+        self.set("r2.v2_state", 3 if stage == "v2" else 2)
         self.pulse("r2.v2_done")
+        self.set("r2.step", 8)
+        self.sleep(0.3)
         self.set("r2.rear", 0)
+        self.set("r2.step", 0)
+        self.set("r2.v2_state", 0)
+        if gone == "vt":
+            return
         self.sleep(1.5)
         # voltage at the .120 end stopper
         self.set("vt.rear", 1)
@@ -193,7 +214,10 @@ class FakeLine:
         self.pulse("vt.measured")
         self.sleep(0.3)
         self.set("vt.cylinder", 0)
+        self.pulse("vt.handed", 0.3)
         self.set("vt.end_stop", 0)
+        if gone == "r3":
+            return
         self.sleep(1.5)
         # R3 at the .110 front stopper, then the pallet leaves to the rack
         self.set("main.front", 1)
@@ -203,6 +227,7 @@ class FakeLine:
         self.set("main.r3_result", 102 if ng else 101)
         self.pulse("main.robot_done")
         self.set("main.robot_busy", 0)
+        self.pulse("main.stopper_down", 0.3)
         self.set("main.front", 0)
         self.sleep(1.2)
         self.pulse("main.exit", 0.5)
@@ -211,8 +236,7 @@ class FakeLine:
         for name in self.line.plcs:
             self.set(f"{name}.running", 1)
             self.set(f"{name}.conveyor", 1)
-        self.pulse("r1.tray_plus_ok")
-        self.pulse("r1.tray_minus_ok")
+        self._load_trays()
         while not self._stop.is_set():
             if self.max_pallets and self.spawned >= self.max_pallets:
                 self.sleep(1)
@@ -232,10 +256,14 @@ class FakeLine:
         except Exception:
             log.exception("fake pallet %d", n)
 
+    def _load_trays(self) -> None:
+        for o, (sign, tag) in enumerate((("+", "r1.tray_plus_ok"), ("-", "r1.tray_minus_ok")), 1):
+            self.pulse(tag)
+            self.report("R1", "tray.loaded", {"orientation": o, "capacity": 16, "bind": "scan"}, f"TRAY{sign}:{self.spawned}")
+
     def _trays(self) -> None:
         self.sleep(3)
-        self.pulse("r1.tray_plus_ok")
-        self.pulse("r1.tray_minus_ok")
+        self._load_trays()
 
     def _alarm(self) -> None:
         self.set("v1.alarm_timeout", 1)
