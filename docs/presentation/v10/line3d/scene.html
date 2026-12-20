@@ -35,7 +35,7 @@ const PLCY = [-60, 900, 1790, 2890, 3800];
   const held = cell(YE); held.rotation.x = Math.PI; held.position.z = 208.6; arms.r1.flange.add(held);
   const pack = (cells, lid, g = new THREE.Group()) => { const add = (o, x, y, z) => { o.position.set(x, y, z); g.add(o); };
     add(block(116, 116, 10, 0xe9edf2), 0, 0, 5); add(block(66, 66, 56, 0xf1f4f8, { e: 0x5c6b7f, eo: .8 }), 0, 0, 38);
-    if (cells) [[-12, -12, YE], [12, -12, BU], [12, 12, YE], [-12, 12, BU]].forEach(([x, y, c]) => add(cell(c), x, y, lid ? 12 : 26)); if (lid) add(block(66, 66, 24, 0xcfd9e4, { e: 0x5c6b7f, eo: .8 }), 0, 0, 78); return g; };
+    if (cells) [[-12, -12, BU], [12, -12, YE], [12, 12, BU], [-12, 12, YE]].forEach(([x, y, c]) => add(cell(c), x, y, lid ? 12 : 26)); if (lid) add(block(66, 66, 24, 0xcfd9e4, { e: 0x5c6b7f, eo: .8 }), 0, 0, 78); return g; };
   { const l = block(66, 66, 24, 0xf4f6f9, { e: 0x5c6b7f }); l.position.z = 203; arms.r2.flange.add(l); }
   const hp = pack(1, 1); hp.children.shift(); hp.rotation.x = Math.PI; hp.position.z = 262; arms.r3.flange.add(hp);
   // R1: 트레이 둘, QR 카메라

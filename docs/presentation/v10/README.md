@@ -1,6 +1,6 @@
 # 발표 덱 v10
 
-12/20 피드백으로 순서와 틀을 다시 짠 판. 23장 + 부록 5장, 약 14분 25초. v9는 그대로 둔다.
+12/20 피드백으로 순서와 틀을 다시 짠 판. 25장 + 부록 5장, 약 14분 40초. v9는 그대로 둔다.
 
 ```
 node build.js           # ../deck/cellpacktory-v10.html (공개 저장소에 있는 것만)
@@ -18,7 +18,7 @@ node build.js --local   # local/cellpacktory-v10.html (발표용, git에 안 올
 | `line3d/` | 3D 라인: `poses.py`(티칭 좌표 → 관절각), `scene.html`, `render.js`(→ `media/line.json`). 로봇 둘레는 티칭 좌표, 스테이션 사이 간격은 그림용 |
 | `media/mes.jpg` · `scada.jpg` | Team 장의 화면 (시뮬레이션) |
 | `media/font.woff2` | Noto Sans KR (OFL), 한글 2,350자만 |
-| `local/` | `team.json`, `media/`: 실명과 실물 사진. 커밋하지 않는다 |
+| `local/` | `team.json`, `media/`: 공개에 동의하지 않은 이름과 실물 사진. 커밋하지 않는다 |
 
 사진, 라벨, 팩 값은 `local/` → `v10` → `../v9` → `../v8` 순서로 찾는다.
 
