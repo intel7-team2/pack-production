@@ -5,10 +5,11 @@
 param(
     [Parameter(Mandatory = $true)][string[]]$Stations,
     [ValidateSet('run', 'robot', 'dry')][string]$Mode = 'run',
-    [double]$Speed = 0.3,
+    [double]$Speed = 0,            # 0 = 로봇 스크립트의 기본값 (R1 0.4, R2·R3 0.3)
     [switch]$Auto,               # 창으로만 묻기 (START_*.bat)
     [switch]$NoPull,
     [switch]$NoHub,
+    [switch]$Console,            # R1: PC 관제 화면 http://127.0.0.1:8785 (START_R1_CONSOLE.bat)
     [int]$WaitSec = 60           # 비전·전압 화면이 뜰 때까지 기다리는 시간
 )
 if ($Auto) { $env:PACK_AUTO = '1' }
@@ -153,7 +154,7 @@ foreach ($k in $up) {
     if (-not (Test-Listen $s.Port)) { Write-Bad "$($s.Name) 화면이 ${WaitSec}초 안에 안 뜸. 그 창의 글 확인"; continue }
     Write-Ok "$($s.Name) http://127.0.0.1:$($s.Port)"; $ready += $k
     if ($s.Bridge -and -not (Start-Bridge $s.Name $s.Port)) { $ready = @($ready | Where-Object { $_ -ne $k }) }
-    if ($s.Watch) { Start-VisionWatch $k $s.Watch }
+    if ($s.Watch -and -not ($Console -and $k -eq 'V1')) { Start-VisionWatch $k $s.Watch }   # 관제 화면에 V1 판정이 있다
     if ($k -eq 'HUB' -and $Auto) { Start-Process "http://127.0.0.1:$($s.Port)" }
 }
 
@@ -163,10 +164,12 @@ if ($missing.Count) { Write-Step '확인'; Write-Warn "안 켜진 것: $(@($miss
 if (-not $robots.Count) { if ($missing.Count -and $Auto) { Wait-Close }; exit 0 }
 if ($missing.Count -and $Mode -eq 'run' -and -not (Read-YesNo ((@($Trouble | Select-Object -Last 2) + @('', '그래도 로봇을 시작할까요?')) -join "`n") $false)) { exit 0 }
 
-$r = $robots[0]; $p = @{ Mode = $Mode; Speed = $Speed; NoPull = $NoPull; NoHub = $NoHub }
+$r = $robots[0]; $p = @{ Mode = $Mode; NoPull = $NoPull; NoHub = $NoHub }
+if ($Speed -gt 0) { $p.Speed = $Speed }
 if ($r -eq 'R3') { $p.Tablet = 'no'; $p.Mode = @{ run = 'line'; robot = 'robot'; dry = 'sim' }[$Mode] }
 elseif ($Mode -eq 'dry') {
     $p.Speed = 1
     $p.Extra = @{ R1 = '--watch 8781 --trays-full --cycles 99'; R2 = '--watch 8782 --cycles 0' }[$r]
 }
+if ($Console -and $r -eq 'R1') { $p.Console = $true }
 & (Join-Path $PSScriptRoot $All[$r].File) @p
