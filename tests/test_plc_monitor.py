@@ -55,13 +55,16 @@ def test_verdict_goes_to_history(tmp_path, monkeypatch, capsys) -> None:
     plc = TrackedPLC(_FakePLC())
     devs = PLC_CFG["devices"]
     plc.batchwrite_bitunits(devs["v1_pass"], [1])
+    if devs.get("v1_retry"):                              # the bridge writes it before DONE, like the PASS bit
+        plc.batchwrite_bitunits(devs["v1_retry"], [0])
     plc.batchwrite_bitunits(devs["v1_done"], [1])
     Monitor(True, PLC_CFG, mock_plc=False, mock_cam=False).verdict(plc, devs, 1, 0, "OK", 230.4, {"min_conf": 0.97})
     for line in capsys.readouterr().out.splitlines():
         assert line.startswith(MON_PREFIX) and app_mod._on_bridge_line(line)
     item = app_mod.api_bridge_history(limit=30)["items"][0]
     assert item["ok"] is True and item["ms"] == 230
-    assert item["checks"] == [{"device": "M121", "sent": 1, "read": 1}, {"device": "M461", "sent": 1, "read": 1}]
+    assert item["checks"] == [{"device": "M121", "sent": 1, "read": 1}, {"device": "M467", "sent": 0, "read": 0},
+                              {"device": "M461", "sent": 1, "read": 1}]
     assert app_mod._on_bridge_line("[PLC] normal log line") is False
 
 

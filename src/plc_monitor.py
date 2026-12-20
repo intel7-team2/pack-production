@@ -18,6 +18,7 @@ MON_PREFIX = "@MON "
 BIT_DEVICE = re.compile(r"^M\d{1,5}$")
 WATCH_DEVICE = re.compile(r"^([MD]\d{1,5}|[XYB][0-9A-F]{1,4})$")
 WRITE_LABELS = {"v1_done": "완료", "v1_pass": "판정", "heartbeat": "하트비트"}
+OPTIONAL_LABELS = {"v1_retry": "재작업 NG"}  # older configs do not have it
 
 
 def check_plc_config(plc: dict[str, Any]) -> str | None:
@@ -28,7 +29,7 @@ def check_plc_config(plc: dict[str, Any]) -> str | None:
             return "PLC 포트는 1~65535여야 합니다."
     except (TypeError, ValueError):
         return "PLC 포트가 숫자가 아닙니다."
-    names = {"v1_trig": "트리거", **WRITE_LABELS}
+    names = {"v1_trig": "트리거", **WRITE_LABELS, **{k: v for k, v in OPTIONAL_LABELS.items() if devs.get(k)}}
     for key, label in names.items():
         if not BIT_DEVICE.match(str(devs.get(key, ""))):
             return f"{label} 번지는 M460처럼 M 번지여야 합니다: '{devs.get(key, '')}'"
@@ -94,7 +95,7 @@ class Monitor:
     def __init__(self, enabled: bool, plc_cfg: dict[str, Any], mock_plc: bool, mock_cam: bool):
         self.enabled = enabled
         devs = plc_cfg["devices"]
-        self.devices = [devs[k] for k in ("v1_trig", *WRITE_LABELS) if devs.get(k)]
+        self.devices = [devs[k] for k in ("v1_trig", *WRITE_LABELS, *OPTIONAL_LABELS) if devs.get(k)]
         self.rotation = self.devices[1:] + [w["device"] for w in plc_cfg.get("watch") or []]
         self.info = {"mock_plc": mock_plc, "mock_cam": mock_cam, "ip": plc_cfg["ip"], "port": plc_cfg["port"]}
         self.i = 0
@@ -130,7 +131,7 @@ class Monitor:
             return None
         when = datetime.now().isoformat(timespec="milliseconds")
         checks = [{"device": devs[k], "sent": plc.sent.get(devs[k]), "read": plc.read(devs[k])}
-                  for k in ("v1_pass", "v1_done") if devs.get(k)]
+                  for k in ("v1_pass", "v1_retry", "v1_done") if devs.get(k)]
         self._emit("verdict", {
             "time": when, "mock_plc": self.info["mock_plc"],
             "mock_cam": self.info["mock_cam"], "res": int(res), "ng": int(ng), "label": label,

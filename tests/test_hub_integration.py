@@ -49,7 +49,27 @@ def test_v1_on_plc140_writes_pass_bit_then_done_only() -> None:
     for res, bit in ((RES_PASS, 1), (2, 0)):
         plc = _RecordingPLC()
         write_result_then_done(plc, devs, res, 0 if res == RES_PASS else 101)
-        assert plc.ops == [("B", "M121", [bit]), ("B", "M461", [1])]
+        assert plc.ops == [("B", "M121", [bit]), ("B", "M467", [0]), ("B", "M461", [1])]
+
+
+def test_v1_missing_cell_only_sets_retry_before_done() -> None:
+    """Only empty slots -> M467 (R3 RETRY-NG). Reversed or unclear cells as well -> FINAL-NG, M467 stays 0."""
+    from src.judges import Vision1Judge
+
+    def dets(*cells):
+        xy = ((0, 0), (9, 0), (9, 9), (0, 9))
+        return [{"cx": x, "cy": y, "cls": c, "conf": p} for (x, y), (c, p) in zip(xy, cells)]
+
+    good = [("neg", 0.95), ("pos", 0.95), ("neg", 0.95), ("pos", 0.95)]
+    judge = Vision1Judge(None, 0.85, ("neg", "pos", "neg", "pos"))
+    empty, flipped, unsure = ("empty", 0.9), ("pos", 0.95), ("neg", 0.5)
+    for cells, want in (([empty, *good[1:]], 1), ([empty, good[1], flipped, good[3]], 0),
+                        ([empty, good[1], unsure, good[3]], 0), ([flipped, *good[1:]], 0), (good, 0)):
+        res, ng, dbg = judge.evaluate(dets(*cells))
+        plc = _RecordingPLC()
+        write_result_then_done(plc, {"v1_pass": "M121", "v1_retry": "M467", "v1_done": "M461"}, res, ng, dbg["retry"])
+        assert plc.ops[1:] == [("B", "M467", [want]), ("B", "M461", [1])]
+    assert "retry" not in judge.evaluate(dets(*good)[:3])[2]  # a slot not seen at all = position problem, not retry
 
 
 def test_v1_clear_done_leaves_no_verdict_for_the_ladder() -> None:
@@ -59,7 +79,7 @@ def test_v1_clear_done_leaves_no_verdict_for_the_ladder() -> None:
     devs = json.loads((Path(__file__).resolve().parents[1] / "configs" / "config.json").read_text(encoding="utf-8"))["plc"]["devices"]
     plc = _RecordingPLC()
     clear_done(plc, devs)
-    assert plc.ops == [("B", "M461", [0]), ("B", "M121", [0])]
+    assert plc.ops == [("B", "M461", [0]), ("B", "M121", [0]), ("B", "M467", [0])]
 
 
 def test_station_passes_hub_only_for_real_line_runs(monkeypatch) -> None:
