@@ -227,13 +227,16 @@ class PalletTracker:
             p = self.info[no]
             p.transit += dt
             if z.max_transit_s and p.transit > z.max_transit_s:
-                if z.last:              # the pack is in its box; the empty carrier is nobody's record
-                    with self.lock:
-                        z.pallets.remove(no)
-                        self._release(z, no, at)
-                        self._mark(z, at)
-                else:
-                    self._missing(z, no, "transit", at)
+                self._gone(z, no, at)
+
+    def _gone(self, z: Zone, no: int, at: float) -> None:
+        """Left z and never reached the next sensor."""
+        if not z.last:
+            return self._missing(z, no, "transit", at)
+        with self.lock:                 # the pack is in its box; the empty carrier is nobody's record
+            z.pallets.remove(no)
+            self._release(z, no, at)
+            self._mark(z, at)
 
     def _missing(self, z: Zone, no: int, reason: str, at: float) -> None:
         with self.lock:
@@ -269,7 +272,7 @@ class PalletTracker:
             first, second = self.info[ready[0]].transit, self.info[ready[1]].transit
             if first <= usual * 1.5 + 2 or second < usual * 0.6:
                 break
-            self._missing(prev, ready.pop(0), "transit", at)
+            self._gone(prev, ready.pop(0), at)
         if ready:
             return ready[0]
         # nothing was let go: a pallet put back beats one that still stands at its sensor

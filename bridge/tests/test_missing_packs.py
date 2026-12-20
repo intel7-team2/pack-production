@@ -226,6 +226,25 @@ class MissingPackTest(LineCase):
         self.arrive("r2")
         self.assertEqual(self.t.at("r2"), 1)
 
+    def test_an_empty_carrier_overtaken_by_the_next_one_is_not_missing(self):
+        for _ in range(3):                      # belt times to the end sensor are known
+            self.go(*ORDER, travel=2.0)
+            self.pulse("main", "X102")
+        self.go("r1", "v1", "r2", "v2", "vt")
+        self.arrive("r3")                       # pack 4 at R3
+        self.go("r1", "v1", "r2", "v2")
+        self.arrive("vt")                       # pack 5 waits at the voltage station
+        self.leave("r3")                        # carrier 4 is taken off after this
+        self.run_s(5.0)
+        self.leave("vt")
+        self.run_s(2.0)
+        self.arrive("r3", 1.0)
+        self.leave("r3")
+        self.run_s(2.0)
+        self.assertEqual(self.t.by_name["r3"].pallets, [4, 5])
+        self.pulse("main", "X102")              # carrier 5
+        self.assertEqual((self.events("pack.missing"), self.t.stats["released"]), ([], 5))
+
     def test_an_empty_carrier_that_never_reaches_the_end_sensor_is_not_missing(self):
         self.go(*ORDER)
         self.run_s(40)
