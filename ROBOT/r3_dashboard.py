@@ -326,7 +326,7 @@ class Dash:
         self.last_op = None                          # robot op_state seen last (changes go to the log)
 
         def counted_cycle():
-            saved = self.s.state.d.get("job")
+            saved = self.s.state.saved_job()
             code = saved["code"] if saved else None  # a resume finishes the saved job, not D312
             if code is None:
                 try:
@@ -725,9 +725,9 @@ class Dash:
         def go():                                     # real PLC: run the job without the handshake
             plan, home = self.s.plan(code, self.s.robot.pose(), *self._resume_args())
             self.last_plan = [m.pose[:3] for _, _, segs in plan for _, mv in segs for m in mv] + [m.pose[:3] for m in home]
-            resumed = bool(self.s.state.d["job"])
-            if not resumed:
-                self.s.state.d["job"] = {"code": code, "op": 0, "holding": False}
+            resumed = bool(self.s.state.saved_job())
+            if not resumed and self.s.state.d["job"]:
+                self.s.state.d["job"] = None            # execute() saves the job once the part is gripped
                 self.s.state.save()
             t0 = time.time()
             try:
@@ -740,7 +740,7 @@ class Dash:
         self._run(f"시험 작업 {code} {R.JOB_NAMES[code]} (PLC 핸드셰이크 없이)", go)
 
     def _resume_args(self):
-        job = self.s.state.d["job"]
+        job = self.s.state.saved_job()
         return (job["op"], job["holding"]) if job else (0, False)
 
     def preview(self, code):
