@@ -555,7 +555,9 @@ class R1QR:
             self.grip(True)
             at = "closed"
             self.grip_log(tray, idx, at)
-            self.lift_out(up(p, LIFT))                # 칸에서 똑바로 빼기 (이 동안만 충돌 감도 둔감)
+            # 칸에서 똑바로 빼면서 이동 높이(TRAVEL_Z)까지 한 번에 (이 동안만 충돌 감도 둔감).
+            #   12/20: LIFT만큼 올린 뒤 멈췄다가 travel()이 다시 TRAVEL_Z까지 올려 중간에 한 번 섰다
+            self.lift_out(up(p, max(LIFT, TRAVEL_Z - p[2])))
             at = "lifted"
             self.grip_log(tray, idx, at)
         except StationError as e:
@@ -791,7 +793,7 @@ def main():
     ap.add_argument("--camera-backend", choices=["msmf", "dshow"], default=QR_BACKEND,
                     help=f"카메라 여는 방식 (기본 {QR_BACKEND}. 12/18까지는 dshow)")
     ap.add_argument("--fake-qr", action="store_true", help="카메라 없이 가짜 QR ID")
-    ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
+    ap.add_argument("--speed", type=float, default=0.4, help="속도 배율 (12/20: 0.3 -> 0.4)")
     ap.add_argument("--count", type=int, default=ROWS * COLS, help="색마다 몇 개 (기본 16)")
     ap.add_argument("--start", type=int, default=1, help="몇 번 칸부터 (기본 1)")
     ap.add_argument("--no-wait", action="store_true", help="놓은 뒤 Enter를 기다리지 않음")
