@@ -33,8 +33,8 @@ class Plant:
         if wait:
             for _ in range(s.gap): yield          # sensor off between two queued packs, in 0.1 s; 0 = they touch
     held={}; gap=5
-    def pack(s,name,v1=1,volt=1,remove=None,travel=4,reach=0.5,r3=5,legs=None,end=3):
-        """reach = s from .110 X100 to the R3 stopper (X101), r3 = s of one R3 cycle"""
+    def pack(s,name,v1=1,miss=0,volt=1,remove=None,travel=4,reach=0.5,r3=5,legs=None,end=3):
+        """v1 = 0 NG, miss = 1 NG only because a cell is missing; reach = s from .110 X100 to the R3 stopper (X101), r3 = s of one R3 cycle"""
         m={k:q.m for k,q in s.ps.items()}; g=lambda k,d:m[k].get(d,0)
         def w(sec):
             for _ in range(int(sec*10)): yield
@@ -58,7 +58,7 @@ class Plant:
         if through<10:
             out=0; let=False
             while out<10:                         # .140 stopped and started, also while the pack leaves: it asks again
-                if g("140","M460"): m["140"]["M121"]=v1; yield from w(1); m["140"]["M461"]=1; yield from until("140","M460",0); m["140"]["M461"]=0
+                if g("140","M460"): m["140"]["M121"]=v1; yield from w(1); m["140"]["M467"]=miss; yield; m["140"]["M461"]=1; yield from until("140","M460",0); m["140"].update(M461=0,M467=0)
                 let=let or g("140","M501"); yield
                 if let and not g("140","Y20") and g("140","Y120"): out+=1
         else: s.skipped.append(name)

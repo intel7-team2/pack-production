@@ -242,7 +242,9 @@ QR_SETTLE = 0.3     # (r1_pick_place.py에서 씀) 카메라 앞 도착 후 기�
 # 카메라 (RealSense D435 RGB, qr/README.md: 약 23 cm에서 1080p 기준 6 px/mm, 1.5 cm 라벨 모듈 약 3.6 px)
 # QR 카메라의 USB 장치 경로 일부. 이 PC에는 비전1 카메라(같은 D435)도 꽂혀 있고 번호는 바뀔 수 있어서 번호로 고르지 않는다.
 #   USB 포트를 옮기면 바뀐다: python msmf_devices.py 로 목록을 보고 고친다 (mi_03 = 컬러(RGB), mi_00 = 깊이라 못 씀)
-QR_CAMERA = r"usb#vid_8086&pid_0b07&mi_03#6&14713725&1&0003"   # 12/19 포트 옮김 (12/16~12/19 오전 6&d94720d. 비전1은 지금 6&d94720d)
+QR_CAMERA = r"usb#vid_8086&pid_0b07&mi_03#6&5149c33&0&0003"   # 12/20 포트 옮김 (12/19 6&14713725, 12/16~12/19 오전 6&d94720d. 비전1은 지금 6&d94720d)
+#   12/20: 6&14713725는 비전1 카메라와 같은 USB 허브라 1080p를 요청해도 1280x720 (초당 4.5장)만 나왔고,
+#   그 뒤 파랑 QR 실패가 늘었다. 지금 포트는 1920x1080 초당 약 27장 (비전1 프로그램을 켠 채로도 같음, 12/20)
 # 여는 방식. 12/19: DirectShow("dshow")로 1280x720을 받으면 검은 화면(밝기 0, 초당 1장)이 나오거나 열리지 않았다.
 #   같은 카메라를 Media Foundation("msmf", V1과 같은 방식)으로 열면 정상 (1280x720, 초당 약 5장). 원인은 확인 전
 #   (V1 카메라와 같은 USB 허브라 대역 부족으로 추정). --camera-backend dshow 로 예전 방식
@@ -553,7 +555,9 @@ class R1QR:
             self.grip(True)
             at = "closed"
             self.grip_log(tray, idx, at)
-            self.lift_out(up(p, LIFT))                # 칸에서 똑바로 빼기 (이 동안만 충돌 감도 둔감)
+            # 칸에서 똑바로 빼면서 이동 높이(TRAVEL_Z)까지 한 번에 (이 동안만 충돌 감도 둔감).
+            #   12/20: LIFT만큼 올린 뒤 멈췄다가 travel()이 다시 TRAVEL_Z까지 올려 중간에 한 번 섰다
+            self.lift_out(up(p, max(LIFT, TRAVEL_Z - p[2])))
             at = "lifted"
             self.grip_log(tray, idx, at)
         except StationError as e:
@@ -789,7 +793,7 @@ def main():
     ap.add_argument("--camera-backend", choices=["msmf", "dshow"], default=QR_BACKEND,
                     help=f"카메라 여는 방식 (기본 {QR_BACKEND}. 12/18까지는 dshow)")
     ap.add_argument("--fake-qr", action="store_true", help="카메라 없이 가짜 QR ID")
-    ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
+    ap.add_argument("--speed", type=float, default=0.4, help="속도 배율 (12/20: 0.3 -> 0.4)")
     ap.add_argument("--count", type=int, default=ROWS * COLS, help="색마다 몇 개 (기본 16)")
     ap.add_argument("--start", type=int, default=1, help="몇 번 칸부터 (기본 1)")
     ap.add_argument("--no-wait", action="store_true", help="놓은 뒤 Enter를 기다리지 않음")

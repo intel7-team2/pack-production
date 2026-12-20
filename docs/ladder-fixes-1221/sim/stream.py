@@ -10,10 +10,10 @@ def build(nm,seed):
     s.gap=r.choice((0,2,5)); legs=[r.choice((2,4,6,8)) for _ in range(4)]; reach,r3,end=r.choice((.5,1.5,3)),r.choice((5,15,25,60)),r.choice((2,3,5,8))
     stop=(r.choice(("110","140")),r.uniform(40,200)) if r.random()<.35 else None; want={}; gone={}; plan=[]; t=0
     for i in range(6):
-        q=r.choice(("ok","ok","volt","vis")); rm=r.choice((1,2,3,4)) if r.random()<.15 else None; n=f"P{i}"
-        want[n]=101 if q=="ok" else 102
+        q=r.choice(("ok","ok","volt","vis","miss")); rm=r.choice((1,2,3,4)) if r.random()<.15 else None; n=f"P{i}"
+        want[n]=101 if q=="ok" else 103 if q=="miss" and nm=="B" else 102   # today .140 and .130 do not pass "missing cell" on
         if rm: gone[n]=rm
-        plan.append((t,n,dict(v1=int(q!="vis"),volt=2 if q=="volt" else 1,remove=rm,legs=legs,reach=reach,r3=r3,end=end))); t+=r.uniform(16,45)
+        plan.append((t,n,dict(v1=int(q not in("vis","miss")),miss=int(q=="miss"),volt=2 if q=="volt" else 1,remove=rm,legs=legs,reach=reach,r3=r3,end=end))); t+=r.uniform(16,45)
     return s,plan,want,gone,stop,(s.gap,legs,reach,r3,end)
 def steps(s,plan,stop,end):
     plan=list(plan)

@@ -1,9 +1,9 @@
 """Tiny Q-series list interpreter: enough for the five pack-line ladders. One scan = 0.1 s."""
 import re
 R="../../../PLC(R1~R3)/"
-F={"150":R+"R1/192.168.3.150/2026-12-18/PLC_150_1218.csv","140":R+"R2/192.168.3.140/2026-12-18/PLC_140_1218.csv",
-"130":R+"R2/192.168.3.130/2026-12-18/PLC_130_1218.csv","120":R+"R3/192.168.3.120/2026-12-19/PLC_120_1219.csv",
-"110":R+"R3/192.168.3.110/2026-12-19/PLC_110_1219.csv"}
+F={"150":R+"R1/192.168.3.150/2026-12-20/PLC_150_1220.csv","140":R+"R2/192.168.3.140/2026-12-18/PLC_140_1218.csv",
+"130":R+"R2/192.168.3.130/2026-12-18/PLC_130_1218.csv","120":R+"R3/192.168.3.120/2026-12-20/PLC_120_1220.csv",
+"110":R+"R3/192.168.3.110/2026-12-20/PLC_110_1220.csv"}
 OPS=set("LD LDI LDP LDF AND ANI ANDP ANDF OR ORI ORP ORF ANB ORB INV MPS MRD MPP OUT SET RST BKRST MOV MOVP DMOV INC INCP + - END".split())
 def load(path):
     t=open(path,'rb').read().decode('utf-16'); prog=[]

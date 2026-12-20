@@ -8,4 +8,4 @@ def go(files,q):
 if __name__=="__main__":
     b={k:f"../{n}.csv" for k,n in(("150","B_150"),("110","B_110"),("120","B_120"),("130","B_130"),("140","B_140"))}
     for nm,f in(("NOW",{}),("A+B",b)):
-        for q in({},dict(volt=2),dict(v1=0)): print(nm,q,go(f,q))
+        for q in({},dict(volt=2),dict(v1=0),dict(v1=0,miss=1)): print(nm,q,go(f,q))
