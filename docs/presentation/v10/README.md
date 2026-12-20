@@ -34,4 +34,6 @@ node build.js --local   # local/cellpacktory-v10.html (발표용, git에 안 올
 | `data.jpg` · `hmi_lid.jpg` | 화면 (4:3 실물 화면으로) |
 | `cover.jpg` · `end.jpg` | 표지 · 마지막 (없으면 3D 라인이 나온다) |
 
+정리 장(`DID`)의 여섯 줄은 실물로 확인한 것만 남긴다. `pack.json`의 셀 극성은 `qr/cell_ids_detail.csv`와 반대라 12/20 사진과 R1 기록으로 확인한다.
+
 숫자는 `slides.js`의 `todo(...)`를 찾아 바꾼다: 끝까지 간 팩, 잡은 불량, 셀 ID 기록, 공정별 시간, 뚜껑 성공. 팩 이력은 `pack.json`을 끝까지 간 팩으로 고친다 (`steps`, `result`, `boxmates`까지 바꾼 뒤 `sample`을 false로).
