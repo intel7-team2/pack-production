@@ -129,7 +129,7 @@ class VisionWatch(WatchBase):
 
     pics = {}
 
-    def frame(self, query):
+    def frame_jpeg(self, query):
         return self.pics.get(urllib.parse.parse_qs(query).get("id", [""])[0], b"")
 
     def snapshot(self, since):

@@ -4,10 +4,12 @@
 #   .\run\r1.ps1 -Mode run -Extra "--cycles 1"   (r1_qr_plc.py에 그대로 넘김)
 param(
     [ValidateSet('', 'run', 'robot', 'dry')][string]$Mode = '',
-    [double]$Speed = 0.3,
+    [double]$Speed = 0.4,          # 12/20: 0.3 -> 0.4 (r1_qr_plc.py 기본값과 같게)
     [switch]$NoPull,
     [switch]$NoHub,
     [switch]$NoWatch,            # 보는 화면(http://127.0.0.1:8781) 끄기
+    [switch]$Console,            # r1_qr_plc.py 대신 R1 관제 프로그램(r1_console.py): 같은 운전 + 화면 http://127.0.0.1:8785
+                                 #   (QR 카메라 실시간, V1 판정, 자동 운전은 화면의 [자동 운전 시작]으로)
     [string]$Extra = ''          # 파이썬 스크립트에 그대로 넘길 인자, 예: -Extra "--cycles 1"
 )
 . "$PSScriptRoot\common.ps1"
@@ -30,13 +32,13 @@ if ($Mode -eq 'dry') { $mods = @() }
 $py = Find-Python -Modules $mods -Extra @('E:\kjw\envs\indy312\Scripts\python.exe') -Pip 'neuromeka pymcprotocol opencv-python zxing-cpp numpy'
 if (-not $py) { Wait-Close; exit 1 }
 
-if (-not (Stop-Duplicate 'r1_qr_plc\.py|r1\.py|r1_qr\.py')) { Wait-Close; exit 1 }
+if (-not (Stop-Duplicate 'r1_qr_plc\.py|r1\.py|r1_qr\.py|r1_console\.py')) { Wait-Close; exit 1 }
 
 Write-Step '장비'
 if ($Mode -ne 'dry') { $null = Test-Device 'R1 로봇' $robot 20002 }
 if ($Mode -eq 'run') { $null = Test-Device 'PLC .150 (R1 MC 포트)' $plc $port }
 
-$a = @('r1_qr_plc.py', '--speed', "$Speed")
+$a = @($(if ($Console) { 'r1_console.py' } else { 'r1_qr_plc.py' }), '--speed', "$Speed")
 switch ($Mode) {
     'run'   { $a += @('--robot') }
     'robot' { $a += @('--robot', '--fake-plc', '--cycles', '1') }
@@ -67,6 +69,7 @@ if ($Rest) {
 
 Write-Step '시작 전'
 Write-Info 'Conty 대기 상태, 비상정지 손 닿는 곳, 그리퍼 공압 ON'
-if ($Mode -eq 'run') { Write-Info '.150 RUN, M101(운전 중) ON. 처음엔 -Speed 0.2~0.3' }
-if ($a -contains '--watch') { Open-Watch 8781 }
+if ($Mode -eq 'run') { Write-Info '.150 RUN, M101(운전 중) ON. 기본 속도 0.4. 처음 보는 동작은 -Speed 0.2~0.3' }
+if ($Console) { Open-Watch 8785; Write-Info '로봇은 화면의 [자동 운전 시작]을 누를 때 움직인다' }   # 8781은 열지 않는다 (서버는 켜 둠, HMI용)
+elseif ($a -contains '--watch' -or $Rest -contains '--watch') { Open-Watch 8781 }
 Invoke-Station $py (Join-Path $RepoRoot 'ROBOT') $first $a

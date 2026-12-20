@@ -153,8 +153,16 @@ class WatchBase:
     def picture(self):
         return b""
 
-    def frame(self, query):
+    def frame_jpeg(self, query):
         return self.picture()
+
+    def extra(self, path, query):
+        """More pages or data for a subclass: (body, content type, code) or None"""
+        return None
+
+    def post(self, path, body):
+        """Buttons of a subclass's page (r1_console.py): (body, content type, code) or None. Plain watch pages have none."""
+        return None
 
     def serve(self, port):
         watch = self
@@ -181,13 +189,30 @@ class WatchBase:
                 if path == "/api/layout":
                     return self._send(json.dumps(watch.meta, default=str).encode())
                 if path == "/api/frame":
-                    body = watch.frame(query)
+                    body = watch.frame_jpeg(query)   # not frame(): r1_watch keeps the camera picture in self.frame
                     return self._send(body, "image/jpeg", 200 if body else 404)
+                try:
+                    x = watch.extra(path, query)
+                except Exception:  # noqa: BLE001 - a screen's extra must never take the page down
+                    x = None
+                if x:
+                    return self._send(*x)
                 name = path.removeprefix("/static/")
                 f = STATIC / name
                 if path.startswith("/static/") and "/" not in name and "\\" not in name and ".." not in name and f.is_file():
                     return self._send(f.read_bytes(), CTYPE.get(f.suffix, "application/octet-stream"))
                 self._send(b"{}", code=404)
+
+            def do_POST(self):
+                # Only this page's own script sends X-R1: a form or script on another website cannot (browser asks first)
+                if self.headers.get("X-R1") != "1":
+                    return self._send(b"{}", code=403)
+                n = min(int(self.headers.get("Content-Length") or 0), 65536)
+                try:
+                    x = watch.post(self.path.partition("?")[0], self.rfile.read(n) if n else b"")
+                except Exception as e:  # noqa: BLE001
+                    x = (json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}).encode(), "application/json", 500)
+                self._send(*(x or (b"{}", "application/json", 404)))
 
         class Server(ThreadingHTTPServer):
             daemon_threads, allow_reuse_address = True, False      # Windows: reuse would let two programs share the port
