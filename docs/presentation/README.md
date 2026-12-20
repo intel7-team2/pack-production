@@ -4,7 +4,7 @@
 
 | 자료 | 용도 |
 | --- | --- |
-| [발표 v10 (HTML)](deck/cellpacktory-v10.html) | **최신.** 23장 + 부록 4장, 약 14분. 만드는 법과 채울 것: [v10/README.md](v10/README.md) |
+| [발표 v10 (HTML)](deck/cellpacktory-v10.html) | **최신.** 23장 + 부록 5장, 약 14분 25초. 만드는 법과 채울 것: [v10/README.md](v10/README.md) |
 | [발표 v6 (HTML)](deck/cellpacktory-2c-v6.html) | 23장. 개요 문구 · 간트 일정 · 제어/판단/데이터 구성. 브라우저로 열면 발표 화면입니다. 아래 "보는 법" 참고. |
 | [발표 v6 (PPTX)](deck/cellpacktory-2c-v6.pptx) | HTML 캡처 위에 빈 이미지 프레임을 얹은 파일. 목차 항목을 누르면 해당 장으로 갑니다. 발표자 노트에 시간과 멘트. |
 | [스토리보드](storyboard.md) | 장 순서, 시간 배분, Why 출처 |

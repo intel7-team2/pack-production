@@ -1,6 +1,6 @@
 # 발표 덱 v10
 
-12/20 피드백으로 순서와 틀을 다시 짠 판. 23장 + 부록 4장, 약 14분. v9는 그대로 둔다.
+12/20 피드백으로 순서와 틀을 다시 짠 판. 23장 + 부록 5장, 약 14분 25초. v9는 그대로 둔다.
 
 ```
 node build.js           # ../deck/cellpacktory-v10.html (공개 저장소에 있는 것만)
@@ -15,7 +15,8 @@ node build.js --local   # local/cellpacktory-v10.html (발표용, git에 안 올
 | `parts.js` | 아이콘, 움직이는 3D 라인, 커밋 흐름 |
 | `map.js` | 데이터 흐름 장의 움직이는 지도 (v9 것, 위치만 바꿈) |
 | `commits.json` | 일정 장의 점: 커밋 시각과 파트 (이름 없음) |
-| `media/line.json` | 3D 라인 그림 레이어 (HMI-01 화면의 디지털 트윈) |
+| `line3d/` | 3D 라인: `poses.py`(티칭 좌표 → 관절각), `scene.html`, `render.js`(→ `media/line.json`). 로봇 둘레는 티칭 좌표, 스테이션 사이 간격은 그림용 |
+| `media/mes.jpg` · `scada.jpg` | Team 장의 화면 (시뮬레이션) |
 | `media/font.woff2` | Noto Sans KR (OFL), 한글 2,350자만 |
 | `local/` | `team.json`, `media/`: 실명과 실물 사진. 커밋하지 않는다 |
 
@@ -27,8 +28,8 @@ node build.js --local   # local/cellpacktory-v10.html (발표용, git에 안 올
 
 | 파일 | 장 |
 |---|---|
-| `line.mp4` | 실물 시연 왼쪽 (정면 고정, 가로) |
-| `live3d.mp4` | 실물 시연 오른쪽 (같은 순간의 허브 3D 화면) |
+| `line.mp4` | 부록 A0 백업 영상 왼쪽 (정면 고정, 가로) |
+| `live3d.mp4` | 부록 A0 오른쪽 (같은 순간의 화면) |
 | `p_r2.mp4` | 뚜껑 찾기 AI |
 | `data.jpg` · `hmi_lid.jpg` | 화면 (4:3 실물 화면으로) |
 | `cover.jpg` · `end.jpg` | 표지 · 마지막 (없으면 3D 라인이 나온다) |
