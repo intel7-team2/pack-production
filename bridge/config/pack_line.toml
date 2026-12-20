@@ -268,6 +268,14 @@ note = "12/9"
 
 [[tag]]
 plc = "v1"
+name = "judge_state"
+device = "D153"
+kind = "word"
+label = "비전1 판정 상태"
+note = "1 촬영 · 2 PASS · 3 NG, 팩을 보낼 때까지 유지. M461·M121은 비전 PC가 곧바로 지워서 허브가 놓치거나 NG로 읽는다 (12/20)"
+
+[[tag]]
+plc = "v1"
 name = "bypass"
 device = "M506"
 label = "비전1 우회 (시험)"
@@ -438,6 +446,14 @@ note = "12/15"
 
 [[tag]]
 plc = "r2"
+name = "v2_state"
+device = "D155"
+kind = "word"
+label = "비전2 판정 상태"
+note = "1 촬영 · 2 PASS · 3 NG · 4 비전1 NG라 생략. 팩을 보낼 때까지 유지 (12/20)"
+
+[[tag]]
+plc = "r2"
 name = "bypass_alone"
 device = "M505"
 note = "12/15 시험 스위치: 단독. 실운전 OFF"
@@ -520,6 +536,12 @@ name = "judge_out"
 device = "D312"
 kind = "word"
 note = "12/15: .110으로 보내는 판정"
+
+[[tag]]
+plc = "vt"
+name = "handed"
+device = "M136"
+note = "12/19 래더: 측정 끝 → R3로 보냄 (B200). 허브 팔레트 추적용"
 
 [[tag]]
 plc = "vt"
@@ -699,32 +721,57 @@ note = "HMI R1"
 [tracker]
 enabled = true
 max_in_zone = 3
+# leave = 스테이션이 팩을 보낸 순간, moving = 팩이 타고 가는 컨베이어, max_transit_s = 컨베이어가 돈 시간으로 이만큼
+# 지나도 다음 센서가 못 보면 "사라짐"(A-TRK-02). lift = 스토퍼에 선 동안 센서가 켜져 있는 곳: 보내기 전에 꺼지면 손으로 뺀 것.
+# max_transit_s는 어림값이다 (12/19). 첫 실운전 뒤 /tracker의 transit_s(실제 이동 시간 중앙값)를 보고 고친다.
 
 [[tracker.zone]]
 name = "r1"
 enter = "r1.housing"
 create = true
 min_gap_ms = 2000
+leave = "r1.release_v1"        # M204: DONE 뒤 스토퍼 내림 (1초)
+moving = "v1.conveyor"
+max_transit_s = 19            # X101은 스토퍼 앞이라 하우징이 서면 꺼진다 → lift 없음
 
 [[tracker.zone]]
 name = "v1"
 enter = "v1.arrive"
+leave = "v1.step==4"           # D700 = 4: 다음으로 보냄
+moving = "r2.conveyor"
+max_transit_s = 11.5          # .130 T10 12초보다 짧게 (그 뒤엔 컨베이어가 선다)
+lift = true
 
 [[tracker.zone]]
 name = "r2"
 enter = "r2.front"
+leave = "r2.step==4|8"         # 8: 비전1 NG는 뚜껑 없이 바로 지나간다
+moving = "r2.conveyor"
+max_transit_s = 9.5           # .130 T11 10초보다 짧게
+lift = true
 
 [[tracker.zone]]
 name = "v2"
 enter = "r2.rear"
+leave = "r2.step==8"
+moving = "vt.conveyor"
+max_transit_s = 19
+lift = true
 
 [[tracker.zone]]
 name = "vt"
 enter = "vt.rear"
+leave = "vt.handed"            # M136: 측정 끝, R3로 보냄. X101은 지나가는 센서라 lift 없음
+moving = "main.conveyor"
+max_transit_s = 29
 
 [[tracker.zone]]
 name = "r3"
 enter = "main.front"
+leave = "main.stopper_down"    # M104
+moving = "main.conveyor"
+max_transit_s = 30
+last = true                   # 팩은 박스에 있다. 빈 팔레트는 찾지 않는다
 
 [[tracker.zone]]
 name = "out"
@@ -740,6 +787,7 @@ outbox_path = "bridge/logs/outbox.sqlite3"
 pack_station = "PACK-R1"                 # pack.identified (트래커가 새 팔레트를 볼 때)
 pack_id_format = "R{run:04d}-PK{no:04d}" # 팩 ID 형식 미정 (pack-collection Q2). 바꿔도 된다
 flush_ms = 1000
+zone_labels = { r1 = "R1", v1 = "비전1", r2 = "R2", v2 = "비전2", vt = "전압", r3 = "R3" }   # 알람 글에 쓰는 이름
 
 [[collector.rule]]
 event = "pack.cell_placed"
@@ -759,14 +807,15 @@ note = "R1 스테이션 보고(QR 포함)가 원본이라 계속 끔. 보고가 
 
 [[collector.rule]]
 event = "pack.inspected"
-when = "v1.done"
+when = "~v1.judge_state"
 station = "PACK-VIS1"
 entity = "zone:v1"
-values = { result = "v1.pass" }
-map = { result = { "1" = "OK", "0" = "NG" } }
+values = { result = "v1.judge_state" }
+map = { result = { "2" = "OK", "3" = "NG" } }
+skip = { result = [0, 1] }
 payload = { kind = "assembly_vision" }
 attach = "V1"            # 비전1 PC가 보낸 ng_code·신뢰도·증거 사진 경로를 이 이벤트에 붙인다 ([stations])
-note = ".140 12/9 확정 번지"
+note = "12/20: M461·M121 → 래치된 D153"
 
 [[collector.rule]]
 event = "pack.lidded"
@@ -779,14 +828,15 @@ note = ".130 12/9 핸드셰이크"
 [[collector.rule]]
 event = "pack.inspected"
 name = "pack.inspected (lid)"
-when = "r2.v2_done"
+when = "~r2.v2_state"
 station = "PACK-VIS2"
 entity = "zone:v2"
-values = { result = "r2.v2_result", ng_code = "r2.v2_ng_code" }
-map = { result = { "1" = "OK", "2" = "NG" } }
+values = { result = "r2.v2_state", ng_code = "r2.v2_ng_code", bypass_alone = "r2.bypass_alone", bypass_v2 = "r2.bypass_v2" }
+map = { result = { "2" = "OK", "3" = "NG" } }
+skip = { result = [0, 1, 4], bypass_alone = [1], bypass_v2 = [1] }   # 우회 중 2는 비전이 본 것이 아니다
 payload = { kind = "lid_vision" }
 attach = "V2"            # 비전2 PC 보고(ng_code 세부, 증거 사진)를 붙인다
-note = "12/15 .130 번지 확정 (M463 완료, D256 1 PASS / 2 NG, D257 NG 코드)"
+note = "12/20: M463·D256 → 래치된 D155. D257 NG 코드"
 
 [[collector.rule]]
 event = "pack.voltage"
@@ -811,24 +861,6 @@ note = "12/19 켬 (허브로 실물 확인 전). DB는 result OK/NG만 받아서
 [collector.rule.map]
 result = { "1" = "OK", "101" = "OK", "2" = "NG", "102" = "NG", "103" = "NG" }
 destination = { "1" = "good", "101" = "good", "2" = "ng", "102" = "ng", "103" = "rework" }
-
-[[collector.rule]]
-event = "tray.loaded"
-name = "tray.loaded (+)"
-when = "r1.tray_plus_ok"
-station = "PACK-R1"
-entity = "counter:TRAY+"
-payload = { orientation = 1, capacity = 16, bind = "scan" }
-note = "트레이 QR이 없어 브리지가 ID를 만든다. 12/14부터 라벨 셀 트레이(16칸): bind = scan이면 DB(11)가 2A 박스를 배정·소비하지 않는다. 라벨 없는 2A 셀 트레이를 쓰게 되면 bind를 빼고 capacity를 맞춘다"
-
-[[collector.rule]]
-event = "tray.loaded"
-name = "tray.loaded (-)"
-when = "r1.tray_minus_ok"
-station = "PACK-R1"
-entity = "counter:TRAY-"
-payload = { orientation = 2, capacity = 16, bind = "scan" }
-note = "트레이 QR이 없어 브리지가 ID를 만든다. 12/14부터 라벨 셀 트레이(16칸): bind = scan이면 DB(11)가 2A 박스를 배정·소비하지 않는다. 라벨 없는 2A 셀 트레이를 쓰게 되면 bind를 빼고 capacity를 맞춘다"
 
 # 스테이션 사이클 시간 (MES 계획 대비 실적, battery-db 14_mes_plan.sql). 시작 ↑ → 완료 ↑ = cycle_ms,
 # 완료 ↑ 간격 = interval_ms. station.cycle 이벤트로 같은 아웃박스에 간다. 14가 없으면 DB는 event_log에만 둔다.
@@ -937,6 +969,7 @@ buttons = { X102 = "운전 시작·리셋", X103 = "비상정지", M106 = "운�
 plc = "main"
 station = "PACK-R3"
 ack = "M140"
+clears_verdict = ["M141", "X103"]   # 판정 불일치(A-QC-01)를 닫는 버튼: 팩을 꺼내 확인한 뒤 알람 리셋
 buttons = { X103 = "운전 시작·리셋", X104 = "정지", M106 = "운전 시작", M107 = "운전 정지", M140 = "알람 확인", M141 = "알람 리셋", M274 = "그리퍼 열기", M275 = "그리퍼 닫기", M279 = "재개", M280 = "공정 정지", M281 = "GOOD 박스 비움", M282 = "FINAL-NG 박스 비움", M284 = "빈 팔레트 놓음", M285 = "재투입 요청" }
 
 # ---- 스테이션 보고 (bridge/stations.py) ------------------------------------------------------
@@ -959,9 +992,9 @@ online_s = 15
 name = "R1"
 station_code = "PACK-R1"
 zone = "r1"
-direct = ["pack.cell_placed", "pack.cell_scan_failed", "pack.cell_rejected", "phys_cell.registered", "operator.result"]
-keep_entity = ["pack.cell_rejected", "phys_cell.registered", "operator.result"]
-note = "ROBOT/r1.py --hub: logs/r1_events.jsonl을 따라 보냄. phys_cell_id는 PLC에 없다 → PLC cell_placed 규칙 대신"
+direct = ["pack.cell_placed", "pack.cell_scan_failed", "pack.cell_rejected", "phys_cell.registered", "operator.result", "tray.loaded"]
+keep_entity = ["pack.cell_rejected", "phys_cell.registered", "operator.result", "tray.loaded"]
+note = "ROBOT/r1.py --hub: logs/r1_events.jsonl을 따라 보냄. phys_cell_id는 PLC에 없다 → PLC cell_placed 규칙 대신. tray.loaded도 R1이 버튼을 받은 뒤에 보낸다 (12/20, PLC M220·M221 규칙은 막힌 버튼도 세서 뺌)"
 
 [[stations.station]]
 name = "V1"
@@ -1089,3 +1122,4 @@ port_base = 15010
 spawn_s = 9
 speed = 1.0
 ng_rate = 0.15
+remove_rate = 0            # 0.1이면 열에 하나는 이동 중에 손으로 뺀다 (A-TRK-02 화면 시험)

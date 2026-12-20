@@ -232,8 +232,12 @@ class RobotButtonTest(unittest.TestCase):
         s.next_cell = {"yellow": r1.TRAY_CELLS + 1, "blue": 3}
         s.on_error(common.StationError(2, "tray"))
         self.assertEqual([plc.mem[d] for d in ("M302", "M303", "M305")], [1, 0, 0])
-        with mock.patch.object(s, "save_trays"), mock.patch.object(s, "show_trays"):
+        with mock.patch.object(s, "save_trays"), mock.patch.object(s, "show_trays"), \
+                mock.patch.object(r1, "log_event") as told:
             s.new_tray("yellow")
+        kind, payload, entity = told.call_args.args        # the hub's tray record: only after the robot took it
+        self.assertEqual((kind, payload, entity[:6]),
+                         ("tray.loaded", {"orientation": 1, "capacity": r1.TRAY_CELLS, "bind": "scan"}, "TRAY+:"))
         self.assertEqual(plc.mem["M302"], 0)
         s.on_error(common.StationError(1, "grip"))
         self.assertEqual(plc.mem["M305"], 1)

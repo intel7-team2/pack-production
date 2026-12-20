@@ -26,6 +26,7 @@ docs/
   robot-control.md       로봇 R1~R3 제어 작업 목록, PLC 신호, Indy7 파이썬 코드
   pack-tracking.md       팩 ID · 뚜껑 QR · 재작업 연결 설계 (12/17)
   hmi-plan.md            HMI 1~4 작업자 조작·표시 정리, 12/18~12/21 계획
+  ng-sorting.md          NG 분류 기준과 비전 · PLC · 로봇 담당별 할 일 (12/20 확정)
   open-fixes.md          남은 일 모음: 첫 팩 전 · 촬영 전 · 발표 뒤 (12/19)
   ladder-fixes-1221/     GX Works2로 읽어 들일 래더 CSV와 넣는 방법 (12/19, 실물 전)
   hmi-changes-1221.md    HMI 화면·파트별로 바꿀 것 (12/21)

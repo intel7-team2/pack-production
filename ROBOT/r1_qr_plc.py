@@ -201,6 +201,9 @@ class R1QRStation(Station):
         self.plc.set_bit(TRAY_EMPTY[tray], False)
         safe("트레이 칸 저장", self.save_trays)
         self.show_trays()
+        o = ORIENT[tray]                            # 로봇이 받은 뒤에만 남긴다 (막힌 버튼은 기록 없음). bind = scan: 셀은 QR로 정한다
+        log_event("tray.loaded", {"orientation": o, "capacity": TRAY_CELLS, "bind": "scan"},
+                  f"TRAY{'+-'[o - 1]}:{datetime.now(timezone.utc):%Y%m%d%H%M%S}")
         print(f"  {tray} 트레이 교체: 1번 칸부터")
 
     # ---- 한 슬롯: 집기 -> QR -> 놓기
@@ -309,7 +312,7 @@ def main():
     ap.add_argument("--camera-backend", choices=["msmf", "dshow"], default=r1_qr.QR_BACKEND,
                     help=f"카메라 여는 방식 (기본 {r1_qr.QR_BACKEND}. 12/18까지는 dshow)")
     ap.add_argument("--fake-qr", action="store_true", help="카메라 없이 가짜 QR ID")
-    ap.add_argument("--speed", type=float, default=0.3, help="속도 배율 (처음엔 0.2~0.3)")
+    ap.add_argument("--speed", type=float, default=0.4, help="속도 배율 (12/20: 0.3 -> 0.4)")
     ap.add_argument("--cycles", type=int, default=None, help="하우징 몇 개만 하고 끝 (기본: 계속)")
     ap.add_argument("--trays-full", action="store_true", help="노랑·파랑 트레이를 16칸 다 채웠을 때")
     ap.add_argument("--new-housing", action="store_true",
