@@ -1,0 +1,88 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#4A5B72}canvas{display:block}</style><canvas id="c"></canvas>
+<script src="/ROBOT/static/three.min.js"></script><script src="/ROBOT/static/OrbitControls.js"></script><script src="/ROBOT/static/watch.js"></script><script src="/ROBOT/static/indy7_cad.js"></script><script src="/ROBOT/static/watch_twin.js"></script>
+<script>
+// 실제 라인 한 장. 로봇 둘레(트레이, QR 카메라, 뚜껑 상자, 전압 측정기, 박스)는 티칭 좌표, 스테이션 사이 간격은 그림용.
+// 좌표 mm. 로봇 좌표계 그대로: +X 앞(컨베이어 쪽), +Y 팩이 가는 방향(화면 오른쪽), +Z 위
+const V = Twin.V, block = Twin.block, W = 1456, H = 560, S = 2;
+const BASE = { r1: 92, r2: 1880, r3: 3560 }, BELT = 100, BX = 548;          // 로봇 밑판의 Y, 벨트 윗면 높이, 벨트 중심 X
+const AT = { in: -330, r1: 0, v1: 1010, r2: 1655, v2: 2480, ms: 3400, r3: 3811 };   // 팩이 서는 Y
+const PLCY = [-60, 900, 1790, 2890, 3800];
+(async () => {
+  const ren = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true, preserveDrawingBuffer: true }); ren.setPixelRatio(S); ren.setSize(W, H);
+  const scene = new THREE.Scene(), a = new THREE.DirectionalLight(0xffffff, .55), b = new THREE.DirectionalLight(0xffffff, .25);
+  a.position.set(900, -600, 1600); b.position.set(700, 900, 300); scene.add(new THREE.AmbientLight(0xffffff, .6), a, b);
+  const cam = new THREE.OrthographicCamera(), C = V(420, 1830, 250), el = 33 * Math.PI / 180, az = 9 * Math.PI / 180, k = 5080 / W;
+  cam.up.set(0, 0, 1); cam.position.copy(C).add(V(Math.cos(el) * Math.cos(az), -Math.cos(el) * Math.sin(az), Math.sin(el)).multiplyScalar(6000)); cam.lookAt(C);
+  Object.assign(cam, { left: -W / 2 * k, right: W / 2 * k, top: H / 2 * k, bottom: -H / 2 * k, near: 10, far: 14000 }); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const G = {}, grp = n => G[n] || (G[n] = scene.add(new THREE.Group()) && scene.children[scene.children.length - 1]);
+  const put = (g, o, x, y, z) => { o.position.set(x, y, z); grp(g).add(o); return o; };
+  const cyl = (r, h, c) => { const g = new THREE.CylinderGeometry(r, r, h, 24); g.rotateX(Math.PI / 2); return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: c })); };
+  const YE = 0xf2c230, BU = 0x3f86e8, AL = 0xc6ced8;
+  const cell = (c, flip) => { const g = new THREE.Group(), m = cyl(9.3, 56, c), t = cyl(9.3, 9, 0xeef2f6), n = cyl(3.6, 3, 0x7f8fa3); m.position.z = 28; t.position.z = 60; n.position.z = 66; g.add(m, t, n); return g; };
+  // 작업대와 컨베이어 (PLC 구간마다 벨트 하나)
+  for (const [y0, y1] of [[-560, 1240], [1270, 2640], [2670, 4330]]) put('floor', block(640, y1 - y0, 30, 0x78889c, { eo: .5 }), 130, (y0 + y1) / 2, -29);
+  for (const [y0, y1] of [[-560, 600], [615, 1290], [1305, 2680], [2695, 3560], [3575, 4330]]) {
+    put('belt', block(190, y1 - y0, 60, 0x93a1b2), BX, (y0 + y1) / 2, BELT - 45); put('belt', block(130, y1 - y0 - 8, 6, 0x2c3745, { eo: .35 }), BX, (y0 + y1) / 2, BELT - 3);
+    for (const y of [y0 + 90, y1 - 90]) put('belt', block(40, 40, 60, 0x66758a), BX, y, BELT - 100);
+  }
+  for (const y of [0, 1010, 1655, 2480, 3400, 3811]) put('belt', block(14, 26, 34, 0x2f9e6b, { eo: .5 }), BX + 88, y + 75, BELT + 6);
+  // 로봇 세 대
+  const q = await (await fetch('poses.json')).json(), J = { r1: { open: 27, closed: 15.5, end: 182, tip: 'finger' }, r2: { open: 51, closed: 39 }, r3: { open: 46, closed: 33, end: 202 } }, arms = {};
+  for (const r of ['r1', 'r2', 'r3']) {
+    const arm = await Indy7.create('/ROBOT/static/indy7_cad.bin'); arm.resize(W * S, H * S); arm.setQ(q[r]); arm.root.position.set(0, BASE[r], 0); grp(r).add(arm.root); put(r, block(260, 260, 14, 0x5c6b7f), 0, BASE[r], -7); arms[r] = arm;
+    Twin.gripper(arm.flange, J[r]).forEach((j, i) => { j.position.x = (i ? 1 : -1) * J[r].closed; });
+  }
+  const held = cell(YE); held.rotation.x = Math.PI; held.position.z = 208.6; arms.r1.flange.add(held);
+  const pack = (cells, lid, g = new THREE.Group()) => { const add = (o, x, y, z) => { o.position.set(x, y, z); g.add(o); };
+    add(block(116, 116, 10, 0xe9edf2), 0, 0, 5); add(block(66, 66, 56, 0xf1f4f8, { e: 0x5c6b7f, eo: .8 }), 0, 0, 38);
+    if (cells) [[-12, -12, BU], [12, -12, YE], [12, 12, BU], [-12, 12, YE]].forEach(([x, y, c]) => add(cell(c), x, y, lid ? 12 : 26)); if (lid) add(block(66, 66, 24, 0xcfd9e4, { e: 0x5c6b7f, eo: .8 }), 0, 0, 78); return g; };
+  { const l = block(66, 66, 24, 0xf4f6f9, { e: 0x5c6b7f }); l.position.z = 203; arms.r2.flange.add(l); }
+  const hp = pack(1, 1); hp.children.shift(); hp.rotation.x = Math.PI; hp.position.z = 262; arms.r3.flange.add(hp);
+  // R1: 트레이 둘, QR 카메라
+  const crate = (g, x0, x1, y0, y1, z, c, e) => { put(g, block(x1 - x0, y1 - y0, 46, c, { e, eo: .9 }), (x0 + x1) / 2, (y0 + y1) / 2, z - 23); };
+  const tray = (xs, ys, z, col) => { const y0 = BASE.r1 + ys[0] - 24, y1 = BASE.r1 + ys[1] + 24, x0 = xs[0] - 28, x1 = xs[1] + 28; crate('r1', x0, x1, y0, y1, z + 22, 0x2552b8, 0x9dbcf7);
+    for (const s of [0, 1]) { put('r1', block(x1 - x0 + 10, 7, 56, 0x2d5fd6, { e: 0x9dbcf7 }), (x0 + x1) / 2, s ? y1 : y0, z + 2); put('r1', block(7, y1 - y0 + 10, 56, 0x2d5fd6, { e: 0x9dbcf7 }), s ? x1 : x0, (y0 + y1) / 2, z + 2); }
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (!(col === YE && i === 3 && j === 0)) put('r1', cell(col), xs[0] + (xs[1] - xs[0]) / 3 * i, BASE.r1 + ys[0] + (ys[1] - ys[0]) / 3 * j, z); };
+  tray([-67.8, 110.6], [313, 434], 24, YE); tray([-81, 102.6], [519, 641], 24, BU);
+  { const y = BASE.r1 + 468, c = y + 230, h = 575 - 192, t = h + 62; put('r1', block(80, 80, 10, 0x8f9aa8), 322, c + 75, 0); put('r1', block(34, 34, t, AL), 322, c + 75, t / 2); put('r1', block(34, 118, 34, AL), 322, c + 36, t + 15); put('r1', block(26, 10, 46, 0x3b4654), 322, c + 20, h + 40);
+    put('r1', block(110, 34, 34, 0x1c242e, { e: 0x8be04a, eo: 1 }), 322, c + 13, h); eye('r1', V(322, c - 4, h), [[-55, -232, -34], [55, -232, -34], [55, -232, 34], [-55, -232, 34]]); }
+  function eye(g, p, q) { const s = new THREE.BufferGeometry(), v = q.map(([x, y, z]) => [p.x + x, p.y + y, p.z + z]); s.setAttribute('position', new THREE.Float32BufferAttribute(v.flatMap((a, i) => [p.x, p.y, p.z, ...a, ...v[(i + 1) % 4]]), 3));
+    const m = new THREE.Mesh(s, new THREE.MeshBasicMaterial({ color: 0x8be04a, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false })); grp(g).add(m); }
+  // 비전 1, 2: 기둥과 카메라
+  const gate = (g, y, side) => { put(g, block(34, 34, 560, AL), BX - 135, y, 265); put(g, block(170, 34, 34, AL), BX - 66, y, 560); if (side) { put(g, block(34, 90, 34, AL), BX + 8, y - 50, 560); }
+    put(g, block(60, 110, 40, 0x1c242e, { e: 0xb79bff, eo: 1 }), BX, y, 522); eye(g, V(BX, y, 500), [[-62, -62, -330], [62, -62, -330], [62, 62, -330], [-62, 62, -330]]); };
+  gate('v1', AT.v1); gate('v2', AT.v2);
+  // R2: 흰 상자 위 뚜껑
+  { const x = 180, y = BASE.r2 - 302, z = 108; put('r2', block(300, 260, 96, 0xe9edf2, { e: 0x7f8fa3 }), x, y, 34); put('r2', block(170, 262, 2, 0xd85b4a, { eo: .2 }), x, y, 83);
+    for (const [a, b] of [[-95, -85], [-95, 85], [95, -85], [95, 85]]) { put('r2', block(76, 76, 8, 0x20262f), x + a, y + b, 88); if (a < 0 || b > 0) put('r2', block(66, 66, 24, 0xf4f6f9, { e: 0x5c6b7f }), x + a, y + b, 106); }
+    put('r2', block(30, 30, 24, 0x1c242e, { e: 0xb79bff, eo: 1 }), 224 - 60, y, 323 - 40); }
+  // 전압 측정기: 컨베이어 옆, 위에서 프로브가 내려온다
+  { const y = AT.ms; put('ms', block(100, 190, 150, 0xf0b429, { e: 0xfff1c4 }), BX - 160, y, 90); put('ms', block(34, 34, 330, AL), BX - 160, y, 240); put('ms', block(190, 60, 40, AL), BX - 70, y, 400); put('ms', block(70, 70, 90, 0x3b4654), BX, y, 345); put('ms', block(60, 60, 14, 0xf0b429), BX, y, 292); for (const s of [-12, 12]) put('ms', cyl(4, 50, 0xffe08a), BX, y + s, 262); }
+  // R3: 박스 세 개 (티칭 좌표) + 빈 팔레트
+  const bin = (n, x0, x1, y0, y1, c, e, k) => { const B = BASE.r3, cx = (x0 + x1) / 2, cy = B + (y0 + y1) / 2, w = x1 - x0 + 92, d = y1 - y0 + 92; put('r3', block(w, d, 8, c, { e }), cx, cy, -6); for (const s of [-1, 1]) { put('r3', block(w, 8, 66, c, { e, a: .8 }), cx, cy + s * d / 2, 27); put('r3', block(8, d, 66, c, { e, a: .8 }), cx + s * w / 2, cy, 27); }
+    for (let i = 0; i < k; i++) { const p = pack(1, 1); p.children.shift(); put('r3', p, i % 2 ? x1 : x0, B + (i > 1 ? y0 : y1), -12); } };
+  bin('good', 140, 242, -700, -600, 0x1d8a50, 0xa8e8c4, 3); bin('fng', -60, 28, -709, -602, 0xd2374a, 0xffb5be, 1); bin('rng', 127, 228, -484, -381, 0xf0a81c, 0xffe3a6, 1);
+  put('r3', block(140, 140, 14, 0x1f4c8f, { e: 0x9fc0f5 }), -20, BASE.r3 - 448, 4); put('r3', block(116, 116, 10, 0xe9edf2), -20, BASE.r3 - 448, 16);
+  // PLC 다섯 대와 HMI 세 대: 라인 앞, 자리마다 케이블
+  PLCY.forEach((y, i) => { put('plc', block(90, 270, 170, 0x13325a, { e: 0x7dd3fc, eo: 1 }), 960, y, -20); for (let j = 0; j < 5; j++) put('plc', block(4, 38, 120, j ? 0x2b4f7d : 0x0ea5e9, { e: 0xbfe6ff, eo: .7 }), 1008, y - 92 + j * 46, -16);
+    put('plc', block(300, 10, 8, 0x38bdf8, { eo: 0 }), 780, y, 2); put('plc', block(10, 10, 62, 0x38bdf8, { eo: 0 }), 640, y, 32);
+    if (i % 2 === 0) { put('plc', block(16, 16, 130, AL), 960, y + 205, 0); const m = block(24, 190, 130, 0xe9edf2, { e: 0xffffff }); put('plc', m, 972, y + 205, 110); put('plc', block(4, 160, 98, 0x0b1f3a, { e: 0x38bdf8, eo: 1 }), 988, y + 205, 112); [0x22b573, 0xf4b92d, 0xe23b4e].forEach((c, j) => put('plc', block(4, 34, 20, c, { eo: 0 }), 992, y + 158 + j * 47, 84)); put('plc', block(4, 134, 40, 0x1e4976, { eo: .3 }), 992, y + 205, 130); } });
+  put('plc', block(10, PLCY[4] - PLCY[0], 8, 0x38bdf8, { eo: 0 }), 890, (PLCY[0] + PLCY[4]) / 2, -60);
+  const P = {}; P.pe = pack(0, 0); P.pc = pack(1, 0); P.pl = pack(1, 1); for (const n in P) { P[n].position.set(BX, AT.v1, BELT); scene.add(P[n]); P[n].visible = false; }
+
+  scene.updateMatrixWorld(true);
+  const px = v => { const p = v.clone().project(cam); return [+((p.x + 1) / 2 * W).toFixed(1), +((1 - p.y) / 2 * H).toFixed(1)]; };
+  const shot = () => { ren.render(scene, cam); const c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const g = c.getContext('2d'); g.drawImage(ren.domElement, 0, 0); return c; };
+  const crop = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let x0 = 1e9, y0 = 1e9, x1 = 0, y1 = 0; for (let y = 0; y < c.height; y += 1) for (let x = 0; x < c.width; x += 1) if (d[(y * c.width + x) * 4 + 3] > 6) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    x0 -= x0 % 2; y0 -= y0 % 2; const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c, -x0, -y0); return { img: o.toDataURL('image/webp', .86), box: [x0 / S, y0 / S, o.width / S, o.height / S] }; };
+  // 한 무리만: 나머지는 깊이만 남겨서 가려지는 부분이 맞게 한다
+  const only = n => { const s = []; scene.traverse(o => { if (!o.material) return; let p = o, g = null; while (p) { for (const k in G) if (G[k] === p) g = k; p = p.parent; } if (g !== n) { s.push([o, o.material.colorWrite, o.visible]); if (o.isLineSegments || o.material.transparent) o.visible = false; else { o.material = o.material.clone(); o.material.colorWrite = false; } } }); const r = crop(shot()); location.keep = s; s.forEach(([o, , v]) => { o.visible = v; o.material.colorWrite = true; }); return r; };
+  const out = { W, H, img: {}, box: {}, pos: {}, at: {} }, keep = (n, r) => { out.img[n] = r.img; out.box[n] = r.box; };
+  keep('base', crop(shot()));
+  for (const n of ['r1', 'v1', 'r2', 'v2', 'ms', 'r3', 'plc', 'belt']) keep(n, only(n));
+  for (const n in G) G[n].visible = false; for (const n in P) { P[n].visible = true; keep(n, crop(shot())); P[n].visible = false; } for (const n in G) G[n].visible = true;
+  for (const k in AT) out.pos[k] = px(V(BX, AT[k], BELT)); out.ref = out.pos.v1;
+  out.at = { qr: px(V(322, BASE.r1 + 468 + 243, 383)), r1: px(V(0, BASE.r1, 0)), r2: px(V(0, BASE.r2, 0)), r3: px(V(0, BASE.r3, 0)), v1: px(V(BX, AT.v1, 540)), v2: px(V(BX, AT.v2, 540)), ms: px(V(BX, AT.ms, 400)), good: px(V(191, BASE.r3 - 650, 60)), fng: px(V(-16, BASE.r3 - 655, 60)), rng: px(V(178, BASE.r3 - 432, 60)), lid: px(V(180, BASE.r2 - 302, 110)), plc: PLCY.map(y => px(V(1008, y, -20))), hmi: [0, 2, 4].map(i => px(V(988, PLCY[i] + 205, 112))) };
+  window.OUT = out; ren.render(scene, cam); document.title = 'ready';
+})();
+</script>
