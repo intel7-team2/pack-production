@@ -50,12 +50,11 @@ Bx={
        (["LDP X107","ORP B152","ANB","MPS","ANI M400","RST M202","MPP","RST T1","SET M204"],'replace',["LDP X107","ORP B152","ANB","ANI M400","AND M202","SET M207"]),
        # stopped while holding a finished pack: keep it, or the robot could START on a full housing
        (["LD X104","OR B151","RST M101","RST M202","RST T1"],'replace',["LD X104","OR B151","RST M101","ANI M207","RST M202","RST T1"])],
-"140":[# NG only because a cell is missing (M467 from the vision 1 PC) goes along with the NG flag
-       (["SET M526","MOV K3","D700"],'after',["AND M467","SET M529"]),
-       (["OUT B212"],'after',["LD B212","AND M529","OUT B213","LDI M526","RST M529"]),
+"140":[# R1 lets a pack go just as this PLC stops: remember it all the same
+       (["LD= D700","K0","AND M101","AND B140","ANI M521","ANI M102","ANI B14D","SET M520"],'replace',["LD= D700","K0","AND B140","ANI M521","ANI B14D","SET M520"]),
        # stopped with a pack on the way from R1: remember it, else this station would say it is empty
        (["LD M530","OR M107","OR M300","RST M101","RST M520"],'replace',["LD M530","OR M107","OR M300","RST M101"]),
-       (["RST M520","RST M526","MOV K1","D700"],'after',
+       (["RST M520","RST M526","RST M529","MOV K1","D700"],'after',
         ["LD M520","AND M101","ANI M102","AND= D700","K0","ANI M505","OUT T13","K200","LD T13","SET M518","RST M520",
          "LD= D700","K0","AND M101","ANI M102","ANI M518","ANI M306","ANI M520","ANI M521","ANI B14D","OUT B21E"])],
 "130":A["130"]+[

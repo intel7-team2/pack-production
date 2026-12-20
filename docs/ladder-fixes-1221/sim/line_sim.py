@@ -7,7 +7,7 @@ class Plant:
         p["150"].m.update(X0=1,M400=1); p["130"].m.update(M420=1); p["110"].m.update(M440=1); p["120"].m.update(X0=1)
         s.lat={}; s.skipped=[]; s.cleared=[]
     def scan(s):
-        s.t+=1; p=s.ps; p["130"].m["M465"]=s.t//10%2; p["120"].m["D804"]=s.t//5; p["120"].m["X106"]=p["120"].g("Y120")
+        s.t+=1; p=s.ps; p["130"].m["M465"]=p["140"].m["M465"]=s.t//10%2; p["120"].m["D804"]=s.t//5; p["120"].m["X106"]=p["120"].g("Y120")
         for q in p.values(): q.scan()
         link(p)
         for k,q in p.items():

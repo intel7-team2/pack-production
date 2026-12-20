@@ -923,7 +923,7 @@ bits = { M444 = { code = "A-R3-ERR", what = "R3 로봇 에러", priority = "HIGH
 [[collector.alarms]]
 plc = "v1"
 station = "PACK-VIS1"
-bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-TO", what = "비전1 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M518 = { code = "A-V1-518", what = "비전1 다음 공정으로 12초 안에 못 보냄 (T11)", priority = "HIGH" }, M506 = { code = "A-V1-BYPASS", what = "비전1 자동 우회 켜짐 (시험): 이 동안 지나간 팩은 판정 없음", priority = "MEDIUM" } }
+bits = { M300 = { code = "A-SYS-01", what = "비상정지", priority = "EMERGENCY" }, M306 = { code = "A-V1-TO", what = "비전1 응답 타임아웃 (T12 8초)", priority = "HIGH" }, M518 = { code = "A-V1-518", what = "비전1 다음 공정으로 12초 안에 못 보냄 (T11)", priority = "HIGH" }, M519 = { code = "A-V1-HB", what = "비전1 하트비트 5초 멈춤 (비전 PC 확인, .140 12/20 래더부터)", priority = "HIGH" }, M506 = { code = "A-V1-BYPASS", what = "비전1 자동 우회 켜짐 (시험): 이 동안 지나간 팩은 판정 없음", priority = "MEDIUM" } }
 
 [[collector.alarms]]
 plc = "r2"
