@@ -40,27 +40,36 @@ A={
 "130":[(["LDI M101","ANI M422","ANI M300","OUT M244"],'replace',["LDI M101","OR M424","ANI M422","ANI M300","OUT M244"])],
 }
 Bx={
-"140":[(["RST M520","RST M526","MOV K1","D700"],'after',
-        ["LD M520","AND M101","AND= D700","K0","ANI M505","OUT T13","K200","LD T13","SET M518","RST M520"]),
-       # M527: R1 sent a pack while this station was busy. M528: the pack in step 4 is past X102, so X102 on again = the next pack
-       (["LD= D700","K0","AND M101","AND B140","ANI M521","ANI M102","ANI B14D","SET M520"],'replace',
-        ["LDP M521","ORI M101","RST M527","LD<> D700","K0","AND M101","AND B140","SET M527",
-         "LD= D700","K4","AND M101","ANI M521","OUT T14","K5","LD T14","SET M528","LD<> D700","K4","ORI M101","RST M528",
-         "LD= D700","K0","AND M101","LD B140","OR M527","ANB","ANI M521","ANI M102","ANI B14D","SET M520","RST M527"]),
-       (["AND= D700","K4","AND M101","AND T3","ANI M521","OUT T4","K5"],'replace',
-        ["AND= D700","K4","AND M101","AND T3","LDI M521","OR M528","ANB","OUT T4","K5"]),
-       (["ANI M505","AND M521","MOV K3","D700"],'replace',["ANI M505","AND M521","ANI M528","MOV K3","D700"]),
-       (["LD= D700","K0","ANI B141","ANI M505","ORB"],'after',["LD M528","AND M521","ORB"])],
-"130":A["130"]+[(["LD T5","OR T13"],'before',["LD= D710","K8","AND M101","ANI M505","ANI M300","OUT T17","K200","LD T17","SET M517","MOV K0","D710"])],
+# R1 -> V1: R1 keeps a finished pack (M207) until .140 says it is empty (B21E, relayed by .110 as B25E -> B15E)
+"150":A["150"]+[
+       (["AND T1","AND M400","ANI M403","ANI M404","OUT M401"],'replace',["AND T1","AND M400","ANI M403","ANI M404","ANI M207","OUT M401"]),
+       (["LD M101","ANDP M403","ANI M404","RST M202","RST T1","SET M204","RST M304"],'replace',
+        ["LD M101","ANDP M403","ANI M404","SET M207","RST M304","LD M101","AND M207","ANI M403","AND B15E","RST M202","RST T1","SET M204","RST M304","RST M207"]),
+       # manual release waits for V1 too; with the robot READY it does nothing (it used to tell .140 a pack was coming)
+       (["LDP X107","ORP B152","ANB","MPS","ANI M400","RST M202","MPP","RST T1","SET M204"],'replace',["LDP X107","ORP B152","ANB","ANI M400","SET M207"]),
+       # stopped while holding a finished pack: keep it, or the robot could START on a full housing
+       (["LD X104","OR B151","RST M101","RST M202","RST T1"],'replace',["LD X104","OR B151","RST M101","ANI M207","RST M202","RST T1"])],
+"140":[# stopped with a pack on the way from R1: remember it, else this station would say it is empty
+       (["LD M530","OR M107","OR M300","RST M101","RST M520"],'replace',["LD M530","OR M107","OR M300","RST M101"]),
+       (["RST M520","RST M526","MOV K1","D700"],'after',
+        ["LD M520","AND M101","ANI M102","AND= D700","K0","ANI M505","OUT T13","K200","LD T13","SET M518","RST M520",
+         "LD= D700","K0","AND M101","ANI M102","ANI M518","ANI M306","ANI M520","ANI M521","ANI B14D","OUT B21E"])],
+"130":A["130"]+[(["LD T5","OR T13"],'before',["LD= D710","K8","AND M101","ANI M102","ANI M505","ANI M300","OUT T17","K200","LD T17","SET M517","MOV K0","D710"])],
 "110":A["110"]+[
        (["LDP B300","MOVP K0","D312","LDP B300","AND B30C","MOVP K101","D312","LDP B300","AND B30D","MOVP K102","D312","LD M101","ANDP X100","SET M102"],'replace',
         ["LDP B300","MOVP K0","D724","LDP B300","AND B30C","MOVP K101","D724","LDP B300","AND B30D","MOVP K102","D724",
          "LD M101","AND X100","ANI M102","SET M102","MOVP D724","D312","MOVP K0","D724"]),
-       (["LD M470","OUT B22D"],'before',["LD M102","OUT B22E"])],
-"120":[(["LD T3","BKRST M130","K5","SET M136"],'replace',["LDI M136","ANI B200","ANI B123","OUT T8","K5","LD T3","AND T8","ANI B12E","BKRST M130","K5","SET M136"]),
-       (["RST M139","MPP","OUT B200"],'after',["LD M136","ANI B123","ANI B12E","AND M101","OUT T6","K300","LD T6","SET M316","RST M136","LD T6","AND M138","AND M127","BKRST M130","K5","RST M135","RST M139","RST M138","RST M127"]),
-       (["LD M138","ANDP M130","SET M136"],'replace',["LD M138","ANDP M130","AND M136","SET M316","LD M138","ANDP M130","RST M136","SET M126","LD M126","AND T8","ANI B12E","SET M136","SET M127","RST M126"]),
-       (["LD M130","AND Y123","ANI M138","OUT Y122"],'replace',["LD M130","AND Y123","LDI M138","OR B12E","ANB","OUT Y122"]),
+       # started again with a pack still on the way here: run the belt for it
+       (["LDI M101","AND M730","RST M730"],'after',["LDP M101","AND> D724","K0","SET M730"]),
+       (["LD M470","OUT B22D"],'before',["LD M102","ORI M101","OR X101","OUT B22E","LD M101","AND X101","ANI M102","OUT T7","K50","LD T7","SET M450","LD B51E","OUT B25E"])],
+# .120 sends one pack at a time: not while the last one is on its way (M136), R3 is busy or stopped (B12E), or M316 is open
+"120":[(["LD M101","ANI M130","OUT B208"],'replace',["LD M101","ANI M130","ANI M136","OUT B208"]),
+       (["LD T3","BKRST M130","K5","SET M136"],'replace',["LDI M136","ANI B200","ANI B123","OUT T8","K5","LD T3","AND T8","ANI B12E","ANI M316","BKRST M130","K5","SET M136"]),
+       (["LD M101","ANDP B120","SET M135"],'replace',["LD M101","ANDP B120","SET M135","ANI M130","RST M138"]),
+       (["ANI M135","RST M139","MPP","OUT B200"],'replace',["ANI M135","ANI M130","RST M139","MPP","OUT B200",   # M130: the next pack is already here
+        "LD M136","ANI B123","ANI B12E","AND M101","OUT T6","K300","LD T6","SET M316","RST M136","LD T6","AND M138","AND M127","BKRST M130","K5","RST M135","RST M139","RST M138","RST M127"]),
+       (["LD M139","ANI M132","ANI B12D","OUT Y123"],'replace',["LD M139","ANI M132","ANI B12D","LDI M138","ORI M130","OR M127","ANB","OUT Y123"]),
+       (["LD M138","ANDP M130","SET M136"],'replace',["LD M138","ANDP M130","SET M126","LD M126","AND T8","ANI B12E","ANI M316","SET M136","SET M127","RST M126"]),
        (["RST M138","SET M300"],'replace',["RST M138","RST M126","RST M127","SET M300"]),
        (["LD M138","AND B123","INCP D103"],'replace',["LD M138","AND M127","AND B123","RST M127","INCP D103"]),
        (["OR M141","RST M313"],'after',["RST M316"]),
@@ -68,7 +77,7 @@ Bx={
 }
 
 import sys,os
-OUT={"A_110":("110",A),"A_130":("130",A),"A_150":("150",A),"B_110":("110",Bx),"B_120":("120",Bx),"B_130":("130",Bx),"B_140":("140",Bx)}
+OUT={"A_110":("110",A),"A_130":("130",A),"A_150":("150",A),"B_150":("150",Bx),"B_110":("110",Bx),"B_120":("120",Bx),"B_130":("130",Bx),"B_140":("140",Bx)}
 if __name__=="__main__":
     # the renumbering must reproduce every original file exactly
     for k in F: assert build(F[k],[])==open(F[k],'rb').read().decode('utf-16'),k
