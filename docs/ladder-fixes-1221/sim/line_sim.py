@@ -33,7 +33,7 @@ class Plant:
         if wait:
             for _ in range(s.gap): yield          # sensor off between two queued packs, in 0.1 s; 0 = they touch
     held={}; gap=5
-    def pack(s,name,v1=1,volt=1,remove=None,travel=4,reach=0.5,r3=5,legs=None):
+    def pack(s,name,v1=1,volt=1,remove=None,travel=4,reach=0.5,r3=5,legs=None,end=3):
         """reach = s from .110 X100 to the R3 stopper (X101), r3 = s of one R3 cycle"""
         m={k:q.m for k,q in s.ps.items()}; g=lambda k,d:m[k].get(d,0)
         def w(sec):
@@ -109,7 +109,8 @@ class Plant:
                 break
             yield
         m["110"]["X101"]=0; s.at_r3=None
-        if s.where[name]!="cleared": s.where[name]="done"
+        if s.where[name]=="cleared": return
+        s.where[name]="done"; yield from belt(end); s.sensor("110","X102",1); yield from w(1); s.sensor("110","X102",-1)   # empty carrier
     at_r3=None
     where={}
 def one(nm,gap,q,r,fs,kw): return case(fs,r,gap=gap[1],travel=gap[0],reach=gap[2],r3=gap[3],**kw)

@@ -46,7 +46,7 @@ Bx={
        (["LD M101","ANDP M403","ANI M404","RST M202","RST T1","SET M204","RST M304"],'replace',
         ["LD M101","ANDP M403","ANI M404","SET M207","RST M304","LD M101","AND M207","ANI M403","AND B15E","RST M202","RST T1","SET M204","RST M304","RST M207"]),
        # manual release waits for V1 too; with the robot READY it does nothing (it used to tell .140 a pack was coming)
-       (["LDP X107","ORP B152","ANB","MPS","ANI M400","RST M202","MPP","RST T1","SET M204"],'replace',["LDP X107","ORP B152","ANB","ANI M400","SET M207"]),
+       (["LDP X107","ORP B152","ANB","MPS","ANI M400","RST M202","MPP","RST T1","SET M204"],'replace',["LDP X107","ORP B152","ANB","ANI M400","AND M202","SET M207"]),
        # stopped while holding a finished pack: keep it, or the robot could START on a full housing
        (["LD X104","OR B151","RST M101","RST M202","RST T1"],'replace',["LD X104","OR B151","RST M101","ANI M207","RST M202","RST T1"])],
 "140":[# stopped with a pack on the way from R1: remember it, else this station would say it is empty
@@ -61,6 +61,8 @@ Bx={
          "LD M101","AND X100","ANI M102","SET M102","MOVP D724","D312","MOVP K0","D724"]),
        # started again with a pack still on the way here: run the belt for it
        (["LDI M101","AND M730","RST M730"],'after',["LDP M101","AND> D724","K0","SET M730"]),
+       # an empty carrier at the end must not stop the belt under the next pack
+       (["LD T20","RST M730","INCP D720"],'replace',["LD T20","AND= D724","K0","ANI M102","RST M730","LD T20","INCP D720"]),
        (["LD M470","OUT B22D"],'before',["LD M102","ORI M101","OR X101","OUT B22E","LD M101","AND X101","ANI M102","OUT T7","K50","LD T7","SET M450","LD B51E","OUT B25E"])],
 # .120 sends one pack at a time: not while the last one is on its way (M136), R3 is busy or stopped (B12E), or M316 is open
 "120":[(["LD M101","ANI M130","OUT B208"],'replace',["LD M101","ANI M130","ANI M136","OUT B208"]),

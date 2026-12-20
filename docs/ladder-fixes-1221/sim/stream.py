@@ -7,14 +7,14 @@ from line_sim import Plant
 SETS={"NOW":{}, "B":{"150":"B","110":"B","120":"B","130":"B","140":"B"}}
 def build(nm,seed):
     r=random.Random(seed); s=Plant({k:f"../{v}_{k}.csv" for k,v in SETS[nm].items()}); s.where={}; s.on={}; s.held={}; s.op={}; s.at_r3=None; s.operator=True
-    s.gap=r.choice((0,2,5)); legs=[r.choice((2,4,6,8)) for _ in range(4)]; reach,r3=r.choice((.5,1.5,3)),r.choice((5,15,25,60))
+    s.gap=r.choice((0,2,5)); legs=[r.choice((2,4,6,8)) for _ in range(4)]; reach,r3,end=r.choice((.5,1.5,3)),r.choice((5,15,25,60)),r.choice((2,3,5,8))
     stop=(r.choice(("110","140")),r.uniform(40,200)) if r.random()<.35 else None; want={}; gone={}; plan=[]; t=0
     for i in range(6):
         q=r.choice(("ok","ok","volt","vis")); rm=r.choice((1,2,3,4)) if r.random()<.15 else None; n=f"P{i}"
         want[n]=101 if q=="ok" else 102
         if rm: gone[n]=rm
-        plan.append((t,n,dict(v1=int(q!="vis"),volt=2 if q=="volt" else 1,remove=rm,legs=legs,reach=reach,r3=r3))); t+=r.uniform(16,45)
-    return s,plan,want,gone,stop,(s.gap,legs,reach,r3)
+        plan.append((t,n,dict(v1=int(q!="vis"),volt=2 if q=="volt" else 1,remove=rm,legs=legs,reach=reach,r3=r3,end=end))); t+=r.uniform(16,45)
+    return s,plan,want,gone,stop,(s.gap,legs,reach,r3,end)
 def steps(s,plan,stop,end):
     plan=list(plan)
     while s.t<end*10:
