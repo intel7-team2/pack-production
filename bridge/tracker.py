@@ -374,6 +374,7 @@ class PalletTracker:
                 self._mark(z, time.time())
             if pallets:
                 self.missing.extend(state.get("missing", []))
+            self.changed = True             # saved again at once: what was dropped must not come back
 
     def status(self) -> dict:
         with self.lock:

@@ -325,9 +325,10 @@ class MissingPackTest(LineCase):
         self.assertEqual(self.alarms(), ["A-TRK-02"])
         self.c.outbox.set_meta("alive_at", 0)           # the hub was off overnight
         self.poke(*SENSOR["r1"], 0)
-        self.boot()
-        self.run_s(5)
-        self.assertEqual((self.alarms(), self.t.status()["missing_now"], self.t.at("r1")), ([], [], None))
+        for _ in range(2):                              # and started twice before the first pack
+            self.boot()
+            self.run_s(5)
+            self.assertEqual((self.alarms(), self.t.status()["missing_now"], self.t.at("r1")), ([], [], None))
         self.arrive("r1")
         self.assertEqual(self.t.at("r1"), 3)
 
