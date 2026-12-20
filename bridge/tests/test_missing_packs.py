@@ -241,7 +241,7 @@ class MissingPackTest(LineCase):
         self.arrive("r3", 1.0)
         self.leave("r3")
         self.run_s(2.0)
-        self.assertEqual(self.t.by_name["r3"].pallets, [4, 5])
+        self.assertEqual(list(self.t.by_name["r3"].pallets), [4, 5])
         self.pulse("main", "X102")              # carrier 5
         self.assertEqual((self.events("pack.missing"), self.t.stats["released"]), ([], 5))
 
