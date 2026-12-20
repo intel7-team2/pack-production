@@ -5,7 +5,7 @@ class Plant:
         for q in p.values(): q.scan()
         for k in p: p[k].m["M101"]=1
         p["150"].m.update(X0=1,M400=1); p["130"].m.update(M420=1); p["110"].m.update(M440=1); p["120"].m.update(X0=1)
-        s.lat={}
+        s.lat={}; s.skipped=[]
     def scan(s):
         s.t+=1; p=s.ps; p["130"].m["M465"]=s.t//10%2; p["120"].m["D804"]=s.t//5; p["120"].m["X106"]=p["120"].g("Y120")
         for q in p.values(): q.scan()
@@ -39,12 +39,23 @@ class Plant:
         yield from until("150","M401"); m["150"]["M402"]=1; yield from w(5); m["150"]["M403"]=1; yield from until("150","M401",0); m["150"].update(M402=0,M403=0)
         yield from w(1); m["150"]["X101"]=0; s.held["R1"]=None; s.where[name]="R1>V1"
         if remove==1: return
-        yield from w(travel); yield from s.free("V1",name); m["140"]["X102"]=1; s.where[name]="V1"; yield from until("140","M460"); m["140"]["M121"]=v1; yield from w(1); m["140"]["M461"]=1; yield from until("140","M460",0); m["140"]["M461"]=0
-        yield from until("140","M501"); yield from w(1); m["140"]["X102"]=0; s.held["V1"]=None; s.where[name]="V1>R2"
+        for _ in range(int(travel*10)):           # rides the .140 belt: stands still while that belt is off
+            yield
+            while not g("140","Y120"): yield
+        yield from s.free("V1",name); m["140"]["X102"]=1; s.where[name]="V1"; through=0
+        while not g("140","M460") and through<10:   # stopper down and belt on: it runs through without a picture
+            through=through+1 if g("140","Y120") and not g("140","Y20") else 0; yield
+        if through<10:
+            m["140"]["M121"]=v1; yield from w(1); m["140"]["M461"]=1; yield from until("140","M460",0); m["140"]["M461"]=0
+            yield from until("140","M501"); yield from w(1)
+        else: s.skipped.append(name)
+        m["140"]["X102"]=0; s.held["V1"]=None; s.where[name]="V1>R2"
         if remove==2: return
         yield from w(travel); yield from s.free("R2",name); m["130"]["X100"]=1; s.where[name]="R2"
+        while not g("130","M421") and not g("130","M501"): yield
+        v1=g("130","M421")                        # from here the ladder decides: lid, or straight through as NG
         if v1:
-            yield from until("130","M421"); m["130"]["M422"]=1; yield from w(4); m["130"]["M422"]=0; m["130"]["M423"]=1; yield from until("130","M421",0); m["130"]["M423"]=0
+            m["130"]["M422"]=1; yield from w(4); m["130"]["M422"]=0; m["130"]["M423"]=1; yield from until("130","M421",0); m["130"]["M423"]=0
             yield from until("130","M503"); yield from w(.5); m["130"]["X100"]=0; yield from w(2); m["130"]["X101"]=1; s.where[name]="V2"
             yield from until("130","M462"); m["130"]["M122"]=1; yield from w(1); m["130"]["M463"]=1; yield from w(.5); m["130"]["M463"]=0
             yield from until("130","M501"); yield from w(.6); m["130"]["X101"]=0
@@ -70,7 +81,7 @@ class Plant:
 def one(nm,gap,q,r,fs,kw): return case(fs,r,gap=gap[1],travel=gap[0],reach=gap[2],r3=gap[3],**kw)
 def case(files,remove,gap=40,**kw):
     s=Plant(files); s.where={}; s.on={}; s.held={}; s.tasks.append(s.pack("A",remove=remove,**{k:kw[k] for k in("travel","reach","r3") if k in kw})); s.run(gap)
-    s.tasks.append(s.pack("B",**kw)); s.run(140); return dict(R3=s.r3,alarms=s.log,where=s.where)
+    s.tasks.append(s.pack("B",**kw)); s.run(140); return dict(R3=s.r3,alarms=s.log,where=s.where,skipped=s.skipped)
 if __name__=="__main__":
     from multiprocessing import Pool
     T=lambda **k:{n:f"../{v}_{n}.csv" for n,v in k.items()} 
@@ -92,6 +103,7 @@ if __name__=="__main__":
     for j,x in zip(jobs,res):
         nm,gap,q,r=j[:4]; R=dict(x["R3"]); code=R.get("B"); al=[a[1:] for a in x["alarms"]]; want=101 if q=="OK" else 102
         wrong=(code not in(None,want)) or (not r and R.get("A") not in(None,101)); lost=code is None or (not r and "A" not in R)
+        if x["skipped"]: n[nm,"removed" if r else "normal","a pack passed vision 1 uninspected"]+=1
         v="WRONG BOX" if wrong else ("stopped with alarm" if al else "STUCK, no alarm") if lost else "right"
         if r and not al: v+=" (removal not noticed)"
         n[nm,"removed" if r else "normal",v]+=1

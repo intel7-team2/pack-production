@@ -13,13 +13,13 @@ def one(nm,seed):
         s.tasks.append(s.pack(n,v1=int(q!="vis"),volt=2 if q=="volt" else 1,remove=rm,travel=travel,reach=reach,r3=r3)); s.run(r.uniform(16,45))
     s.run(260)
     got=dict(s.r3); wrong=[n for n in got if got[n]!=want[n]]; lost=[n for n in want if n not in got and n not in gone]
-    return nm,seed,len(got),wrong,lost,bool(gone),[a[1:] for a in s.log],s.where
+    return nm,seed,len(got),wrong,lost,bool(gone),[a[1:] for a in s.log],s.where,s.skipped
 if __name__=="__main__":
     n=int(sys.argv[1]) if len(sys.argv)>1 else 60
     with Pool() as p: res=p.starmap(one,[(nm,i) for nm in SETS for i in range(n)])
     c=collections.Counter()
-    for nm,seed,k,wrong,lost,gone,al,where in res:
-        c[nm,"packs sorted"]+=k; c[nm,"sorted with another pack's verdict"]+=len(wrong); c[nm,"never reached R3"]+=len(lost)
+    for nm,seed,k,wrong,lost,gone,al,where,skip in res:
+        c[nm,"packs sorted"]+=k; c[nm,"passed vision 1 uninspected"]+=len(skip); c[nm,"sorted with another pack's verdict"]+=len(wrong); c[nm,"never reached R3"]+=len(lost)
         c[nm,"streams with a removal"]+=gone; c[nm,"streams that stopped without an alarm"]+=bool(lost and not al)
-        if nm=="B" and (wrong or lost or (al and not gone)): print(seed,wrong,lost,al,where)
+        if nm=="B" and (wrong or lost or skip or (al and not gone)): print(seed,wrong,lost,al,where)
     for k,v in sorted(c.items()): print(*k,v,sep=" | ")

@@ -41,7 +41,16 @@ A={
 }
 Bx={
 "140":[(["RST M520","RST M526","MOV K1","D700"],'after',
-        ["LD M520","AND M101","AND= D700","K0","ANI M505","OUT T13","K200","LD T13","SET M518","RST M520"])],
+        ["LD M520","AND M101","AND= D700","K0","ANI M505","OUT T13","K200","LD T13","SET M518","RST M520"]),
+       # M527: R1 sent a pack while this station was busy. M528: the pack in step 4 is past X102, so X102 on again = the next pack
+       (["LD= D700","K0","AND M101","AND B140","ANI M521","ANI M102","ANI B14D","SET M520"],'replace',
+        ["LDP M521","ORI M101","RST M527","LD<> D700","K0","AND M101","AND B140","SET M527",
+         "LD= D700","K4","AND M101","ANI M521","OUT T14","K5","LD T14","SET M528","LD<> D700","K4","ORI M101","RST M528",
+         "LD= D700","K0","AND M101","LD B140","OR M527","ANB","ANI M521","ANI M102","ANI B14D","SET M520","RST M527"]),
+       (["AND= D700","K4","AND M101","AND T3","ANI M521","OUT T4","K5"],'replace',
+        ["AND= D700","K4","AND M101","AND T3","LDI M521","OR M528","ANB","OUT T4","K5"]),
+       (["ANI M505","AND M521","MOV K3","D700"],'replace',["ANI M505","AND M521","ANI M528","MOV K3","D700"]),
+       (["LD= D700","K0","ANI B141","ANI M505","ORB"],'after',["LD M528","AND M521","ORB"])],
 "130":A["130"]+[(["LD T5","OR T13"],'before',["LD= D710","K8","AND M101","ANI M505","ANI M300","OUT T17","K200","LD T17","SET M517","MOV K0","D710"])],
 "110":A["110"]+[
        (["LDP B300","MOVP K0","D312","LDP B300","AND B30C","MOVP K101","D312","LDP B300","AND B30D","MOVP K102","D312","LD M101","ANDP X100","SET M102"],'replace',
