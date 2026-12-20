@@ -116,11 +116,11 @@ PLACE2_Z = 324.3
 PLACES = {
     # 노랑 Place1은 계산값 (파랑P1 + 파랑P2 - 노랑P2). 티칭 값 (558.93, -100.48, 122.79)은
     #   파랑 Place2와 16.4 mm 거리라 셀(지름 18.6)끼리 겹친다. 현장 확인 필요
-    # 놓는 자리 미세 조정 (사진 기준 오른쪽 = +Y): 12/17 노랑·파랑 Place1, 파랑 Place2 +1 mm, 12/19 노랑 Place1 +2 mm 더
-    "yellow": ((565.33, -107.53, PLACE1_Z + HOLD_UP["yellow"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["yellow"]),   # Place1
-               (535.79, -83.40, PLACE2_Z + HOLD_UP["yellow"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["yellow"])),   # Place2
-    "blue":   ((538.54, -108.45, PLACE1_Z + HOLD_UP["blue"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["blue"]),     # Place1
-               (562.58, -83.48, PLACE2_Z + HOLD_UP["blue"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["blue"])),     # Place2
+    # 놓는 자리 X, Y: 12/20 현장에서 다시 맞춘 값 (사람이 준 값 그대로). 높이는 그대로
+    "yellow": ((561.30, -104.59, PLACE1_Z + HOLD_UP["yellow"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["yellow"]),   # Place1
+               (535.79, -79.40, PLACE2_Z + HOLD_UP["yellow"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["yellow"])),   # Place2
+    "blue":   ((535.54, -105.50, PLACE1_Z + HOLD_UP["blue"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["blue"]),     # Place1
+               (562.58, -79.00, PLACE2_Z + HOLD_UP["blue"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["blue"])),     # Place2
 }
 
 ROWS, COLS = 4, 4         # 색마다 4줄 x 4칸 = 16개 (칸 번호: 1~4 첫 줄, 5~8 둘째 줄 ...)

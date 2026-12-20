@@ -753,6 +753,15 @@ class State:
         tmp.write_text(json.dumps(self.d, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)              # atomic: a crash never leaves half a file
 
+    def saved_job(self):
+        """The stopped job the next START must finish, or None = read D312 again. With empty jaws a 101/102/103
+        job (or a 201 that has not moved its pallet) has nothing to finish, and the pack at the stopper may be
+        another one by now. 12/20: a 102 that stopped before the pick sent the next GOOD pack to FINAL-NG."""
+        job = self.d["job"]
+        if job and not job["holding"] and (job["code"] != RETRY or job["op"] == 0):
+            return None
+        return job
+
     def count(self, code) -> Optional[int]:
         return self.d["boxes"].get(BOXES[code]["key"])
 
@@ -1012,15 +1021,15 @@ class R3Gripper(Station):
             self.robot.wait_done()
 
     def cycle(self, start_step):
-        job = self.state.d["job"]
+        job = self.state.saved_job()
         code = job["code"] if job else self.plc.word(JOB_REG)    # latch once; a resume finishes the saved job
         if code not in JOB_NAMES:
             raise StationError(ERR_BAD_CODE, f"{JOB_REG} = {code}: not 101/102/103/201")
         first, holding = (job["op"], job["holding"]) if job else (0, False)
         print(f"  job {code} {JOB_NAMES[code]}" + (f" (resume op {first}, holding={holding})" if job else ""))
         plan, home = self.plan(code, self.robot.pose(), first, holding)
-        if not job:
-            self.state.d["job"] = {"code": code, "op": 0, "holding": False}
+        if not job and self.state.d["job"]:
+            self.state.d["job"] = None                  # dropped: execute() saves the job once the part is gripped
             self.state.save()
         self.execute(code, plan, home)
         print(f"  job {code} {JOB_NAMES[code]} done")
@@ -1055,7 +1064,7 @@ class R3Gripper(Station):
     def run(self, max_cycles=None):
         if HOME is None or TRAVEL_Z is None:
             raise SystemExit("HOME / TRAVEL_Z not taught - fill in the coordinates block first")
-        job = self.state.d["job"]
+        job = self.state.saved_job()
         if job:
             print(f"  state file: job {job['code']} unfinished (op {job['op']}, holding={job['holding']}). "
                   f"Next START finishes it.")
