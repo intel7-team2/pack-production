@@ -845,24 +845,6 @@ note = "12/19 켬 (허브로 실물 확인 전). DB는 result OK/NG만 받아서
 result = { "1" = "OK", "101" = "OK", "2" = "NG", "102" = "NG", "103" = "NG" }
 destination = { "1" = "good", "101" = "good", "2" = "ng", "102" = "ng", "103" = "rework" }
 
-[[collector.rule]]
-event = "tray.loaded"
-name = "tray.loaded (+)"
-when = "r1.tray_plus_ok"
-station = "PACK-R1"
-entity = "counter:TRAY+"
-payload = { orientation = 1, capacity = 16, bind = "scan" }
-note = "트레이 QR이 없어 브리지가 ID를 만든다. 12/14부터 라벨 셀 트레이(16칸): bind = scan이면 DB(11)가 2A 박스를 배정·소비하지 않는다. 라벨 없는 2A 셀 트레이를 쓰게 되면 bind를 빼고 capacity를 맞춘다"
-
-[[collector.rule]]
-event = "tray.loaded"
-name = "tray.loaded (-)"
-when = "r1.tray_minus_ok"
-station = "PACK-R1"
-entity = "counter:TRAY-"
-payload = { orientation = 2, capacity = 16, bind = "scan" }
-note = "트레이 QR이 없어 브리지가 ID를 만든다. 12/14부터 라벨 셀 트레이(16칸): bind = scan이면 DB(11)가 2A 박스를 배정·소비하지 않는다. 라벨 없는 2A 셀 트레이를 쓰게 되면 bind를 빼고 capacity를 맞춘다"
-
 # 스테이션 사이클 시간 (MES 계획 대비 실적, battery-db 14_mes_plan.sql). 시작 ↑ → 완료 ↑ = cycle_ms,
 # 완료 ↑ 간격 = interval_ms. station.cycle 이벤트로 같은 아웃박스에 간다. 14가 없으면 DB는 event_log에만 둔다.
 # 시작 신호가 없는 곳(래더 미반영)은 interval_ms만 남는다. 라인은 이 값을 기다리지 않는다.
@@ -993,9 +975,9 @@ online_s = 15
 name = "R1"
 station_code = "PACK-R1"
 zone = "r1"
-direct = ["pack.cell_placed", "pack.cell_scan_failed", "pack.cell_rejected", "phys_cell.registered", "operator.result"]
-keep_entity = ["pack.cell_rejected", "phys_cell.registered", "operator.result"]
-note = "ROBOT/r1.py --hub: logs/r1_events.jsonl을 따라 보냄. phys_cell_id는 PLC에 없다 → PLC cell_placed 규칙 대신"
+direct = ["pack.cell_placed", "pack.cell_scan_failed", "pack.cell_rejected", "phys_cell.registered", "operator.result", "tray.loaded"]
+keep_entity = ["pack.cell_rejected", "phys_cell.registered", "operator.result", "tray.loaded"]
+note = "ROBOT/r1.py --hub: logs/r1_events.jsonl을 따라 보냄. phys_cell_id는 PLC에 없다 → PLC cell_placed 규칙 대신. tray.loaded도 R1이 버튼을 받은 뒤에 보낸다 (12/20, PLC M220·M221 규칙은 막힌 버튼도 세서 뺌)"
 
 [[stations.station]]
 name = "V1"

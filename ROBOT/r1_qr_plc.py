@@ -201,6 +201,9 @@ class R1QRStation(Station):
         self.plc.set_bit(TRAY_EMPTY[tray], False)
         safe("트레이 칸 저장", self.save_trays)
         self.show_trays()
+        o = ORIENT[tray]                            # 로봇이 받은 뒤에만 남긴다 (막힌 버튼은 기록 없음). bind = scan: 셀은 QR로 정한다
+        log_event("tray.loaded", {"orientation": o, "capacity": TRAY_CELLS, "bind": "scan"},
+                  f"TRAY{'+-'[o - 1]}:{datetime.now(timezone.utc):%Y%m%d%H%M%S}")
         print(f"  {tray} 트레이 교체: 1번 칸부터")
 
     # ---- 한 슬롯: 집기 -> QR -> 놓기

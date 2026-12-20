@@ -28,6 +28,7 @@ table{width:100%;border-collapse:collapse}th{height:1.8rem;padding:0 .3rem;text-
 td{height:2.15rem;padding:0 .3rem;border-bottom:1px solid var(--app);white-space:nowrap}th:last-child,td:last-child{padding-right:0}td.q{font-size:.86rem;color:var(--ink2)}
 tr:hover td{background:var(--sunk)}
 .j{display:inline-flex;align-items:center;gap:.25rem;font-weight:700}.j .i{width:1.05rem;height:1.05rem;stroke-width:2.6}.j.ok{color:var(--ok)}.j.al{color:var(--al)}.j.no{color:#9AA8B8}.j.wn{color:var(--wn)}
+.mk{display:inline-block;margin-left:.4rem;padding:0 .4rem;border-radius:.3rem;font-size:.9rem;font-weight:700}.mk:first-child{margin-left:0}.mk.al{background:var(--alb,#FBE6E8);color:var(--al)}.mk.wn{background:var(--wnb);color:var(--wn)}
 .em{margin:auto;color:var(--ink3)}
 @media (max-width:800px){.fl{grid-template-columns:auto auto auto auto auto;justify-content:space-between;gap:.2rem}.fl span{font-size:.85rem}main{display:flex;flex-direction:column}main>*{flex:none}#vtp{min-height:12rem}#ev{height:16rem}.tw{overflow-x:auto}.bar{height:2.1rem}}
 </style></head><body>
@@ -48,6 +49,9 @@ const head = (i, t, r = '') => `${icon(i)}${t}<span class="r num">${r}</span>`;
 const sec = ms => ms == null ? '–' : (ms / 1000).toFixed(1) + '초', volt = mv => (mv / 1000).toFixed(2);
 const J = { OK: ['ok', 'check', 'OK'], GOOD: ['ok', 'check', 'GOOD'], NG: ['al', 'x', 'NG'], 'FINAL-NG': ['al', 'x', 'FINAL-NG'], 'RETRY-NG': ['wn', 'x', 'RETRY-NG'] };
 const jd = v => v && J[v] ? `<span class="j ${J[v][0]}">${icon(J[v][1])}${J[v][2]}</span>` : '<span class="j no">–</span>';
+/* last column: the box, and whether the pack's own results allow it */
+const mark = (t, c, why) => `<span class="mk ${c}" data-tip="${esc(why)}">${t}</span>`;
+const end = p => p.missing ? mark('사라짐', 'al', p.missing) : jd(p.sorted) + (p.check === 'mismatch' ? mark('불일치', 'al', p.why) : p.check === 'incomplete' ? mark('기록 빠짐', 'wn', p.why) : '');
 const ST = { 'PACK-R1': 'R1', 'PACK-VIS1': '비전 1', 'PACK-R2': 'R2', 'PACK-VIS2': '비전 2', 'PACK-VT': '전압', 'PACK-R3': 'R3' };
 let D = null, O = null, live = false, last = 0, seen = 0;
 
@@ -61,6 +65,8 @@ function words(e) {
     case 'pack.lidded': return `${n}뚜껑 ${p.result === 1 ? '체결' : 'NG'}`;
     case 'pack.voltage': return `${n}${volt(p.pack_voltage_mv)} V · ${p.result}`;
     case 'pack.sorted': return `${n}분류 ${{ 1: 'GOOD', 101: 'GOOD', 2: 'FINAL-NG', 102: 'FINAL-NG', 103: 'RETRY-NG' }[p.job_code] || p.result}`;
+    case 'pack.missing': return p.what || n + '사라짐';
+    case 'pack.found': return n + '다시 찾음';
     case 'station.cycle': return p.cycle_ms ? `${n}작업 시간 ${sec(p.cycle_ms)}` : null;
     case 'tray.loaded': return '트레이 채움';
     case 'alarm.raised': return `알람 · ${p.what || p.code}`;
@@ -78,7 +84,7 @@ function feed(list) {
   for (const e of list.slice().reverse()) {
     if (e.seq <= last) continue;
     last = e.seq; const w = words(e); if (!w) continue;
-    const bad = e.event_type === 'alarm.raised' || /NG/.test(w);
+    const bad = e.event_type === 'alarm.raised' || e.event_type === 'pack.missing' || /NG/.test(w);
     con.add(new Date(e.occurred_at).toTimeString().slice(0, 8), bad ? 'err' : e.event_type === 'station.cycle' ? 'info' : 'plc_w', w, ST[e.station_code] || '라인');
   }
 }
@@ -119,8 +125,8 @@ function draw() {
   const tot = d.causes.reduce((a, x) => a + x.n, 0), m = Math.max(1, ...d.causes.map(x => x.n));
   put($('#ngh'), head('ng', '불량을 잡은 공정', `${tot}팩`));
   put($('#ngb'), d.causes.map(x => `<div class="bar" data-tip="${x.name} · ${x.n}팩"><b>${x.name}</b><span class="tk"><i style="width:${x.n / m * 100}%"></i></span><span class="x num"><strong>${x.n}</strong>팩</span></div>`).join(''));
-  put($('#pkh'), head('track', '팩 이력'));
-  put($('#pkt'), `<table><thead><tr><th>팩</th><th>셀 A</th><th>셀 B</th><th>셀 C</th><th>셀 D</th><th>비전 1</th><th>뚜껑</th><th>비전 2</th><th>전압</th><th>판정</th></tr></thead><tbody>${d.packs.map(p => `<tr><td class="num"><b>#${p.no}</b></td>${[1, 2, 3, 4].map(i => `<td class="q num">${esc(p.cells[i] || '–')}</td>`).join('')}<td>${jd(p.v1)}</td><td>${jd(p.lid)}</td><td>${jd(p.v2)}</td><td class="num">${p.mv ? `<span class="j ${p.volt === 'NG' ? 'al' : ''}">${volt(p.mv)} V</span>` : '<span class="j no">–</span>'}</td><td>${jd(p.sorted)}</td></tr>`).join('')}</tbody></table>`);
+  put($('#pkh'), head('track', '팩 이력', [d.missing && `사라짐 ${d.missing}`, d.mismatch && `불일치 ${d.mismatch}`].filter(Boolean).join(' · ')));
+  put($('#pkt'), `<table><thead><tr><th>팩</th><th>셀 A</th><th>셀 B</th><th>셀 C</th><th>셀 D</th><th>비전 1</th><th>뚜껑</th><th>비전 2</th><th>전압</th><th>판정</th></tr></thead><tbody>${d.packs.map(p => `<tr><td class="num"><b>#${p.no}</b></td>${[1, 2, 3, 4].map(i => `<td class="q num">${esc(p.cells[i] || '–')}</td>`).join('')}<td>${jd(p.v1)}</td><td>${jd(p.lid)}</td><td>${jd(p.v2)}</td><td class="num">${p.mv ? `<span class="j ${p.volt === 'NG' ? 'al' : ''}">${volt(p.mv)} V</span>` : '<span class="j no">–</span>'}</td><td>${end(p)}</td></tr>`).join('')}</tbody></table>`);
 }
 document.addEventListener('pointermove', e => {
   const t = e.target.closest('[data-tip]'), el = $('#tip');

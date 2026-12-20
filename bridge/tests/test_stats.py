@@ -27,6 +27,15 @@ def pack(no, t, v1="OK", v2="OK", mv=15800, out=101):
 
 
 class StatsTest(unittest.TestCase):
+    def test_missing_found_and_check_marks(self):
+        gone = pack(1, 0)[:7] + [ev("pack.missing", "PACK-VIS1", 30, 1, what="팩 #1 사라짐")]
+        self.assertEqual(summarize(gone, LIMITS)["missing"], 1)
+        self.assertEqual(summarize(gone + [ev("pack.found", "PACK-VIS1", 40, 1)], LIMITS)["missing"], 0)
+        bad = pack(2, 0, mv=14000)
+        bad[-1]["payload"].update(check="mismatch", check_why="전압 NG인데 GOOD 박스로 감")
+        s = summarize(bad, LIMITS)
+        self.assertEqual((s["mismatch"], s["packs"][0]["why"]), (1, "전압 NG인데 GOOD 박스로 감"))
+
     def test_pack_history(self):
         p = build_packs(pack(1, 0))[0]
         self.assertEqual(p["cells"], {"1": "C1-1", "2": "C1-2", "3": "C1-3", "4": "C1-4"})

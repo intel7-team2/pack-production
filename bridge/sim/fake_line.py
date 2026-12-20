@@ -232,8 +232,7 @@ class FakeLine:
         for name in self.line.plcs:
             self.set(f"{name}.running", 1)
             self.set(f"{name}.conveyor", 1)
-        self.pulse("r1.tray_plus_ok")
-        self.pulse("r1.tray_minus_ok")
+        self._load_trays()
         while not self._stop.is_set():
             if self.max_pallets and self.spawned >= self.max_pallets:
                 self.sleep(1)
@@ -253,10 +252,14 @@ class FakeLine:
         except Exception:
             log.exception("fake pallet %d", n)
 
+    def _load_trays(self) -> None:
+        for o, (sign, tag) in enumerate((("+", "r1.tray_plus_ok"), ("-", "r1.tray_minus_ok")), 1):
+            self.pulse(tag)
+            self.report("R1", "tray.loaded", {"orientation": o, "capacity": 16, "bind": "scan"}, f"TRAY{sign}:{self.spawned}")
+
     def _trays(self) -> None:
         self.sleep(3)
-        self.pulse("r1.tray_plus_ok")
-        self.pulse("r1.tray_minus_ok")
+        self._load_trays()
 
     def _alarm(self) -> None:
         self.set("v1.alarm_timeout", 1)

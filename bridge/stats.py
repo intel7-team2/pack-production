@@ -37,7 +37,8 @@ def build_packs(events: list[dict]) -> list[dict]:
         at = _at(e)
         if kind == "pack.identified" or no not in open_:
             open_[no] = {"no": no, "start": at, "cells": {}, "v1": None, "lid": None, "v2": None, "mv": None,
-                         "volt": None, "sorted": None, "end": None}
+                         "volt": None, "sorted": None, "end": None,
+                         "missing": None, "check": None, "why": None}
             packs.append(open_[no])
         r = open_[no]
         if kind == "pack.cell_placed" and p.get("slot"):
@@ -53,6 +54,11 @@ def build_packs(events: list[dict]) -> list[dict]:
             r["mv"], r["volt"] = p.get("pack_voltage_mv"), p.get("result")
         elif kind == "pack.sorted" and p.get("job_code") in SORTED:
             r["sorted"], r["end"] = SORTED[p["job_code"]], at
+            r["check"], r["why"] = p.get("check"), p.get("check_why")
+        elif kind == "pack.missing":
+            r["missing"] = p.get("what") or "사라짐"
+        if kind != "pack.missing":          # found, or seen again at any station
+            r["missing"] = None
     return packs
 
 
@@ -104,6 +110,8 @@ def summarize(events: list[dict], limits: tuple[int, int], target: int | None = 
         "causes": [{"name": k, "n": n} for k, n in sorted(causes.items(), key=lambda x: -x[1])],
         "packs": [{**p, "cause": ng_cause(p)} for p in packs[-12:]][::-1],
         "cells": sum(len(p["cells"]) for p in packs),
+        "missing": sum(bool(p["missing"]) for p in packs),
+        "mismatch": sum(p["check"] == "mismatch" for p in packs),
     }
 
 
