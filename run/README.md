@@ -30,6 +30,7 @@ PC마다 자기 파일 하나만 더블클릭한다. 글자를 입력할 일이 
 |---|---|
 | `START_R1.bat` | R1 (QR 카메라는 `r1_qr_plc.py` 안에 있다) |
 | `START_V1.bat` | 비전1 + 판정 시작 |
+| `START_R1_CONSOLE.bat` | 이 PC(R1 + 비전1)를 관제로: 비전1 + 판정 시작, 그다음 R1 관제 프로그램(`r1_console.py`)을 켜고 http://127.0.0.1:8785 을 연다. 로봇은 화면의 [자동 운전 시작]을 누를 때 움직인다. 장비 없이: `START_R1_CONSOLE.bat -Mode dry` |
 | `START_V2_R2.bat` | 비전2 + 판정 시작 → R2 |
 | `START_VOLTAGE_R3.bat` | 전압 화면 → R3 대시보드 (수동으로 시작, 자동은 화면 버튼) |
 | `START_HUB.bat` | 허브 |

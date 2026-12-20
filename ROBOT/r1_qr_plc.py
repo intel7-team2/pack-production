@@ -53,6 +53,7 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
                           팩 번호는 허브가 그 시각 R1 구역의 팔레트로 붙인다 (.150에 팩 번호 번지가 없음).
     기록·저장이 실패해도(파일 잠김, 디스크 참) 출력만 하고 사이클은 계속한다.
 
+  --console [포트] : PC 관제 화면 http://127.0.0.1:8785 (r1_console.py 화면, 읽기만). 관제 화면에서 운전까지 하려면 r1_console.py로 켠다
   --trays-full : 노랑·파랑 트레이를 16칸 다 채웠을 때 붙인다 (저장된 남은 칸을 무시하고 1번 칸부터)
   --new-housing : 빈 하우징이라 슬롯 A부터 (지난 ERROR가 남아 있어도 멈춘 슬롯에서 이어 가지 않는다)
   --yellow-start N / --blue-start N : 그 색을 N번 칸부터 (일부만 남은 트레이)
@@ -300,8 +301,10 @@ def make_fake_plc():
     return FakePLC(init, on_set=ladder)
 
 
-def main():
-    ap = argparse.ArgumentParser(description="R1 셀 투입 + 셀 QR, .150 PLC 연동")
+def main(argv=None, standalone=False):
+    """standalone = r1_console.py가 부름: 관제 화면이 이 프로그램의 본체 (카메라 실시간, 화면의 자동 운전 시작/정지)"""
+    ap = argparse.ArgumentParser(description="R1 관제 (셀 투입 + 셀 QR + V1, .150 PLC 연동)" if standalone
+                                 else "R1 셀 투입 + 셀 QR, .150 PLC 연동")
     ap.add_argument("--robot", nargs="?", const=ROBOT_IP, default=ROBOT_IP,
                     help=f"Indy7 IP. 안 주면 r1_qr.py의 ROBOT_IP ({ROBOT_IP})")
     ap.add_argument("--fake-robot", action="store_true", help="로봇 없이 동작을 화면에 출력")
@@ -322,9 +325,18 @@ def main():
     ap.add_argument("--hub", help="팩 라인 허브 주소 (예: http://192.168.3.x:8771). 주면 logs/r1_events.jsonl을 허브로 보냄")
     ap.add_argument("--watch", nargs="?", type=int, const=8781, default=None, metavar="포트",
                     help="보는 화면 (읽기만) http://127.0.0.1:8781")
+    ap.add_argument("--console", nargs="?", type=int, const=8785, default=None, metavar="포트",
+                    help="PC 관제 화면 (읽기만) http://127.0.0.1:8785: R1 펜던트 + QR · V1 판정 (r1_console.py)")
+    ap.add_argument("--console-v1", default=None, metavar="URL",
+                    help="관제 화면이 V1 판정을 읽을 V1 스테이션 주소 (기본 http://127.0.0.1:8500)")
+    ap.add_argument("--no-torque-log", action="store_true",
+                    help="충돌 여유 기록(logs/r1_torque.csv, 동작마다 바깥 힘 최대값) 끄기. 실제 로봇일 때 기본으로 켜짐")
     ap.add_argument("--pick-down", type=float, default=r1_qr.PICK_DOWN,
                     help=f"트레이 칸에서 티칭 좌표보다 더 내려가는 깊이 mm (기본 {r1_qr.PICK_DOWN})")
-    a = ap.parse_args()
+    if standalone:
+        ap.set_defaults(console=8785)
+        ap.add_argument("--auto", action="store_true", help="켜자마자 자동 운전 시작 (안 주면 화면의 [자동 운전 시작]을 누를 때)")
+    a = ap.parse_args(argv)
 
     global EVENT_FILE, STATE_FILE
     fake = EVENT_FILE.parent / "fake"
@@ -346,7 +358,7 @@ def main():
 
     if a.fake_robot:
         robot = FakeRobot()
-        if a.watch:
+        if a.watch or a.console:
             from r1_watch import SimRobot
             robot = SimRobot(HOME)
     else:
@@ -358,14 +370,22 @@ def main():
         print(f"PLC {a.plc}:{a.port} 연결")
         plc = PLC(a.plc, a.port)
 
-    watch = None
-    if a.watch:  # 덧붙임: 화면을 못 띄워도 로봇은 그대로 돈다
+    watches = []    # 덧붙임: 화면을 못 띄워도 로봇은 그대로 돈다
+    conn = {"robot": not a.fake_robot, "plc": not a.fake_plc, "speed": a.speed}
+    if a.watch:
         try:
             import r1_watch
-            watch, plc = r1_watch.start(plc, a.watch, r1_qr, {"robot": not a.fake_robot, "plc": not a.fake_plc,
-                                                              "speed": a.speed})
+            w, plc = r1_watch.start(plc, a.watch, r1_qr, conn)
+            watches.append(w)
         except Exception as e:  # noqa: BLE001
             print(f"보는 화면 준비 실패, 화면 없이 진행: {type(e).__name__}: {e}")
+    if a.console:
+        try:
+            import r1_console
+            w, plc = r1_console.start(plc, a.console, r1_qr, conn, a.console_v1 or r1_console.V1_URL)
+            watches.append(w)
+        except Exception as e:  # noqa: BLE001
+            print(f"관제 화면 준비 실패, 화면 없이 진행: {type(e).__name__}: {e}")
 
     hub = None
     if a.hub:  # 덧붙임: 허브가 꺼져 있거나 여기서 실패해도 로봇은 그대로 돈다
@@ -378,17 +398,38 @@ def main():
             hub = None
             print(f"허브 연결 준비 실패, 허브 없이 진행: {type(e).__name__}: {e}")
 
-    cam = FakeCamera() if a.fake_qr else Camera(a.camera, a.camera_backend)
+    live = standalone and a.console and "r1_console" in sys.modules
+    if a.fake_qr:
+        cam = FakeCamera()
+    elif live:   # 관제: 카메라를 켜 둔 채 계속 받고, QR은 그 화면에서 읽는다
+        cam = sys.modules["r1_console"].LiveCamera(a.camera, a.camera_backend)
+    else:
+        cam = Camera(a.camera, a.camera_backend)
+    torque = None
     try:
         station = R1QRStation(plc, robot, cam, a.speed, load_trays(a))
-        if watch:
-            watch.hub = hub
-            safe("보는 화면 연결", watch.attach, station, cam, r1_qr.QR_ROI)
+        for w in watches:
+            w.hub = hub
+            safe("보는 화면 연결", w.attach, station, cam, r1_qr.QR_ROI)
+        if not a.fake_robot and not a.no_torque_log:   # 덧붙임: 읽기만, 실패해도 로봇은 그대로
+            try:
+                import r1_torque
+                torque = r1_torque.attach(station)
+            except Exception as e:  # noqa: BLE001
+                print(f"충돌 여유 기록 준비 실패, 기록 없이 진행: {type(e).__name__}: {e}")
         if a.new_housing:
             station.resume_step = 1            # 첫 사이클만. 도는 중 에러가 나면 다시 멈춘 슬롯부터
             print("  빈 하우징: 단계 1부터 시작")
-        station.run(a.cycles)
+        console = next((w for w in watches if hasattr(w, "serve_station")), None) if standalone else None
+        if console:
+            console.serve_station(station, a.cycles, a.auto)
+        elif standalone and not a.auto:
+            print("관제 화면을 띄우지 못해 [자동 운전 시작] 버튼이 없습니다. 바로 운전하려면 --auto, 또는 r1_qr_plc.py로 실행")
+        else:
+            station.run(a.cycles)
     finally:
+        if torque:
+            torque.close()
         cam.close()
         if hub:
             try:

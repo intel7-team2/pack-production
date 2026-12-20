@@ -1,0 +1,359 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14213A"><title>R1 관제 · 펜던트 · QR · 비전</title><link rel="stylesheet" href="/static/watch.css">
+<!-- R1 관제 프로그램의 화면 (r1_console.py). r1_watch.html(HMI용 보는 화면)을 바탕으로 만든 별도 파일: 그쪽은 고치지 않는다.
+     탭 1 "R1 펜던트": 트윈 · 자동 운전 시작/정지 · 로봇 조작부(조깅 등은 자리만) · 셀 삽입 현황 · 트레이 · PLC 신호
+     탭 2 "QR · 비전": QR 카메라 · QR 판독 결과와 하우징 셀 QR · V1 판정 기록 · V1 사진 -->
+<style>
+.pg{flex:1;min-height:0;display:none;gap:.75rem;padding:.75rem}.pg.on{display:grid}
+/* 탭 1: 트윈이 가장 크게 (조작 중 로봇 자세를 보는 곳), 오른쪽 열은 조작부 + 기록, 아래는 지금 하우징 · 트레이 · PLC 신호 */
+#pg-p{grid-template-columns:1fr 1fr 1.25fr 27rem;grid-template-rows:1fr 15.5rem;grid-template-areas:"tw tw tw ctl" "hs tray sig ctl"}
+#tw{grid-area:tw}#ctl{grid-area:ctl}#hs{grid-area:hs}#tray{grid-area:tray}#sig{grid-area:sig}
+/* 탭 2: 위 = QR (카메라 | 결과), 아래 = V1 (기록 | 사진). 사진과 카메라는 크게 */
+#pg-v{grid-template-columns:1.2fr 1fr;grid-template-rows:1.1fr 1fr;grid-template-areas:"cam qrr" "v1l v1p"}
+#camc{grid-area:cam}#qrr{grid-area:qrr}#v1l{grid-area:v1l}#v1p{grid-area:v1p}
+
+/* 조작부 (보기 전용) */
+#ctl{gap:.55rem}
+.ro{display:flex;align-items:center;gap:.5rem;padding:.4rem .6rem;border-radius:.45rem;background:var(--wnb);color:var(--wn);font-size:.95rem}
+.pose{display:grid;grid-template-columns:repeat(6,1fr);gap:.25rem;text-align:center}
+.pose div{background:var(--sunk);border-radius:.35rem;padding:.2rem 0}.pose small{display:block;color:var(--ink3);font-size:.8rem}.pose b{font-size:1.05rem}
+.jog{display:grid;grid-template-columns:repeat(6,1fr);gap:.3rem}
+.jog button,.acts button,.proc button{height:2.3rem;border:1px solid var(--line);border-radius:.4rem;background:#fff;color:var(--ink2);font:inherit;font-weight:700}
+button:disabled{opacity:.55;cursor:not-allowed}
+.opt{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;color:var(--ink3);font-size:.95rem}
+.opt label{display:flex;align-items:center;gap:.2rem}
+.acts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.3rem}
+.auto{display:grid;grid-template-columns:1fr 1fr;gap:.4rem}.auto .ast{grid-column:1/3;display:flex;align-items:center;gap:.5rem;padding:.45rem .7rem;border-radius:.45rem;font-weight:700;background:var(--sunk);color:var(--ink2)}
+.auto .ast i{width:.75rem;height:.75rem;border-radius:50%;background:#9AA6B6}.auto .ast.on{background:var(--okb);color:var(--ok)}.auto .ast.on i{background:var(--oks)}
+.auto .ast.st{background:var(--wnb);color:var(--wn)}.auto .ast.st i{background:var(--wns)}.auto .ast small{margin-left:auto;font-weight:400}
+.auto button{height:2.8rem;border-radius:.45rem;font:inherit;font-weight:700;font-size:1.05rem;border:0;color:#fff;background:var(--oks);cursor:pointer}
+.auto button.stop{background:var(--als)}.auto button:disabled{background:#C9D1DB;color:#fff}
+.sub{font-weight:700;color:var(--ink2);margin-top:.15rem}
+.proc{display:grid;grid-template-columns:1fr;gap:.3rem}.proc .sl{display:flex;gap:.6rem;color:var(--ink3);font-size:.95rem}
+#ctl .con{flex:1;min-height:6rem;margin:0 -.9rem -.75rem;border-radius:0 0 .65rem .65rem;padding:.6rem .9rem}
+
+/* 지금 하우징 2x2: A B / D C (V1과 같은 시계 방향) */
+.hx{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:.5rem;min-height:0}
+.hx div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;border-radius:.5rem;background:var(--sunk);min-height:0}
+.hx i{width:3.1rem;height:3.1rem;border-radius:50%;border:.28rem dashed #B9C4D2;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;color:#8492A4}
+.hx .done i{border-style:solid;border-color:var(--k);background:var(--k);color:var(--t)}
+.hx .cur i{border-style:solid;border-color:var(--ins);color:var(--in);animation:pu 1s ease-in-out infinite}
+.hx .bad i{border-style:solid;border-color:var(--als);color:var(--al)}
+.hx small{font-size:.85rem;color:var(--ink3);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes pu{50%{box-shadow:0 0 0 .4rem var(--inb)}}
+
+/* 트레이 (r1_watch와 같음) */
+.trs{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:1rem;min-height:0}.trs div{display:flex;flex-direction:column;gap:.35rem;min-height:0}
+.trs p{margin:0;display:flex;justify-content:space-between;font-weight:700;color:var(--ink2);white-space:nowrap}.trs p span{font-weight:400;color:var(--ink3)}
+.gr{flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);gap:.25rem}
+.gr i{font-style:normal;display:flex;align-items:center;justify-content:center;border-radius:.3rem;font-size:.9rem;font-weight:700;background:var(--k);color:var(--t);border:2px solid transparent}
+.gr i.u{background:var(--sunk);color:#8492A4;font-weight:400;border-color:#E2E8EF}.gr i.f{background:var(--alb);color:var(--al);border-color:var(--als)}.gr i.cu{background:#fff;color:var(--in);border-color:var(--ins)}
+
+/* QR 카메라 (r1_watch와 같음) */
+#camc{background:#111A28;border-color:#111A28;color:#fff;padding:0;position:relative;overflow:hidden}
+#camc canvas{position:absolute;inset:0;width:100%;height:100%}
+#camc .ch{position:absolute;left:.9rem;top:.6rem;color:#fff;text-shadow:0 0 .4rem #000}#camc .ch .i{color:#BFD0E6}
+.chip{padding:.1rem .7rem;border-radius:.9rem;font-weight:700;background:#55627A;color:#fff;white-space:nowrap}.chip.rd{background:var(--ins)}.chip.ok{background:var(--oks)}.chip.ng{background:var(--als)}
+#cst{position:absolute;right:.8rem;top:.6rem}
+#cid{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:baseline;gap:.8rem;padding:1.4rem .9rem .5rem;background:linear-gradient(transparent,rgba(9,14,24,.9));white-space:nowrap}
+#cid b{font-size:1.9rem;line-height:1.2}#cid span{margin-left:auto;color:#C3CEDD}
+
+/* QR 판독 결과 */
+#qrr{gap:.5rem}
+.big{display:flex;align-items:center;gap:.8rem;padding:.6rem .8rem;border-radius:.5rem;background:var(--sunk)}
+.big .chip{font-size:1.15rem;padding:.25rem .9rem;color:#fff}.big b{font-size:1.6rem;letter-spacing:-.01em}.big>span:last-child{margin-left:auto;color:var(--ink3);text-align:right}
+.big.ok{background:var(--okb)}.big.ng{background:var(--alb)}
+.lst{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.lst li{display:flex;align-items:center;gap:.6rem;height:1.9rem;border-bottom:1px solid #EEF2F6;white-space:nowrap}
+.lst .n{width:1.6rem;height:1.6rem;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--k,#E6EBF1);color:var(--t,var(--ink2));flex:none}
+.lst b{font-weight:700}.lst .r{margin-left:auto;color:var(--ink3)}.lst .x{color:var(--al);font-weight:700}
+.scroll{flex:1;min-height:0;overflow:auto}
+
+/* V1 */
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th{position:sticky;top:0;background:var(--card);text-align:left;color:var(--ink3);font-weight:600;padding:.25rem .4rem;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:.28rem .4rem;border-bottom:1px solid #EEF2F6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:16rem}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--sunk)}tbody tr.sel{background:var(--inb)}
+td .chip{font-size:.85rem}
+#v1p{background:#111A28;border-color:#111A28;color:#fff}#v1p .ch{color:#fff}#v1p .ch .r{color:#C3CEDD}
+#v1img{flex:1;min-height:0;width:100%;object-fit:contain}
+.empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--ink3)}
+</style></head><body>
+<header id="hd"></header>
+<main class="pg" id="pg-p">
+ <section class="twin" id="tw"><div class="twt" id="twt"></div></section>
+ <section class="c" id="ctl">
+  <div class="ch" id="ctlh"></div>
+  <div class="sub">자동 운전</div>
+  <div class="auto" id="auto"></div>
+  <div class="ro">⚠ 아래 조깅·그리퍼·공정 수동 시작 버튼은 아직 자리만 있습니다 (눌러도 로봇에 보내지 않음). 수동 조작은 Conty에서.</div>
+  <div class="sub">현재 위치 (툴 z 0, mm · °)</div>
+  <div class="pose num" id="pose"></div>
+  <div class="pose num" id="joints"></div>
+  <div class="sub">조깅 (XYZ · UVW)</div>
+  <div class="jog" id="jog"></div>
+  <div class="opt">간격 <label><input type="radio" name="st" disabled checked>1</label><label><input type="radio" name="st" disabled>5</label><label><input type="radio" name="st" disabled>10 mm·°</label>
+   <span style="margin-left:auto">속도 <span class="num" id="spd"></span></span></div>
+  <div class="acts"><button disabled>그리퍼 열기</button><button disabled>그리퍼 닫기</button><button disabled>툴 회전</button>
+   <button disabled>HOME</button><button disabled>위로 올리기</button><button disabled>QR 위치로</button></div>
+  <div class="sub">공정 수동 시작</div>
+  <div class="proc">
+   <button disabled>기본 4셀 삽입 (슬롯 A → D)</button>
+   <button disabled>재투입 하우징: 빈 슬롯만 채우기</button>
+   <div class="sl">빈 슬롯: <label><input type="checkbox" disabled>A</label><label><input type="checkbox" disabled>B</label><label><input type="checkbox" disabled>C</label><label><input type="checkbox" disabled>D</label></div>
+  </div>
+  <section class="con"><div class="ch" id="conh"></div><div class="out" id="out"></div></section>
+ </section>
+ <section class="c" id="hs"><div class="ch" id="hsh"></div><div class="hx" id="hx"></div></section>
+ <section class="c" id="tray"><div class="ch" id="trh"></div><div class="trs" id="trs"></div></section>
+ <section class="c" id="sig"><div class="ch" id="sigh"></div><canvas class="tr" id="trace"></canvas></section>
+</main>
+<main class="pg" id="pg-v">
+ <section class="c" id="camc"><canvas id="cam"></canvas><div class="ch" id="camh"></div><span class="chip" id="cst"></span><div id="cid"></div></section>
+ <section class="c" id="qrr">
+  <div class="ch" id="qrh"></div>
+  <div class="big" id="qbig"></div>
+  <div class="sub" id="packh"></div>
+  <ul class="lst" id="pack"></ul>
+  <div class="sub">최근 판독 · 지난 하우징</div>
+  <div class="scroll"><ul class="lst" id="reads"></ul></div>
+ </section>
+ <section class="c" id="v1l"><div class="ch" id="v1h"></div><div class="scroll"><table><thead><tr><th>시각</th><th>판정</th><th>사유</th><th>신뢰도</th><th>처리</th><th>PLC (M121 · M467 · M461)</th></tr></thead><tbody id="v1rows"></tbody></table></div></section>
+ <section class="c" id="v1p"><div class="ch" id="v1ph"></div><img id="v1img" alt=""><div class="empty" id="v1none">V1 판정 사진 없음</div></section>
+</main>
+<script src="/static/three.min.js"></script><script src="/static/OrbitControls.js"></script>
+<script src="/static/watch.js"></script><script src="/static/indy7_cad.js"></script><script src="/static/watch_twin.js"></script>
+<script>
+'use strict';
+const { $, icon, put, esc } = Watch, V = Twin.V;
+const TRAY = { yellow: ['노랑 (+)', '#F2C230', '#3A2C00', 0xf2c230], blue: ['파랑 (−)', '#2F6FD0', '#fff', 0x4f8fe8] };
+const SLOT = [['yellow', 0], ['blue', 0], ['yellow', 1], ['blue', 1]], AZ = 'ABCD';      // same order as SLOTS in r1_qr_plc.py
+const PH = { pick: '집는 중', scan: 'QR 읽는 중', place: '놓는 중', back: '트레이에 되돌리는 중', home: '대기 자리로' };
+const OP = { '-1': '응답 없음', 0: '꺼짐', 2: '위반 (VIOLATE)', 3: '복구 중', 4: '복구 중', 7: '직접교시', 8: '충돌 감지', 9: '정지 후 꺼짐' };
+const sec = s => s == null || s < 0 ? '–' : s.toFixed(1) + '초';
+const hhmmss = t => new Date(t * 1000).toTimeString().slice(0, 8);
+let L = null, S = null, T = null, live = false, skew = 0, since = 0, seen = 0, boot = 0, held, cells = {}, put4 = [];
+
+/* ---- tabs: #p = R1 펜던트, #v = QR · 비전 (키보드 1 / 2) ---- */
+const tab = () => location.hash === '#v' ? 'v' : 'p';
+function showTab() { for (const k of ['p', 'v']) $('#pg-' + k).classList.toggle('on', tab() === k); drawCam(); }
+addEventListener('hashchange', showTab);
+addEventListener('keydown', e => { if (e.target.tagName !== 'INPUT' && (e.key === '1' || e.key === '2')) location.hash = e.key === '1' ? '#p' : '#v'; });
+
+const trace = new Watch.Trace($('#trace'), [
+  { dev: 'D152', name: '상태', word: true, tone: v => v === 5 ? '#188049' : '#1F4C8F', text: v => v === 5 ? '완료' : AZ[v - 1] || String(v) },
+  { dev: 'M401', name: 'START', color: '#2563D8' }, { dev: 'M400', name: 'READY', color: '#188049' }, { dev: 'M402', name: 'BUSY', color: '#2563D8' },
+  { dev: 'M403', name: 'DONE', color: '#188049' }, { dev: 'M404', name: 'ERROR', color: '#D72339' }]);
+const con = new Watch.Console($('#out'));
+put($('#sigh'), `${icon('plug')}PLC 신호<span class="r">.150 ↔ R1</span>`);
+put($('#trh'), `${icon('pack')}트레이`);
+put($('#ctlh'), `${icon('robot')}로봇 조작부<span class="r">R1 관제</span>`);
+put($('#camh'), `${icon('cam')}QR 판독 실시간`);
+put($('#qrh'), `${icon('eye')}QR 판독 결과`);
+put($('#jog'), ['X', 'Y', 'Z', 'U', 'V', 'W'].map(a => `<button disabled>${a} −</button>`).join('') + ['X', 'Y', 'Z', 'U', 'V', 'W'].map(a => `<button disabled>${a} +</button>`).join(''));
+
+/* ---- camera: the program's own frames, with the code it found (r1_watch.html과 같음) ---- */
+const pic = new Image(); let picN = 0, asked = 0, loading = false;
+pic.onload = () => { picN = asked; loading = false; drawCam(); };
+pic.onerror = () => { loading = false; };
+function drawCam() {
+  const c = $('#cam'), r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, g = c.getContext('2d'); if (!w) return;
+  c.width = w * r; c.height = h * r; g.setTransform(r, 0, 0, r, 0, 0);
+  if (!picN) return;
+  const k = Math.min(w / pic.width, h / pic.height), iw = pic.width * k, ih = pic.height * k, x = (w - iw) / 2, y = (h - ih) / 2;
+  g.drawImage(pic, x, y, iw, ih);
+  const hit = S && S.cam.n === picN && S.cam.hit; if (!hit) return;
+  g.beginPath(); hit.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](x + a * iw, y + b * ih)); g.closePath();
+  g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#8BE04A'; g.fillStyle = 'rgba(139,224,74,.18)'; g.fill(); g.stroke();
+}
+new ResizeObserver(drawCam).observe($('#camc'));
+
+/* ---- 3D (r1_watch.html과 같음) ---- */
+const FOOT = 208.6;
+function cell(color) {
+  const g = new THREE.Group(), m = (a, b, h, c, z) => { const x = new THREE.CylinderGeometry(a, b, h, 24); x.rotateX(Math.PI / 2); const o = new THREE.Mesh(x, new THREE.MeshLambertMaterial({ color: c })); o.position.z = z; g.add(o); };
+  m(9.3, 9.3, 56, color, 28); m(9.3, 9.3, 8, 0xe9eef4, 60); m(3.4, 3.4, 2, 0x8493a6, 65); return g;
+}
+function crate(x0, x1, y0, y1, z, xs, ys) {
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = x1 - x0, d = y1 - y0, B = 0x2d5fd6, o = { e: 0x9dbcf7, eo: .9 }, top = z + 12, pts = [];
+  T.add(T.block(w, d, 50, 0x24489f, o), cx, cy, top - 25);
+  for (const k of [-1, 1]) { T.add(T.block(6, d + 12, 58, B, o), cx + k * (w / 2 + 3), cy, top - 21); T.add(T.block(w, 6, 58, B, o), cx, cy + k * (d / 2 + 3), top - 21); }
+  const cuts = (v, a, b) => { const lo = Math.min(...v), p = (Math.max(...v) - lo) / 3 / 2, r = []; for (let q = lo - p / 2; q > a; q -= p) r.push(q); for (let q = lo + p / 2; q < b; q += p) r.push(q); return r; };
+  for (const x of cuts(xs, x0, x1)) pts.push(V(x, y0, top + .6), V(x, y1, top + .6));
+  for (const y of cuts(ys, y0, y1)) pts.push(V(x0, y, top + .6), V(x1, y, top + .6));
+  T.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x7fa6f5 })));
+}
+function qrStand([x, y, z]) {
+  const AL = 0xc6ced8, c = y + 230, p = c + 75, h = z - 192, top = h + 62, lens = new THREE.CylinderGeometry(5, 5, 3, 20);
+  T.add(T.block(64, 64, 8, 0x8f9aa8), x, p, 66); T.add(T.block(30, 30, top - 70, AL), x, p, (top + 70) / 2);
+  for (const k of [-1, 1]) T.add(T.block(3, 30.6, top - 74, 0x7d8998, { eo: 0 }), x + k * 14, p, (top + 70) / 2);
+  T.add(T.block(30, 112, 30, AL), x, c + 34, top + 15); T.add(T.block(22, 8, 44, 0x3b4654), x, c + 20, h + 40);
+  T.add(T.block(90, 25, 25, 0x2a323d), x, c + 13, h);
+  for (const k of [-30, -8, 14, 32]) T.add(new THREE.Mesh(lens, new THREE.MeshLambertMaterial({ color: 0x0b1016 })), x + k, c, h);
+  const g = new THREE.BufferGeometry(), a = [x, c - 2, h], q = [[-42, -26], [42, -26], [42, 26], [-42, 26]].map(([i, j]) => [x + i, y, h + j]);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap((v, i) => [...a, ...v, ...q[(i + 1) % 4]]), 3));
+  qrEye = T.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x8be04a, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false })));
+  qrEye.visible = false; qrEye.cell = T.add(new THREE.Object3D(), x, y, z); qrEye.at = V(x, c + 13, h);
+}
+let qrEye, reading;
+const eye = () => { if (qrEye) qrEye.visible = reading && T.arm.flange.getWorldPosition(V()).distanceTo(qrEye.cell.getWorldPosition(V())) < 25; };
+async function init3d() {
+  T = await Twin.create({ box: $('#tw'), home: { pos: [2220, 1110, 1390], target: [225, 285, 320] }, jaw: { open: 27, closed: 15.5, end: 182, tip: 'finger' }, frame: () => { eye(); trace.draw(Date.now() / 1000 + skew); } });
+  for (const t in L.trays) {
+    const P = L.trays[t], xs = P.map(p => p[0]), ys = P.map(p => p[1]), z = P[0][2] - FOOT, x0 = Math.min(...xs) - 28, x1 = Math.max(...xs) + 28, y0 = Math.min(...ys) - 22, y1 = Math.max(...ys) + 22;
+    crate(x0, x1, y0, y1, z, xs, ys);
+    cells[t] = { at: V((x0 + x1) / 2, y0 + 12, z + 50), m: P.map(p => T.add(cell(TRAY[t][3]), p[0], p[1], p[2] - FOOT)) };
+  }
+  const all = SLOT.map(([t, i]) => L.places[t][i]), cx = all.reduce((a, p) => a + p[0], 0) / 4, cy = all.reduce((a, p) => a + p[1], 0) / 4, z = Math.min(...all.map(p => p[2])) - FOOT - 4;
+  T.add(T.block(100, 100, 10, 0xc9b48a), cx, cy, z - 7); T.add(T.block(150, 150, z - 12, 0x5c6b7f), cx, cy, (z - 12) / 2);
+  T.add(T.block(60, 60, 56, 0xdfe5ec, { a: .28, e: 0xffffff, eo: 1 }), cx, cy, z + 26);
+  put4 = SLOT.map(([t, i]) => { const p = L.places[t][i], m = T.add(cell(TRAY[t][3]), p[0], p[1], p[2] - FOOT); m.visible = false; return m; });
+  put4.at = V(cx, cy, z + 70);
+  qrStand(L.qr);
+  held = {}; for (const t in TRAY) { const m = cell(TRAY[t][3]); m.rotation.x = Math.PI; m.position.z = FOOT; m.visible = false; T.arm.flange.add(m); held[t] = m; }
+}
+
+/* ---- V1: the V1 station's verdict history, read through this program (r1_console.py /api/v1/...) ---- */
+let V1 = { items: [], error: '' }, v1sel = null, v1img = '';
+const V1RES = it => it.res === 1 ? ['ok', 'PASS'] : ['ng', 'NG'];
+async function pollV1() {
+  try { V1 = await (await fetch('/api/v1/history?limit=40', { signal: AbortSignal.timeout(3000) })).json(); } catch (e) { V1 = { items: [], error: String(e) }; }
+  drawV1(); setTimeout(pollV1, 2000);
+}
+function drawV1() {
+  const it = V1.items || [], last = it[0];
+  put($('#v1h'), `${icon('eye')}V1 판독 기록<span class="r">${V1.error ? 'V1 스테이션 응답 없음' : `${it.length}건 · OK ${it.filter(x => x.res === 1).length} · NG ${it.filter(x => x.res !== 1).length}`}</span>`);
+  put($('#v1rows'), it.map(x => {
+    const [k, t] = V1RES(x), pl = (x.checks || []).map(c => `${c.sent}${c.sent === c.read ? '' : '≠' + c.read}`).join(' · ');
+    return `<tr data-t="${esc(x.time)}" class="${x.time === (v1sel || (last && last.time)) ? 'sel' : ''}"><td class="num">${esc((x.time || '').slice(5, 19).replace('T', ' '))}</td><td><span class="chip ${k}">${t}</span></td>
+      <td title="${esc(x.reason || x.label || '')}">${esc(x.reason || x.label || '')}</td><td class="num">${x.min_conf != null ? (x.min_conf * 100).toFixed(1) + '%' : '–'}</td>
+      <td class="num">${x.ms != null ? x.ms + 'ms' : '–'}</td><td class="num">${esc(pl)}${x.ok === false ? ' <b style="color:var(--al)">불일치</b>' : ''}</td></tr>`;
+  }).join('') || `<tr><td colspan="6" class="empty">${V1.error ? 'V1 스테이션(' + esc(L ? L.v1 : '') + ')이 꺼져 있거나 답이 없습니다' : '아직 판정 없음'}</td></tr>`);
+  const cur = it.find(x => x.time === v1sel) || last;
+  put($('#v1ph'), `${icon('cam')}V1 비전 화면<span class="r">${cur ? `${esc((cur.time || '').slice(11, 19))} · ${V1RES(cur)[1]}${v1sel ? ' (선택)' : ' (최신)'}` : ''}</span>`);
+  const src = cur && cur.photo ? '/api/v1/photo/' + encodeURIComponent(cur.time) : '';
+  if (src !== v1img) { v1img = src; $('#v1img').src = src || ''; }
+  $('#v1img').style.display = src ? '' : 'none'; $('#v1none').style.display = src ? 'none' : '';
+}
+$('#auto').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-on]'); if (!b || b.disabled) return;
+  const on = b.dataset.on === '1';
+  if (on && !confirm('자동 운전을 시작합니다.\n\n로봇이 대기 위치(HOME)로 움직인 뒤 READY를 켜고 PLC START를 받습니다.\n로봇 주변을 확인하세요.')) return;
+  b.disabled = true;
+  try {
+    const r = await fetch('/api/auto', { method: 'POST', headers: { 'X-R1': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) });
+    if (!r.ok) alert('실패: ' + ((await r.json()).error || r.status));
+  } catch (err) { alert('R1 관제 프로그램이 응답하지 않습니다'); }
+});
+$('#v1rows').addEventListener('click', e => { const tr = e.target.closest('tr[data-t]'); if (!tr) return; v1sel = v1sel === tr.dataset.t ? null : tr.dataset.t; drawV1(); });
+
+function draw() {
+  const g = S.sig, r = S.robot || {}, now = Date.now() / 1000 + skew, c = S.cam, cur = S.slots[S.slot] || {};
+  const arms = live && !!r.q && r.op >= 0, opBad = arms && ![1, 5, 6].includes(r.op), busy = !!g.M402 && S.t0 && !S.t1, err = !!g.M404;
+  const fault = !live ? ['연결 끊김', 'R1 프로그램의 응답이 없음'] : err ? ['에러', `${g.D400 ? `코드 ${g.D400} · ` : ''}${S.error}`] : opBad || r.op < 0 ? ['로봇 이상', OP[r.op] || String(r.op)] : null;
+  const run = g.M101 !== 0, doing = busy && PH[S.phase] ? (S.phase === 'home' ? PH.home : `셀 ${AZ[S.slot - 1]} ${PH[S.phase]}`) : '';
+  const A = S.auto || {}, autoOff = A.can !== undefined && !A.on;
+  const state = fault ? ['bad', fault[0]] : busy ? ['work', '작업 중'] : autoOff ? ['wait', '자동 운전 꺼짐'] : run ? ['run', '자동 운전'] : ['wait', '라인 정지'];
+  const v1last = (V1.items || [])[0];
+  Watch.header({ id: 'R1', title: '관제 · 셀 삽입 + QR + V1', icon: 'pack', state, msgKind: fault ? 'bad' : '', msg: fault ? fault[1] : busy ? doing : autoOff ? (A.can ? '[자동 운전 시작]을 누르면 PLC START를 받습니다' : '준비 중') : run ? '다음 하우징 기다림' : '',
+    tabs: [['R1 펜던트', '#p'], ['QR · 비전', '#v']],
+    links: [['로봇', arms], ['PLC .150', live && g.M400 != null], ['카메라', live && c.real ? true : live ? null : false], ['V1', V1.error ? false : v1last ? true : null], ...(S.hub ? [['허브', live && !S.hub.error]] : [])] });
+  document.querySelectorAll('#hd .tabs a').forEach(a => a.classList.toggle('cur', a.getAttribute('href') === '#' + tab()));
+
+  /* 자동 운전 */
+  const ak = A.on ? (A.want ? 'on' : 'st') : '', at = A.on ? (A.want ? '자동 운전 중' : '정지 요청: 하던 하우징을 끝내고 멈춤') : A.can ? '자동 운전 꺼짐 · READY OFF' : '준비 중';
+  put($('#auto'), `<div class="ast ${ak}"><i></i>${at}<small>${A.idle_err ? '읽기 실패: ' + esc(A.idle_err) : A.on ? 'PLC START를 받음' : ''}</small></div>
+    <button data-on="1" ${!A.can || A.want ? 'disabled' : ''}>▶ 자동 운전 시작</button><button data-on="0" class="stop" ${!A.can || !A.want ? 'disabled' : ''}>■ 정지</button>`);
+
+  /* 조작부: 지금 위치 (읽기만) */
+  const p = r.p || [], q = r.q || [];
+  put($('#pose'), ['X', 'Y', 'Z', 'U', 'V', 'W'].map((n, i) => `<div><small>${n}</small><b>${p[i] != null ? p[i].toFixed(1) : '–'}</b></div>`).join(''));
+  put($('#joints'), [1, 2, 3, 4, 5, 6].map((n, i) => `<div><small>J${n}</small><b>${q[i] != null ? q[i].toFixed(1) : '–'}</b></div>`).join(''));
+  $('#spd').textContent = `${Math.round(L.conn.speed * 100)}%`;
+
+  /* QR */
+  const st = c.reading || (S.phase === 'scan' && !c.code && c.scan_s == null) ? ['rd', '읽는 중'] : c.code ? ['ok', '읽음'] : c.scan_s != null ? ['ng', '못 읽음'] : ['', '대기'];
+  const lv = S.live && !c.reading && !c.hit;
+  $('#cst').className = 'chip ' + (lv ? '' : st[0]); $('#cst').textContent = lv ? '● 실시간' + (st[0] ? ' · 마지막 ' + st[1] : '') : st[1];
+  put($('#cid'), `<b class="num">${esc(c.code || (st[0] === 'ng' ? 'QR 없음' : ''))}</b><span class="num">${c.scan_s != null ? `${c.scan_s.toFixed(2)}초${c.spin ? ` · ${c.spin}° 돌림` : ''}` : ''}</span>`);
+  if (c.n && c.n !== asked && tab() === 'v' && !loading) { asked = c.n; loading = true; pic.src = '/api/frame?n=' + c.n; } else if (S._hit !== !!c.hit) drawCam();
+  S._hit = !!c.hit;
+  const rd0 = (S.reads || [])[0];
+  $('#qbig').className = 'big ' + (st[0] === 'ok' ? 'ok' : st[0] === 'ng' ? 'ng' : '');
+  put($('#qbig'), `<span class="chip ${st[0]}">${st[1]}</span><b class="num">${esc(c.code || (st[0] === 'ng' ? 'QR 없음' : '–'))}</b>
+    <span class="num">${cur.tray ? `${TRAY[cur.tray][0]} ${cur.idx}번 칸 → 슬롯 ${AZ[S.slot - 1] || '–'}` : rd0 && rd0.tray ? `${TRAY[rd0.tray][0]} ${rd0.idx}번 → 슬롯 ${AZ[rd0.slot - 1]}` : ''}<br>${c.scan_s != null ? `${c.scan_s.toFixed(2)}초${c.spin ? ` · ${c.spin}° 돌림` : ''}${cur.tries > 1 ? ` · ${cur.tries}번째 셀` : ''}` : ''}</span>`);
+
+  /* 지금 하우징: A B / D C */
+  const placed = SLOT.filter((_, i) => { const s = S.slots[i + 1]; return s && (s.done || s.old); }).length;
+  const hdr = `하우징<span class="r num">${S.housing ? `${S.housing}번째 · 셀 ${placed}/4 · ${sec((S.t1 || now) - S.t0)}` : ''}</span>`;
+  put($('#hsh'), `${icon('box')}셀 삽입 현황<span class="r num">${S.housing ? `${S.housing}번째 · ${placed}/4 · ${sec((S.t1 || now) - S.t0)}` : ''}</span>`);
+  put($('#packh'), `지금 ${hdr}`);
+  const slotInfo = i => {
+    const s = S.slots[i + 1], now_ = busy && S.slot === i + 1 && s && !s.done, bad = err && S.slot === i + 1 && !(s && s.done);
+    return { s, cls: s && (s.done || s.old) ? 'done' : bad ? 'bad' : now_ ? 'cur' : '', txt: !s ? '' : s.done ? s.code || '' : s.old ? '이미 놓음' : bad ? '멈춤' : now_ ? PH[S.phase] || '' : '' };
+  };
+  put($('#hx'), [0, 1, 3, 2].map(i => { const [t] = SLOT[i], x = slotInfo(i); return `<div class="${x.cls}" style="--k:${TRAY[t][1]};--t:${TRAY[t][2]}"><i>${AZ[i]}</i><small class="num">${esc(x.txt || TRAY[t][0])}</small></div>`; }).join(''));
+  put($('#pack'), SLOT.map(([t], i) => { const x = slotInfo(i), s = x.s;
+    return `<li style="--k:${x.cls === 'done' ? TRAY[t][1] : '#E6EBF1'};--t:${x.cls === 'done' ? TRAY[t][2] : 'var(--ink2)'}"><span class="n">${AZ[i]}</span><b class="num">${esc(s && s.done ? s.code : x.txt || '–')}</b>
+      <span class="r num">${TRAY[t][0]}${s && s.idx ? ` ${s.idx}번` : ''}${s && s.scan_s != null ? ` · ${s.scan_s.toFixed(2)}초` : ''}${s && s.tries > 1 ? ` · ${s.tries}번째` : ''}</span></li>`; }).join(''));
+  put($('#reads'), (S.reads || []).map(x => `<li><span class="num" style="color:var(--ink3)">${hhmmss(x.at)}</span><b class="num ${x.code ? '' : 'x'}">${esc(x.code || '못 읽음')}</b>
+      <span class="r num">${x.tray ? `${TRAY[x.tray][0]} ${x.idx}번 → ${AZ[x.slot - 1] || '–'}` : ''}${x.scan_s != null ? ` · ${x.scan_s.toFixed(2)}초` : ''}${x.spin ? ` · ${x.spin}°` : ''}</span></li>`).join('')
+    + (S.packs || []).map(k => `<li><span class="num" style="color:var(--ink3)">${hhmmss(k.t1)}</span><b>하우징 ${k.housing}</b><span class="r num">${SLOT.map((_, i) => { const s = k.slots[i + 1]; return `${AZ[i]} ${esc(s && s.code ? s.code.slice(-6) : s && s.old ? '이미' : '–')}`; }).join(' · ')}</span></li>`).join(''));
+
+  /* 트레이 (r1_watch와 같음) */
+  const out = {};
+  put($('#trs'), Object.keys(TRAY).map(t => {
+    const nx = S.next[t] || 1, bad = S.failed[t] || [], take = busy && !cur.done && cur.tray === t ? cur.idx : 0;
+    const has = i => i >= nx || (bad.includes(i) && !(take === i)) || (take === i && S.phase === 'pick' && !S.grip);
+    out[t] = { left: Math.max(0, 17 - nx), take, has };
+    const [n, k, ink] = TRAY[t], ord = [13, 14, 15, 16, 9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4];
+    return `<div style="--k:${k};--t:${ink}"><p>${n}<span class="num">${out[t].left}/16</span></p><section class="gr num">${ord.map(i => `<i class="${i === take ? 'cu' : bad.includes(i) ? 'f' : i < nx ? 'u' : ''}">${i}</i>`).join('')}</section></div>`;
+  }).join(''));
+  put($('#conh'), `${icon('list')}r1_qr_plc.py<span class="r num">속도 ${Math.round(L.conn.speed * 100)}%</span>`);
+  if (!T || !held) return;
+
+  if (r.q && r.q.length === 6) T.q = r.q;
+  T.closed = !!S.grip;
+  reading = st[0] === 'rd';
+  const hold = busy && S.grip && !cur.done && cur.tray;
+  for (const t in TRAY) { held[t].visible = hold === t; cells[t].m.forEach((m, i) => { m.visible = out[t].has(i + 1); }); }
+  put4.forEach((m, i) => { const s = S.slots[i + 1]; m.visible = !!s && (!!s.done || !!s.old || (busy && S.slot === i + 1 && S.phase === 'place' && !S.grip)); });
+  const tone = fault ? 'r' : busy ? 'g' : '', ph = busy ? S.phase : '', left = t => out[t].left, tk = t => ph === 'pick' && out[t].take ? 'g' : left(t) ? (left(t) <= 2 ? 'y' : '') : 'r';
+  T.arm.outline({ r: 0xff5a5a, g: 0x8be04a }[tone] || 0xf4f7fb, tone ? 2.2 : 1.4);
+  T.marks = [
+    { id: 'r1', name: 'R1 로봇', text: fault ? fault[0] : busy ? doing || '작업 중' : state[1], kind: tone, pos: [.04, .2], at: T.arm.joints[3].getWorldPosition(V()) },
+    { id: 'ho', name: '하우징', text: `셀 ${placed} / 4`, kind: ph === 'place' ? 'g' : '', pos: [.04, .84], at: put4.at },
+    { id: 'qr', name: 'QR 카메라', text: c.code || (ph === 'scan' ? '읽는 중' : '대기'), kind: ph === 'scan' ? 'g' : '', pos: [.8, .86], at: qrEye.at },
+    { id: 'ye', name: '노랑 (+)', text: `${left('yellow')} / 16`, kind: tk('yellow'), pos: [.42, .84], at: cells.yellow.at },
+    { id: 'bl', name: '파랑 (−)', text: `${left('blue')} / 16`, kind: tk('blue'), pos: [.78, .14], at: cells.blue.at }];
+  T.draw();
+  put($('#twt'), `${icon('robot')}디지털 트윈<span class="lv ${live ? '' : 'off'}"><i></i>${!live ? '끊김' : L.conn.robot ? '실시간' : '시뮬레이션'}</span>`);
+}
+
+function onEvent(e) {
+  const m = e.x.match(/^([A-Z]+\d+) = (-?\d+)/);
+  if (m && e.k.startsWith('plc')) trace.set(m[1], +m[2], e.at);
+  const d = new Date(e.at * 1000);
+  con.add(d.toTimeString().slice(0, 8) + '.' + Math.floor(d.getMilliseconds() / 100), e.k, e.x);
+}
+async function poll() {
+  try {
+    const get = n => fetch('/api/state?since=' + n, { signal: AbortSignal.timeout(2500) }).then(r => r.json());
+    let x = await get(since);
+    if (x.boot !== boot) {
+      if (boot) { L = await (await fetch('/api/layout')).json(); x = await get(0); picN = asked = 0; drawCam(); }
+      boot = x.boot; con.clear(); trace.clear();
+    }
+    S = x; live = true; seen = Date.now(); skew = x.now - seen / 1000;
+    for (const e of x.events) { since = e.n; onEvent(e); }
+    for (const l of trace.lanes) if (x.sig[l.dev] != null && !trace.h[l.dev].length) trace.set(l.dev, x.sig[l.dev], x.now);
+  } catch (e) { if (Date.now() - seen > 1500) live = false; }
+  if (S) draw();
+  setTimeout(poll, 100);
+}
+(async () => {
+  showTab();                                           // here: drawCam() needs the camera variables above
+  for (;;) { try { L = await (await fetch('/api/layout')).json(); break; } catch (e) { await new Promise(r => setTimeout(r, 1000)); } }
+  init3d(); poll(); pollV1();
+})();
+</script></body></html>

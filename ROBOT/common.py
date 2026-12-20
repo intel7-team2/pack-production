@@ -507,8 +507,11 @@ class Station:
                 return
 
     # ---- 메인 루프
-    def run(self, max_cycles=None):
+    def run(self, max_cycles=None, keep_going=None):
+        """keep_going: 사이클 사이마다 부르는 함수. False면 (하던 사이클은 끝낸 뒤) 루프를 끝낸다 (r1_console.py 정지 버튼).
+        Ctrl+C·창 닫기로 끝나면 self.interrupted = True"""
         hs = self.hs
+        self.interrupted = False
         stop_on_close()
         print(f"{self.name} 시작. 대기 위치로 이동")
         if self.z_offset:
@@ -516,7 +519,7 @@ class Station:
         self.move_j(self.home, 30)
         done = 0
         try:
-            while max_cycles is None or done < max_cycles:
+            while (max_cycles is None or done < max_cycles) and (keep_going is None or keep_going()):
                 try:
                     self.plc.set_bit(hs["READY"], self.robot.ok())
                     if self.emg_dev and self.plc.bit(self.emg_dev):
@@ -538,6 +541,7 @@ class Station:
                     self.drop_stale()
         except KeyboardInterrupt:
             print("\nCtrl+C: 로봇 정지")
+            self.interrupted = True
             self.robot.stop()
         finally:
             self.plc.set_bit(hs["READY"], False)
