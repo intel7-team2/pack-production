@@ -91,6 +91,10 @@ EXTRACT_VEL, EXTRACT_ACC = 25, 20    # back up CREEP_DISTANCE after grip / relea
 SLOW_FLOOR = 0.6                     # speed slider never takes approach / extract below this x nominal
 TOUCH_BLEND = 5.0                    # mm: approach -> creep and extract -> lift run on without a stop
 CARRY_FACTOR = 0.8                   # all speeds x this while holding something
+# Pendant travel slider: extra factor on the level moves of a job (VIA / HOP / TRAVEL: to the pick, pick -> place, home).
+# Lift, approach, plunge, manual moves and the way home after an error do not change. 1.0 = as before; never above
+# TRAVEL_VEL / TRAVEL_ACC.
+TRAVEL_BOOST_MIN, TRAVEL_BOOST_MAX = 0.5, 2.5
 
 APPROACH_CLEARANCE = 100.0           # mm above target (tool Z) where fast motion ends
 CREEP_DISTANCE = 15.0                # mm above target where creep starts
@@ -541,8 +545,10 @@ class KeepOut:
 # ROBOT (IndyDCP3) - palletize style motion with stop checks
 # ==============================================================================
 class Move:
-    def __init__(self, phase, pose, vel, acc, blend=0.0):
+    def __init__(self, phase, pose, vel, acc, blend=0.0, level=False, carrying=False):
         self.phase, self.pose, self.vel, self.acc = phase, list(pose), vel, acc
+        self.level, self.carrying = level, carrying
+        self.boost = False      # level move of a job: takes the pendant travel slider, read when it is sent
         self.blend = blend      # > 0: do not stop here, round the corner into the next move with this radius (mm)
 
 
@@ -793,6 +799,7 @@ class R3Gripper(Station):
     def __init__(self, plc, robot, state: State, speed_scale=1.0, z_offset=0.0):
         super().__init__(plc, robot, HS, HOME, speed_scale=speed_scale, z_offset=z_offset)
         self.state = state
+        self.travel_boost = 1.0              # pendant: level moves of a job (TRAVEL_BOOST_MIN..MAX)
         self.motion = threading.Lock()       # one mover at a time (PLC job or dashboard)
         self.shown = {}                      # HMI words already written
         self.soft_stop = threading.Event()   # dashboard STOP: holds until reset
@@ -802,6 +809,18 @@ class R3Gripper(Station):
     def sp(self, v, carrying=False, floor=0.0):
         """floor: the speed slider scales this move down to no less than floor x nominal."""
         return max(1, min(100, round(v * max(self.speed_scale, floor) * (CARRY_FACTOR if carrying else 1.0))))
+
+    def travel_sp(self, carrying=False, boost=False):
+        """(vel, acc) of a level move between areas. boost: with the pendant travel slider."""
+        k = self.travel_boost if boost else 1.0
+        return tuple(max(1, min(top, round(self.sp(top, carrying) * k))) for top in (TRAVEL_VEL, TRAVEL_ACC))
+
+    def send(self, m):
+        """Print + movel. A boosted move takes the sliders as they are now, not as they were at planning."""
+        if m.boost:
+            m.vel, m.acc = self.travel_sp(m.carrying, True)
+        print(f"  {m.phase:<30} {fmt(m.pose)}  v{m.vel} a{m.acc}")
+        self.robot.movel(m.pose, m.vel, m.acc, blend=m.blend)
 
     def off(self, pose):
         """--z-offset air run: every taught target lifted, HOME / TRAVEL_Z unchanged."""
@@ -825,20 +844,20 @@ class R3Gripper(Station):
         (via a detour near the base if needed), down. The last move ends with the robot's own decel."""
         moves = []
         end = target if land is None else land
-        fast, carry = (self.sp(APPROACH_VEL, carrying, SLOW_FLOOR), self.sp(APPROACH_ACC, carrying, SLOW_FLOOR)), carrying
+        fast, carry = (self.sp(APPROACH_VEL, carrying, SLOW_FLOOR), self.sp(APPROACH_ACC, carrying, SLOW_FLOOR)), self.travel_sp(carrying)
 
-        def add(ph, pose, v, a):
+        def add(ph, pose, v, a, level=False):
             prev = moves[-1].pose if moves else cur
             if prev is None or math.dist(prev[:3], pose[:3]) > 0.5:
-                moves.append(Move(f"{phase}_{ph}", pose, v, a))
+                moves.append(Move(f"{phase}_{ph}", pose, v, a, level=level, carrying=carrying))
 
         z = self.hop_z(cur, target)
         if z is not None:
             a, b = with_z(cur, z), with_z(target, z)
             add("LIFT", a, *fast)
             for v in self.fence.detour(a, b):
-                add("VIA", v, self.sp(TRAVEL_VEL, carry), self.sp(TRAVEL_ACC, carry))
-            add("HOP", b, self.sp(TRAVEL_VEL, carry), self.sp(TRAVEL_ACC, carry))
+                add("VIA", v, *carry, level=True)
+            add("HOP", b, *carry, level=True)
         elif TRAVEL_Z is not None:
             hi = None
             if cur is not None:
@@ -846,8 +865,8 @@ class R3Gripper(Station):
                 add("LIFT", hi, *fast)
             over = with_z(target, max(ceiling(target), target[2]))
             for v in self.fence.detour(hi, over):
-                add("VIA", v, self.sp(TRAVEL_VEL, carry), self.sp(TRAVEL_ACC, carry))
-            add("TRAVEL", over, self.sp(TRAVEL_VEL, carry), self.sp(TRAVEL_ACC, carry))
+                add("VIA", v, *carry, level=True)
+            add("TRAVEL", over, *carry, level=True)
         add("APPROACH", end, *fast)
         self.round_corners(cur, moves)
         return moves
@@ -975,7 +994,12 @@ class R3Gripper(Station):
             segs, cur = self.op_segments(cur, op, holding and k == 0)
             plan.append((first_op + k, op, segs))
         home = self.travel_to(cur, HOME, False, "HOME")
-        self.check_moves(start, [m for _, _, segs in plan for _, mv in segs for m in mv] + home)
+        moves = [m for _, _, segs in plan for _, mv in segs for m in mv] + home
+        self.check_moves(start, moves)
+        for m in moves:
+            if m.level:
+                m.boost = True
+                m.vel, m.acc = self.travel_sp(m.carrying, True)
         return plan, home
 
     # ---- execution
@@ -984,8 +1008,7 @@ class R3Gripper(Station):
         for idx, op, segs in plan:
             for action, moves in segs:
                 for m in moves:
-                    print(f"  {m.phase:<30} {fmt(m.pose)}  v{m.vel} a{m.acc}")
-                    self.robot.movel(m.pose, m.vel, m.acc, blend=m.blend)
+                    self.send(m)
                 if action == "close":
                     self._settle()
                     time.sleep(SETTLE_SEC)
@@ -1010,8 +1033,7 @@ class R3Gripper(Station):
                         st.d["job"] = {"code": code, "op": idx + 1, "holding": False}
                         st.save()
         for m in home:
-            print(f"  {m.phase:<30} {fmt(m.pose)}  v{m.vel} a{m.acc}")
-            self.robot.movel(m.pose, m.vel, m.acc, blend=m.blend)
+            self.send(m)
         self._settle()
         st.d["job"] = None
         st.save()
@@ -1043,8 +1065,7 @@ class R3Gripper(Station):
         moves = self.travel_to(cur, HOME, False, "HOME")
         self.check_moves(cur, moves)
         for m in moves:
-            print(f"  {m.phase:<30} {fmt(m.pose)}  v{m.vel} a{m.acc}")
-            self.robot.movel(m.pose, m.vel, m.acc, blend=m.blend)
+            self.send(m)
 
     def retreat(self):
         """After an error: creep back along tool Z, then home via TRAVEL_Z. Never opens the jaws."""

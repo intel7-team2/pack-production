@@ -45,7 +45,7 @@ button:hover{border-color:#3a4a6e}button:disabled{opacity:.35;cursor:not-allowed
 .speed{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .speed label{font-size:12px;color:var(--mute);white-space:nowrap}.speed input{flex:1;accent-color:var(--acc);height:30px}
 .speed b{width:48px;text-align:right;font-size:17px}
-.speed .pre button{padding:5px 8px;font-size:12px}
+.speed .pre{white-space:nowrap}.speed input{min-width:60px}.speed .pre button{padding:5px 8px;font-size:12px}
 .tabs{display:flex;border-bottom:1px solid var(--line)}
 .tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:11px 0;color:var(--mute);font-weight:700;border-bottom:2px solid transparent}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
@@ -134,6 +134,8 @@ pre#pv{max-height:160px;overflow:auto;background:#0b1220;border:1px solid var(--
   <div class="pend">
    <div class="speed"><label>속도</label><input type="range" id="spd" min="5" max="100" step="5" oninput="$('spdv').textContent=this.value+'%'" onchange="post('speed',{value:this.value/100})"><b class="num" id="spdv">-</b>
     <span class="pre"><button onclick="post('speed',{value:.25})">25</button><button onclick="post('speed',{value:.5})">50</button><button onclick="post('speed',{value:1})">100</button></span></div>
+   <div class="speed" title="픽하러 가기 · 픽→플레이스 · 홈 복귀의 수평 이동만. 집기·놓기 접근과 하강은 그대로. 속도 슬라이더에 곱해진다"><label>수평 이동</label><input type="range" id="car" min="50" max="250" step="10" oninput="$('carv').textContent='×'+(this.value/100).toFixed(1)" onchange="post('travel',{value:this.value/100})"><b class="num" id="carv">-</b><span class="num" id="carp" style="font-size:11px;color:var(--mute);white-space:nowrap"></span>
+    <span class="pre"><button onclick="post('travel',{value:1})">×1</button><button onclick="post('travel',{value:1.5})">×1.5</button><button onclick="post('travel',{value:2})">×2</button></span></div>
    <div class="tabs" id="tabs"><button data-t="prog">프로그램</button><button data-t="jog" class="on">조그</button><button data-t="pts">위치·티칭</button><button data-t="job">작업</button><button data-t="sig">신호</button><button data-t="log">기록</button></div>
    <div class="tabc">
     <section id="t-prog">
@@ -387,6 +389,7 @@ async function tick(){
  $('rst').classList.toggle('need',!!(S.stop||rbad));
  $('stMain').textContent=rbad?`로봇 에러 ${S.robot.op_state} — 리셋으로 해제`:S.stop?'STOP — 리셋을 눌러야 움직임':busy?S.busy:(S.mode==='AUTO'?'자동 · PLC START 대기':'수동 · 대기');$('stMsg').textContent=err;
  const sp=Math.round(S.speed*100);if(document.activeElement!==$('spd')){$('spd').value=sp;$('spdv').textContent=sp+'%'}
+ if(document.activeElement!==$('car')){$('car').value=Math.round(S.travel*100);$('carv').textContent='×'+S.travel.toFixed(1)}$('carp').textContent='빈손 '+S.travel_v[0]+' · 팩 '+S.travel_v[1]+'%';
  const r=S.robot,p=r.p||[],q=r.q||[];
  $('op').textContent=S.stop?'STOP':r.op_state;$('op').className='badge '+(S.stop||!r.ok?'bad':/MOV/.test(r.op_state)?'mv':'ok');
  $('grip').textContent=r.do1&&!r.do0?'그리퍼 닫힘':r.do0&&!r.do1?'그리퍼 열림':'그리퍼 ?';

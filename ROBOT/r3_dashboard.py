@@ -750,10 +750,18 @@ class Dash:
                 for _, _, segs in plan for _, mv in segs for m in mv] + [f"{m.phase}" for m in home]
 
     def set_speed(self, v):
-        """Speed scale for every move from the next segment on (also a running job). 5..100 %."""
+        """Speed scale, 5..100 %. A job already running keeps its planned speeds, except level moves not sent yet."""
         v = round(max(0.05, min(1.0, float(v))), 2)
         old, self.s.speed_scale = self.s.speed_scale, v
         LOG.add("cmd", f"speed x{old} -> x{v}")
+        return v
+
+    def set_travel(self, v):
+        """Level moves of a job only (to the pick, pick -> place, home), x the speed scale.
+        Also a running job, for the moves not sent yet."""
+        v = round(max(R.TRAVEL_BOOST_MIN, min(R.TRAVEL_BOOST_MAX, float(v))), 2)
+        old, self.s.travel_boost = self.s.travel_boost, v
+        LOG.add("cmd", f"travel x{old} -> x{v} (empty v{self.s.travel_sp(False, True)[0]}, carrying v{self.s.travel_sp(True, True)[0]})")
         return v
 
     def set_auto(self, auto):
@@ -830,7 +838,8 @@ class Dash:
             "mode": "AUTO" if not self.s.paused else "MANUAL", "stop": self.s.soft_stop.is_set(),
             "busy": self.busy_text or ("PLC 작업 실행 중" if self.s.motion.locked() else ""),
             "error": self.last_error, "label": self.mode_label, "fake_plc": self.fake_plc,
-            "speed": self.s.speed_scale,
+            "speed": self.s.speed_scale, "travel": self.s.travel_boost,
+            "travel_v": [self.s.travel_sp(False, True)[0], self.s.travel_sp(True, True)[0]],
             "robot": rs, "in_keepout": bool(p) and self.s.fence.violates(p),
             "signals": self.signals, "state": self.s.state.d, "events": LOG.since(since),
             "now": time.time(), "boot": BOOT,
@@ -938,6 +947,8 @@ def make_handler(dash: Dash, pin: str = ""):
                     out = dash.preview(int(body["code"]))
                 elif cmd == "speed":
                     out = dash.set_speed(body["value"])
+                elif cmd == "travel":
+                    out = dash.set_travel(body["value"])
                 elif cmd == "auto":
                     dash.set_auto(bool(body["on"]))
                 elif cmd == "restart_program":
