@@ -56,12 +56,11 @@ class Plant:
         while not g("140","M460") and through<10:   # stopper down and belt on: it runs through without a picture
             through=through+1 if g("140","Y120") and not g("140","Y20") else 0; yield
         if through<10:
-            while not g("140","M501"):            # .140 stopped and started: it asks again
+            out=0; let=False
+            while out<10:                         # .140 stopped and started, also while the pack leaves: it asks again
                 if g("140","M460"): m["140"]["M121"]=v1; yield from w(1); m["140"]["M461"]=1; yield from until("140","M460",0); m["140"]["M461"]=0
-                yield
-            for _ in range(10):
-                yield
-                while g("140","Y20") or not g("140","Y120"): yield
+                let=let or g("140","M501"); yield
+                if let and not g("140","Y20") and g("140","Y120"): out+=1
         else: s.skipped.append(name)
         m["140"]["X102"]=0; s.held["V1"]=None; s.where[name]="V1>R2"
         if remove==2: return
