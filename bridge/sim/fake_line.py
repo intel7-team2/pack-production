@@ -152,6 +152,7 @@ class FakeLine:
         self.report("V1", "pack.inspected", {"result": "NG" if stage == "v1" else "OK",
                                              "ng_code": 102 if stage == "v1" else 0,
                                              "confidence": round(self.rng.uniform(0.8, 0.99), 3)})
+        self.set("v1.judge_state", 3 if stage == "v1" else 2)
         self.pulse("v1.done")
         self.set("v1.trigger", 0)
         self.sleep(0.1)
@@ -159,6 +160,7 @@ class FakeLine:
         self.sleep(0.3)
         self.set("v1.arrive", 0)
         self.set("v1.step", 0)
+        self.set("v1.judge_state", 0)
         if gone == "r2":
             return
         self.sleep(1.5)
@@ -180,11 +182,13 @@ class FakeLine:
         self.set("r2.v2_ng_code", 202 if stage == "v2" else 0)
         self.report("V2", "pack.inspected", {"result": "NG" if stage == "v2" else "OK",
                                              **({"ng_code": 202} if stage == "v2" else {})})
+        self.set("r2.v2_state", 3 if stage == "v2" else 2)
         self.pulse("r2.v2_done")
         self.set("r2.step", 8)
         self.sleep(0.3)
         self.set("r2.rear", 0)
         self.set("r2.step", 0)
+        self.set("r2.v2_state", 0)
         if gone == "vt":
             return
         self.sleep(1.5)

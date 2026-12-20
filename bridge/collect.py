@@ -39,6 +39,7 @@ TRACK_ALARM = {"code": "A-TRK-01", "station": "팔레트 추적",
                "what": "팔레트 추적 끊김 (놓침·유령): 이 뒤 팩 번호가 틀릴 수 있음. 라인을 비우고 RESET"}
 
 MISSING_ALARM = "A-TRK-02"     # a pallet that never reached the next zone, or was lifted off a station
+RESTORE_S = 600.0       # the hub was down longer than this: the packs on the line are not the same ones
 VERDICT_ALARM = "A-QC-01"      # R3 put a pack in a box its own inspections do not allow
 CHECKS = (("v1", "비전1"), ("lid", "뚜껑"), ("v2", "비전2"), ("volt", "전압"))
 
@@ -461,7 +462,10 @@ class Collector:
         self._track_open = bool(self.outbox.meta("tracker_alarm_open", 0))   # survives a bridge restart
         # what each pack's own stations said, so R3's box can be checked against it
         self._book_lock = threading.Lock()
-        self.book: dict[str, dict] = {} if fake else dict(self.outbox.meta("book", {}) or {})
+        # a line that was emptied meanwhile must not get yesterday's numbers and results back
+        self._fresh = time.time() - float(self.outbox.meta("alive_at", 0) or 0) <= RESTORE_S
+        self._alive_saved = 0.0
+        self.book: dict[str, dict] = dict(self.outbox.meta("book", {}) or {}) if self._fresh and not fake else {}
         self._book_saved = 0.0
         self.hub_alarms: dict[str, dict] = {} if fake else dict(self.outbox.meta("hub_alarms", {}) or {})
         self._qc: list[tuple[str, str, float]] = []      # (entity, what, at) from _judge, raised by the loop
@@ -469,7 +473,7 @@ class Collector:
         if tracker is not None:
             tracker.next_no = max(tracker.next_no, int(self.outbox.meta("pallet_no", 0)))
             if not fake:
-                tracker.restore(self.outbox.meta("tracker", {}) or {})
+                tracker.restore(self.outbox.meta("tracker", {}) or {}, pallets=self._fresh)
         self.stats = {"events": 0, "posted": 0, "inserted": 0, "duplicates": 0, "values_missing": 0}
         self.stations = None   # StationHub, set by the app after both exist
         self.awaiting: list[tuple] = []   # (rule, event bodies, edge time, deadline) waiting for a station report
@@ -512,7 +516,9 @@ class Collector:
                 if len(b.get("cells", [])) < 4:
                     none.insert(0, "셀")
                 sorted_as = _verdict(p.get("result"))
-                if sorted_as == "OK" and ng:
+                if sorted_as is None:
+                    p["check"], p["check_why"] = "incomplete", "R3 결과 없음"
+                elif sorted_as == "OK" and ng:
                     p["check"], p["check_why"] = "mismatch", f"{'·'.join(ng)} NG인데 GOOD 박스로 감"
                 elif sorted_as == "NG" and not ng and not [n for n in none if n != "셀"]:
                     p["check"], p["check_why"] = "mismatch", "검사는 모두 OK인데 NG 박스로 감"
@@ -531,6 +537,12 @@ class Collector:
         """Pallets and results survive a bridge restart (crash, Windows update). Once a second at most."""
         t = self.tracker
         now = time.monotonic()
+        if now - self._alive_saved >= 10.0 or not self._alive_saved:
+            self._alive_saved = now
+            self.outbox.set_meta("alive_at", time.time())
+            if not self._fresh:
+                self._fresh = True
+                self._hub_clear(time.time(), by="restart")
         if t is None or now - self._book_saved < 1.0:
             return
         self._book_saved = now
@@ -924,6 +936,7 @@ class Collector:
     def end_run(self) -> None:
         if self.run_id is None or self.api is None or not self.send_enabled:
             return
+        self._hub_clear(time.time(), by="run_end")       # numbers start again: #3 will be another pack
         self.send()
         if self.outbox.counts()["pending"]:
             log.warning("run %d not ended: events still pending in the outbox", self.run_id)
@@ -935,14 +948,14 @@ class Collector:
             return
         if status in (200, 409):
             self.outbox.reset(self.run_id)
-            for k, v in (("run_id", None), ("counters", {}), ("pallet_no", 0), ("tracker", {}), ("book", {})):
+            for k, v in (("run_id", None), ("counters", {}), ("pallet_no", 0), ("tracker", {"transits": self.tracker.state()["transits"]} if self.tracker else {}), ("book", {})):
                 self.outbox.set_meta(k, v)
             self.run_id, self.counters = None, {}
             self.book = {}
 
     # ---- loop -----------------------------------------------------------------
     def _loop(self) -> None:
-        last_send = last_health = last_expire = 0.0
+        last_expire = 0.0
         while not self._stop.is_set():
             try:
                 self.observe(self.line.snapshots())
@@ -950,15 +963,22 @@ class Collector:
                 if self.stations is not None and time.monotonic() - last_expire >= self.expire_s:
                     last_expire = time.monotonic()
                     self.stations.expire()
-                if time.monotonic() - last_send >= self.flush_s:
-                    last_send = time.monotonic()
-                    self.send()
-                if time.monotonic() - last_health >= self.health_s:
-                    last_health = time.monotonic()
-                    self.report_health()
             except Exception:  # the collector must never take the bridge down
                 log.exception("collector step failed")
             self._stop.wait(self.poll_s)
+
+    def _send_loop(self) -> None:
+        """Apart from _loop: a slow API (10 s timeout) must not make the hub miss a 1 s PLC signal."""
+        last_health = 0.0
+        while not self._stop.is_set():
+            try:
+                self.send()
+                if time.monotonic() - last_health >= self.health_s:
+                    last_health = time.monotonic()
+                    self.report_health()
+            except Exception:
+                log.exception("sending failed")
+            self._stop.wait(self.flush_s)
 
     def status(self) -> dict:
         return {"api_configured": bool(self.url), "key_set": bool(self.api), "sending": self.send_enabled,
@@ -985,11 +1005,14 @@ class Collector:
             log.warning("collector: BATTERY_API_URL / BATTERY_API_KEY not set, events stay in the outbox")
         self._thread = threading.Thread(target=self._loop, name="collector", daemon=True)
         self._thread.start()
+        self._sender = threading.Thread(target=self._send_loop, name="collector-send", daemon=True)
+        self._sender.start()
 
     def stop(self) -> None:
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=3)
+            self._sender.join(timeout=12)       # one API call at most (10 s): two senders would race
         try:
             self.report_health()
             if self.cfg.get("end_run_on_stop", True):

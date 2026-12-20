@@ -268,6 +268,14 @@ note = "12/9"
 
 [[tag]]
 plc = "v1"
+name = "judge_state"
+device = "D153"
+kind = "word"
+label = "비전1 판정 상태"
+note = "1 촬영 · 2 PASS · 3 NG, 팩을 보낼 때까지 유지. M461·M121은 비전 PC가 곧바로 지워서 허브가 놓치거나 NG로 읽는다 (12/20)"
+
+[[tag]]
+plc = "v1"
 name = "bypass"
 device = "M506"
 label = "비전1 우회 (시험)"
@@ -435,6 +443,14 @@ name = "rear_stopper"
 device = "Y20"
 label = "뒤 스토퍼"
 note = "12/15"
+
+[[tag]]
+plc = "r2"
+name = "v2_state"
+device = "D155"
+kind = "word"
+label = "비전2 판정 상태"
+note = "1 촬영 · 2 PASS · 3 NG · 4 비전1 NG라 생략. 팩을 보낼 때까지 유지 (12/20)"
 
 [[tag]]
 plc = "r2"
@@ -716,15 +732,14 @@ create = true
 min_gap_ms = 2000
 leave = "r1.release_v1"        # M204: DONE 뒤 스토퍼 내림 (1초)
 moving = "v1.conveyor"
-max_transit_s = 15
-lift = true
+max_transit_s = 19            # X101은 스토퍼 앞이라 하우징이 서면 꺼진다 → lift 없음
 
 [[tracker.zone]]
 name = "v1"
 enter = "v1.arrive"
 leave = "v1.step==4"           # D700 = 4: 다음으로 보냄
 moving = "r2.conveyor"
-max_transit_s = 10            # .130 T10 12초보다 짧게 (그 뒤엔 컨베이어가 선다)
+max_transit_s = 11.5          # .130 T10 12초보다 짧게 (그 뒤엔 컨베이어가 선다)
 lift = true
 
 [[tracker.zone]]
@@ -732,7 +747,7 @@ name = "r2"
 enter = "r2.front"
 leave = "r2.step==4|8"         # 8: 비전1 NG는 뚜껑 없이 바로 지나간다
 moving = "r2.conveyor"
-max_transit_s = 8             # .130 T11 10초보다 짧게
+max_transit_s = 9.5           # .130 T11 10초보다 짧게
 lift = true
 
 [[tracker.zone]]
@@ -740,7 +755,7 @@ name = "v2"
 enter = "r2.rear"
 leave = "r2.step==8"
 moving = "vt.conveyor"
-max_transit_s = 15
+max_transit_s = 19
 lift = true
 
 [[tracker.zone]]
@@ -748,7 +763,7 @@ name = "vt"
 enter = "vt.rear"
 leave = "vt.handed"            # M136: 측정 끝, R3로 보냄. X101은 지나가는 센서라 lift 없음
 moving = "main.conveyor"
-max_transit_s = 20
+max_transit_s = 29
 
 [[tracker.zone]]
 name = "r3"
@@ -792,14 +807,15 @@ note = "R1 스테이션 보고(QR 포함)가 원본이라 계속 끔. 보고가 
 
 [[collector.rule]]
 event = "pack.inspected"
-when = "v1.done"
+when = "~v1.judge_state"
 station = "PACK-VIS1"
 entity = "zone:v1"
-values = { result = "v1.pass" }
-map = { result = { "1" = "OK", "0" = "NG" } }
+values = { result = "v1.judge_state" }
+map = { result = { "2" = "OK", "3" = "NG" } }
+skip = { result = [0, 1] }
 payload = { kind = "assembly_vision" }
 attach = "V1"            # 비전1 PC가 보낸 ng_code·신뢰도·증거 사진 경로를 이 이벤트에 붙인다 ([stations])
-note = ".140 12/9 확정 번지"
+note = "12/20: M461·M121 → 래치된 D153"
 
 [[collector.rule]]
 event = "pack.lidded"
@@ -812,14 +828,15 @@ note = ".130 12/9 핸드셰이크"
 [[collector.rule]]
 event = "pack.inspected"
 name = "pack.inspected (lid)"
-when = "r2.v2_done"
+when = "~r2.v2_state"
 station = "PACK-VIS2"
 entity = "zone:v2"
-values = { result = "r2.v2_result", ng_code = "r2.v2_ng_code" }
-map = { result = { "1" = "OK", "2" = "NG" } }
+values = { result = "r2.v2_state", ng_code = "r2.v2_ng_code", bypass_alone = "r2.bypass_alone", bypass_v2 = "r2.bypass_v2" }
+map = { result = { "2" = "OK", "3" = "NG" } }
+skip = { result = [0, 1, 4], bypass_alone = [1], bypass_v2 = [1] }   # 우회 중 2는 비전이 본 것이 아니다
 payload = { kind = "lid_vision" }
 attach = "V2"            # 비전2 PC 보고(ng_code 세부, 증거 사진)를 붙인다
-note = "12/15 .130 번지 확정 (M463 완료, D256 1 PASS / 2 NG, D257 NG 코드)"
+note = "12/20: M463·D256 → 래치된 D155. D257 NG 코드"
 
 [[collector.rule]]
 event = "pack.voltage"

@@ -175,7 +175,7 @@ class MissingPackTest(LineCase):
         self.assertEqual(self.t.stats["missing"], 0)
         self.assertEqual(self.t.status()["zones"][4]["moving"], [1])
         self.poke(*SENSOR["vt"], 0)
-        self.run_s(25)
+        self.run_s(32)
         self.assertEqual([e["payload"]["last_zone"] for e in self.events("pack.missing")], ["vt"])
 
     def test_a_late_pack_comes_back_with_its_own_number(self):
@@ -259,6 +259,89 @@ class MissingPackTest(LineCase):
         self.assertEqual(self.c.hub_alarms, {})
 
 
+    def test_taken_before_r3_while_the_tester_keeps_its_handed_bit(self):
+        """.120 M136 goes off only when the pack reaches R3 (B123)."""
+        self.go("r1", "v1", "r2", "v2")
+        self.arrive("vt", 1.0)
+        self.poke(*SENSOR["vt"], 0)
+        self.run_s(5)
+        self.poke("vt", "M136", 1)                      # pack 1 sent to R3, then taken off
+        self.run_s(32)
+        self.assertEqual([e["entity"] for e in self.events("pack.missing")], ["#1"])
+        self.go("r1", "v1", "r2", "v2")
+        self.arrive("vt", 1.0)
+        self.poke(*SENSOR["vt"], 0)
+        self.run_s(8)
+        self.arrive("r3")
+        self.assertEqual((self.t.at("r3"), self.events("pack.found")), (2, []))
+        self.assertEqual(self.alarms(), [])
+
+    def test_taken_during_a_stop_and_the_belt_stands_until_the_next_pack(self):
+        """After a stop .130 turns its belt only for the next pack: both clocks run together."""
+        for _ in range(2):
+            self.go(*ORDER)
+            self.pulse("main", "X102")
+        self.go("r1", "v1", travel=1.5)                 # pack 3 on the way to R2
+        self.belts(0)
+        self.run_s(60)                                  # taken off; after the restart the belt stands
+        self.poke("v1", "Y120", 1)
+        self.go("r1")
+        self.arrive("v1")
+        self.belts(1)                                   # it turns for pack 4
+        self.leave("v1")
+        self.run_s(3.0)
+        self.arrive("r2")
+        self.assertEqual(self.t.at("r2"), 4)
+        self.assertEqual([e["entity"] for e in self.events("pack.missing")], ["#3"])
+
+    def test_left_on_the_belt_during_a_stop_is_still_itself(self):
+        for _ in range(2):
+            self.go(*ORDER)
+            self.pulse("main", "X102")
+        self.go("r1", "v1", travel=1.5)
+        self.belts(0)
+        self.run_s(60)
+        self.poke("v1", "Y120", 1)
+        self.go("r1")
+        self.arrive("v1")
+        self.belts(1)
+        self.leave("v1")
+        self.run_s(1.0)                                 # pack 3 only had the rest of the way to go
+        self.arrive("r2")
+        self.assertEqual((self.t.at("r2"), self.t.stats["missing"]), (3, 0))
+
+    def test_r1_sensor_goes_off_when_the_housing_touches_the_stopper(self):
+        self.arrive("r1", 4.0)
+        self.poke(*SENSOR["r1"], 0)
+        self.run_s(60)
+        self.assertEqual((self.t.at("r1"), self.alarms()), (1, []))
+
+    def test_an_old_state_is_not_put_on_a_line_that_was_emptied(self):
+        self.go("r1", travel=25)
+        self.arrive("r1")
+        self.run_s(1)
+        self.c._book_saved = 0
+        self.c.observe(self.ml.scan())
+        self.assertEqual(self.alarms(), ["A-TRK-02"])
+        self.c.outbox.set_meta("alive_at", 0)           # the hub was off overnight
+        self.poke(*SENSOR["r1"], 0)
+        self.boot()
+        self.run_s(5)
+        self.assertEqual((self.alarms(), self.t.status()["missing_now"], self.t.at("r1")), ([], [], None))
+        self.arrive("r1")
+        self.assertEqual(self.t.at("r1"), 3)
+
+    def test_the_hub_stalling_while_a_pack_leaves_is_not_a_lift(self):
+        self.go("r1")
+        self.arrive("v1", stay=5)
+        self.now += 8                                   # it left and the belt ran while nobody looked
+        self.poke(*SENSOR["v1"], 0)
+        self.run_s(4)
+        self.assertEqual(self.t.stats["missing"], 0)
+        self.arrive("r2")
+        self.assertEqual(self.t.at("r2"), 1)
+
+
 class VerdictTest(LineCase):
     def through(self, v1=1, v2=1, volt=1, box=101, skip_v2=False):
         self.arrive("r1")
@@ -268,9 +351,10 @@ class VerdictTest(LineCase):
         self.leave("r1")
         self.run_s(2)
         self.arrive("v1")
-        self.poke("v1", "M121", v1)
-        self.pulse("v1", "M461")
+        # the vision PC clears DONE and PASS ~20 ms after the PLC takes them: only D153 is still there
+        self.poke("v1", "D153", 2 if v1 else 3)
         self.leave("v1")
+        self.poke("v1", "D153", 0)
         self.run_s(2)
         self.arrive("r2")
         self.poke("r2", "D421", 1)
@@ -279,9 +363,9 @@ class VerdictTest(LineCase):
         self.run_s(2)
         self.arrive("v2")
         if not skip_v2:
-            self.poke("r2", "D256", v2)
-            self.pulse("r2", "M463")
+            self.poke("r2", "D155", 2 if v2 == 1 else 3)
         self.leave("v2")
+        self.poke("r2", "D155", 0)
         self.run_s(2)
         self.arrive("vt")
         self.poke("vt", "D803", volt)
@@ -315,6 +399,14 @@ class VerdictTest(LineCase):
 
     def test_a_good_pack_in_the_ng_box_is_told_too(self):
         self.assertEqual(self.through(box=102)["payload"]["check"], "mismatch")
+
+    def test_a_bypassed_vision_is_not_a_record(self):
+        self.poke("r2", "M508", 1)
+        e = self.through()
+        self.assertEqual(e["payload"]["check_why"], "기록 없음: 비전2")
+
+    def test_r3_without_a_result_is_not_ok(self):
+        self.assertEqual(self.through(box=0)["payload"]["check"], "incomplete")
 
     def test_a_good_pack_without_every_record_is_marked(self):
         e = self.through(skip_v2=True)

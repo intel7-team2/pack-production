@@ -164,7 +164,8 @@ class PalletTracker:
     def observe(self, snaps) -> None:
         now = self.clock()
         wall = time.time()
-        dt = 0.0 if self._last is None else min(now - self._last, 1.0)   # a stalled PC is not belt time
+        gap = 0.0 if self._last is None else now - self._last
+        dt = min(gap, 1.0)                  # a stalled PC is not belt time
         self._last = now
         for i, z in enumerate(self.zones):
             plc, tag = self.line.resolve(z.enter)
@@ -177,7 +178,7 @@ class PalletTracker:
                 continue
             on = bool(s.value(tag)) != z.falling
             if z.leave is not None:
-                self._station(z, snaps, on, dt, s.at or wall)
+                self._station(z, snaps, on, dt, s.at or wall, gap > 0.8)
             edge = z.prev is False and on
             if z.prev is None and on and i and self._upstream_left(i) and self._unleft(z) is None:
                 edge = True     # it came in while this PLC was not readable
@@ -194,7 +195,7 @@ class PalletTracker:
         up = self.zones[i - 1]
         return [n for n in up.pallets if self.info[n].left] if up.leave is not None else []
 
-    def _station(self, z: Zone, snaps, on: bool, dt: float, at: float) -> None:
+    def _station(self, z: Zone, snaps, on: bool, dt: float, at: float, now_gap: bool = False) -> None:
         tag, falling, value = z.leave
         v = self.line.value(tag, snaps)
         if v is None:
@@ -204,6 +205,9 @@ class PalletTracker:
             no = self._unleft(z)
             if no is not None:
                 p = self.info[no]
+                if now_gap:
+                    p.seen_on = 0.0         # the hub was not looking: it may have been let go meanwhile
+                    p.restored = True
                 running = z.running is None or bool(self.line.value(z.running, snaps))
                 if on:
                     p.seen_on, p.off = p.seen_on + (dt if running else 0.0), 0.0
@@ -265,16 +269,19 @@ class PalletTracker:
         if prev.leave is None:
             return prev.pallets[0] if prev.pallets else None
         times = sorted(prev.transits)
-        while len(ready) > 1 and len(times) >= 3:
-            # Belt times repeat. If the first one had far more time than a pallet needs and the one behind it
-            # has had just enough, the first one is gone and this is the one behind it.
+        while len(ready) > 1 and len(times) >= 2:
+            # Belt times repeat. If the first one is overdue and the one behind it has had just enough, the first
+            # is gone (a stop, taken off, and the belt stood until the next pallet) and this is the one behind it.
             usual = times[len(times) // 2]
             first, second = self.info[ready[0]].transit, self.info[ready[1]].transit
-            if first <= usual * 1.5 + 2 or second < usual * 0.6:
+            if first < usual + max(1.0, usual * 0.25) or second < usual * 0.75:
                 break
             self._gone(prev, ready.pop(0), at)
         if ready:
             return ready[0]
+        here = self._unleft(prev)
+        if here is not None and prev.prev_leave and not prev.lift and self.info[here].off >= LIFT_S:
+            return here     # .120 M136 stays on when its pallet never arrived: the next one leaves without a rise
         # nothing was let go: a pallet put back beats one that still stands at its sensor
         if any(m["next"] == self.zones[i].name and at - m["at"] <= FOUND_S for m in self.missing):
             return None
@@ -351,7 +358,7 @@ class PalletTracker:
                               for z in self.zones if z.pallets},
                     "missing": list(self.missing), "transits": {z.name: list(z.transits) for z in self.zones if z.transits}}
 
-    def restore(self, state: dict) -> None:
+    def restore(self, state: dict, pallets: bool = True) -> None:
         """Pallets that were on the line when the bridge stopped. What moved meanwhile sorts itself out: one whose
         sensor is off counts as let go, then it arrives at the next zone or is reported missing."""
         with self.lock:
@@ -359,11 +366,14 @@ class PalletTracker:
                 if z.leave is None:
                     continue
                 z.transits.extend(state.get("transits", {}).get(z.name, []))
+                if not pallets:             # too long ago: only the travel times are still true
+                    continue
                 for no, left, transit in state.get("zones", {}).get(z.name, []):
                     z.pallets.append(no)
                     self.info[no] = Pallet(left=bool(left), transit=float(transit), restored=True)
                 self._mark(z, time.time())
-            self.missing.extend(state.get("missing", []))
+            if pallets:
+                self.missing.extend(state.get("missing", []))
 
     def status(self) -> dict:
         with self.lock:
