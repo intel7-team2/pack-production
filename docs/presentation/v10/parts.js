@@ -84,6 +84,6 @@ const client = P => {
     const tick = now => { const v = s.classList.contains('on'); if (v && !on) t0 = now; on = v; if (v) { const p = Math.min(1, (now - t0) / 7000), x = a + (b - a) * p; r.setAttribute('width', x); h.setAttribute('cx', x); n.textContent = X.filter(q => q <= x).length; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
   // ── 숫자 세기: data-count가 보이는 단계가 되면 0부터
   document.querySelectorAll('[data-count]').forEach(e => { const to = +e.dataset.count, dec = (e.dataset.count.split('.')[1] || '').length, at = +(e.dataset.at || 0), show = v => e.textContent = v.toLocaleString('ko-KR', { minimumFractionDigits: dec, maximumFractionDigits: dec }); let prev = -1; if (still) return show(to);
-    e.closest('.slide').addEventListener('step', ev => { if (ev.detail === at && prev < at) { const t0 = performance.now(), f = n => { const p = Math.min(1, (n - t0) / 1100); show(to * (1 - (1 - p) ** 3)); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); } prev = ev.detail; }); });
+    e.closest('.slide').addEventListener('step', ev => { if (ev.detail === at && prev < at) { const t0 = performance.now(), f = n => { const p = Math.min(1, (n - t0) / 1100); show(to * (1 - (1 - p) ** 3)); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); } else if (ev.detail > at && prev < at) show(to); prev = ev.detail; }); });
 };
 module.exports = { ic, ig, scene, css, commits, client, LANE, geo: { pos: L.pos, ref: L.ref, box: { pal_empty: L.box.pal_empty, pal_full: L.box.pal_full } } };

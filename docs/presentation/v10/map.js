@@ -11,9 +11,9 @@ const W = '#FFFFFF', G = '#3DDC97', Y = '#F4C542';
 
 exports.svg = values => `<svg id="map" viewBox="0 0 1420 650" data-v='${JSON.stringify(values)}' fill="none" font-family="inherit">
 <g data-s="2">${SCR.map(([, x], i) => tr('s' + i, `M${x} 108V62`, G)).join('')}${tr('a', 'M95 62V108', Y)}<path class="t0" d="M1325 108V62" stroke-dasharray="7 8"/>
-${box(0, 4, 190, 58, '2A 셀 검사', { f: '#1B2A41', dash: 1, fs: 22 })}${SCR.map(([t, x], i) => box(x - 90, 4, 180, 58, t, { id: 'scr' + i, fs: 22 })).join('')}${box(1230, 4, 190, 58, '2B 출하', { f: '#1B2A41', dash: 1, fs: 22 })}
+${box(0, 4, 190, 58, '셀 검사 · 트윈', { f: '#1B2A41', dash: 1, fs: 22 })}${SCR.map(([t, x], i) => box(x - 90, 4, 180, 58, t, { id: 'scr' + i, fs: 22 })).join('')}${box(1230, 4, 190, 58, '출하 · 트윈', { f: '#1B2A41', dash: 1, fs: 22 })}
 ${DEV.map((_, i) => tr('b' + i, `M${X(i)} 248V194`, G)).join('')}
-<rect x="0" y="108" width="1420" height="86" rx="12" fill="#12402F" stroke="#22B573" stroke-width="3"/><text x="20" y="136" font-size="19" font-weight="700" fill="#5BD39D">공용 DB · 팩 이력</text>
+<rect x="0" y="108" width="1420" height="86" rx="12" fill="#12402F" stroke="#22B573" stroke-width="3"/><text x="20" y="136" font-size="19" font-weight="700" fill="#5BD39D">팩 이력 · 허브와 공용 DB</text>
 ${DEV.map((_, i) => `<text id="v${i}" x="${X(i)}" y="174" text-anchor="middle" font-size="25" font-weight="800" fill="#fff" opacity="0"></text>`).join('')}</g>
 <g data-s="1">${DEV.map((_, i) => tr('h' + i, `M${X(i)} 366V300`, G)).join('')}
 ${[1, 2, 4, 6].map(i => tr('d' + i, `M${X(i) + 72} 507H${X(i) + 84}L${X(i) + 92} 499V300`, Y)).join('')}

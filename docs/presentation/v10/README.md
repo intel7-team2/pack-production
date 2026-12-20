@@ -33,4 +33,4 @@ node build.js --local   # local/cellpacktory-v10.html (발표용, git에 안 올
 | `data.jpg` · `hmi_lid.jpg` | 화면 (4:3 실물 화면으로) |
 | `cover.jpg` · `end.jpg` | 표지 · 마지막 (없으면 3D 라인이 나온다) |
 
-숫자는 `slides.js`의 `todo(...)`를 찾아 바꾼다: 끝까지 간 팩, 잡은 불량, 셀 ID 기록, 공정별 시간, 뚜껑 성공. 팩 이력은 `../v9/pack.json`을 `v10/pack.json`으로 복사해 끝까지 간 팩으로 고친다.
+숫자는 `slides.js`의 `todo(...)`를 찾아 바꾼다: 끝까지 간 팩, 잡은 불량, 셀 ID 기록, 공정별 시간, 뚜껑 성공. 팩 이력은 `pack.json`을 끝까지 간 팩으로 고친다 (`steps`, `result`, `boxmates`까지 바꾼 뒤 `sample`을 false로).

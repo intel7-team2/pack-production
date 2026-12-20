@@ -12,6 +12,7 @@ const svg = (x, y, w, h, s, st = '') => `<svg viewBox="0 0 ${w} ${h}" style="lef
 // ───────── 표지
 add('표지', 25, `안녕하십니까. 2조 CellPacktory 발표를 맡은 팀장 최예현입니다.
 저희는 이번 프로젝트에서 뉴로메카 Indy7 협동로봇 3대, PLC 5대, 비전 카메라 4개, 직접 만든 전압 측정 모듈, 그리고 상위 DB와 시스템을 구축해서 배터리 팩 공정을 가동시켰습니다. 그 내용을 오늘 공유드리고자 합니다.
+("가동시켰습니다"는 12/21에 팩 하나가 끝까지 간 뒤에 이렇게 말합니다. 안 되면 "구축했습니다"까지만.)
 (비전 4개 = 비전 1, 비전 2, R1 QR 카메라, R2 뚜껑 카메라)
 (인사하는 동안 다음 하우징을 R1에 올려 둡니다.)`,
 `<div style="left:72px;top:48px;font-size:22px;font-weight:700;color:#7DD3FC">[인텔] AI 융합 DX 마스터 클래스 7기 · 로봇 프로젝트</div>
@@ -20,7 +21,7 @@ add('표지', 25, `안녕하십니까. 2조 CellPacktory 발표를 맡은 팀장
 <div style="left:72px;top:312px;font-size:46px;font-weight:800;letter-spacing:-1px">배터리 팩 스마트팩토리</div>
 <div style="left:72px;top:418px;display:flex;gap:34px;color:#7DD3FC">${['robot', 'plc', 'cam'].map(n => ic(n, 92)).join('')}</div>
 ${ft('cover', 800, 140, 728, 420, '', '') || scene(800, 140, 728, 420, { mode: 'run' })}
-<div style="left:72px;top:640px;width:1456px;display:grid;grid-template-columns:130px 1fr;row-gap:13px;font-size:24px">${[['프로젝트명', 'CellPacktory'], ['구성', 'Indy7 로봇 3대 · PLC 5대 · 비전 4개 · 전압 측정 · 허브 · 공용 DB'], ['팀원', TEAM.map(m => m.name ? m.name + (m.lead ? ' (팀장)' : '') : todo('이름')).join(' · ')], ['발표', '2026. 12. 23']].map(([a, b]) => `<b style="color:#7DD3FC">${a}</b><span>${b}</span>`).join('')}</div>`, { dark: 1 });
+<div style="left:72px;top:640px;width:1456px;display:grid;grid-template-columns:130px 1fr;row-gap:13px;font-size:24px">${[['프로젝트명', 'CellPacktory'], ['구성', 'Indy7 로봇 3대 · PLC 5대 · 비전 4개 · 전압 측정 · 허브 · 공용 DB'], ['팀원', TEAM.map(m => m.name ? m.name + (m.lead ? ' (팀장)' : '') : todo('이름')).join(' · ')], ['발표', '2026. 12. 23']].map(([a, b]) => `<b style="color:#7DD3FC">${a}</b><span>${b}</span>`).join('')}</div>`, { dark: 1, todo: 1 });
 
 // ───────── 목차 (2A 덱의 틀)
 const step3 = (y, h, t, s, i, c = '#94A3B8') => `<g transform="translate(0 ${y})"><rect width="500" height="${h}" rx="12" fill="#fff" stroke="#C3CEDC" stroke-width="1.5"/><rect width="8" height="${h}" rx="4" fill="${c}"/>${txt(32, h / 2 - 8, t, 30, { a: 'start', w: 800 })}${txt(32, h / 2 + 28, s, 20, { a: 'start', w: 400, c: '#5B6B80' })}${ig(i, 410, h / 2 - 32, 64, '#64748B')}</g>`;
@@ -104,7 +105,7 @@ const K = 1456 / 1024, SH = 480, OFF = -14;
 add('공정', 40, `저희가 만든 라인입니다. 팩 하나가 일곱 자리를 지나갑니다.
 (클릭) 하우징을 올리면, (클릭) R1이 셀마다 QR을 읽고 네 칸에 넣습니다. (클릭) 비전 1이 셀이 다 있는지, 뒤집히지 않았는지 봅니다.
 (클릭) R2가 뚜껑을 찾아 덮고, (클릭) 비전 2가 뚜껑이 들뜨지 않았는지 봅니다. (클릭) 전압을 재고, (클릭) R3가 판정대로 박스에 나눠 담습니다.
-로봇이 세 번 만들고, 검사가 세 번 들어갑니다.`,
+로봇이 세 번 움직이고, 검사가 세 번 들어갑니다.`,
 `${head(2, '공정', '로봇 3번 · 검사 3번')}
 ${scene(72, 176, 1456, SH, { mode: 'zone', off: OFF, over: `<div class="dim dl" style="left:0;width:0"></div><div class="dim dr" style="right:0;width:0"></div><div class="bx" style="left:0;width:1456px;opacity:0"></div>` })}
 <div class="st7" style="top:676px">${ZN.map(([a, , i, d], k) => `<div data-k="${k + 1}"><b><i>${k + 1}</i>${a}</b><span>${d}</span></div>`).join('')}</div>
@@ -143,30 +144,30 @@ const tag = (x, y, t, w = 130) => `<rect x="${x - w / 2}" y="${y - 17}" width="$
 add('아키텍처', 40, `전체 구성입니다. 왼쪽이 현장입니다. 로봇 세 대, 비전 네 개, 전압 모듈이 각자 PC나 보드에서 돌아갑니다.
 가운데 PLC 다섯 대가 라인을 움직입니다. 출발과 정지는 여기서만 정합니다.
 (클릭) 허브가 PLC 신호를 읽고, 셀 QR처럼 PLC가 모르는 값은 현장 프로그램이 직접 보내 줍니다. 허브는 읽기만 하고 PLC에 쓰지 않습니다.
-(클릭) 허브가 이걸 클라우드의 공용 DB에 쌓고, 앞뒤 공정인 디지털 트윈도 같은 DB를 봅니다.
-(뒤 공정이 실제로 DB에 쓰는지는 확인한 뒤 말합니다.)`,
+(클릭) 허브가 이걸 클라우드의 공용 DB에 쌓고, 앞뒤 공정인 디지털 트윈도 같은 DB를 봅니다. 화면 네 개는 허브가 바로 보여 줍니다.
+(팩 이력이 실제 공용 DB까지 올라가는지, 뒤 공정이 DB를 쓰는지는 12/21에 확인한 뒤 말합니다.)`,
 `${head(2, '아키텍처', '현장 → PLC → 허브 → 공용 DB')}
 ${svg(72, 176, 1456, 670, `
 <rect width="400" height="420" rx="16" fill="#DFE7F0"/>${txt(24, 36, '현장', 21, { a: 'start', c: '#0369A1' })}
-${box(20, 54, 360, 100, 'robot', '로봇 3대', 'Indy7 · 파이썬', { b: '#15803D' })}${box(20, 172, 360, 100, 'cam', '비전 4개', 'AI 판단 · 라인 옆 PC', { b: '#7C3AED' })}${box(20, 290, 360, 100, 'volt', '전압 모듈', 'ESP32 · 직접 제작', { b: '#D97706' })}
+${box(20, 54, 360, 100, 'robot', '로봇 3대', 'Indy7 · 파이썬', { b: '#15803D' })}${box(20, 172, 360, 100, 'cam', '비전 4개', 'AI 2곳 · 라인 옆 PC', { b: '#7C3AED' })}${box(20, 290, 360, 100, 'volt', '전압 모듈', 'ESP32 · 직접 제작', { b: '#D97706' })}
 <rect x="540" y="0" width="360" height="420" rx="16" fill="#0B1F3A"/>${ig('plc', 566, 24, 52, '#38BDF8')}${txt(634, 60, 'PLC 5대', 30, { a: 'start', w: 800, c: '#fff' })}
 ${['셀 투입', '비전 1', '뚜껑 · 비전 2', '전압', '분류'].map((t, i) => `<rect x="566" y="${96 + i * 44}" width="308" height="36" rx="7" fill="#13325A"/>${txt(586, 121 + i * 44, String(i + 1), 17, { a: 'start', c: '#38BDF8' })}${txt(614, 121 + i * 44, t, 19, { a: 'start', c: '#fff' })}`).join('')}
 ${box(566, 330, 308, 70, 'hand', 'HMI', '', { f: '#1E4976', st: '#38BDF8', ic: '#fff', c: '#fff' })}
 ${[104, 222, 340].map((y, i) => wire(`M382 ${y - 12}H538`, G, i, '#9FB0C3') + wire(`M538 ${y + 14}H382`, '#0284C7', i + 2, '#9FB0C3')).join('')}${tag(460, 60, '시작 · 완료', 118)}
-<g data-s="1"><rect x="1046" y="0" width="410" height="420" rx="16" fill="#0F5E3C"/>${ig('hub', 1072, 24, 52, '#86EFAC')}${txt(1140, 60, '허브', 30, { a: 'start', w: 800, c: '#fff' })}${[['신호 읽기', '0.1초마다'], ['셀 ID 연결', '팩 번호에'], ['알람 · 버튼 기록', '언제 · 누가'], ['끊기면 보관', '다시 보냄']].map(([a, b], i) => `<rect x="1072" y="${98 + i * 76}" width="358" height="62" rx="9" fill="#17774E"/>${txt(1092, 137 + i * 76, a, 22, { a: 'start', c: '#fff' })}${txt(1412, 137 + i * 76, b, 18, { a: 'end', w: 400, c: '#BBF7D0' })}`).join('')}
+<g data-s="1"><rect x="1046" y="0" width="410" height="420" rx="16" fill="#0F5E3C"/>${ig('hub', 1072, 24, 52, '#86EFAC')}${txt(1140, 60, '허브', 30, { a: 'start', w: 800, c: '#fff' })}${[['신호 읽기', '0.1초마다'], ['셀 ID 연결', '팩 번호에'], ['알람 · 버튼 기록', '언제 · 어디서'], ['끊기면 보관', '다시 보냄']].map(([a, b], i) => `<rect x="1072" y="${98 + i * 76}" width="358" height="62" rx="9" fill="#17774E"/>${txt(1092, 137 + i * 76, a, 22, { a: 'start', c: '#fff' })}${txt(1412, 137 + i * 76, b, 18, { a: 'end', w: 400, c: '#BBF7D0' })}`).join('')}
 ${[140, 210, 280].map((y, i) => wire(`M902 ${y}H1044`, G, i, '#9FB0C3')).join('')}${tag(973, 104, '읽기만', 92)}
 ${wire('M200 422V452H1120V422', Y, 1, '#9FB0C3')}${tag(700, 452, '셀 QR · AI 결과 · 사진', 210)}</g>
-<g data-s="2"><rect y="500" width="1456" height="166" rx="16" fill="#DFF3F0"/>${txt(24, 534, '클라우드', 21, { a: 'start', c: '#0F766E' })}
-${box(24, 552, 270, 92, 'measure', '셀 검사', '디지털 트윈', { b: '#94A3B8' })}${box(398, 552, 320, 92, 'db', '공용 DB', 'PostgreSQL · 셀 · 팩 이력', { b: '#0F766E' })}${box(796, 552, 336, 92, 'screen', '화면 4개', '라인 · 데이터 · 전압 · MES', { b: '#0284C7' })}${box(1162, 552, 270, 92, 'store', '보관 · 출하', '디지털 트윈', { b: '#94A3B8' })}
-${wire('M296 598H396', Y, 0, '#9FB0C3')}${wire('M720 598H794', G, 1, '#9FB0C3')}<path d="M558 646V657H1296V646" stroke="#9FB0C3" stroke-width="4" stroke-dasharray="7 8"/>${wire('M1250 422V476H558V550', G, 2, '#9FB0C3')}</g>`)}`, { steps: 2, todo: 1 });
+<g data-s="2"><rect y="500" width="1090" height="166" rx="16" fill="#DFF3F0"/>${txt(24, 534, '클라우드', 21, { a: 'start', c: '#0F766E' })}
+${box(24, 552, 270, 92, 'measure', '셀 검사', '디지털 트윈', { b: '#94A3B8' })}${box(384, 552, 330, 92, 'db', '공용 DB', 'PostgreSQL · 셀 · 팩 이력', { b: '#0F766E' })}${box(804, 552, 270, 92, 'store', '보관 · 출하', '디지털 트윈', { b: '#94A3B8' })}${box(1120, 552, 336, 92, 'screen', '화면 4개', '라인 · 데이터 · 전압 · MES', { b: '#0284C7' })}
+${wire('M296 598H382', Y, 0, '#9FB0C3')}<path d="M716 598H802" stroke="#9FB0C3" stroke-width="4" stroke-dasharray="7 8"/>${wire('M1180 422V478H550V550', G, 2, '#9FB0C3')}${wire('M1350 422V550', G, 1, '#9FB0C3')}</g>`)}`, { steps: 2, todo: 1 });
 
 add('데이터 흐름', 45, `방금 구성에서 팩 하나가 지나가면 신호가 이렇게 움직입니다.
 팩이 멈추면 PLC가 흰 신호로 시작을 주고, 로봇이나 비전이 일을 하고, 초록 신호로 끝났다고 알립니다. 노란 불이 켜지는 두 곳이 AI입니다.
-(클릭) 허브가 그걸 읽고, (클릭) DB에 한 칸씩 쌓이고 화면에 바로 뜹니다.
+(클릭) 허브가 그걸 읽고, (클릭) 팩 이력에 한 칸씩 쌓이고 화면에 바로 뜹니다.
 (클릭) 이번에는 불량 팩입니다. 비전 1에서 걸리면 빨간 표시가 PLC에서 PLC로 팩을 따라가고, 뚜껑도 덮지 않고 NG 박스로 갑니다.
 (한 바퀴가 약 20초입니다. 말이 끝날 때까지 되풀이됩니다.)`,
 `${head(2, '데이터 흐름', '')}<div class="lg"><span><i style="background:#fff"></i>시작</span><span><i style="background:#3DDC97"></i>완료 · 기록</span><span><i style="background:#F4C542"></i>AI · 셀 값</span><span data-s="3"><i style="background:#E23B4E"></i>NG</span></div>
-${map.svg({ ok: [P.pack, '셀 4개', 'OK 95.1%', '뚜껑', 'OK', P.voltage, 'GOOD'], bad: ['PK13', '셀 4개', 'NG 극성', '–', '–', '–', 'NG'] })}<div class="src" style="bottom:10px">팩 번호 · 전압은 예시</div>`, { dark: 1 });
+${map.svg({ ok: [P.pack, '셀 4개', ...P.steps.slice(0, 3), P.voltage, P.result], bad: ['PK13', '셀 4개', 'NG 극성', '–', '–', '–', 'NG'] })}<div class="src" style="bottom:10px">팩 번호 · 뚜껑 이후 값은 예시</div>`, { dark: 1 });
 
 // ───────── 설계 이유: 걱정 → 장치. 그림은 CSS만으로 돈다
 const Q = [['작업이 덜 끝났는데<br>팩이 떠나면?', '완료 신호가 와야 출발', `${ig('plc', 10, 30, 70, N)}${ig('robot', 300, 26, 78, '#15803D')}${wire('M96 48H290', '#0284C7', 0)}${wire('M290 84H96', G, 2)}${txt(193, 36, '시작', 18, { c: '#0369A1' })}${txt(193, 112, '완료', 18, { c: '#15803D' })}<rect x="14" y="150" width="372" height="10" rx="5" fill="#9FB0C3"/><rect x="60" y="112" width="52" height="36" rx="6" fill="#fff" stroke="${N}" stroke-width="3"/><rect class="stp" x="128" y="108" width="12" height="46" rx="4" fill="${R}"/>`],
@@ -178,7 +179,7 @@ add('설계 이유', 45, `이렇게 설계한 이유는 네 가지 걱정 때문
 (클릭) 둘, 작업 중에 로봇이 멈추면 팩을 잡은 채 알람을 띄웁니다.
 (클릭) 셋, 인터넷이나 허브가 끊겨도 라인은 계속 돕니다. 판단을 라인 옆 PC에서 하기 때문입니다. 이게 엣지입니다.
 (클릭) 넷, 멈췄을 때 작업자가 이유와 할 일을 바로 알아야 합니다.
-(12/21에 실물로 확인한 뒤 말합니다: 작업 중 대답 끊김, 허브 끄고 팩 하나. R3 준비 신호가 처음부터 없으면 지금 래더는 5초 뒤 팩을 그냥 보냅니다. "절대 안 지나간다"고는 말하지 않습니다.)`,
+(12/21에 실물로 확인한 뒤 말합니다: 작업 중 대답 끊김, 허브 끄고 팩 하나. R2는 기본 설정이면 뚜껑을 못 덮은 팩을 알람 없이 비전 2로 보냅니다. 오류 정책을 정지로 바꿔야 둘째 말이 맞습니다. R3 준비 신호가 처음부터 없으면 지금 래더는 5초 뒤 팩을 그냥 보냅니다. "절대 안 지나간다"고는 말하지 않습니다.)`,
 `${head(2, '설계 이유', '멈추지 않게 · 잘못 지나가지 않게')}
 ${Q.map(([q, a, g], i) => `<div class="card"${i ? ` data-s="${i}"` : ''} style="left:${72 + (i % 2) * 740}px;top:${180 + (i > 1) * 336}px;width:716px;height:316px"><div class="abs" style="left:34px;top:34px;font-size:31px;font-weight:800;line-height:1.4">${q}</div><div class="abs" style="left:34px;bottom:30px;right:34px;background:#ECFDF3;border-left:7px solid ${G};border-radius:8px;padding:12px 20px;font-size:25px;font-weight:700;color:#14532D">${a}</div><svg class="abs" viewBox="0 0 400 170" style="left:${318}px;top:30px;width:380px;height:162px" fill="none">${g}</svg></div>`).join('')}
 <style>.stp{animation:stp 3.6s infinite;transform-box:fill-box;transform-origin:bottom}@keyframes stp{0%,60%{transform:scaleY(1)}70%,92%{transform:scaleY(.12)}}.blk{animation:blk 1.1s steps(2) infinite}@keyframes blk{50%{opacity:.35}}.mvp{animation:mvp 4s linear infinite}@keyframes mvp{from{transform:translateX(0)}to{transform:translateX(310px)}}</style>`, { todo: 1 });
@@ -194,7 +195,7 @@ ${[['v1_live', [], '정상', 'g', 'OK', 0], ['v1_empty', [1], '셀 빠짐', 'r',
 <div class="src">왼쪽: 12/20 판정 화면 · 가운데, 오른쪽: 12/11 학습 사진과 사람이 붙인 라벨 · 시간: 12/20 판정 7건</div>`);
 
 add('뚜껑 찾기 AI', 30, `두 번째는 로봇의 눈입니다. 뚜껑은 놓을 때마다 위치와 각도가 달라집니다.
-카메라로 뚜껑의 위치와 방향을 찾아서, 로봇이 거기에 맞춰 집고 덮습니다.
+카메라로 뚜껑의 위치를 찾고, (클릭) 얼마나 돌아갔는지 맞춰서, (클릭) 로봇이 집고 덮습니다.
 정해진 좌표로만 가는 로봇에서, 보고 움직이는 로봇이 된 부분입니다.
 (검증 사진은 8장뿐입니다. 12/21에 실물로 몇 번 중 몇 번 성공했는지 세어 그 숫자로 말합니다.)`,
 `${head(3, '뚜껑 찾기 AI', 'R2 · 위치와 각도를 보고 집기')}${ft('p_r2', 72, 180, 860, 660, '', 'R2가 돌아간 뚜껑을 찾아 집는 장면 · 10초')}
@@ -225,38 +226,40 @@ ${ft('live3d', 812, 180, 716, 500, '3D 화면', '') || scene(812, 180, 716, 500,
 <div style="left:72px;top:704px;width:1456px;display:grid;grid-template-columns:repeat(5,1fr);gap:14px">${[['정상 팩', '비전 1 · 뚜껑', G], ['정상 팩', '전압 · GOOD 박스', G], ['불량 팩', '셀 하나 뒤집기', R], ['불량 팩', '비전 1 · NG 박스', R], ['이력', '방금 그 팩 조회', '#38BDF8']].map(([a, b, c]) => `<div style="background:#13325A;border-top:6px solid ${c};border-radius:10px;height:128px;padding:20px 22px"><span style="font-size:21px;color:#C7D6E6">${a}</span><div style="font-size:26px;font-weight:700;margin-top:6px">${b}</div></div>`).join('')}</div>`, { dark: 1, todo: 1 });
 
 // ───────── 팩 이력 + 역추적 한 장: 방금 그 팩 → 셀 → 측정 → 트레이 → 다시 팩
-const ck = ['A', 'B', 'C', 'D'], BAD = 'A', TR = C[BAD].box, SAMETR = ck.filter(k => C[k].box === TR);
+const ck = ['A', 'B', 'C', 'D'], BAD = 'A', TR = C[BAD].box, SAMETR = ck.filter(k => C[k].box === TR), OUT = P.boxmates || [], TWO = SAMETR.find(k => k !== BAD), ti = ck.indexOf(TWO);
 const cy = i => 84 + i * 136;
 add('역추적', 45, `방금 만든 팩입니다. 팩을 열지 않고도 안이 보입니다.
 (클릭) 셀 네 개의 ID, (클릭) 자리마다 나온 판정과 값이 이 팩 번호에 묶여 있습니다.
-(클릭) 이제 셀 하나에 문제가 있었다고 해 보겠습니다. (클릭) 그 셀을 앞 공정에서 잰 전압과 저항, (클릭) 같이 나온 트레이까지 올라갑니다.
-(클릭) 그리고 같은 트레이의 다른 셀이 어느 팩에 들어갔는지 내려옵니다. 여기서는 같은 팩 안에 하나 더 있습니다. 그래서 열어야 할 팩은 하나입니다.
-(셀 ID와 비전 1 값은 12/20 실물 하우징입니다. 전압과 저항은 디지털 트윈의 시뮬레이션 값입니다. 팩 번호, 팩 전압, 박스는 예시라서 끝까지 간 팩의 값으로 바꿉니다.)`,
+(클릭) 이제 셀 하나에 문제가 있었다고 해 보겠습니다. (클릭) 그 셀을 앞 공정에서 잰 전압과 저항, (클릭) 같이 담겨 온 박스까지 올라갑니다.
+(클릭) 그리고 같은 박스의 다른 셀로 내려옵니다. 박스 하나에 네 개, 그중 두 개가 이 팩에 있습니다. 나머지 두 개가 들어간 팩까지, 셀 네 개만 확인하면 됩니다.
+(나머지 두 셀이 어느 팩에 갔는지는 아직 모릅니다. 12/21 이력에서 찾아 채웁니다.)
+(셀 ID와 비전 1 값은 12/20 실물 하우징입니다. 전압과 저항은 디지털 트윈의 시뮬레이션 값입니다. 팩 번호, 뚜껑, 비전 2, 팩 전압, 분류는 예시라서 끝까지 간 팩의 값으로 바꿉니다.)`,
 `${head(4, '역추적', '방금 그 팩')}
 <div class="card" style="left:72px;top:180px;width:1456px;height:664px"></div>
 <svg id="trc" viewBox="0 0 1456 664" style="left:72px;top:180px;width:1456px;height:664px" fill="none">
-<g><rect x="1066" y="150" width="350" height="344" rx="26" fill="#0B1F3A"/>${ig('pack', 1180, 176, 120, '#38BDF8', 1.3)}${txt(1241, 352, P.pack, 58, { c: '#fff', w: 900 })}${txt(1241, 396, P.voltage, 27, { c: '#C7D6E6' })}<rect x="1156" y="424" width="170" height="46" rx="23" fill="#15803D"/>${txt(1241, 456, 'GOOD', 25, { c: '#fff' })}</g>
+<g><rect x="1066" y="150" width="350" height="344" rx="26" fill="#0B1F3A"/>${ig('pack', 1180, 176, 120, '#38BDF8', 1.3)}${txt(1241, 352, P.pack, 58, { c: '#fff', w: 900 })}${txt(1241, 396, P.voltage, 27, { c: '#C7D6E6' })}<rect x="1156" y="424" width="170" height="46" rx="23" fill="#15803D"/>${txt(1241, 456, P.result, 25, { c: '#fff' })}</g>
 <g data-s="1">${ck.map((k, i) => `<path d="M1064 ${250 + i * 44}C980 ${250 + i * 44} 1000 ${cy(i) + 10} 940 ${cy(i) + 10}" stroke="#C3CEDC" stroke-width="4"/><g class="cl ${k === BAD ? 'b' : SAMETR.includes(k) ? 's' : 'o'}"><rect x="640" y="${cy(i) - 44}" width="300" height="108" rx="14" fill="#fff" stroke="#9FB0C3" stroke-width="2.5"/>${ig('cell', 654, cy(i) - 20, 60, C[k].pole === '+' ? '#D99A00' : B)}${txt(728, cy(i) + 2, `${k} 칸 (${C[k].pole})`, 19, { a: 'start', w: 600, c: '#5B6B80' })}${txt(728, cy(i) + 34, C[k].id, 26, { a: 'start', w: 800 })}</g>`).join('')}</g>
-<g data-s="2"><rect x="640" y="590" width="776" height="54" rx="12" fill="#ECFDF3" stroke="${G}" stroke-width="1.5"/>${[['비전 1', 'OK 95.1%'], ['뚜껑', '체결'], ['비전 2', 'OK'], ['전압', P.voltage], ['분류', 'GOOD']].map(([a, b], i) => `${txt([660, 836, 966, 1086, 1262][i], 624, a, 18, { a: 'start', w: 500, c: '#5B6B80' })}${txt([722, 880, 1028, 1130, 1306][i], 624, b, 18, { a: 'start', w: 800, c: '#14532D' })}`).join('')}</g>
+<g data-s="2"><rect x="640" y="590" width="776" height="54" rx="12" fill="#ECFDF3" stroke="${G}" stroke-width="1.5"/>${[['비전 1', P.steps[0]], ['뚜껑', P.steps[1]], ['비전 2', P.steps[2]], ['전압', P.voltage], ['분류', P.result]].map(([a, b], i) => `${txt([660, 836, 966, 1086, 1262][i], 624, a, 18, { a: 'start', w: 500, c: '#5B6B80' })}${txt([722, 880, 1028, 1130, 1306][i], 624, b, 18, { a: 'start', w: 800, c: '#14532D' })}`).join('')}</g>
 <g data-s="3"><rect x="634" y="${cy(0) - 50}" width="312" height="120" rx="18" stroke="${R}" stroke-width="7"/><path d="M1064 250C980 250 1000 ${cy(0) + 10} 946 ${cy(0) + 10}" stroke="${R}" stroke-width="7"/><rect x="820" y="${cy(0) - 70}" width="116" height="38" rx="19" fill="${R}"/>${txt(878, cy(0) - 44, '문제 셀', 20, { c: '#fff' })}</g>
 <g data-s="4">${wire(`M634 ${cy(0) + 10}H572`, '#fff', 0, R, 7, 3)}<rect x="330" y="${cy(0) - 54}" width="240" height="128" rx="14" fill="#FEF2F2" stroke="${R}" stroke-width="3"/>${ig('measure', 346, cy(0) - 20, 56, R)}${txt(416, cy(0) - 18, '셀 검사', 19, { a: 'start', w: 600, c: '#5B6B80' })}${txt(416, cy(0) + 14, `${C[BAD].ocv.toLocaleString()} mV`, 25, { a: 'start', w: 800 })}${txt(416, cy(0) + 46, `${C[BAD].ir} mΩ`, 25, { a: 'start', w: 800 })}</g>
-<g data-s="5">${wire(`M330 ${cy(0) + 10}H150V${cy(1) + 34}`, '#fff', 1, R, 7, 3)}<rect x="36" y="${cy(1) + 34}" width="250" height="128" rx="14" fill="#FEF2F2" stroke="${R}" stroke-width="3"/>${ig('lot', 50, cy(1) + 68, 56, R)}${txt(120, cy(1) + 84, '같은 트레이', 19, { a: 'start', w: 600, c: '#5B6B80' })}${txt(120, cy(1) + 120, TR.replace('R0016-', ''), 30, { a: 'start', w: 800 })}</g>
-<g data-s="6">${wire(`M286 ${cy(2) - 2}C460 ${cy(2) - 2} 460 ${cy(2) + 10} 632 ${cy(2) + 10}`, '#fff', 2, '#F59E0B', 7, 3)}<path d="M946 ${cy(2) + 10}C1000 ${cy(2) + 10} 990 338 1064 338" stroke="#F59E0B" stroke-width="7"/><rect x="634" y="${cy(2) - 50}" width="312" height="120" rx="18" stroke="#F59E0B" stroke-width="7"/>
-<rect x="36" y="470" width="534" height="158" rx="16" fill="#0B1F3A"/>${txt(66, 562, '열어야 할 팩', 30, { a: 'start', c: '#C7D6E6' })}${txt(540, 590, '1개', 92, { a: 'end', w: 900, c: '#86EFAC' })}</g></svg>
+<g data-s="5">${wire(`M330 ${cy(0) + 10}H150V${cy(1) + 34}`, '#fff', 1, R, 7, 3)}<rect x="36" y="${cy(1) + 34}" width="250" height="128" rx="14" fill="#FEF2F2" stroke="${R}" stroke-width="3"/>${ig('lot', 50, cy(1) + 68, 56, R)}${txt(120, cy(1) + 84, '같은 박스', 19, { a: 'start', w: 600, c: '#5B6B80' })}${txt(120, cy(1) + 120, TR.replace('R0016-', ''), 30, { a: 'start', w: 800 })}</g>
+<g data-s="6">${TWO ? wire(`M286 ${cy(2) - 2}C460 ${cy(2) - 2} 460 ${cy(ti) + 10} 632 ${cy(ti) + 10}`, '#fff', 2, '#F59E0B', 7, 3) + `<path d="M946 ${cy(ti) + 10}C1000 ${cy(ti) + 10} 990 ${250 + ti * 44} 1064 ${250 + ti * 44}" stroke="#F59E0B" stroke-width="7"/><rect x="634" y="${cy(ti) - 50}" width="312" height="120" rx="18" stroke="#F59E0B" stroke-width="7"/>` : ''}
+${OUT.map((id, i) => `<path d="M161 382V${472 + i * 52}H190" stroke="#F59E0B" stroke-width="5"/><rect x="190" y="${450 + i * 52}" width="380" height="44" rx="10" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2.5"/>${txt(208, 480 + i * 52, id, 21, { a: 'start', w: 800 })}${txt(552, 480 + i * 52, '들어간 팩 조회', 18, { a: 'end', c: '#8A5A00' })}`).join('')}
+<rect x="36" y="562" width="534" height="80" rx="14" fill="#0B1F3A"/>${txt(60, 613, '확인할 셀', 27, { a: 'start', c: '#C7D6E6' })}${txt(546, 621, `${SAMETR.length + OUT.length}개`, 54, { a: 'end', w: 900, c: '#86EFAC' })}</g></svg>
 <style>.slide[data-n="3"]>#trc .o,.slide[data-n="4"]>#trc .o,.slide[data-n="5"]>#trc .o,.slide[data-n="6"]>#trc .o,.slide[data-n="3"]>#trc .s,.slide[data-n="4"]>#trc .s,.slide[data-n="5"]>#trc .s{opacity:.35}.cl{transition:opacity .4s}</style>
-<div class="src">셀 ID · 비전 1: 12/20 실물 · 전압 · 저항: 디지털 트윈${P.sample ? ' · 팩 번호 · 팩 전압 · 박스는 예시' : ''}</div>`, { steps: 6, todo: P.sample });
+<div class="src">셀 ID · 비전 1: 12/20 실물 · 전압 · 저항: 디지털 트윈${P.sample ? ' · 팩 번호 · 뚜껑 · 비전 2 · 팩 전압 · 분류는 예시' : ''}</div>`, { steps: 6, todo: P.sample });
 
 // ───────── 05 결과 · 과제
 const im = (i, n, sub, ps, notes, o = {}) => add('개선 ' + i, 25, notes, `${head(5, n, sub)}${ps.map(([e, c, g, t], k) => `<div class="card im"${k ? ` data-s="${k}"` : ''} style="--c:${c};left:${72 + k * 502}px"><em>${e}</em>${g}<p>${t}</p></div>${k ? `<div class="arw" data-s="${k}" style="left:${72 + k * 502 - 50}px">→</div>` : ''}`).join('')}`, o);
 const qr = (x, y, s, c = '#0F172A') => `<g transform="translate(${x} ${y}) scale(${s / 7})"><rect x="-.5" y="-.5" width="8" height="8" fill="#fff"/>${[[0, 0], [4.6, 0], [0, 4.6]].map(([a, b]) => `<rect x="${a + .25}" y="${b + .25}" width="1.9" height="1.9" stroke="${c}" stroke-width=".5"/><rect x="${a + .9}" y="${b + .9}" width=".6" height=".6" fill="${c}"/>`).join('')}${[[3, 0], [3, 1.6], [3.8, 3], [5, 3.4], [6.2, 3], [3, 4.6], [4.4, 5], [5.8, 5], [5, 6.2], [3.2, 6.2], [.4, 3.2], [1.8, 3.4]].map(([a, b]) => `<rect x="${a}" y="${b}" width=".75" height=".75" fill="${c}"/>`).join('')}</g>`;
 const CELL = (x, y, w, h, s = '') => `<rect x="${x + w * .36}" y="${y - 16}" width="${w * .28}" height="18" rx="4" fill="#B8C5D1"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${Y}"/><rect x="${x}" y="${y}" width="${w}" height="34" rx="14" fill="#E8EEF4"/>${s}`;
-im(1, 'QR 판독', '읽혔다 안 읽혔다 → 어느 쪽으로 집어도 읽힘', [
+im(1, 'QR 판독', '라벨 한 장 → 앞뒤 두 장', [
   ['문제', '#DC2626', `<svg viewBox="0 0 450 380" fill="none">${CELL(60, 70, 110, 250, qr(88, 160, 54))}${CELL(280, 70, 110, 250)}<circle cx="115" cy="350" r="22" fill="${G}"/><path d="M104 350l8 8 15-17" stroke="#fff" stroke-width="5"/><circle cx="335" cy="350" r="22" fill="${R}"/><path d="M326 341l18 18M344 341l-18 18" stroke="#fff" stroke-width="5"/></svg>`, '같은 셀인데 어떤 때는<br>QR이 안 읽힘'],
   ['원인', '#B45309', `<svg viewBox="0 0 450 380" fill="none"><g class="spn" style="transform-origin:225px 150px"><circle cx="225" cy="150" r="92" fill="${Y}" stroke="#B88300" stroke-width="3"/><circle cx="225" cy="150" r="34" fill="#E8EEF4"/><path d="M196 239A92 92 0 0 0 254 239" stroke="#0F172A" stroke-width="16"/></g><path d="M225 296 158 246M225 296l67-50" stroke="#38BDF8" stroke-width="4" stroke-dasharray="9 8"/>${ig('cam', 191, 296, 68, N)}</svg>`, '집을 때마다 셀이 돌아가<br>QR이 카메라 반대쪽으로'],
-  ['해결', '#15803D', `<svg viewBox="0 0 450 380" fill="none"><g class="spn" style="transform-origin:225px 150px"><circle cx="225" cy="150" r="92" fill="${Y}" stroke="#B88300" stroke-width="3"/><circle cx="225" cy="150" r="34" fill="#E8EEF4"/><path d="M178 229A92 92 0 0 0 272 229M178 71A92 92 0 0 1 272 71" stroke="${G}" stroke-width="18"/></g><path d="M225 296 158 246M225 296l67-50" stroke="#38BDF8" stroke-width="4" stroke-dasharray="9 8"/>${ig('cam', 191, 296, 68, N)}${qr(372, 40, 52)}${qr(372, 112, 52)}</svg>`, '앞뒤로 두 장<br>크기도 1.5 cm로'],
+  ['해결', '#15803D', `<svg viewBox="0 0 450 380" fill="none"><g class="spn" style="transform-origin:225px 150px"><circle cx="225" cy="150" r="92" fill="${Y}" stroke="#B88300" stroke-width="3"/><circle cx="225" cy="150" r="34" fill="#E8EEF4"/><path d="M178 229A92 92 0 0 0 272 229M178 71A92 92 0 0 1 272 71" stroke="${G}" stroke-width="18"/></g><path d="M225 296 158 246M225 296l67-50" stroke="#38BDF8" stroke-width="4" stroke-dasharray="9 8"/>${ig('cam', 191, 296, 68, N)}${qr(372, 40, 52)}${qr(372, 112, 52)}</svg>`, '앞뒤로 두 장, 크기 1.5 cm<br>안 읽히면 셀을 돌려 다시'],
 ], `만들면서 고친 것 세 가지입니다. 첫째, QR입니다.
 같은 셀인데 읽혔다 안 읽혔다 했습니다. (클릭) 셀이 둥글어서, 집을 때마다 돌아간 각도가 달랐습니다.
-(클릭) 라벨을 1.5센티로 키우고 앞뒤로 두 장 붙였습니다.
+(클릭) 라벨을 1.5센티로 키우고 앞뒤로 두 장 붙였습니다. 그래도 안 읽히면 로봇이 셀을 돌려서 다시 읽습니다.
 (실제 카메라 사진이 있으면 그림 대신 넣습니다.)`);
 const pic = (f, flt, tag = '') => `<div class="pic" style="padding:0 35px"><div class="v1" style="height:380px;width:380px"><img alt="" src="${img(f)}" style="${flt}"></div>${tag ? `<span class="pill" style="position:absolute;left:50px;bottom:14px;font-size:17px;background:#F4C542">${tag}</span>` : ''}</div>`;
 im(2, '카메라 색', '켜자마자 찍은 사진으로 판정 → 색이 잡힌 뒤 판정', [
@@ -268,26 +271,26 @@ im(2, '카메라 색', '켜자마자 찍은 사진으로 판정 → 색이 잡�
 (클릭) 6초에서 7초, 색이 잡힐 때까지 기다렸다가 찍게 했습니다.
 (왼쪽은 그때 사진이 없어서 정상 사진에 색을 입힌 재현 이미지입니다. 실제 파란 사진이 있으면 바꿉니다.)`);
 const tl = (bx, c, after) => `<svg viewBox="0 0 450 380" fill="none"><path d="M36 190H414" stroke="#9FB0C3" stroke-width="6"/>${[[60, '움직임', N], [215, '에러', R], [330, '에러 해제', '#0284C7']].map(([x, t, k], i) => `<circle cx="${x + 20}" cy="190" r="13" fill="${k}"/>${txt(x + 20, 236, t, 20, { c: k })}`).join('')}${ig('hand', bx - 24, 92, 60, '#B45309')}${txt(bx + 4, 78, '재개 누름', 19, { c: '#B45309' })}${after}</svg>`;
-im(3, '늦은 재개', '로봇이 혼자 다시 움직일 수 있던 문제', [
+im(3, '늦은 재개', 'R1 · R3 · 시뮬레이션으로 확인', [
   ['문제', '#DC2626', tl(140, R, `${wire('M140 172C180 110 340 60 382 120', R, 0)}<g class="blk">${ig('robot', 352, 112, 70, R)}</g>`), '에러를 푸는 순간<br>로봇이 혼자 움직일 수 있음'],
   ['원인', '#B45309', tl(140, R, `<rect x="94" y="262" width="262" height="70" rx="12" fill="#FFFBEB" stroke="#D97706" stroke-width="3"/>${txt(225, 305, '"재개"가 남아 있음', 24, { c: '#B45309' })}<path d="M140 244V260M350 244V260" stroke="#D97706" stroke-width="3" stroke-dasharray="7 6"/>`), '움직이는 동안 눌린 버튼이<br>나중에 처리됨'],
   ['해결', '#15803D', tl(140, G, `<path d="M104 88l72 72M176 88l-72 72" stroke="${R}" stroke-width="7"/>${ig('hand', 366, 92, 60, '#15803D')}${txt(388, 78, '다시', 19, { c: '#15803D' })}${wire('M396 246V290', G, 0)}${ig('robot', 364, 296, 64, '#15803D')}`), '움직일 때 누른 버튼은 버림<br>멈춘 뒤 다시 눌러야 재개'],
 ], `셋째, 안전입니다.
 에러를 푸는 순간 로봇이 혼자 다시 움직일 수 있었습니다. (클릭) 움직이는 동안 누른 재개 버튼이 남아 있다가 나중에 처리됐기 때문입니다.
-(클릭) 움직일 때 누른 버튼은 버리고, 멈춘 뒤에 다시 눌러야 재개하게 바꿨습니다.
-(이건 시뮬레이션으로 확인했습니다. 12/21에 실물로 확인하면 그렇게 말합니다.)`);
+(클릭) 움직일 때 누른 버튼은 버리고, 멈춘 뒤에 다시 눌러야 재개하게 바꿨습니다. R1과 R3에 넣었고, 시뮬레이션으로 확인했습니다.
+(12/21에 실물로 확인하면 그렇게 바꿉니다. R2는 충돌 뒤 스스로 복구해 움직이니 "모든 로봇"이라고 말하지 않습니다.)`);
 
 const RS = [['pack', '끝까지 간 팩', '몇 개', '연속 운전'], ['cam', '잡은 불량', '몇 개 중 몇 개', '일부러 넣은 불량'], ['hub', '셀 ID 기록', '몇 %', '팩에 든 셀 전부']];
 add('결과', 35, `결과입니다. 처음에 잡은 두 가지, 생산성과 추적성으로 보겠습니다.
 (12/21 운전 값으로 채웁니다. 시험한 팩 수를 꼭 같이 말합니다.)
-(클릭) 그리고 쌓은 데이터는 바로 썼습니다. 공정별 시간을 보니 R1 셀 투입이 가장 느렸습니다. 그래서 R1부터 속도를 올렸습니다.
-(316.8초는 12/20 R1 화면 값이고 속도 30%였습니다. 기다린 시간이 들었는지 확인하고, 12/21에 속도를 올린 뒤 다시 잽니다. 그 숫자가 "무엇을 개선했나"의 답이 됩니다.)`,
+(클릭) 그리고 쌓은 데이터로 어디가 느린지 봤습니다. R1 셀 투입이 하우징 하나에 316.8초였고, 속도를 올린 뒤에는 __초입니다.
+("R1이 가장 느렸다"는 12/21에 나머지 공정도 잰 뒤에 말합니다. 316.8초는 12/20 R1 화면 값이고 속도 30%였습니다. 기다린 시간이 들었는지 확인하고, 12/21에 속도를 올린 뒤 다시 잽니다. 그 숫자가 "무엇을 개선했나"의 답이 됩니다.)`,
 `${head(5, '결과', '추적성 · 생산성')}
 ${RS.map(([i, t, v, s], k) => `<div class="card" style="left:${72 + k * 494}px;top:180px;width:468px;height:290px;padding:30px 34px;border-top:8px solid ${G}"><div style="display:flex;align-items:center;gap:16px;color:${N}">${ic(i, 52)}<b style="font-size:30px">${t}</b></div><div style="font-size:56px;margin-top:34px">${todo(v)}</div><div class="mut" style="font-size:22px;margin-top:24px">${s}</div></div>`).join('')}
-<div class="card" data-s="1" style="left:72px;top:496px;width:1456px;height:348px;padding:26px 36px"><b style="font-size:28px">데이터로 찾은 병목</b>
-<div class="abs" style="left:36px;top:86px;width:760px">${[['R1 셀 투입', 100, '316.8초', R], ['R2 뚜껑', 22, todo('재기'), '#9FB0C3'], ['전압', 10, todo('재기'), '#9FB0C3'], ['R3 분류', 18, todo('재기'), '#9FB0C3']].map(([a, w, v, c]) => `<div style="display:grid;grid-template-columns:140px 440px 150px;align-items:center;gap:16px;height:58px;font-size:23px"><b>${a}</b><i style="display:block;height:30px;border-radius:7px;background:${c};width:${w}%${c === R ? '' : ';opacity:.45'}"></i><b class="num">${v}</b></div>`).join('')}</div>
+<div class="card" data-s="1" style="left:72px;top:496px;width:1456px;height:348px;padding:26px 36px"><b style="font-size:28px">공정별 시간</b>
+<div class="abs" style="left:36px;top:86px;width:760px">${[['R1 셀 투입', 100, '316.8초', R], ['R2 뚜껑', 0, todo('재기'), ''], ['전압', 0, todo('재기'), ''], ['R3 분류', 0, todo('재기'), '']].map(([a, w, v, c]) => `<div style="display:grid;grid-template-columns:140px 440px 150px;align-items:center;gap:16px;height:58px;font-size:23px"><b>${a}</b><i style="display:block;height:30px;border-radius:7px;${w ? `background:${c};width:${w}%` : 'border:2px dashed #B9C6D4'}"></i><b class="num">${v}</b></div>`).join('')}</div>
 <div class="abs" style="left:850px;top:74px;width:570px;height:236px;background:#ECFDF3;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:30px;text-align:center"><div><span class="mut" style="font-size:22px">속도 30%</span><div style="font-size:54px;font-weight:900" class="num">316.8<small style="font-size:26px">초</small></div></div>${svg(0, 0, 90, 60, wire('M4 30H76', G, 0, '#9FD8BC', 6)).replace('style="left:0px;top:0px;', 'style="')}<div><span class="mut" style="font-size:22px">올린 뒤</span><div style="font-size:44px;margin-top:6px">${todo('다시 재기')}</div></div></div></div>
-<div class="src" data-s="1">R1: 12/20 R1 화면 · 나머지 막대 길이는 예시</div>`, { todo: 1 });
+<div class="src" data-s="1">R1: 12/20 R1 화면</div>`, { todo: 1 });
 
 add('남은 과제', 25, `(시간이 남을 때만. 부족하면 바로 다음 장으로 넘어갑니다.)
 저희는 지능화의 첫 칸, 보고 판단하는 데까지 왔습니다.

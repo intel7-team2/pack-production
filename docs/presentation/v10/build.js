@@ -6,7 +6,7 @@ const near = f => [at(f), path.join(__dirname, '../v9', f), path.join(__dirname,
 const pick = f => LOCAL && fs.existsSync(at('local/' + f)) ? at('local/' + f) : near(f);
 const b64 = (f, t) => `data:${t};base64,${fs.readFileSync(f).toString('base64')}`, json = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const brand = f => b64(path.join(__dirname, '../../brand', f), 'image/svg+xml');
-const P = json(near('pack.json')), C = P.cells, TEAM = json(pick('team.json')), parts = require('./parts.js'), map = require('./map.js');
+const P = json(pick('pack.json')), C = P.cells, TEAM = json(pick('team.json')), parts = require('./parts.js'), map = require('./map.js');
 const todo = t => `<span class="ph">${t}</span>`;
 // 같은 이름의 mp4 → jpg → 빈 틀 순서. 시뮬레이션 화면에는 딱지, 실물을 local/media에 넣으면 사라진다
 const SIM = ['data', 'hmi_lid', 'hmi_ok', 'hmi_alarm'];
@@ -17,7 +17,7 @@ const ft = (name, x, y, w, h, cap, need) => {
   return `<div class="ft" style="${bx}">${v ? `<video src="${b64(f, 'video/mp4')}" muted loop playsinline></video>` : `<img alt="" src="${b64(f, 'image/jpeg')}">`}${sim ? '<span class="sim">시뮬레이션</span>' : ''}${cap ? `<span class="cap">${cap}</span>` : ''}</div>`;
 };
 // 비전 1 사진 위 라벨. bad = boxes.json에서 잘못된 칸의 순서
-const BOX = json(near('boxes.json')), NM = ['+', '−', '빈칸'], img = f => b64(near(`media/${f}.jpg`), 'image/jpeg');
+const BOX = json(pick('boxes.json')), NM = ['+', '−', '빈칸'], img = f => b64(pick(`media/${f}.jpg`), 'image/jpeg');
 const v1 = (f, bad = []) => `<div class="v1"><img alt="" src="${img(f)}">${BOX[f].map(([c, x, y, w, h], i) => `<i class="${bad.includes(i) ? 'bad' : ''}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"><b>${NM[c]}</b></i>`).join('')}</div>`;
 const slides = require('./slides.js')({ P, C, TEAM, LOGO: brand('cellpacktory-logo-reverse.svg'), LOGOD: brand('cellpacktory-logo.svg'), INST: b64(near('media/institution-logo.png'), 'image/png'), ft, todo, v1, img, map, parts });
 const esc = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'), mm = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
