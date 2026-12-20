@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pack-bridge-fake",
+      "runtimeExecutable": "py",
+      "runtimeArgs": ["-3", "-m", "bridge", "--config", "bridge/config/pack_line.toml", "--fake"],
+      "port": 8770
+    }
+  ]
+}

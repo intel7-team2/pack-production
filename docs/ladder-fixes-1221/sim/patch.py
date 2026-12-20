@@ -19,7 +19,7 @@ def build(src,edits):
         rows=[]
         for s in new:
             if s.startswith('K') : rows.append(('', '', '', s))
-            elif s.startswith('D') and rows and rows[-1][2] in('MOV',): rows.append(('','','',s))
+            elif s.startswith('D') and rows and rows[-1][2] in('MOV','MOVP'): rows.append(('','','',s))
             else:
                 p=s.split(); rows.append(('x','',p[0],p[1] if len(p)>1 else ''))
         rows=[row(*r) for r in rows]
@@ -43,17 +43,23 @@ Bx={
 "140":[(["RST M520","RST M526","MOV K1","D700"],'after',
         ["LD M520","AND M101","AND= D700","K0","ANI M505","OUT T13","K200","LD T13","SET M518","RST M520"])],
 "130":A["130"]+[(["LD T5","OR T13"],'before',["LD= D710","K8","AND M101","ANI M505","ANI M300","OUT T17","K200","LD T17","SET M517","MOV K0","D710"])],
-"120":[(["LD T3","BKRST M130","K5","SET M136"],'replace',["LDI M136","ANI B200","ANI B123","OUT T8","K5","LD T3","AND T8","BKRST M130","K5","SET M136"]),
-       (["RST M139","MPP","OUT B200"],'after',["LD M136","ANI B123","AND M101","OUT T6","K300","LD T6","SET M316","RST M136"]),
-       (["LD M138","ANDP M130","SET M136"],'replace',["LD M138","ANDP M130","AND M136","SET M316","LD M138","ANDP M130","RST M136","SET M142","LD M142","AND T8","SET M136","SET M143","RST M142"]),
-       (["RST M138","SET M300"],'replace',["RST M138","RST M142","RST M143","SET M300"]),
-       (["LD M138","AND B123","INCP D103"],'replace',["LD M138","AND M143","AND B123","RST M143","INCP D103"]),
+"110":A["110"]+[
+       (["LDP B300","MOVP K0","D312","LDP B300","AND B30C","MOVP K101","D312","LDP B300","AND B30D","MOVP K102","D312","LD M101","ANDP X100","SET M102"],'replace',
+        ["LDP B300","MOVP K0","D724","LDP B300","AND B30C","MOVP K101","D724","LDP B300","AND B30D","MOVP K102","D724",
+         "LD M101","AND X100","ANI M102","SET M102","MOVP D724","D312","MOVP K0","D724"]),
+       (["LD M470","OUT B22D"],'before',["LD M102","OUT B22E"])],
+"120":[(["LD T3","BKRST M130","K5","SET M136"],'replace',["LDI M136","ANI B200","ANI B123","OUT T8","K5","LD T3","AND T8","ANI B12E","BKRST M130","K5","SET M136"]),
+       (["RST M139","MPP","OUT B200"],'after',["LD M136","ANI B123","ANI B12E","AND M101","OUT T6","K300","LD T6","SET M316","RST M136","LD T6","AND M138","AND M127","BKRST M130","K5","RST M135","RST M139","RST M138","RST M127"]),
+       (["LD M138","ANDP M130","SET M136"],'replace',["LD M138","ANDP M130","AND M136","SET M316","LD M138","ANDP M130","RST M136","SET M126","LD M126","AND T8","ANI B12E","SET M136","SET M127","RST M126"]),
+       (["LD M130","AND Y123","ANI M138","OUT Y122"],'replace',["LD M130","AND Y123","LDI M138","OR B12E","ANB","OUT Y122"]),
+       (["RST M138","SET M300"],'replace',["RST M138","RST M126","RST M127","SET M300"]),
+       (["LD M138","AND B123","INCP D103"],'replace',["LD M138","AND M127","AND B123","RST M127","INCP D103"]),
        (["OR M141","RST M313"],'after',["RST M316"]),
        (["OR M313","OR M314"],'after',["OR M316"])],
 }
 
 import sys,os
-OUT={"A_110":("110",A),"A_130":("130",A),"A_150":("150",A),"B_120":("120",Bx),"B_130":("130",Bx),"B_140":("140",Bx)}
+OUT={"A_110":("110",A),"A_130":("130",A),"A_150":("150",A),"B_110":("110",Bx),"B_120":("120",Bx),"B_130":("130",Bx),"B_140":("140",Bx)}
 if __name__=="__main__":
     # the renumbering must reproduce every original file exactly
     for k in F: assert build(F[k],[])==open(F[k],'rb').read().decode('utf-16'),k
