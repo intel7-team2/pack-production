@@ -227,6 +227,27 @@
     .dir-SYS  { background: rgba(148,163,184,0.16); color: #CBD5E1; }
     .trace-msg { flex: 1; min-width: 0; word-break: break-word; }
 
+    .r2-steps {
+      display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 10px;
+    }
+    .r2-step {
+      padding: 8px 7px; border-radius: 6px; background: rgba(20,20,19,0.04); border: 1px solid var(--hairline);
+      font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-1); transition: all 150ms ease;
+    }
+    .r2-step .sn { display: block; font-size: 9.5px; font-weight: 800; opacity: 0.75; margin-bottom: 2px; }
+    .r2-step.done { background: rgba(52,211,153,0.14); border-color: rgba(16,185,129,0.45); color: #065F46; }
+    .r2-step.active { background: rgba(255,77,0,0.14); border-color: var(--accent); color: var(--ink-0); font-weight: 800; box-shadow: 0 0 0 1px var(--accent) inset; }
+    .r2-step.err { background: rgba(244,63,94,0.14); border-color: var(--ng); color: #9F1239; font-weight: 800; }
+    .r2-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr); gap: 14px; align-items: start; }
+    .r2-pose-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+    .r2-pose-cell {
+      background: #080A0C; border: 1px solid #262C36; border-radius: 5px; padding: 6px 8px;
+      font-family: var(--font-mono); color: var(--oled-ink);
+    }
+    .r2-pose-cell .k { display: block; font-size: 9.5px; color: var(--oled-muted); }
+    .r2-pose-cell .v { font-size: 12px; font-weight: 800; color: #34D399; }
+    @media (max-width: 1120px) { .r2-steps { grid-template-columns: repeat(2, 1fr); } .r2-grid { grid-template-columns: 1fr; } }
+
     .toast {
       position: fixed; right: 20px; bottom: 20px; background: var(--oled); color: var(--ok);
       border: 1.5px solid var(--ok); border-radius: 7px; padding: 10px 14px; font-family: var(--font-mono);
@@ -252,6 +273,7 @@
         <div class="tele-row"><span>ENV</span><span class="tele-val" id="teleEnv"><span class="led led-warn"></span>확인 중</span></div>
         <div class="tele-row"><span>V2 CALIB</span><span class="tele-val" id="teleCalib"><span class="led led-warn"></span>기본값</span></div>
         <div class="tele-row"><span>PLC BRIDGE</span><span class="tele-val" id="teleBridge"><span class="led led-warn"></span>대기</span></div>
+        <div class="tele-row"><span>R2 ROBOT</span><span class="tele-val" id="teleR2"><span class="led led-warn"></span>대기</span></div>
         <div class="tele-row"><span>LAST V2</span><span class="tele-val" id="teleLatest">기록 없음</span></div>
       </div>
     </div>
@@ -261,6 +283,7 @@
       <button class="nav-btn" data-tab="test"><span class="nav-num">03</span>사진 판정 테스트</button>
       <div class="nav-sep">라인 투입 단계</div>
       <button class="nav-btn" data-tab="plc"><span class="nav-num">04</span>라인 시운전 · PLC</button>
+      <button class="nav-btn" data-tab="r2"><span class="nav-num">05</span>R2 비전 · 로봇 관제</button>
     </nav>
     <div class="rail-foot">
       <button class="keycap keycap-accent" style="width:100%;" onclick="refreshHealth()">전체 상태 새로고침</button>
@@ -461,7 +484,10 @@
         </div>
 
         <div class="caution">
-          <strong>[.130 확정 주소 반영]</strong> PLC IP(<code>192.168.3.130</code>), 포트(<code>5020</code> · 허브 <code>5021</code> · .130 이더넷 오픈설정 및 RUN 중 쓰기 허용 확인), 디바이스(트리거 <code>M462</code> · 완료 <code>M463</code> · 동작중 <code>M464</code> · 판정비트 <code>M122</code> · 하트비트/준비 <code>M465~M466</code> · 종합판정 <code>D256</code> · NG코드 <code>D257</code> · HMI 상세 <code>M246~M249</code>) 기준입니다.
+          <strong>[.130 확정 주소 반영 · V2 + R2 단일 포트(5020) 통합 연동]</strong>
+          V2 비전(<code>M462~M466</code>, <code>M122</code>, <code>D256~D257</code>, <code>M246~M249</code>)과
+          R2 로봇(<code>M420~M424</code>, <code>D420~D421</code>, <code>D250~D253</code>, <code>D159</code>, <code>D216</code>, <code>M244~M245</code>, <code>M510</code>, <code>M521</code>, <code>M255</code>)이
+          하나의 PLC 소켓(<code>192.168.3.130:5020</code>)을 공유합니다. <code>통합 연동 시작</code> 한 번으로 전체 라인이 연동됩니다 (<code>5011</code> 포트 불필요).
         </div>
 
         <div class="grid-2">
@@ -481,19 +507,20 @@
 
           <div class="oled-box" style="margin-bottom:14px;">
             <div class="oled-bar">
-              <div class="oled-title"><span class="led led-warn" id="brLed"></span><span>PLC BRIDGE CONTROLLER</span></div>
+              <div class="oled-title"><span class="led led-warn" id="brLed"></span><span>V2 + R2 통합 PLC 브리지 (단일 포트 5020)</span></div>
               <div style="display:flex;gap:6px;">
-                <button class="keycap keycap-accent keycap-xs" onclick="startBridge()">시작</button>
-                <button class="keycap keycap-oled keycap-xs" onclick="stopBridge()">중지</button>
+                <button class="keycap keycap-accent keycap-xs" onclick="startBridge()">통합 연동 시작</button>
+                <button class="keycap keycap-oled keycap-xs" onclick="stopBridge()">전체 중지</button>
               </div>
             </div>
             <div class="oled-inner">
               <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px;font-size:12px;align-items:center;">
+                <label><input type="checkbox" id="brIncludeR2" checked /> R2 로봇 함께 연동</label>
                 <label><input type="checkbox" id="brMockCam" checked /> --mock-cam</label>
                 <label><input type="checkbox" id="brMockPlc" checked /> --mock-plc</label>
                 <button class="keycap keycap-oled keycap-sm" onclick="triggerBridge()">Mock V2_TRIG (M462)</button>
               </div>
-              <p class="mono" style="font-size:10.5px;color:var(--oled-muted);margin:0 0 8px;">옵션 변경 시 브리지를 중지하고 다시 시작해야 적용됩니다. 실운전 시 --mock 체크를 모두 해제하세요.</p>
+              <p class="mono" style="font-size:10.5px;color:var(--oled-muted);margin:0 0 8px;">옵션 변경 시 중지 후 다시 시작해야 적용됩니다. 실운전 시 --mock 체크를 모두 해제하고 통합 연동 시작을 누르세요.</p>
               <div class="field-row" style="margin-bottom:10px;align-items:flex-end;">
                 <div class="field" style="flex:1;"><label>Hub URL (선택 · 비우면 PLC만 연결)</label><input type="text" id="brHubUrl" placeholder="http://192.168.3.92:8771" /></div>
                 <span class="badge b-warn" id="brHubTokenBadge">HUB TOKEN 미설정</span>
@@ -504,9 +531,28 @@
         </div>
 
         <div class="card" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <span class="engraved">[R2 ROBOT PLC CONTROLLER · 단일 포트 5020 공유]</span>
+              <h3 style="margin:2px 0 0;">R2 로봇 PLC 연동 제어</h3>
+              <div class="mono" id="plcR2Meta" style="font-size:11px;color:var(--ink-1);margin-top:2px;">
+                단일 포트 5020 공유 · 브리지 시작 시 자동 연동 · 완료 0건 · 최근 START: -
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span class="badge b-warn" id="plcR2Badge">V2 단독 모드 (R2 PLC OFF)</span>
+              <button class="keycap keycap-accent keycap-sm" id="btnPlcR2On" onclick="setR2PlcMode(true)">R2 연동 켜기</button>
+              <button class="keycap keycap-sm" id="btnPlcR2Off" onclick="setR2PlcMode(false)">R2만 해제 (V2 단독)</button>
+              <button class="keycap keycap-sm" id="btnPlcR2Skip" onclick="toggleR2PlcSkip()" data-skip="0">.130 로봇생략 M507: -</button>
+              <button class="keycap keycap-sm" id="btnPlcR2ClearErr" onclick="clearR2PlcError()">M424 알람 해제</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
             <div>
-              <span class="engraved">[PLC TRACE · 단일 연결 읽기]</span>
+              <span class="engraved">[PLC TRACE · V2 + R2 통합 읽기]</span>
               <h3 style="margin:2px 0 0;">PLC 레지스터 · 통신 기록 모니터</h3>
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
@@ -528,8 +574,10 @@
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
                 <span class="engraved">[최근 PLC 송수신 로그 (최신 위)]</span>
-                <div style="display:flex;gap:4px;">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
                   <button class="keycap keycap-sm" id="tfAll" onclick="setTraceFilter('all')">전체</button>
+                  <button class="keycap keycap-sm" id="tfV2" onclick="setTraceFilter('v2')">V2만</button>
+                  <button class="keycap keycap-sm" id="tfR2" onclick="setTraceFilter('r2')">R2만</button>
                   <button class="keycap keycap-sm" id="tfCycle" onclick="setTraceFilter('cycle')">트리거·판정</button>
                   <button class="keycap keycap-sm" id="tfWarn" onclick="setTraceFilter('warn')">오류·불일치</button>
                 </div>
@@ -584,6 +632,210 @@
         </div>
       </section>
 
+      <!-- TAB 5: R2 VISION & ROBOT CONTROL -->
+      <section class="tab-panel" id="tab-r2">
+        <div class="panel-head">
+          <div>
+            <span class="engraved">[ STATION 05 ] R2 REALSENSE D435 · INDY7 (192.168.3.6)</span>
+            <h1>R2 실시간 비전 · 로봇 관제</h1>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span class="badge b-ok" id="r2StageBadge">대기 (HOME)</span>
+            <span class="badge b-warn" id="r2CamBadge">카메라 연결 중...</span>
+            <span class="badge b-warn" id="r2RobotBadge">로봇 확인 중...</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <span class="engraved">[LIVE PIPELINE · 현재 공정 단계]</span>
+              <h3 id="r2StageHeadline" style="margin:2px 0 0;">현재 단계: 대기 (HOME)</h3>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="badge b-ok">PLACE 6축 고정 (rz=177.67° · XY 순수 보정)</span>
+              <span class="mono" id="r2LastTime" style="font-size:11px;color:var(--ink-1);">직전 소요: -</span>
+            </div>
+          </div>
+          <div class="r2-steps" id="r2StepBar">
+            <div class="r2-step active" data-step="0"><span class="sn">STEP 0</span>대기 · HOME</div>
+            <div class="r2-step" data-step="1"><span class="sn">STEP 1</span>비전 인식 (4+1)</div>
+            <div class="r2-step" data-step="2"><span class="sn">STEP 2</span>뚜껑 픽업 · 파지</div>
+            <div class="r2-step" data-step="3"><span class="sn">STEP 3</span>컨베이어 상단 이동</div>
+            <div class="r2-step" data-step="4"><span class="sn">STEP 4</span>XY 실시간 보정</div>
+            <div class="r2-step" data-step="5"><span class="sn">STEP 5</span>스프링 저속 안착</div>
+            <div class="r2-step" data-step="6"><span class="sn">STEP 6</span>개방 · HOME 복귀</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span class="engraved">[R2 PLC]</span>
+              <span class="badge b-warn" id="r2PlcBadge">V2 단독 모드 (R2 PLC OFF)</span>
+              <div id="r2PlcRegs" class="mono" style="font-size:11px;display:flex;gap:10px;flex-wrap:wrap;color:var(--ink-1);">
+                <span>M420(READY):-</span><span>M421(START):-</span><span>M422(BUSY):-</span><span>M423(DONE):-</span><span>M424(ERR):-</span><span>D710:-</span><span>자동완료: 0건</span>
+              </div>
+            </div>
+            <button class="keycap keycap-sm keycap-accent" onclick="goTab('plc')">04. PLC 연동 탭에서 제어 · 통신 로그 보기</button>
+          </div>
+        </div>
+
+        <div class="r2-grid">
+          <div class="card oled-box" style="margin-bottom:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+              <div>
+                <span class="engraved">[LIVE STREAM · RealSense D435 043322074188]</span>
+                <span class="mono" id="r2CamMeta" style="font-size:11px;color:var(--oled-muted);">1280×720 · FPS -</span>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="keycap keycap-sm keycap-oled" onclick="resetR2Camera()">카메라 재연결</button>
+                <button class="keycap keycap-sm keycap-oled" onclick="reloadR2Stream()">스트림 새로고침</button>
+              </div>
+            </div>
+            <img id="r2StreamImg" class="preview-img" style="max-height:460px;width:100%;" alt="R2 실시간 카메라 스트림" />
+            <div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div>
+                <span class="engraved" style="color:var(--oled-muted);">[검출된 픽업 뚜껑 (4스테이션 + 중앙)]</span>
+                <div id="r2LidsBox" class="mono" style="font-size:11px;color:#CBD5E1;margin-top:4px;">검출 대기 중...</div>
+              </div>
+              <div>
+                <span class="engraved" style="color:var(--oled-muted);">[컨베이어 PLACE 실시간 서보]</span>
+                <div id="r2PlaceBox" class="mono" style="font-size:11px;color:#CBD5E1;margin-top:4px;">대기 중...</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div>
+                <span class="engraved">[ROBOT · INDY7 192.168.3.6]</span>
+                <h3 style="margin:2px 0 0;">로봇 제어 · 실시간 좌표</h3>
+              </div>
+              <span class="badge b-warn" id="r2GripBadge">그리퍼 -</span>
+            </div>
+
+            <div class="r2-pose-grid" id="r2PoseGrid">
+              <div class="r2-pose-cell"><span class="k">X (mm)</span><span class="v" id="r2Px">-</span></div>
+              <div class="r2-pose-cell"><span class="k">Y (mm)</span><span class="v" id="r2Py">-</span></div>
+              <div class="r2-pose-cell"><span class="k">Z (mm)</span><span class="v" id="r2Pz">-</span></div>
+              <div class="r2-pose-cell"><span class="k">RZ (고정 177.67)</span><span class="v" id="r2Prz">-</span></div>
+              <div class="r2-pose-cell"><span class="k">J1 / J2 / J3</span><span class="v" id="r2J13" style="font-size:10.5px;">-</span></div>
+              <div class="r2-pose-cell"><span class="k">J4 / J5 / J6</span><span class="v" id="r2J46" style="font-size:10.5px;">-</span></div>
+            </div>
+
+            <div class="field-row" style="margin-top:10px;grid-template-columns:repeat(3,1fr);">
+              <div class="field"><label>이동 속도 (%)</label><input type="number" id="r2Spd" value="35" min="10" max="60" /></div>
+              <div class="field"><label>서보 속도 (%)</label><input type="number" id="r2ServoSpd" value="20" min="5" max="40" /></div>
+              <div class="field"><label>안착 속도 (%)</label><input type="number" id="r2PressSpd" value="3" min="1" max="10" /></div>
+            </div>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="keycap keycap-accent" id="btnR2Run" onclick="startR2Cycle(false)">비전 픽앤플레이스 1사이클 실행</button>
+              <button class="keycap" id="btnR2Dry" onclick="startR2Cycle(true)">드라이런 (비전·IK 확인)</button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+              <button class="keycap keycap-sm" style="color:var(--ng);border-color:rgba(244,63,94,0.45);" onclick="r2Cmd('/api/r2/robot/stop', '긴급 정지 전송')">긴급 정지 (Stop)</button>
+              <button class="keycap keycap-sm" onclick="r2Cmd('/api/r2/robot/recover', '에러 복구 전송')">에러 복구 (Recover)</button>
+              <button class="keycap keycap-sm" onclick="r2Cmd('/api/r2/robot/home', '안전 HOME 이동 시작')">안전 HOME 복귀</button>
+              <button class="keycap keycap-sm" id="btnR2GripOpen" onclick="r2Gripper(false)">그리퍼 열기 (DO.0)</button>
+              <button class="keycap keycap-sm" id="btnR2GripClose" onclick="r2Gripper(true)">그리퍼 닫기 (DO.1)</button>
+            </div>
+
+            <div style="margin-top:12px;">
+              <span class="engraved">[R2 실시간 공정 로그]</span>
+              <div class="trace-list" id="r2LogBox" style="height:210px;margin-top:4px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <span class="engraved">[INTERACTIVE LEARNING CENTER · PICK &amp; PLACE]</span>
+              <h3 style="margin:2px 0 0;">R2 대화형 학습 센터 (XY 확인 → 조그/직접교시 → 잔차 모델 자동 학습)</h3>
+              <div class="mono" id="r2LearnMeta" style="font-size:11px;color:var(--ink-1);margin-top:2px;">
+                잔차모델: - · PICK: 0개 (-) · PLACE: 0개 · Z(스테이션 - / 바닥 - / 안착 -)
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button class="keycap keycap-sm keycap-accent" onclick="learnR2PickProbe()">1. PICK XY 상공 이동 (Z=315)</button>
+              <button class="keycap keycap-sm keycap-accent" onclick="learnR2PlaceProbe()">1. PLACE 서보 이동 (Z=288)</button>
+              <button class="keycap keycap-sm" id="btnR2LearnModel" data-on="1" onclick="toggleR2LearnModel()">잔차 모델: ON</button>
+            </div>
+          </div>
+          <div id="r2LearnPrompt" class="mono" style="margin-top:8px;font-size:12px;color:var(--ink-0);background:rgba(15,23,42,0.05);border:1px solid var(--border);border-radius:6px;padding:8px 10px;">
+            대기 중 · 뚜껑을 놓고 <b>[1. PICK XY 상공 이동]</b> 또는 뚜껑을 잡은 채 <b>[1. PLACE 서보 이동]</b>을 누르세요.
+          </div>
+          <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span class="engraved" style="margin-right:4px;">[2. 조그 보정 · 직접교시 병행 가능]</span>
+            <select id="r2JogStep" class="mono" style="height:26px;font-size:11px;border:1px solid var(--border);border-radius:4px;padding:0 6px;">
+              <option value="0.5">0.5mm</option>
+              <option value="1" selected>1.0mm</option>
+              <option value="3">3.0mm</option>
+              <option value="5">5.0mm</option>
+            </select>
+            <button class="keycap keycap-xs" onclick="learnR2Jog(-1,0,0,0)">X -</button>
+            <button class="keycap keycap-xs" onclick="learnR2Jog(1,0,0,0)">X +</button>
+            <button class="keycap keycap-xs" onclick="learnR2Jog(0,-1,0,0)">Y - (카메라쪽)</button>
+            <button class="keycap keycap-xs" onclick="learnR2Jog(0,1,0,0)">Y + (먼쪽)</button>
+            <button class="keycap keycap-xs" onclick="learnR2Jog(0,0,-1,0)">Z - (하강)</button>
+            <button class="keycap keycap-xs" onclick="learnR2Jog(0,0,1,0)">Z + (상승)</button>
+            <button class="keycap keycap-xs" onclick="learnR2Jog(0,0,0,-2)">Rz -2°</button>
+            <button class="keycap keycap-xs" onclick="learnR2Jog(0,0,0,2)">Rz +2°</button>
+          </div>
+          <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span class="engraved" style="margin-right:4px;">[3. 시험 · 정답 저장]</span>
+            <button class="keycap keycap-xs" onclick="learnR2Test('pick_descend')">Z 내려서 확인</button>
+            <button class="keycap keycap-xs" onclick="learnR2Test('pick_grasp')">시험 파지 (닫기+상승)</button>
+            <button class="keycap keycap-xs" onclick="learnR2Test('place_press')">저속 시험 안착 (2%)</button>
+            <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;margin:0 4px;">
+              <input type="checkbox" id="chkR2LearnSaveZ"> Z 높이도 저장
+            </label>
+            <button class="keycap keycap-xs keycap-accent" onclick="learnR2Confirm(true)">맞음/보정완료 · 정답 저장 (+HOME)</button>
+            <button class="keycap keycap-xs" onclick="learnR2Confirm(false)">정답 저장 (제자리)</button>
+            <button class="keycap keycap-xs" onclick="learnR2Cancel(true)">취소 · HOME</button>
+          </div>
+          <div style="margin-top:8px;">
+            <span class="engraved">[누적 학습 샘플 (최근 8건 · 클릭 삭제 즉시 재학습)]</span>
+            <div id="r2LearnSamplesBox" class="mono" style="margin-top:4px;font-size:11px;color:var(--ink-1);background:rgba(15,23,42,0.04);border:1px solid var(--border);border-radius:6px;padding:6px 10px;max-height:130px;overflow:auto;">
+              아직 저장된 학습 샘플이 없습니다.
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <span class="engraved">[RECOVERY · BLACKBOX]</span>
+              <h3 style="margin:2px 0 0;">에러 복구 정책 · 장애 블랙박스 로그</h3>
+              <div class="mono" id="r2TuneMeta" style="font-size:11px;color:var(--ink-1);margin-top:2px;">
+                검출기: - · Depth: - · PLACE 보정: - · 자동 갱신: 0회
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button class="keycap keycap-sm" id="btnR2PolPass" onclick="setR2Policy({error_policy:'pass_through'})">무정지 통과 (V2행)</button>
+              <button class="keycap keycap-sm" id="btnR2PolHalt" onclick="setR2Policy({error_policy:'halt'})">정지 (M424)</button>
+            </div>
+          </div>
+          <details style="margin-top:10px;">
+            <summary class="engraved" style="cursor:pointer;user-select:none;">고급 설정 · 데이터셋 / 자동 파인튜닝</summary>
+            <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button class="keycap keycap-sm" id="btnR2AutoTune" data-on="1" onclick="toggleR2AutoTune()">자동 파인튜닝: ON</button>
+              <button class="keycap keycap-sm" onclick="rollbackR2Tuning()">초기값 롤백</button>
+              <button class="keycap keycap-sm" id="btnR2CapData" onclick="captureR2Dataset()">학습용 원본 캡처 (0장)</button>
+              <a class="keycap keycap-sm keycap-accent" href="/r2-labeler" target="_blank" style="text-decoration:none;">라벨링 · YOLO 학습 열기</a>
+            </div>
+          </details>
+          <div style="margin-top:10px;">
+            <span class="engraved">[PLACE 블랙박스 장애 자동 진단 로그 (logs/r2_incidents)]</span>
+            <div id="r2IncidentsBox" class="mono" style="margin-top:4px;font-size:11px;color:var(--ink-1);background:rgba(15,23,42,0.04);border:1px solid var(--border);border-radius:6px;padding:8px 10px;max-height:140px;overflow:auto;">
+              기록된 PLACE 장애 인시던트 없음
+            </div>
+          </div>
+        </div>
+      </section>
+
     </div>
   </main>
 </div>
@@ -627,13 +879,35 @@ function fileToBase64(file) {
   });
 }
 
+let plcTabTimer = null;
+function _startPlcTabPoll() {
+  if (plcTabTimer) { clearTimeout(plcTabTimer); plcTabTimer = null; }
+  const plcPanel = document.getElementById('tab-plc');
+  if (!plcPanel || !plcPanel.classList.contains('active')) return;
+  plcTabTimer = setTimeout(async () => {
+    await loadPlcTrace();
+    _startPlcTabPoll();
+  }, 1500);
+}
+
 // Navigation tabs
 function goTab(tab) {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
   if (tab === 'test') { loadSamples(); }
   if (tab === 'calib') { initCalibTab(); loadCamConfig(); }
-  if (tab === 'plc') { loadConfig(); pollBridgeStatus(); loadPlcTrace(); loadNgLogs(); }
+  if (tab === 'plc') {
+    loadConfig(); pollBridgeStatus(); loadPlcTrace(); loadNgLogs(); _startPlcTabPoll();
+  } else if (plcTabTimer) {
+    clearTimeout(plcTabTimer); plcTabTimer = null;
+  }
+  const r2Img = document.getElementById('r2StreamImg');
+  if (tab === 'r2') {
+    if (r2Img && !r2Img.getAttribute('src')) r2Img.src = '/api/r2/stream?t=' + Date.now();
+    pollR2Status();
+  } else if (r2Img && r2Img.getAttribute('src')) {
+    r2Img.removeAttribute('src');
+  }
 }
 
 document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -979,16 +1253,23 @@ async function scanCameras() {
 
 async function startBridge() {
   try {
-    await api('/api/bridge/start', {
+    const includeR2 = !!document.getElementById('brIncludeR2')?.checked;
+    const res = await api('/api/bridge/start', {
       method: 'POST',
       body: JSON.stringify({
         mock_cam: document.getElementById('brMockCam').checked,
         mock_plc: document.getElementById('brMockPlc').checked,
         hub_url: (document.getElementById('brHubUrl')?.value || '').trim(),
+        include_r2: includeR2,
       }),
     });
-    showToast('PLC 브리지 시작');
+    if (includeR2 && res.r2_error) {
+      showToast(`V2 브리지 시작 (R2 연동 대기: ${res.r2_error})`);
+    } else {
+      showToast(includeR2 ? `V2 + R2 통합 연동 시작 (공유 포트 ${res.shared_port || 5020})` : 'V2 단독 PLC 브리지 시작');
+    }
     pollBridgeStatus();
+    if (includeR2) pollR2Status();
   } catch (e) {
     showToast(e.message);
   }
@@ -996,8 +1277,9 @@ async function startBridge() {
 
 async function stopBridge() {
   await api('/api/bridge/stop', { method: 'POST' });
-  showToast('PLC 브리지 중지');
+  showToast('V2 + R2 통합 PLC 연동 중지');
   pollBridgeStatus();
+  pollR2Status();
 }
 
 async function triggerBridge() {
@@ -1036,7 +1318,53 @@ async function loadPlcTrace() {
     const actual = t.actual || {};
     const mon = t.monitor || {};
     const mismatches = t.mismatches || [];
+    const r2 = t.r2 || {};
+    const r2Tx = r2.tx || {};
+    const r2Act = r2.actual || {};
+    const r2Mis = r2.mismatches || [];
 
+    const r2Badge = document.getElementById('plcR2Badge');
+    if (r2Badge) {
+      if (!r2.available) {
+        r2Badge.textContent = 'R2 워커 연결 대기';
+        r2Badge.className = 'badge b-warn';
+      } else if (!r2.enabled) {
+        r2Badge.textContent = 'V2 단독 모드 (R2 PLC OFF)';
+        r2Badge.className = 'badge b-warn';
+      } else if (r2.error) {
+        r2Badge.textContent = `R2 PLC 오류`;
+        r2Badge.className = 'badge b-ng';
+      } else if (r2Act.M422) {
+        r2Badge.textContent = 'R2 동작 중 (M422=1)';
+        r2Badge.className = 'badge b-warn';
+      } else if (r2.connected && r2Act.M420) {
+        const portTxt = (r2.shared_port || r2.gateway_url) ? `공유 포트 ${r2.port || 5020}` : `${r2.ip || '192.168.3.130'}:${r2.port || 5020}`;
+        r2Badge.textContent = `R2 연동 ON · READY (${portTxt})`;
+        r2Badge.className = 'badge b-ok';
+      } else {
+        r2Badge.textContent = 'R2 연동 ON · 준비 대기';
+        r2Badge.className = 'badge b-warn';
+      }
+    }
+    const r2Meta = document.getElementById('plcR2Meta');
+    if (r2Meta) {
+      const errTxt = r2.error ? ` · 오류: ${r2.error}` : '';
+      const portTxt = (r2.shared_port || r2.gateway_url) ? `공유 포트 ${r2.port || 5020}` : `${r2.ip || '192.168.3.130'}:${r2.port || 5020}`;
+      r2Meta.textContent = `${portTxt} · 단계: ${r2.stage_label || '-'} · 자동완료 ${r2.cycles ?? 0}건 · 최근 START: ${r2.last_trig_at || '-'} · 읽기: ${r2.last_read_at || '-'}${errTxt}`;
+    }
+    const bR2On = document.getElementById('btnPlcR2On');
+    const bR2Off = document.getElementById('btnPlcR2Off');
+    const bR2Skip = document.getElementById('btnPlcR2Skip');
+    if (bR2On) bR2On.disabled = !!r2.enabled;
+    if (bR2Off) bR2Off.disabled = !r2.enabled;
+    if (bR2Skip) {
+      const sk = r2Act.M507 ? 1 : 0;
+      bR2Skip.dataset.skip = String(sk);
+      bR2Skip.textContent = `.130 로봇생략 M507: ${sk ? 'ON (V2직통)' : 'OFF (R2사용)'}`;
+      bR2Skip.style.color = sk ? 'var(--ng)' : '';
+    }
+
+    const totalMis = mismatches.length + r2Mis.length;
     const connBadge = document.getElementById('plcConnBadge');
     if (connBadge) {
       if (!t.bridge_running) {
@@ -1082,11 +1410,12 @@ async function loadPlcTrace() {
 
     const syncBadge = document.getElementById('plcSyncBadge');
     if (syncBadge) {
-      if (!Object.keys(actual).length) {
+      const hasAny = Object.keys(actual).length > 0 || (r2.connected && Object.keys(r2Act).length > 0);
+      if (!hasAny) {
         syncBadge.textContent = '읽기 대기';
         syncBadge.className = 'badge b-warn';
-      } else if (mismatches.length) {
-        syncBadge.textContent = `불일치 ${mismatches.length}건`;
+      } else if (totalMis > 0) {
+        syncBadge.textContent = `불일치 ${totalMis}건`;
         syncBadge.className = 'badge b-ng';
       } else {
         syncBadge.textContent = '송수신 일치';
@@ -1099,13 +1428,13 @@ async function loadPlcTrace() {
     const addRow = (dev, desc, txVal, actVal, badgeHtml) =>
       rows.push(`<tr><td><strong>${dev}</strong></td><td>${desc}</td><td>${txVal}</td><td><strong>${actVal}</strong></td><td>${badgeHtml}</td></tr>`);
 
-    addGrp('PLC → PC (받은 값)');
+    addGrp('V2 비전 · PLC → PC (받은 값)');
     const trigDev = devs.v2_trig || 'M462';
     const rxVal = rx[trigDev] !== undefined ? rx[trigDev] : actual[trigDev];
     addRow(trigDev, '촬영 트리거 (v2_trig)', '-', _fmtVal(actual[trigDev] !== undefined ? actual[trigDev] : rxVal),
       Number(rxVal) === 1 ? '<span class="badge b-ok">TRIG ON</span>' : '<span class="badge b-warn">대기(0)</span>');
 
-    addGrp('PC → PLC (보낸 값 vs 진짜 PLC 값)');
+    addGrp('V2 비전 · PC → PLC (보낸 값 vs 진짜 PLC 값)');
     const txDefs = [
       [devs.v2_busy || 'M464', '동작 중 (BUSY)'],
       [devs.v2_done || 'M463', '검사 완료 (DONE)'],
@@ -1127,20 +1456,67 @@ async function loadPlcTrace() {
       addRow(dev, desc, _fmtVal(tv), _fmtVal(av), b);
     }
 
-    addGrp('감시 용도 레지스터 (.130 상태)');
+    addGrp('R2 로봇 · PLC → PC (받은 값)');
+    const r2RxDefs = [
+      ['M421', '로봇 START 지령'],
+      ['M521', 'POS_OK 위치 도착'],
+      ['M510', 'STOPPER_UP 상승'],
+      ['M244', '수동 권한 (!M101&!M422&!M300)'],
+      ['M245', '그리퍼 개방 안전 허가'],
+      ['D216', 'Vision 1 판정 (1=PASS, 2=NG)'],
+      ['D159', '매거진 잔량 (MAG)'],
+      ['D250', '현재 하우징 PACK_ID'],
+      ['M255', 'HMI 재개 / 에러 해제'],
+    ];
+    for (const [dev, desc] of r2RxDefs) {
+      const av = r2.available ? r2Act[dev] : undefined;
+      let b = '<span class="badge b-warn">-</span>';
+      if (av !== undefined) {
+        b = Number(av) === 1 ? '<span class="badge b-ok">ON (1)</span>' : `<span class="badge b-warn">${av}</span>`;
+      }
+      addRow(dev, desc, '-', _fmtVal(av), b);
+    }
+
+    addGrp('R2 로봇 · PC → PLC (보낸 값 vs 진짜 PLC 값)');
+    const r2TxDefs = [
+      ['M420', '로봇 READY'],
+      ['M422', '로봇 BUSY'],
+      ['M423', '로봇 DONE 완료'],
+      ['M424', '로봇 ERROR 알람'],
+      ['D420', '에러 코드 (1파지/2잔량/3안착/9정지)'],
+      ['D421', '로봇 결과 (1완료/2NG통과)'],
+      ['D251', 'R2 공정 단계 (1~6)'],
+      ['D252', '자석 체결 상태 (0/1/2)'],
+      ['D253', '뚜껑 보유 (0없음/1보유)'],
+    ];
+    for (const [dev, desc] of r2TxDefs) {
+      const tv = r2Tx[dev];
+      const av = r2.available ? r2Act[dev] : undefined;
+      let b = '<span class="badge b-warn">-</span>';
+      if (dev === 'M424' && Number(av) === 1) {
+        b = '<span class="badge b-ng">알람</span>';
+      } else if (tv !== undefined && av !== undefined) {
+        b = Number(tv) === Number(av) ? '<span class="badge b-ok">일치</span>' : '<span class="badge b-ng">불일치</span>';
+      }
+      addRow(dev, desc, _fmtVal(tv), _fmtVal(av), b);
+    }
+
+    addGrp('공통 감시 레지스터 (.130 상태)');
+    const monPick = k => (mon[k] !== undefined ? mon[k] : (r2.available ? r2Act[k] : undefined));
     const monDefs = [
       [devs.heartbeat || 'M465', 'V2 1Hz 하트비트', tx[devs.heartbeat || 'M465'], actual[devs.heartbeat || 'M465']],
       [devs.sys_ready || 'M466', 'V2 시스템 준비', tx[devs.sys_ready || 'M466'], actual[devs.sys_ready || 'M466']],
-      ['M101', '.130 운전 중', '-', mon.M101],
+      ['M101', '.130 운전 중', '-', monPick('M101')],
       ['M102', '.130 알람', '-', mon.M102],
-      ['D710', '.130 내부 스텝', '-', mon.D710],
-      ['M505', '단독 우회 (실운전 OFF)', '-', mon.M505],
-      ['M507', '로봇 생략 (실운전 OFF)', '-', mon.M507],
+      ['M300', '.130 비상정지 (EMG)', '-', monPick('M300')],
+      ['D710', '.130 내부 스텝', '-', monPick('D710')],
+      ['M505', '단독 우회 (실운전 OFF)', '-', monPick('M505')],
+      ['M507', '로봇 생략 (실운전 OFF)', '-', monPick('M507')],
       ['M508', '비전2 생략 (실운전 OFF)', '-', mon.M508],
     ];
     for (const [dev, desc, tv, av] of monDefs) {
       let b = '<span class="badge b-warn">-</span>';
-      if ((dev === 'M505' || dev === 'M507' || dev === 'M508' || dev === 'M102') && av !== undefined) {
+      if ((dev === 'M505' || dev === 'M507' || dev === 'M508' || dev === 'M102' || dev === 'M300') && av !== undefined) {
         b = Number(av) === 1 ? '<span class="badge b-ng">ON</span>' : '<span class="badge b-ok">OFF</span>';
       } else if (av !== undefined) {
         b = `<span class="badge b-ok">${av}</span>`;
@@ -1150,7 +1526,9 @@ async function loadPlcTrace() {
     const tbody = document.getElementById('plcRegRows');
     if (tbody) tbody.innerHTML = rows.join('');
 
-    cachedTraceEvents = t.events || [];
+    const v2Evs = (t.events || []).map(e => ({ ...e, src: e.src || 'V2' }));
+    const r2Evs = (r2.events || []).map(e => ({ ...e, src: e.src || 'R2' }));
+    cachedTraceEvents = [...v2Evs, ...r2Evs].sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')));
     renderTraceEvents();
   } catch (e) {
     console.error(e);
@@ -1171,13 +1549,15 @@ function _escHtml(s) {
 function renderTraceEvents() {
   const logEl = document.getElementById('plcTraceLogBox');
   if (!logEl) return;
-  for (const [id, mode] of [['tfAll', 'all'], ['tfCycle', 'cycle'], ['tfWarn', 'warn']]) {
+  for (const [id, mode] of [['tfAll', 'all'], ['tfV2', 'v2'], ['tfR2', 'r2'], ['tfCycle', 'cycle'], ['tfWarn', 'warn']]) {
     const b = document.getElementById(id);
     if (b) b.className = 'keycap keycap-sm' + (traceFilter === mode ? ' keycap-accent' : '');
   }
   const filtered = cachedTraceEvents.filter(e => {
+    if (traceFilter === 'v2') return (e.src || 'V2') === 'V2';
+    if (traceFilter === 'r2') return e.src === 'R2';
     if (traceFilter === 'cycle') return e.dir === 'RX' || e.dir === 'TX' || e.dir === 'READ';
-    if (traceFilter === 'warn') return (e.summary || '').includes('불일치') || (e.summary || '').includes('오류');
+    if (traceFilter === 'warn') return (e.summary || '').includes('불일치') || (e.summary || '').includes('오류') || e.dir === 'ERR';
     return true;
   });
   if (!filtered.length) {
@@ -1185,9 +1565,10 @@ function renderTraceEvents() {
     return;
   }
   logEl.innerHTML = [...filtered].reverse().map(e => {
-    const isErr = (e.summary || '').includes('불일치') || (e.summary || '').includes('오류');
+    const isErr = (e.summary || '').includes('불일치') || (e.summary || '').includes('오류') || e.dir === 'ERR';
     const dirCls = isErr ? 'dir-ERR' : `dir-${e.dir || 'SYS'}`;
-    return `<div class="trace-row"><span class="trace-ts">${_escHtml(e.ts)}</span><span class="trace-dir ${dirCls}">${_escHtml(e.dir)}</span><span class="trace-msg">${_escHtml(e.summary)}</span></div>`;
+    const srcTag = e.src ? `[${_escHtml(e.src)}] ` : '';
+    return `<div class="trace-row"><span class="trace-ts">${_escHtml(e.ts)}</span><span class="trace-dir ${dirCls}">${_escHtml(e.dir)}</span><span class="trace-msg"><b>${srcTag}</b>${_escHtml(e.summary)}</span></div>`;
   }).join('');
 }
 
@@ -1291,6 +1672,438 @@ async function loadNgLogs() {
 }
 
 refreshHealth();
+
+// TAB 5: R2 Vision & Robot Control
+let r2PollTimer = null;
+function reloadR2Stream() {
+  const img = document.getElementById('r2StreamImg');
+  if (img) img.src = '/api/r2/stream?t=' + Date.now();
+}
+async function resetR2Camera() {
+  try {
+    await api('/api/r2/camera/reset', { method: 'POST' });
+    showToast('R2 카메라 재연결 요청됨');
+    setTimeout(reloadR2Stream, 2200);
+  } catch (e) { showToast(e.message); }
+}
+async function setR2PlcMode(enabled) {
+  try {
+    const plcIp = currentConfig?.plc?.ip || '192.168.3.130';
+    const plcPort = parseInt(currentConfig?.plc?.port || '5020', 10) || 5020;
+    const body = {
+      enabled: !!enabled,
+      ip: plcIp,
+      port: plcPort,
+      gateway_url: enabled ? 'http://127.0.0.1:8512' : '',
+      speed: parseInt(document.getElementById('r2Spd')?.value || '35', 10),
+      servo_speed: parseInt(document.getElementById('r2ServoSpd')?.value || '20', 10),
+      press_speed: parseInt(document.getElementById('r2PressSpd')?.value || '3', 10),
+    };
+    const res = await api('/api/r2/plc/mode', { method: 'POST', body: JSON.stringify(body) });
+    if (enabled) {
+      showToast(res.waiting_bridge ? `R2 연동 예약됨 (공유 포트 ${plcPort} · 브리지 연결 대기 중)` : `R2 연동 ON (공유 포트 ${plcPort})`);
+    } else {
+      showToast('V2 단독 모드 전환 (R2만 해제 · M420=0)');
+    }
+    loadPlcTrace();
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function toggleR2PlcSkip() {
+  try {
+    const btn = document.getElementById('btnPlcR2Skip') || document.getElementById('btnR2PlcSkip');
+    const curSkip = btn?.dataset?.skip === '1';
+    const nextSkip = !curSkip;
+    await api('/api/r2/plc/skip', { method: 'POST', body: JSON.stringify({ skip: nextSkip }) });
+    showToast(`.130 R2 생략 비트 M507 = ${nextSkip ? '1 (V2 직통)' : '0 (R2 실행)'}`);
+    loadPlcTrace();
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function clearR2PlcError() {
+  try {
+    await api('/api/r2/plc/clear_error', { method: 'POST' });
+    showToast('R2 PLC 알람 해제 완료 (M424=0, D420=0)');
+    loadPlcTrace();
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function r2Cmd(url, okMsg) {
+  try {
+    await api(url, { method: 'POST' });
+    showToast(okMsg);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function r2Gripper(close) {
+  try {
+    await api('/api/r2/robot/gripper', { method: 'POST', body: JSON.stringify({ close: !!close }) });
+    showToast(close ? '그리퍼 닫기 (DO.1) 완료' : '그리퍼 열기 (DO.0) 완료');
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function setR2Policy(patch) {
+  try {
+    await api('/api/r2/policy', { method: 'POST', body: JSON.stringify(patch) });
+    showToast('R2 복구/파인튜닝 정책 반영 완료');
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function toggleR2AutoTune() {
+  const cur = document.getElementById('btnR2AutoTune')?.dataset?.on === '1';
+  await setR2Policy({ auto_tune: !cur });
+}
+async function rollbackR2Tuning() {
+  if (!confirm('서버 자동 파인튜닝 오프셋을 초기 캘리브레이션 값으로 되돌릴까요?')) return;
+  try {
+    await api('/api/r2/tuning/rollback', { method: 'POST' });
+    showToast('초기 캘리브레이션 값으로 롤백 완료');
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function captureR2Template() {
+  try {
+    await api('/api/r2/template/capture', { method: 'POST' });
+    showToast('정방향 기준 템플릿 저장 완료 (4방향 NCC 활성)');
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function captureR2Dataset() {
+  try {
+    const r = await api('/api/r2/dataset/capture', { method: 'POST' });
+    showToast(`학습 스냅샷 저장 (${r.count}장): ${r.file}`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function teachR2Station(station) {
+  if (!confirm(`현재 로봇 TCP의 XY 좌표를 ${station} 고정 픽업 위치로 저장할까요?`)) return;
+  try {
+    const r = await api('/api/r2/station/teach', { method: 'POST', body: JSON.stringify({ station }) });
+    showToast(`${station} 저장 완료: XY=(${r.xy[0]}, ${r.xy[1]})`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function teachR2Place() {
+  if (!confirm('뚜껑을 잡은 상태로 하우징에 정확히 맞춘 위치(또는 바로 위 10~20mm)인가요? 현재 로봇 좌표와 카메라 기준을 PLACE 기준으로 저장합니다.')) return;
+  try {
+    const r = await api('/api/r2/place/teach', { method: 'POST' });
+    showToast(`PLACE 저장 완료: XY=(${r.xy[0]}, ${r.xy[1]}), offset=(${r.housing_tpl_to_4mag[0]}, ${r.housing_tpl_to_4mag[1]})px`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function nudgeR2Seat(dx, dy, reset = false) {
+  try {
+    const r = await api('/api/r2/place/nudge', { method: 'POST', body: JSON.stringify({ dx_mm: dx, dy_mm: dy, reset }) });
+    const so = r.seat_offset_mm || [0, 0];
+    showToast(`안착 오프셋 적용: XY=(${so[0]}, ${so[1]})mm`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function learnR2PickProbe() {
+  try {
+    showToast('PICK 상공(Z=315) 이동 중...');
+    const r = await api('/api/r2/learn/pick/probe', { method: 'POST', body: JSON.stringify({ hover_z: 315.0, speed: 25 }) });
+    const s = r.session || {};
+    showToast(`PICK 상공 도착: ${s.station} XY=(${(s.pred_xy || [0, 0]).join(', ')}) — 맞는지 확인해 주세요`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function learnR2PlaceProbe() {
+  try {
+    showToast('PLACE 하우징 서보 이동 중...');
+    const r = await api('/api/r2/learn/place/probe', { method: 'POST', body: JSON.stringify({ speed: 25, servo_speed: 18 }) });
+    const s = r.session || {};
+    showToast(`PLACE 서보 정지: XY=(${(s.pred_xy || [0, 0]).join(', ')}) — 이 XY로 내릴까요?`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function learnR2Jog(sx, sy, sz, drz) {
+  const step = parseFloat(document.getElementById('r2JogStep')?.value || '1');
+  try {
+    const r = await api('/api/r2/learn/jog', {
+      method: 'POST',
+      body: JSON.stringify({ dx_mm: sx * step, dy_mm: sy * step, dz_mm: sz * step, drz_deg: drz }),
+    });
+    const p = r.p || [0, 0, 0, 0, 0, 0];
+    showToast(`조그 완료: (${p[0]}, ${p[1]}, ${p[2]}) rz=${p[5]}°`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function learnR2Test(action) {
+  try {
+    const r = await api('/api/r2/learn/test', { method: 'POST', body: JSON.stringify({ action }) });
+    showToast(`시험 완료 (${action}): Z=${r.p ? r.p[2] : '-'}`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function learnR2Confirm(autoHome) {
+  const saveZ = !!document.getElementById('chkR2LearnSaveZ')?.checked;
+  try {
+    const r = await api('/api/r2/learn/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ save_z: saveZ, auto_home: !!autoHome }),
+    });
+    if (r.mode === 'pick') {
+      const c = r.calib || {};
+      showToast(`PICK 정답 저장 · 모델=${c.pick_model_mode} (${c.pick_center_count}개, LOO=${c.pick_loo_rmse_mm ?? '-'}mm)`);
+    } else {
+      const f = r.place_fit || {};
+      showToast(`PLACE 정답 저장 · offset=(${(f.housing_tpl_to_4mag || []).join(', ')}) RMSE=${f.rmse_mm ?? '-'}mm`);
+    }
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function learnR2Cancel(goHome) {
+  try {
+    await api('/api/r2/learn/cancel', { method: 'POST', body: JSON.stringify({ go_home: !!goHome }) });
+    showToast('학습 세션 취소 완료');
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function deleteR2LearnSample(kind, sampleId) {
+  if (!confirm(`${kind} 샘플 ${sampleId}을(를) 삭제하고 재학습할까요?`)) return;
+  try {
+    await api('/api/r2/learn/sample/delete', { method: 'POST', body: JSON.stringify({ kind, sample_id: sampleId }) });
+    showToast(`샘플 삭제 완료: ${sampleId}`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function toggleR2LearnModel() {
+  const cur = document.getElementById('btnR2LearnModel')?.dataset?.on === '1';
+  try {
+    await api('/api/r2/learn/toggle', { method: 'POST', body: JSON.stringify({ enabled: !cur }) });
+    showToast(`PICK 잔차 모델 ${!cur ? 'ON' : 'OFF'}`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function copyR2Incident(incId) {
+  try {
+    const r = await api(`/api/r2/incidents/${encodeURIComponent(incId)}`);
+    const txt = r.report_md || JSON.stringify(r.trajectory || {}, null, 2);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+      showToast(`진단 리포트 복사 완료: ${incId}`);
+    } else {
+      prompt('진단 리포트 내용:', txt);
+    }
+  } catch (e) { showToast(e.message); }
+}
+async function startR2Cycle(dryRun) {
+  try {
+    const body = {
+      dry_run: dryRun,
+      speed: parseInt(document.getElementById('r2Spd').value || '35', 10),
+      servo_speed: parseInt(document.getElementById('r2ServoSpd').value || '20', 10),
+      press_speed: parseInt(document.getElementById('r2PressSpd').value || '3', 10),
+    };
+    await api('/api/r2/cycle/start', { method: 'POST', body: JSON.stringify(body) });
+    showToast(dryRun ? 'R2 드라이런 시작' : 'R2 비전 픽앤플레이스 1사이클 시작');
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function pollR2Status() {
+  clearTimeout(r2PollTimer);
+  const tabActive = document.getElementById('tab-r2')?.classList.contains('active');
+  if (!tabActive) return;
+  try {
+    const d = await api('/api/r2/status');
+    const isErr = d.stage_id === 'ERROR';
+    document.getElementById('r2StageHeadline').textContent = `현재 단계: ${d.stage_label || '-'}`;
+    const stBadge = document.getElementById('r2StageBadge');
+    stBadge.textContent = d.cycle_running ? `실행 중 · ${d.stage_id}` : d.stage_label;
+    stBadge.className = 'badge ' + (isErr ? 'b-ng' : (d.cycle_running ? 'b-warn' : 'b-ok'));
+    document.getElementById('r2LastTime').textContent = `직전 소요: ${d.last_cycle_s !== null && d.last_cycle_s !== undefined ? d.last_cycle_s + 's' : '-'}`;
+
+    document.querySelectorAll('#r2StepBar .r2-step').forEach(el => {
+      const stepNum = parseInt(el.dataset.step, 10);
+      el.classList.remove('active', 'done', 'err');
+      if (isErr && stepNum === d.stage_step) el.classList.add('err');
+      else if (stepNum === d.stage_step) el.classList.add('active');
+      else if (d.stage_step > 0 && stepNum > 0 && stepNum < d.stage_step) el.classList.add('done');
+    });
+
+    const cam = d.camera || {};
+    const cBadge = document.getElementById('r2CamBadge');
+    cBadge.textContent = cam.connected ? `카메라 연결됨 (${cam.fps} fps)` : '카메라 연결 대기';
+    cBadge.className = 'badge ' + (cam.connected ? 'b-ok' : 'b-warn');
+    document.getElementById('r2CamMeta').textContent = `1280×720 · FPS ${cam.fps || 0} · SIFT inliers ${cam.sift_inliers || 0}`;
+
+    const rb = d.robot || {};
+    const rBadge = document.getElementById('r2RobotBadge');
+    const rOk = rb.connected && rb.op_state === 5;
+    const rBusy = rb.connected && rb.op_state === 6;
+    rBadge.textContent = rb.connected ? `${rb.op_state_name} (${rb.op_state})` : '로봇 미연결';
+    rBadge.className = 'badge ' + (rOk ? 'b-ok' : (rBusy ? 'b-warn' : 'b-ng'));
+    document.getElementById('teleR2').innerHTML = `<span class="led ${rOk ? 'led-ok' : (rBusy ? 'led-warn' : 'led-ng')}"></span>${rb.connected ? rb.op_state_name : 'OFF'}`;
+
+    const gBadge = document.getElementById('r2GripBadge');
+    gBadge.textContent = rb.gripper_closed === true ? '그리퍼 닫힘 (파지)' : (rb.gripper_closed === false ? '그리퍼 열림' : '그리퍼 -');
+    gBadge.className = 'badge ' + (rb.gripper_closed === true ? 'b-warn' : (rb.gripper_closed === false ? 'b-ok' : 'b-warn'));
+
+    const p = rb.p || [0, 0, 0, 0, 0, 0];
+    const q = rb.q || [0, 0, 0, 0, 0, 0];
+    document.getElementById('r2Px').textContent = Number(p[0]).toFixed(2);
+    document.getElementById('r2Py').textContent = Number(p[1]).toFixed(2);
+    document.getElementById('r2Pz').textContent = Number(p[2]).toFixed(2);
+    document.getElementById('r2Prz').textContent = Number(p[5]).toFixed(2) + '°';
+    document.getElementById('r2J13').textContent = `${q[0].toFixed(1)} / ${q[1].toFixed(1)} / ${q[2].toFixed(1)}`;
+    document.getElementById('r2J46').textContent = `${q[3].toFixed(1)} / ${q[4].toFixed(1)} / ${q[5].toFixed(1)}`;
+
+    document.getElementById('btnR2Run').disabled = !!d.cycle_running;
+    document.getElementById('btnR2Dry').disabled = !!d.cycle_running;
+    const bGo = document.getElementById('btnR2GripOpen');
+    const bGc = document.getElementById('btnR2GripClose');
+    if (bGo) bGo.disabled = !!d.cycle_running;
+    if (bGc) bGc.disabled = !!d.cycle_running;
+
+    const lids = (d.vision && d.vision.lids) || [];
+    document.getElementById('r2LidsBox').innerHTML = lids.length
+      ? lids.map((l, idx) => `<div>#${idx + 1} <b>${l.station}</b> XY=(${l.robot_xy[0]}, ${l.robot_xy[1]}) rz=${l.target_rz}° (${l.edge})</div>`).join('')
+      : '<div>검출된 뚜껑 없음</div>';
+
+    const ps = (d.vision && d.vision.place_servo) || {};
+    document.getElementById('r2PlaceBox').innerHTML = ps.ok
+      ? `<div>하우징 정합 <b>${ps.housing_corr}</b> · 뚜껑 정합 <b>${ps.lid_corr}</b></div><div>XY 오차: <b style="color:#34D399">(${ps.corr_xy_mm[0] >= 0 ? '+' : ''}${ps.corr_xy_mm[0]}, ${ps.corr_xy_mm[1] >= 0 ? '+' : ''}${ps.corr_xy_mm[1]}) mm</b></div>`
+      : `<div>${_escHtml(ps.reason || '대기')}</div>`;
+
+    const logs = d.logs || [];
+    document.getElementById('r2LogBox').innerHTML = logs.length
+      ? [...logs].reverse().map(l => {
+          const dc = l.level === 'ERR' ? 'dir-ERR' : (l.level === 'WARN' ? 'dir-RX' : 'dir-READ');
+          return `<div class="trace-row"><span class="trace-ts">${_escHtml(l.ts)}</span><span class="trace-dir ${dc}">${_escHtml(l.level)}</span><span class="trace-msg">${_escHtml(l.msg)}</span></div>`;
+        }).join('')
+      : '<div class="trace-row"><span class="trace-msg">로그 없음</span></div>';
+
+    const plc = d.plc || {};
+    const ps2 = plc.state || {};
+    const plcBadge = document.getElementById('r2PlcBadge');
+    if (plcBadge) {
+      if (!plc.enabled) {
+        plcBadge.textContent = 'V2 단독 모드 (R2 PLC OFF)';
+        plcBadge.className = 'badge b-warn';
+      } else if (plc.error) {
+        plcBadge.textContent = `PLC 오류: ${plc.error}`;
+        plcBadge.className = 'badge b-ng';
+      } else if (ps2.M422) {
+        plcBadge.textContent = 'PLC START 수신 · R2 동작 중';
+        plcBadge.className = 'badge b-warn';
+      } else if (plc.connected && ps2.M420) {
+        plcBadge.textContent = `PLC 연동 ON · M420 READY (${plc.ip}:${plc.port})`;
+        plcBadge.className = 'badge b-ok';
+      } else {
+        plcBadge.textContent = 'PLC 연동 ON · 준비 대기 중';
+        plcBadge.className = 'badge b-warn';
+      }
+    }
+    const bOn = document.getElementById('btnR2PlcOn');
+    const bOff = document.getElementById('btnR2PlcOff');
+    const bSkip = document.getElementById('btnR2PlcSkip');
+    if (bOn) bOn.disabled = !!plc.enabled;
+    if (bOff) bOff.disabled = !plc.enabled;
+    if (bSkip) {
+      const sk = ps2.M507 ? 1 : 0;
+      bSkip.dataset.skip = String(sk);
+      bSkip.textContent = `.130 로봇생략 M507: ${sk ? 'ON (V2직통)' : 'OFF (R2사용)'}`;
+      bSkip.style.color = sk ? 'var(--ng)' : '';
+    }
+    const regsEl = document.getElementById('r2PlcRegs');
+    if (regsEl) {
+      const mk = (k, lbl) => {
+        const v = ps2[k] ?? 0;
+        const hi = v ? 'color:#047857;font-weight:700;' : 'color:var(--ink-1);';
+        return `<span style="${hi}">${lbl}: <b>${v}</b></span>`;
+      };
+      regsEl.innerHTML = [
+        mk('M420', 'M420(READY)'),
+        mk('M421', 'M421(START)'),
+        mk('M422', 'M422(BUSY)'),
+        mk('M423', 'M423(DONE)'),
+        `<span style="${ps2.M424 ? 'color:var(--ng);font-weight:700;' : ''}">M424(ERR): <b>${ps2.M424 ?? 0}</b></span>`,
+        `<span>D710: <b>${ps2.D710 ?? 0}</b></span>`,
+        mk('M101', 'M101(운전)'),
+        `<span style="${ps2.M507 ? 'color:var(--ng);font-weight:700;' : ''}">M507(생략): <b>${ps2.M507 ?? 0}</b></span>`,
+        `<span>D251(단계): <b>${ps2.D251 ?? 0}</b></span>`,
+        `<span>자동완료: <b>${plc.cycles ?? 0}건</b></span>`,
+      ].join('');
+    }
+
+    const pol = d.policy || {};
+    const tun = d.tuning || {};
+    const vis = d.vision || {};
+    const bPass = document.getElementById('btnR2PolPass');
+    const bHalt = document.getElementById('btnR2PolHalt');
+    const bAuto = document.getElementById('btnR2AutoTune');
+    const bCap = document.getElementById('btnR2CapData');
+    if (bPass) bPass.className = 'keycap keycap-sm' + (pol.error_policy === 'pass_through' ? ' keycap-accent' : '');
+    if (bHalt) bHalt.className = 'keycap keycap-sm' + (pol.error_policy === 'halt' ? ' keycap-accent' : '');
+    if (bAuto) {
+      const on = !!pol.auto_tune;
+      bAuto.dataset.on = on ? '1' : '0';
+      bAuto.textContent = `자동 파인튜닝: ${on ? 'ON' : 'OFF'}`;
+      bAuto.className = 'keycap keycap-sm' + (on ? ' keycap-accent' : '');
+    }
+    if (bCap) bCap.textContent = `학습용 원본 캡처 (${d.dataset_count ?? 0}장)`;
+
+    const tuneMeta = document.getElementById('r2TuneMeta');
+    if (tuneMeta) {
+      const pxy = tun.effective_place_xy || [547.32, -213.64];
+      const so = tun.seat_offset_mm || [0, 0];
+      const stCount = Object.keys(tun.station_offsets_mm || {}).length;
+      tuneMeta.textContent = `검출기: ${vis.detector_mode || '-'} · 템플릿: ${vis.has_template ? 'NCC' : '기본'} · Depth: ${cam.depth_enabled ? 'ON' : 'OFF'} · PLACE XY=(${pxy[0]}, ${pxy[1]}) · 스테이션 보정 ${stCount}종 · 안착오프셋=(${so[0]}, ${so[1]})mm · 갱신 ${tun.updates || 0}회`;
+    }
+    const incBox = document.getElementById('r2IncidentsBox');
+    if (incBox) {
+      const incs = d.incidents || [];
+      incBox.innerHTML = incs.length
+        ? incs.map(it => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-bottom:1px dashed var(--border);"><span><b>${_escHtml(it.id)}</b> · [${_escHtml(it.category || '-')}] ${_escHtml(it.recommendation || '')}</span><button class="keycap keycap-sm" onclick="copyR2Incident('${_escHtml(it.id)}')">리포트 복사</button></div>`).join('')
+        : '기록된 PLACE 장애 인시던트 없음';
+    }
+
+    const lrn = d.learn || {};
+    const cal = lrn.calib || {};
+    const sess = lrn.session || null;
+    const bLM = document.getElementById('btnR2LearnModel');
+    if (bLM) {
+      const lon = cal.enabled !== false;
+      bLM.dataset.on = lon ? '1' : '0';
+      bLM.textContent = `잔차 모델: ${lon ? 'ON' : 'OFF'}`;
+      bLM.className = 'keycap keycap-sm' + (lon ? ' keycap-accent' : '');
+    }
+    const lMeta = document.getElementById('r2LearnMeta');
+    if (lMeta) {
+      const loo = cal.pick_loo_rmse_mm != null ? `±${cal.pick_loo_rmse_mm}mm` : '-';
+      lMeta.textContent = `잔차모델: ${cal.enabled !== false ? 'ON' : 'OFF'} · PICK ${cal.pick_count ?? 0}개 (CENTER ${cal.pick_center_count ?? 0}개 / ${cal.pick_model_mode || 'NONE'} / LOO ${loo}) · PLACE ${cal.place_count ?? 0}개 · Z(스테이션 ${lrn.pick_z_station_mm ?? '-'} / 바닥 ${lrn.pick_z_floor_mm ?? '-'} / 안착 ${lrn.seat_z_mm ?? '-'})`;
+    }
+    const lPrompt = document.getElementById('r2LearnPrompt');
+    if (lPrompt) {
+      const rp = (d.robot && d.robot.p) ? d.robot.p : [0, 0, 0, 0, 0, 0];
+      if (!sess) {
+        lPrompt.innerHTML = '대기 중 · 뚜껑을 놓고 <b>[1. PICK XY 상공 이동]</b> 또는 뚜껑을 잡은 채 <b>[1. PLACE 서보 이동]</b>을 누르세요.';
+      } else {
+        const px = (sess.pred_xy || [0, 0])[0];
+        const py = (sess.pred_xy || [0, 0])[1];
+        const dx = (rp[0] - px).toFixed(2);
+        const dy = (rp[1] - py).toFixed(2);
+        const qTxt = sess.mode === 'pick'
+          ? `PICK [${_escHtml(sess.station)}] 상공 확인: 이 XY / 각도가 맞나요?`
+          : `PLACE 하우징 위 Z=288 확인: 이 XY로 내릴까요?${sess.press_ok ? ' (저속 안착 OK)' : ''}`;
+        lPrompt.innerHTML = `<b>${qTxt}</b> · 예측=(${px}, ${py}) · 현재 TCP=(${rp[0]}, ${rp[1]}, Z=${rp[2]}, rz=${rp[5]}°) · 보정 Δ=(${dx}, ${dy})mm`;
+      }
+    }
+    const lBox = document.getElementById('r2LearnSamplesBox');
+    if (lBox) {
+      const pkRows = (cal.recent_pick || []).map(s => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 0;border-bottom:1px dashed var(--border);"><span>[PICK ${_escHtml(s.station)}] err=(${s.err_mm?.[0]}, ${s.err_mm?.[1]})mm · Z=${s.true_z}${s.z_verified ? '✓' : ''} · rz=${s.target_rz}°</span><button class="keycap keycap-xs" onclick="deleteR2LearnSample('pick','${_escHtml(s.id)}')">삭제</button></div>`);
+      const plRows = (cal.recent_place || []).map(s => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 0;border-bottom:1px dashed var(--border);"><span>[PLACE] corr=(${s.corr_mm?.[0]}, ${s.corr_mm?.[1]})mm · Z=${s.true_z ?? '-'}${s.z_verified ? '✓' : ''}</span><button class="keycap keycap-xs" onclick="deleteR2LearnSample('place','${_escHtml(s.id)}')">삭제</button></div>`);
+      const allRows = [...pkRows, ...plRows];
+      lBox.innerHTML = allRows.length ? allRows.join('') : '아직 저장된 학습 샘플이 없습니다.';
+    }
+  } catch (e) {
+    document.getElementById('r2CamBadge').textContent = '워커 시작 대기/오류';
+    document.getElementById('r2CamBadge').className = 'badge b-ng';
+    document.getElementById('r2StageHeadline').textContent = '연결 오류: ' + e.message;
+  }
+  r2PollTimer = setTimeout(pollR2Status, 450);
+}
 </script>
 </body>
 </html>

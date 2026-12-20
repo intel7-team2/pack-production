@@ -16,6 +16,7 @@ import threading
 import time
 from collections import deque
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -445,6 +446,153 @@ def _safe_trace(fn: Any, *args: Any, **kwargs: Any) -> None:
         pass
 
 
+class _QuietGatewayServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 16
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        exc_type, _, _ = sys.exc_info()
+        if exc_type in (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            return
+        super().handle_error(request, client_address)
+
+
+class PlcGatewayServer:
+    """Thread-safe localhost HTTP gateway sharing the single MC 3E PLC socket with R2."""
+
+    def __init__(self, port: int, plc_lock: threading.Lock, plc_holder: dict[str, Any]) -> None:
+        self.port = int(port)
+        self.plc_lock = plc_lock
+        self.plc_holder = plc_holder
+        self.server: _QuietGatewayServer | None = None
+        self.thread: threading.Thread | None = None
+
+    def _make_handler(self) -> type[BaseHTTPRequestHandler]:
+        plc_lock = self.plc_lock
+        plc_holder = self.plc_holder
+
+        class _Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, format: str, *args: Any) -> None:
+                return
+
+            def _send_json(self, code: int, payload: dict[str, Any]) -> None:
+                body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self) -> None:
+                if self.path == "/health":
+                    with plc_lock:
+                        connected = plc_holder.get("plc") is not None
+                        ip = plc_holder.get("ip", "")
+                        port = int(plc_holder.get("port", 0))
+                        mock_plc = bool(plc_holder.get("mock_plc", False))
+                    self._send_json(200, {
+                        "ok": True,
+                        "connected": connected,
+                        "ip": ip,
+                        "port": port,
+                        "mock_plc": mock_plc,
+                    })
+                    return
+                self._send_json(404, {"ok": False, "detail": "Not found"})
+
+            def do_POST(self) -> None:
+                if self.path != "/mc/ops":
+                    self._send_json(404, {"ok": False, "detail": "Not found"})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                    raw = self.rfile.read(length) if length > 0 else b"{}"
+                    body = json.loads(raw.decode("utf-8"))
+                    ops = body.get("ops")
+                    if not isinstance(ops, list):
+                        self._send_json(400, {"ok": False, "detail": "ops must be a list"})
+                        return
+                except Exception as exc:
+                    self._send_json(400, {"ok": False, "detail": str(exc)})
+                    return
+
+                with plc_lock:
+                    plc = plc_holder.get("plc")
+                    if plc is None:
+                        self._send_json(503, {"ok": False, "detail": "PLC 연결 대기 중"})
+                        return
+                    try:
+                        results: list[list[int] | None] = []
+                        for item in ops:
+                            op = str(item.get("op", ""))
+                            head = str(item.get("head", ""))
+                            if op == "read_bits":
+                                size = int(item.get("size", 1))
+                                vals = plc.batchread_bitunits(headdevice=head, readsize=size)
+                                results.append([int(v) for v in vals])
+                            elif op == "read_words":
+                                size = int(item.get("size", 1))
+                                vals = plc.batchread_wordunits(headdevice=head, readsize=size)
+                                results.append([int(v) for v in vals])
+                            elif op == "write_bits":
+                                vals = [int(v) for v in (item.get("values") or [])]
+                                plc.batchwrite_bitunits(headdevice=head, values=vals)
+                                results.append(None)
+                            elif op == "write_words":
+                                vals = [int(v) for v in (item.get("values") or [])]
+                                plc.batchwrite_wordunits(headdevice=head, values=vals)
+                                results.append(None)
+                            else:
+                                self._send_json(400, {"ok": False, "detail": f"Unsupported op: {op}"})
+                                return
+                    except Exception as exc:
+                        if not plc_holder.get("mock_plc", False):
+                            try:
+                                plc.close()
+                            except Exception:
+                                pass
+                            plc_holder["plc"] = None
+                        self._send_json(503, {"ok": False, "detail": str(exc)})
+                        return
+
+                self._send_json(200, {"ok": True, "results": results})
+
+        return _Handler
+
+    def start(self) -> int:
+        srv = _QuietGatewayServer(("127.0.0.1", self.port), self._make_handler())
+        self.server = srv
+        actual_port = int(srv.server_address[1])
+        self.port = actual_port
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        self.thread = t
+        return actual_port
+
+    def close(self) -> None:
+        srv = self.server
+        self.server = None
+        if srv is not None:
+            try:
+                srv.shutdown()
+            except Exception:
+                pass
+            try:
+                srv.server_close()
+            except Exception:
+                pass
+
+
+def start_plc_gateway(port: int, plc_lock: threading.Lock, plc_holder: dict[str, Any]) -> PlcGatewayServer:
+    gw = PlcGatewayServer(port, plc_lock, plc_holder)
+    gw.start()
+    return gw
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="V2 Vision-PLC MC 3E Binary Bridge")
     ap.add_argument("--config", default="configs/config.json")
@@ -452,6 +600,7 @@ def main() -> None:
     ap.add_argument("--mock-plc", action="store_true")
     ap.add_argument("--preview", action="store_true")
     ap.add_argument("--hub", default="", help="Pack line hub URL (e.g. http://127.0.0.1:8771)")
+    ap.add_argument("--plc-gateway-port", type=int, default=0, help="Localhost HTTP port to share the PLC socket with R2 (0=disabled)")
     args = ap.parse_args()
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
@@ -478,6 +627,17 @@ def main() -> None:
 
     stop_event = threading.Event()
     plc = MockPLC(devs, stop_event=stop_event) if args.mock_plc else None
+    plc_lock = threading.Lock()
+    plc_holder: dict[str, Any] = {
+        "plc": plc,
+        "ip": cfg["plc"]["ip"],
+        "port": int(cfg["plc"]["port"]),
+        "mock_plc": bool(args.mock_plc),
+    }
+    gateway: PlcGatewayServer | None = None
+    if int(args.plc_gateway_port) > 0:
+        gateway = start_plc_gateway(int(args.plc_gateway_port), plc_lock, plc_holder)
+        print(f"[PLC-GW] 단일 포트 공유 게이트웨이 시작 -> 127.0.0.1:{gateway.port}", flush=True)
     backoffs, retry, prev, hb, lhb = [1.0, 2.0, 4.0, 5.0], 0, 0, 0, 0.0
     trace_path = Path(cfg.get("logging", {}).get("trace_path", "logs/plc_trace.json"))
     trace = PlcTraceRecorder(
@@ -491,7 +651,8 @@ def main() -> None:
     if args.mock_plc and plc is not None:
         trace.connected = True
         _safe_trace(trace.record_event, "SYS", "MockPLC 시작")
-        _safe_trace(trace.refresh_from_plc, plc)
+        with plc_lock:
+            _safe_trace(trace.refresh_from_plc, plc)
         _safe_trace(trace.flush)
 
     hub = None
@@ -513,48 +674,55 @@ def main() -> None:
     try:
         while not stop_event.is_set():
             try:
-                if plc is None:
-                    cli = pymcprotocol.Type3E()
-                    cli.setaccessopt(commtype="binary")
-                    cli.connect(cfg["plc"]["ip"], int(cfg["plc"]["port"]))
-                    plc = cli
-                    retry = 0
-                    init_tx: dict[str, int] = {}
-                    for clear_key in ("v2_done", "v2_pass"):
-                        if devs.get(clear_key):
-                            plc.batchwrite_bitunits(headdevice=devs[clear_key], values=[0])
-                            init_tx[devs[clear_key]] = 0
-                    plc.batchwrite_bitunits(headdevice=devs["sys_ready"], values=[1])
-                    init_tx[devs["sys_ready"]] = 1
-                    trace.connected = True
-                    trace.last_error = None
-                    _safe_trace(trace.record_event, "SYS", f"PLC 연결 완료 ({cfg['plc']['ip']}:{cfg['plc']['port']})")
-                    _safe_trace(
-                        trace.record_tx,
-                        init_tx,
-                        f"초기화: 완료({devs.get('v2_done', 'M463')})=0 · 판정({devs.get('v2_pass', 'M122')})=0 · 준비({devs.get('sys_ready', 'M466')})=1",
-                    )
-                    _safe_trace(trace.refresh_from_plc, plc, log_read=True)
-                    _safe_trace(trace.flush)
-                    print(f"[PLC] 연결 완료 ({cfg['plc']['ip']}:{cfg['plc']['port']})", flush=True)
+                with plc_lock:
+                    if plc_holder["plc"] is None:
+                        plc = None
+                    if plc is None:
+                        cli = pymcprotocol.Type3E()
+                        cli.setaccessopt(commtype="binary")
+                        cli.connect(cfg["plc"]["ip"], int(cfg["plc"]["port"]))
+                        plc = cli
+                        plc_holder["plc"] = plc
+                        retry = 0
+                        init_tx: dict[str, int] = {}
+                        for clear_key in ("v2_done", "v2_pass"):
+                            if devs.get(clear_key):
+                                plc.batchwrite_bitunits(headdevice=devs[clear_key], values=[0])
+                                init_tx[devs[clear_key]] = 0
+                        plc.batchwrite_bitunits(headdevice=devs["sys_ready"], values=[1])
+                        init_tx[devs["sys_ready"]] = 1
+                        trace.connected = True
+                        trace.last_error = None
+                        _safe_trace(trace.record_event, "SYS", f"PLC 연결 완료 ({cfg['plc']['ip']}:{cfg['plc']['port']})")
+                        _safe_trace(
+                            trace.record_tx,
+                            init_tx,
+                            f"초기화: 완료({devs.get('v2_done', 'M463')})=0 · 판정({devs.get('v2_pass', 'M122')})=0 · 준비({devs.get('sys_ready', 'M466')})=1",
+                        )
+                        _safe_trace(trace.refresh_from_plc, plc, log_read=True)
+                        _safe_trace(trace.flush)
+                        print(f"[PLC] 연결 완료 ({cfg['plc']['ip']}:{cfg['plc']['port']})", flush=True)
 
-                now = time.monotonic()
-                hb_ticked = False
-                if now - lhb >= 1.0:  # 메인 루프 전용 1Hz Heartbeat
-                    hb ^= 1
-                    plc.batchwrite_bitunits(headdevice=devs["heartbeat"], values=[hb])
-                    lhb = now
-                    hb_ticked = True
-                    _safe_trace(trace.record_tx, {devs["heartbeat"]: hb})
+                    now = time.monotonic()
+                    hb_ticked = False
+                    if now - lhb >= 1.0:  # 메인 루프 전용 1Hz Heartbeat
+                        hb ^= 1
+                        plc.batchwrite_bitunits(headdevice=devs["heartbeat"], values=[hb])
+                        lhb = now
+                        hb_ticked = True
+                        _safe_trace(trace.record_tx, {devs["heartbeat"]: hb})
 
-                trig = plc.batchread_bitunits(headdevice=devs["v2_trig"], readsize=1)[0]
-                trace.rx[devs["v2_trig"]] = int(trig)
+                    trig = plc.batchread_bitunits(headdevice=devs["v2_trig"], readsize=1)[0]
+                    trace.rx[devs["v2_trig"]] = int(trig)
 
                 if prev == 0 and trig == 1:
                     t_start = time.monotonic()
                     trace.last_trig_at = PlcTraceRecorder._now_str()
                     _safe_trace(trace.record_event, "RX", f"트리거 수신 {devs['v2_trig']}=1 (촬영·판정 시작)")
-                    plc.batchwrite_bitunits(headdevice=devs["v2_busy"], values=[1])
+                    with plc_lock:
+                        if plc_holder["plc"] is None:
+                            raise ConnectionError("PLC 연결 끊김")
+                        plc.batchwrite_bitunits(headdevice=devs["v2_busy"], values=[1])
                     _safe_trace(trace.record_tx, {devs["v2_busy"]: 1})
                     dbg: dict[str, Any] = {}
                     fr = None
@@ -566,7 +734,10 @@ def main() -> None:
                         dbg = {"error": str(exc)}
                         print(f"[V2-ERR] {exc}", flush=True)
 
-                    write_result_then_done(plc, devs, r, ng, dbg)
+                    with plc_lock:
+                        if plc_holder["plc"] is None:
+                            raise ConnectionError("PLC 연결 끊김")
+                        write_result_then_done(plc, devs, r, ng, dbg)
                     cycle_ms = round((time.monotonic() - t_start) * 1000.0, 1)
                     trace.last_cycle_ms = cycle_ms
                     trace.last_verdict = {"res": int(r), "ng": int(ng), "cycle_ms": cycle_ms}
@@ -601,16 +772,23 @@ def main() -> None:
                         except Exception as e:
                             print(f"[HUB] {e}", flush=True)
 
-                    _safe_trace(trace.refresh_from_plc, plc, log_read=True)
+                    with plc_lock:
+                        if plc_holder["plc"] is not None:
+                            _safe_trace(trace.refresh_from_plc, plc, log_read=True)
                     _safe_trace(trace.flush)
                 elif prev == 1 and trig == 0:
-                    plc.batchwrite_bitunits(headdevice=devs["v2_done"], values=[0])
-                    _safe_trace(trace.record_event, "RX", f"트리거 해제 {devs['v2_trig']}=0 → 완료({devs['v2_done']})=0 초기화")
-                    _safe_trace(trace.record_tx, {devs["v2_done"]: 0})
-                    _safe_trace(trace.refresh_from_plc, plc)
+                    with plc_lock:
+                        if plc_holder["plc"] is None:
+                            raise ConnectionError("PLC 연결 끊김")
+                        plc.batchwrite_bitunits(headdevice=devs["v2_done"], values=[0])
+                        _safe_trace(trace.record_event, "RX", f"트리거 해제 {devs['v2_trig']}=0 → 완료({devs['v2_done']})=0 초기화")
+                        _safe_trace(trace.record_tx, {devs["v2_done"]: 0})
+                        _safe_trace(trace.refresh_from_plc, plc)
                     _safe_trace(trace.flush)
                 elif hb_ticked:
-                    _safe_trace(trace.refresh_from_plc, plc)
+                    with plc_lock:
+                        if plc_holder["plc"] is not None:
+                            _safe_trace(trace.refresh_from_plc, plc)
                     _safe_trace(trace.flush)
 
                 prev = trig
@@ -625,15 +803,20 @@ def main() -> None:
                 _safe_trace(trace.record_event, "SYS", f"연결 오류 ({w:.1f}s 후 재시도): {err}")
                 _safe_trace(trace.flush)
                 print(f"[RECONNECT {w:.1f}s] {err}", flush=True)
-                if not args.mock_plc and plc is not None:
-                    try:
-                        plc.close()
-                    except Exception:
-                        pass
-                    plc = None
+                if not args.mock_plc:
+                    with plc_lock:
+                        if plc is not None:
+                            try:
+                                plc.close()
+                            except Exception:
+                                pass
+                            plc = None
+                        plc_holder["plc"] = None
                 prev = 0
                 time.sleep(w)
     finally:
+        if gateway is not None:
+            gateway.close()
         trace.connected = False
         _safe_trace(trace.record_event, "SYS", "브리지 종료")
         _safe_trace(trace.flush)

@@ -1,0 +1,2855 @@
+"""Persistent RealSense D435 + Indy7 R2 Vision & Robot Control Service (HTTP on 127.0.0.1:8511).
+
+Runs with the system Python 3.12 interpreter that has pyrealsense2 and neuromeka installed,
+leaving the main V2 .venv dependencies untouched. Strictly targets R2 D435 serial 043322074188
+so it never conflicts with the V2 camera (044322072076).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections import deque
+from datetime import datetime
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+import pyrealsense2 as rs
+from neuromeka import IndyDCP3
+from neuromeka.enums import DigitalState
+
+try:
+    import pymcprotocol
+except Exception:
+    pymcprotocol = None
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from station.r2_logic import (
+    ORDER_MAP,
+    IncidentRecorder,
+    OnnxLidPoseDetector,
+    R2CalibLearner,
+    R2TuningStore,
+    build_lid_return_candidates,
+    classify_lid_station,
+    compute_base_pick_xy,
+    decide_plc_error_outcome,
+    evaluate_place_recovery_action,
+    order_quad_cw,
+    resolve_pick_offset,
+    resolve_pick_target,
+    score_four_sides_ncc,
+    split_and_filter_contours,
+    subpixel_peak,
+    vote_stable_lids,
+    wrap_deg,
+)
+
+R2_CFG_DIR = ROOT_DIR / "configs" / "r2"
+V2_CFG_PATH = ROOT_DIR / "configs" / "config.json"
+
+SERIAL = "043322074188"
+PREFERRED_SERIALS = ("043322074188", "042222071659")
+EXCLUDED_V2_SERIALS = {"044322072076"}
+ROBOT_IP = "192.168.3.6"
+PLC_DEFAULT_IP = "192.168.3.130"
+PLC_DEFAULT_PORT = 5020
+PLC_GATEWAY_DEFAULT_URL = "http://127.0.0.1:8512"
+
+
+class ProxyMCClient:
+    """Drop-in pymcprotocol-compatible client forwarding MC ops to the V2 bridge PLC gateway."""
+
+    def __init__(self, gateway_url: str, timeout: float = 2.5) -> None:
+        self.gateway_url = gateway_url.rstrip("/")
+        self.timeout = float(timeout)
+
+    def check_health(self, timeout: float = 1.0) -> dict[str, Any]:
+        req = urllib.request.Request(
+            f"{self.gateway_url}/health",
+            headers={"Connection": "close"},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if not data.get("connected"):
+            raise RuntimeError("브리지 PLC 연결 대기 중")
+        return data
+
+    def batch_ops(self, ops: list[dict[str, Any]]) -> list[Any]:
+        body = json.dumps({"ops": ops}).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.gateway_url}/mc/ops",
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "Connection": "close",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = f"HTTP {exc.code}"
+            try:
+                err_body = json.loads(exc.read().decode("utf-8"))
+                detail = str(err_body.get("detail") or detail)
+            except Exception:
+                pass
+            raise RuntimeError(detail) from exc
+        if not data.get("ok"):
+            raise RuntimeError(str(data.get("detail") or "PLC gateway error"))
+        return list(data.get("results") or [])
+
+    def batchread_bitunits(self, headdevice: str, readsize: int = 1) -> list[int]:
+        res = self.batch_ops([{"op": "read_bits", "head": headdevice, "size": int(readsize)}])
+        return [int(v) for v in (res[0] or [])]
+
+    def batchread_wordunits(self, headdevice: str, readsize: int = 1) -> list[int]:
+        res = self.batch_ops([{"op": "read_words", "head": headdevice, "size": int(readsize)}])
+        return [int(v) for v in (res[0] or [])]
+
+    def batchwrite_bitunits(self, headdevice: str, values: list[int]) -> None:
+        self.batch_ops([{"op": "write_bits", "head": headdevice, "values": [int(v) for v in values]}])
+
+    def batchwrite_wordunits(self, headdevice: str, values: list[int]) -> None:
+        self.batch_ops([{"op": "write_words", "head": headdevice, "values": [int(v) for v in values]}])
+
+    def close(self) -> None:
+        return
+
+DO_CLOSE = 1
+DO_OPEN = 0
+
+PICK_Z_MM = 289.0
+SEAT_Z_MM = 272.96
+LID_H_MM = 24.8
+Z_SAFE = 380.0
+ACC_RATIO = 30
+
+DU_DZ = 0.320
+DV_DZ = -1.010
+J_INV_PLACE = np.array([[0.700, 0.091], [0.216, -1.439]], dtype=np.float64)
+HOUSING_TPL_TO_4MAG = (85.05, -17.73)
+
+OP_STATE_NAMES = {
+    0: "SYSTEM_OFF",
+    1: "SYSTEM_ON",
+    2: "VIOLATE",
+    3: "RECOVER_HARD",
+    4: "RECOVER_SOFT",
+    5: "IDLE",
+    6: "MOVING",
+    7: "TEACHING",
+    8: "COLLISION",
+    9: "STOP_AND_OFF",
+    10: "COMPLIANCE",
+    11: "BRAKE_CONTROL",
+    12: "SYSTEM_RESET",
+    13: "SYSTEM_SWITCH",
+    14: "VIOLATE_HARD",
+    15: "MANUAL_RECOVER",
+    16: "TELE_OP",
+}
+
+STAGES = [
+    (0, "IDLE", "대기 (HOME)"),
+    (1, "CAM_SCAN", "비전 인식 (4스테이션 + 중앙)"),
+    (2, "PICK_MOVE", "픽업 이동 · 파지"),
+    (3, "TRANSIT_PLACE", "컨베이어 상단 이동 (Z380→Z310)"),
+    (4, "PLACE_SERVO", "실시간 XY 서보 보정 (6축 고정)"),
+    (5, "SEAT_PRESS", "스프링 저속 안착 (그리퍼 개방 Z)"),
+    (6, "RELEASE_HOME", "그리퍼 개방 · HOME 복귀"),
+]
+
+
+class R2Assets:
+    """Loads calibrated homography, PLACE target pose, self-tuning store, and vision detectors."""
+
+    def __init__(self) -> None:
+        self.hdata = json.loads((R2_CFG_DIR / "r2_homography_rs.json").read_text(encoding="utf-8"))
+        self.place_data = json.loads((R2_CFG_DIR / "r2_place_pose.json").read_text(encoding="utf-8"))
+        self.tpl_housing = cv2.imread(str(R2_CFG_DIR / "tpl_housing_4mag.png"), cv2.IMREAD_GRAYSCALE)
+        self.tpl_lid = cv2.imread(str(R2_CFG_DIR / "tpl_lid_4hole.png"), cv2.IMREAD_GRAYSCALE)
+        self.tpl_lid_top: np.ndarray | None = None
+        self.reload_top_template()
+        self.ref_bg = cv2.imread(str(R2_CFG_DIR / "rs_color.jpg"), cv2.IMREAD_GRAYSCALE)
+        self.place_p = list(self.place_data["p"])
+        self.place_q = list(self.place_data["q"])
+        pxy = self.place_data.get("place_xy")
+        self.place_xy = [float(pxy[0]), float(pxy[1])] if (isinstance(pxy, list) and len(pxy) >= 2) else [547.32, -213.64]
+        self.seat_z_mm = float(self.place_data.get("seat_z_mm", SEAT_Z_MM))
+        self.release_z_mm = float(self.place_data.get("release_z_mm", self.seat_z_mm))
+        ht = self.place_data.get("housing_tpl_to_4mag")
+        self.housing_tpl_to_4mag = (float(ht[0]), float(ht[1])) if (isinstance(ht, list) and len(ht) >= 2) else HOUSING_TPL_TO_4MAG
+        ji = self.place_data.get("j_inv_place")
+        if isinstance(ji, list) and len(ji) == 2 and all(isinstance(r, list) and len(r) == 2 for r in ji):
+            self.j_inv_place = np.array(ji, dtype=np.float64)
+        else:
+            self.j_inv_place = J_INV_PLACE.copy()
+        self.place_rx, self.place_ry, self.place_rz = self.place_p[3], self.place_p[4], self.place_p[5]
+
+        self.calib = R2CalibLearner(R2_CFG_DIR)
+        if self.calib.data.get("pick_z_station_mm") is not None:
+            self.hdata["pick_z_station_mm"] = float(self.calib.data["pick_z_station_mm"])
+        if self.calib.data.get("pick_z_floor_mm") is not None:
+            self.hdata["pick_z_floor_mm"] = float(self.calib.data["pick_z_floor_mm"])
+
+        self.tuning = R2TuningStore(R2_CFG_DIR, self.place_xy, DU_DZ, DV_DZ)
+        self.tuning.sync_place_base(
+            f"{self.place_xy[0]:.2f},{self.place_xy[1]:.2f}|{self.housing_tpl_to_4mag[0]:.2f},{self.housing_tpl_to_4mag[1]:.2f}"
+        )
+        self.onnx_det = OnnxLidPoseDetector(R2_CFG_DIR / "lid_pose.onnx")
+
+        self._sift = cv2.SIFT_create(1200)
+        self._sift_mask = None
+        self._ref_kp = None
+        self._ref_des = None
+        if self.ref_bg is not None:
+            m = np.zeros(self.ref_bg.shape[:2], np.uint8)
+            m[120:420, 500:950] = 255
+            self._sift_mask = m
+            self._ref_kp, self._ref_des = self._sift.detectAndCompute(self.ref_bg, m)
+
+    def reload_top_template(self) -> bool:
+        p = R2_CFG_DIR / "tpl_lid_top_ref.png"
+        if p.is_file():
+            img = cv2.imdecode(np.fromfile(str(p), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+            self.tpl_lid_top = img
+            return img is not None
+        self.tpl_lid_top = None
+        return False
+
+    def drifted_homography(self, img_gray: np.ndarray) -> tuple[np.ndarray, int]:
+        H_base = np.array(self.hdata["H_px_to_robot_xy"], dtype=np.float64)
+        if self._ref_des is None or self._sift_mask is None:
+            return H_base, 0
+        kp2, des2 = self._sift.detectAndCompute(img_gray, self._sift_mask)
+        if des2 is None or len(kp2) < 20:
+            return H_base, 0
+        matches = [
+            x for x, y in cv2.BFMatcher().knnMatch(self._ref_des, des2, k=2)
+            if x.distance < 0.72 * y.distance
+        ]
+        if len(matches) < 25:
+            return H_base, 0
+        pts1 = np.float32([self._ref_kp[x.queryIdx].pt for x in matches]).reshape(-1, 1, 2)
+        pts2 = np.float32([kp2[x.trainIdx].pt for x in matches]).reshape(-1, 1, 2)
+        Hc, mask = cv2.findHomography(pts1, pts2, cv2.RANSAC, 2.5)
+        if Hc is None or mask is None:
+            return H_base, 0
+        inliers = int(mask.sum())
+        if inliers < 25:
+            return H_base, inliers
+        return H_base @ np.linalg.inv(Hc), inliers
+
+    def detect_pick_lids(
+        self,
+        img_bgr: np.ndarray,
+        H: np.ndarray,
+        depth_mm: np.ndarray | None = None,
+    ) -> tuple[np.ndarray, dict[str, tuple[float, float]], list[dict[str, Any]]]:
+        H_inv = np.linalg.inv(H)
+        tuning_snap = self.tuning.snapshot()
+
+        fixed_map = self.hdata.get("station_fixed_xy_mm") or {}
+        def_corners = {
+            "S1_BL": [112.15, -295.41],
+            "S2_BR": [253.12, -296.49],
+            "S3_FR": [252.64, -447.29],
+            "S4_FL": [116.68, -445.40],
+        }
+        rb_corners = np.array(
+            [
+                fixed_map[k][:2] if (k in fixed_map and isinstance(fixed_map[k], (list, tuple)) and len(fixed_map[k]) >= 2) else def_corners[k]
+                for k in ("S1_BL", "S2_BR", "S3_FR", "S4_FL")
+            ],
+            dtype=np.float32,
+        )
+        rb_roi = np.array(
+            [[112.15 - 42.0, -295.41 + 32.0], [253.12 + 42.0, -296.49 + 32.0],
+             [252.64 + 38.0, -447.29 - 18.0], [116.68 - 38.0, -445.40 - 18.0]],
+            dtype=np.float32,
+        )
+        roi_px = cv2.perspectiveTransform(rb_roi.reshape(-1, 1, 2), H_inv).reshape(4, 2)
+        roi_mask = np.zeros(img_bgr.shape[:2], dtype=np.uint8)
+        cv2.fillPoly(roi_mask, [roi_px.astype(np.int32)], 255)
+        st_px = cv2.perspectiveTransform(rb_corners.reshape(-1, 1, 2), H_inv).reshape(4, 2)
+        stations = {
+            "S1_BL": (float(st_px[0, 0]), float(st_px[0, 1])),
+            "S2_BR": (float(st_px[1, 0]), float(st_px[1, 1])),
+            "S3_FR": (float(st_px[2, 0]), float(st_px[2, 1])),
+            "S4_FL": (float(st_px[3, 0]), float(st_px[3, 1])),
+        }
+
+        if self.onnx_det.available:
+            onnx_dets = self.onnx_det.detect(
+                img_bgr,
+                H,
+                stations,
+                self.place_rz,
+                self.hdata,
+                tuning_snap,
+                pick_residual_fn=self.calib.predict_pick_residual,
+            )
+            if onnx_dets:
+                return roi_mask, stations, onnx_dets
+
+        hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
+        gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+        white_mask = cv2.inRange(hsv, (0, 0, 105), (180, 115, 255))
+        cand_mask = cv2.bitwise_and(roi_mask, white_mask)
+
+        if depth_mm is not None and depth_mm.shape[:2] == img_bgr.shape[:2]:
+            roi_d = depth_mm[(roi_mask > 0) & (depth_mm > 150.0) & (depth_mm < 1500.0)]
+            if roi_d.size >= 400:
+                bg_mm = float(self.hdata.get("depth_bg_mm") or np.percentile(roi_d, 75))
+                h_rng = self.hdata.get("depth_height_mm_range", [12.0, 42.0])
+                elev = bg_mm - depth_mm
+                depth_elev = ((depth_mm > 150.0) & (elev >= float(h_rng[0])) & (elev <= float(h_rng[1]))).astype(np.uint8) * 255
+                kd = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+                depth_elev = cv2.dilate(depth_elev, kd, iterations=1)
+                inter = cv2.bitwise_and(cand_mask, depth_elev)
+                if cv2.countNonZero(inter) >= 900:
+                    cand_mask = inter
+
+        k = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+        cand_mask = cv2.morphologyEx(cand_mask, cv2.MORPH_OPEN, k)
+        cand_mask = cv2.morphologyEx(cand_mask, cv2.MORPH_CLOSE, k)
+
+        b_ch = img_bgr[:, :, 0]
+        k3 = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+        k5_ell = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        strict_top_mask = cv2.inRange(hsv, (0, 0, 158), (180, 30, 255))
+        size_rng = self.hdata.get("lid_size_mm_range", [42.0, 108.0])
+        min_mm, max_mm = float(size_rng[0]), float(size_rng[1])
+        detections: list[dict[str, Any]] = []
+
+        def _extract_top_contours(region_mask: np.ndarray, single_slot: bool = False) -> list[np.ndarray]:
+            if single_slot:
+                m_strict = cv2.bitwise_and(region_mask, strict_top_mask)
+                m_strict = cv2.morphologyEx(m_strict, cv2.MORPH_OPEN, k5_ell)
+                m_strict = cv2.morphologyEx(m_strict, cv2.MORPH_CLOSE, k5_ell)
+                s_cnts, _ = cv2.findContours(m_strict, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                valid_s = [c for c in s_cnts if cv2.contourArea(c) >= 900]
+                if valid_s:
+                    return [max(valid_s, key=cv2.contourArea)]
+
+            cnts, _ = cv2.findContours(region_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            tops: list[np.ndarray] = []
+            for cnt in cnts:
+                area = cv2.contourArea(cnt)
+                if area < 1200 or area > 55000:
+                    continue
+                blob_mask = np.zeros(img_bgr.shape[:2], dtype=np.uint8)
+                cv2.drawContours(blob_mask, [cnt], -1, 255, thickness=-1)
+                blob_vals = gray[blob_mask > 0]
+                if blob_vals.size == 0:
+                    continue
+                if single_slot:
+                    top_thresh = max(132.0, min(168.0, float(np.percentile(blob_vals, 42))))
+                    b_thresh = max(132.0, min(168.0, float(np.percentile(b_ch[blob_mask > 0], 45))))
+                    top_mask = ((blob_mask > 0) & (gray >= top_thresh) & (b_ch >= b_thresh)).astype(np.uint8) * 255
+                    top_mask = cv2.morphologyEx(top_mask, cv2.MORPH_OPEN, k3)
+                    top_mask = cv2.morphologyEx(top_mask, cv2.MORPH_CLOSE, k3)
+                    t_cnts, _ = cv2.findContours(top_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                    valid_tc = [c for c in t_cnts if cv2.contourArea(c) >= 950]
+                    if valid_tc:
+                        tops.append(max(valid_tc, key=cv2.contourArea))
+                else:
+                    top_thresh = max(120.0, min(145.0, float(np.percentile(blob_vals, 30))))
+                    b_thresh = max(120.0, min(145.0, float(np.percentile(b_ch[blob_mask > 0], 35))))
+                    top_mask = ((blob_mask > 0) & (gray >= top_thresh) & (b_ch >= b_thresh)).astype(np.uint8) * 255
+                    top_mask = cv2.morphologyEx(top_mask, cv2.MORPH_CLOSE, k3)
+                    top_mask = cv2.morphologyEx(top_mask, cv2.MORPH_OPEN, k3)
+                    tops.extend(split_and_filter_contours(top_mask, H, min_area_px=950, min_mm=min_mm, max_mm=max_mm))
+            return tops
+
+        def _build_det(top_cnt: np.ndarray, forced_station: str | None = None) -> dict[str, Any] | None:
+            pts_rb = cv2.perspectiveTransform(top_cnt.reshape(-1, 1, 2).astype(np.float32), H).reshape(-1, 2)
+            rect_rb = cv2.minAreaRect(pts_rb.astype(np.float32))
+            rw_mm, rh_mm = float(rect_rb[1][0]), float(rect_rb[1][1])
+            max_ratio = 2.25 if forced_station is not None else 1.85
+            max_span = 145.0 if forced_station is not None else max_mm
+            if min(rw_mm, rh_mm) < 1.0 or max(rw_mm, rh_mm) > max_span or max(rw_mm, rh_mm) / min(rw_mm, rh_mm) > max_ratio:
+                return None
+            box_rb = cv2.boxPoints(rect_rb)
+            box = order_quad_cw(cv2.perspectiveTransform(box_rb.reshape(-1, 1, 2), H_inv).reshape(4, 2))
+            dst = np.array([[0, 0], [119, 0], [119, 119], [0, 119]], dtype=np.float32)
+            flat = cv2.warpPerspective(img_bgr, cv2.getPerspectiveTransform(box, dst), (120, 120))
+            side, scores = score_four_sides_ncc(flat, self.tpl_lid_top)
+
+            edge_idx = {"TOP": (0, 1), "RIGHT": (1, 2), "BOTTOM": (2, 3), "LEFT": (3, 0)}[side]
+            edge_mid = 0.5 * (box[edge_idx[0]] + box[edge_idx[1]])
+            center = box.mean(axis=0)
+            pts = np.array([[[center[0], center[1]]], [[edge_mid[0], edge_mid[1]]]], dtype=np.float32)
+            rb = cv2.perspectiveTransform(pts, H).reshape(2, 2)
+            vec = rb[1] - rb[0]
+            bearing = math.degrees(math.atan2(float(vec[0]), float(vec[1])))
+            target_rz = wrap_deg(self.place_rz - bearing)
+
+            vals = sorted(scores.values(), reverse=True)
+            margin = round(vals[0] - vals[1], 2)
+
+            raw_x, raw_y = float(rb[0][0]), float(rb[0][1])
+            if forced_station is not None:
+                best_st = forced_station
+            else:
+                best_st = classify_lid_station((float(center[0]), float(center[1])), (raw_x, raw_y), stations, self.hdata)
+
+            base_x, base_y = compute_base_pick_xy(best_st, (raw_x, raw_y), self.hdata, tuning_snap)
+            pick_x, pick_y, pick_z, eff_rz = resolve_pick_target(
+                best_st,
+                (raw_x, raw_y),
+                target_rz,
+                self.place_rz,
+                self.hdata,
+                tuning_snap,
+                pick_residual_fn=self.calib.predict_pick_residual,
+            )
+            return {
+                "station": best_st,
+                "center_px": [round(float(center[0]), 1), round(float(center[1]), 1)],
+                "raw_robot_xy": [round(raw_x, 2), round(raw_y, 2)],
+                "base_robot_xy": [base_x, base_y],
+                "robot_xy": [pick_x, pick_y],
+                "pick_z_mm": pick_z,
+                "bearing_deg": round(bearing, 2),
+                "target_rz": eff_rz,
+                "edge": side,
+                "margin": margin,
+                "box": box,
+                "edge_mid": edge_mid,
+                "raw_flat": cv2.cvtColor(flat, cv2.COLOR_BGR2GRAY),
+            }
+
+        # 1) Inspect each black station slot independently so adjacent lids cannot merge
+        all_st_mask = np.zeros(img_bgr.shape[:2], dtype=np.uint8)
+        for st_name, (sx, sy) in stations.items():
+            st_mask = np.zeros(img_bgr.shape[:2], dtype=np.uint8)
+            cv2.circle(st_mask, (int(round(sx + 4.0)), int(round(sy - 20.0))), 44, 255, -1)
+            all_st_mask = cv2.bitwise_or(all_st_mask, st_mask)
+            st_cand = cv2.bitwise_and(cand_mask, st_mask)
+            st_dets: list[dict[str, Any]] = []
+            for tc in _extract_top_contours(st_cand, single_slot=True):
+                d = _build_det(tc, forced_station=st_name)
+                if d is not None:
+                    st_dets.append(d)
+            if st_dets:
+                st_dets.sort(key=lambda x: math.hypot(x["center_px"][0] - sx, x["center_px"][1] - (sy - 24.0)))
+                detections.append(st_dets[0])
+
+        # 2) Inspect free white-plate region excluding the 4 station slots
+        free_mask = cv2.bitwise_and(cand_mask, cv2.bitwise_not(all_st_mask))
+        for tc in _extract_top_contours(free_mask):
+            d = _build_det(tc, forced_station=None)
+            if d is None:
+                continue
+            rx, ry = d["robot_xy"]
+            if any(math.hypot(rx - ex["robot_xy"][0], ry - ex["robot_xy"][1]) < 24.0 for ex in detections):
+                continue
+            detections.append(d)
+
+        detections.sort(key=lambda d: (ORDER_MAP.get(d["station"], 9), -d["margin"]))
+        return roi_mask, stations, detections
+
+    def measure_place_xy(self, img_gray: np.ndarray, curr_z_mm: float, wide: bool = False) -> dict[str, Any]:
+        """Pure-XY 4-magnet-to-4-hole alignment measurement (6th axis locked at PLACE)."""
+        if self.tpl_housing is None or self.tpl_lid is None:
+            return {"ok": False, "reason": "Templates missing"}
+
+        sx0, sy0 = 910, 460
+        rh = cv2.matchTemplate(img_gray[sy0:600, sx0:1120], self.tpl_housing, cv2.TM_CCOEFF_NORMED)
+        _, ch, _, mlh = cv2.minMaxLoc(rh)
+        if ch < 0.55:
+            return {"ok": False, "reason": f"Housing not found (corr={ch:.2f})", "housing_corr": round(float(ch), 3)}
+        hm_x, hm_y = subpixel_peak(rh, mlh[0], mlh[1])
+        origin_u = sx0 + hm_x
+        origin_v = sy0 + hm_y
+        hx = origin_u + self.housing_tpl_to_4mag[0]
+        hy = origin_v + self.housing_tpl_to_4mag[1]
+
+        du_dz, dv_dz = self.tuning.effective_du_dv()
+        dz_total = (float(curr_z_mm) - self.seat_z_mm) + LID_H_MM
+        target_u = hx + du_dz * dz_total
+        target_v = hy + dv_dz * dz_total
+
+        x1, x2 = max(820, int(target_u - 130)), min(1270, int(target_u + 130))
+        y1, y2 = max(240, int(target_v - 105)), min(620, int(target_v + 105))
+        if float(curr_z_mm) > 350.0 or x2 - x1 <= self.tpl_lid.shape[1] or y2 - y1 <= self.tpl_lid.shape[0]:
+            return {
+                "ok": False,
+                "reason": "하우징 기준 OK · PLACE 진입 시 XY 서보 추적",
+                "housing_corr": round(float(ch), 3),
+                "housing_4mag_px": [round(hx, 2), round(hy, 2)],
+            }
+
+        h, w = self.tpl_lid.shape
+        r0 = cv2.matchTemplate(img_gray[y1:y2, x1:x2], self.tpl_lid, cv2.TM_CCOEFF_NORMED)
+        _, cl0, _, ml0 = cv2.minMaxLoc(r0)
+        lm_x, lm_y = subpixel_peak(r0, ml0[0], ml0[1])
+        lid_u = x1 + lm_x + w / 2.0
+        lid_v = y1 + lm_y + h / 2.0
+
+        # Wide fallback search if eccentric pick pushed the lid near the outer ROI edge
+        if cl0 < 0.62 and (wide or float(curr_z_mm) >= 300.0):
+            wx1, wx2 = max(780, int(target_u - 180)), min(1280, int(target_u + 180))
+            wy1, wy2 = max(210, int(target_v - 135)), min(660, int(target_v + 135))
+            if wx2 - wx1 > w and wy2 - wy1 > h:
+                rw = cv2.matchTemplate(img_gray[wy1:wy2, wx1:wx2], self.tpl_lid, cv2.TM_CCOEFF_NORMED)
+                _, cl_w, _, ml_w = cv2.minMaxLoc(rw)
+                if cl_w > cl0:
+                    cl0 = cl_w
+                    lw_x, lw_y = subpixel_peak(rw, ml_w[0], ml_w[1])
+                    lid_u = wx1 + lw_x + w / 2.0
+                    lid_v = wy1 + lw_y + h / 2.0
+
+        if cl0 < 0.60:
+            return {
+                "ok": False,
+                "reason": f"No lid above housing (corr={cl0:.2f})",
+                "housing_corr": round(float(ch), 3),
+                "lid_corr": round(float(cl0), 3),
+                "housing_4mag_px": [round(hx, 2), round(hy, 2)],
+                "target_px": [round(target_u, 2), round(target_v, 2)],
+            }
+
+        err_u = target_u - lid_u
+        err_v = target_v - lid_v
+        dxy = self.j_inv_place @ np.array([err_u, err_v], dtype=np.float64)
+        return {
+            "ok": True,
+            "housing_corr": round(float(ch), 3),
+            "lid_corr": round(float(cl0), 3),
+            "housing_tpl_origin": [round(origin_u, 2), round(origin_v, 2)],
+            "housing_4mag_px": [round(hx, 2), round(hy, 2)],
+            "target_px": [round(target_u, 2), round(target_v, 2)],
+            "lid_px": [round(lid_u, 2), round(lid_v, 2)],
+            "err_px": [round(err_u, 2), round(err_v, 2)],
+            "corr_xy_mm": [round(float(dxy[0]), 2), round(float(dxy[1]), 2)],
+        }
+
+
+class R2Supervisor:
+    """Thread-safe coordinator owning RealSense 043322074188, Indy7 telemetry, and cycle execution."""
+
+    def __init__(self) -> None:
+        self.assets = R2Assets()
+        self._lock = threading.RLock()
+        self._cmd_lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._abort_event = threading.Event()
+        self._frame_cond = threading.Condition()
+
+        self.stage_step = 0
+        self.stage_id = "IDLE"
+        self.stage_label = "대기 (HOME)"
+        self.cycle_running = False
+        self.last_cycle_s: float | None = None
+        self.last_error: str | None = None
+        self.logs: deque[dict[str, str]] = deque(maxlen=160)
+
+        self.camera_connected = False
+        self.camera_error: str | None = None
+        self.camera_fps = 0.0
+        self.active_serial = SERIAL
+        self.camera_usb = "?"
+        self.depth_enabled = False
+        self.latest_bgr: np.ndarray | None = None
+        self.latest_hud_bgr: np.ndarray | None = None
+        self.latest_depth_mm: np.ndarray | None = None
+        self.latest_top_flat: np.ndarray | None = None
+        self.latest_jpg: bytes | None = None
+        self.frame_seq = 0
+        self.cached_H = np.array(self.assets.hdata["H_px_to_robot_xy"], dtype=np.float64)
+        self.sift_inliers = 0
+        self.last_lids: list[dict[str, Any]] = []
+        self.last_place_servo: dict[str, Any] = {}
+
+        self.error_policy = "pass_through"
+        self.max_retries = 2
+        self.auto_tune = True
+        self.last_retry_count = 0
+        self.learn_session: dict[str, Any] | None = None
+        self.incidents = IncidentRecorder(ROOT_DIR / "logs" / "r2_incidents")
+        self.dataset_dir = ROOT_DIR / "data" / "r2_dataset" / "raw"
+        self.dataset_dir.mkdir(parents=True, exist_ok=True)
+
+        self.robot_connected = False
+        self.robot_error: str | None = None
+        self.robot_data: dict[str, Any] = {
+            "op_state": -1,
+            "op_state_name": "DISCONNECTED",
+            "q": [0.0] * 6,
+            "p": [0.0] * 6,
+            "gripper_closed": None,
+        }
+
+        self._cam_reset_req = threading.Event()
+        self._plc_lock = threading.Lock()
+        self._plc_mc: Any = None
+        self.plc_enabled = False
+        self.plc_connected = False
+        self.plc_ip = PLC_DEFAULT_IP
+        self.plc_port = PLC_DEFAULT_PORT
+        self.plc_gateway_url = ""
+        self.plc_error: str | None = None
+        self.plc_cycles = 0
+        self.plc_speed = 35
+        self.plc_servo_speed = 20
+        self.plc_press_speed = 3
+        self.plc_state: dict[str, int] = {
+            "M101": 0, "M300": 0,
+            "M420": 0, "M421": 0, "M422": 0, "M423": 0, "M424": 0,
+            "M505": 0, "M507": 0, "M510": 0, "M521": 0, "M526": 0,
+            "M244": 0, "M245": 0, "M255": 0,
+            "D159": 0, "D216": 0, "D250": 0, "D251": 0, "D252": 0, "D253": 0,
+            "D420": 0, "D421": 0, "D710": 0,
+        }
+        self.plc_tx: dict[str, int] = {}
+        self.plc_events: deque[dict[str, str]] = deque(maxlen=150)
+        self.plc_last_read_at: str | None = None
+        self.plc_last_trig_at: str | None = None
+
+        self.log("R2 비전·로봇 관제 워커 초기화 (기본 V2 단독 모드 · PLC 연동 OFF)")
+        threading.Thread(target=self._camera_loop, daemon=True).start()
+        threading.Thread(target=self._robot_poll_loop, daemon=True).start()
+        threading.Thread(target=self._plc_loop, daemon=True).start()
+
+    def log(self, msg: str, level: str = "INFO") -> None:
+        ts = datetime.now().strftime("%H:%M:%S")
+        with self._lock:
+            self.logs.append({"ts": ts, "level": level, "msg": msg})
+
+    def _set_stage(self, step: int, stage_id: str, label: str) -> None:
+        with self._lock:
+            self.stage_step = step
+            self.stage_id = stage_id
+            self.stage_label = label
+
+    def _v2_usb_port_token(self) -> str:
+        try:
+            cfg = json.loads(V2_CFG_PATH.read_text(encoding="utf-8"))
+            dev_path = str(cfg.get("cameras", {}).get("v2", {}).get("device_path", "")).lower()
+            parts = dev_path.split("#")
+            if len(parts) >= 3 and "&" in parts[2]:
+                segs = parts[2].split("&")
+                return segs[1] if len(segs) >= 2 else parts[2]
+        except Exception:
+            pass
+        return "1b78680"
+
+    def _select_r2_device(self) -> tuple[str | None, str, str]:
+        """Select non-V2 RealSense device, preferring calibrated serials without touching V2 camera."""
+        v2_tok = self._v2_usb_port_token()
+        ctx = rs.context()
+        candidates: list[tuple[str, str, str]] = []
+        for dev in ctx.query_devices():
+            try:
+                sn = dev.get_info(rs.camera_info.serial_number)
+                phys = (
+                    dev.get_info(rs.camera_info.physical_port).lower()
+                    if dev.supports(rs.camera_info.physical_port)
+                    else ""
+                )
+                usb_t = (
+                    dev.get_info(rs.camera_info.usb_type_descriptor)
+                    if dev.supports(rs.camera_info.usb_type_descriptor)
+                    else "?"
+                )
+                name = dev.get_info(rs.camera_info.name) if dev.supports(rs.camera_info.name) else "RealSense"
+                if "platform camera" in name.lower():
+                    continue
+                if sn in EXCLUDED_V2_SERIALS or (v2_tok and v2_tok in phys):
+                    continue
+                candidates.append((sn, usb_t, name))
+            except Exception:
+                continue
+        if not candidates:
+            return None, "?", ""
+        for pref in PREFERRED_SERIALS:
+            for sn, usb_t, name in candidates:
+                if sn == pref:
+                    return sn, usb_t, name
+        return candidates[0]
+
+    def _camera_loop(self) -> None:
+        consec_failures = 0
+        last_hw_reset = 0.0
+        last_no_dev_log = 0.0
+        while not self._stop_event.is_set():
+            pipe = rs.pipeline()
+            started = False
+            depth_scale_mm = 1.0
+            align = None
+            use_depth = False
+            sel_serial, sel_usb, _ = self._select_r2_device()
+            if not sel_serial:
+                with self._lock:
+                    self.camera_connected = False
+                    self.camera_error = "R2 RealSense 카메라 미연결 (V2 카메라 제외 검색 결과 0대)"
+                    self.camera_usb = "?"
+                if time.time() - last_no_dev_log > 15.0:
+                    last_no_dev_log = time.time()
+                    self.log("R2 RealSense 카메라를 찾을 수 없습니다 (USB 케이블/포트 확인)", "WARN")
+                time.sleep(2.0)
+                continue
+
+            try:
+                is_usb2 = str(sel_usb).startswith("2.")
+                if is_usb2 and self.assets.onnx_det.available:
+                    # On USB 2.1, keep single-stream Color 1280x720@6fps to share bus safely with V2.
+                    d_specs: tuple[tuple[int, int] | None, ...] = (None,)
+                elif is_usb2:
+                    d_specs = ((640, 480), None)
+                else:
+                    d_specs = ((848, 480), (640, 480), None)
+
+                for d_spec in d_specs:
+                    try:
+                        cfg = rs.config()
+                        cfg.enable_device(sel_serial)
+                        cfg.enable_stream(rs.stream.color, 1280, 720, rs.format.bgr8, 6)
+                        if d_spec is not None:
+                            cfg.enable_stream(rs.stream.depth, d_spec[0], d_spec[1], rs.format.z16, 6)
+                        prof = pipe.start(cfg)
+                        started = True
+                        try:
+                            cs = prof.get_device().first_color_sensor()
+                            if cs.supports(rs.option.enable_auto_exposure):
+                                cs.set_option(rs.option.enable_auto_exposure, 1.0)
+                        except Exception:
+                            pass
+                        if d_spec is not None:
+                            ds = prof.get_device().first_depth_sensor()
+                            depth_scale_mm = float(ds.get_depth_scale()) * 1000.0
+                            align = rs.align(rs.stream.color)
+                            use_depth = True
+                        break
+                    except Exception:
+                        if started:
+                            try:
+                                pipe.stop()
+                            except Exception:
+                                pass
+                            started = False
+                        pipe = rs.pipeline()
+                        if d_spec is None:
+                            raise
+
+                for _ in range(4):
+                    pipe.wait_for_frames(5000)
+                consec_failures = 0
+                with self._lock:
+                    self.camera_connected = True
+                    self.camera_error = None
+                    self.active_serial = sel_serial
+                    self.camera_usb = sel_usb
+                    self.depth_enabled = use_depth
+                mode_lbl = "+ Depth 정렬 " if use_depth else f"(USB {sel_usb} 컬러 전용) "
+                self.log(f"RealSense D435 ({sel_serial}) 1280x720@6fps {mode_lbl}스트림 연결 완료")
+                t_prev = time.time()
+                frame_idx = 0
+
+                while not self._stop_event.is_set() and not self._cam_reset_req.is_set():
+                    frames = pipe.wait_for_frames(5000)
+                    if use_depth and align is not None:
+                        frames = align.process(frames)
+                        dframe = frames.get_depth_frame()
+                        depth_mm = (np.asanyarray(dframe.get_data()).astype(np.float32) * depth_scale_mm) if dframe else None
+                    else:
+                        depth_mm = None
+                    cframe = frames.get_color_frame()
+                    if not cframe:
+                        continue
+                    img = np.asanyarray(cframe.get_data()).copy()
+                    now = time.time()
+                    dt = max(1e-3, now - t_prev)
+                    t_prev = now
+                    frame_idx += 1
+
+                    # Re-estimate static-rail drift once every 18 frames (~3s) so overlay stays locked at 6 fps
+                    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                    if frame_idx == 1 or frame_idx % 18 == 0:
+                        H_new, inl = self.assets.drifted_homography(gray)
+                        with self._lock:
+                            self.cached_H = H_new
+                            self.sift_inliers = inl
+
+                    with self._lock:
+                        H_use = self.cached_H.copy()
+                        curr_z = float(self.robot_data["p"][2]) if self.robot_connected else 522.0
+                        stage_lbl = self.stage_id
+
+                    roi_mask, stations, lids = self.assets.detect_pick_lids(img, H_use, depth_mm=depth_mm)
+                    if (curr_z < 360.0 and self.robot_data.get("p", [0])[0] > 420.0) or stage_lbl in ("PLACE_SERVO", "SEAT_PRESS"):
+                        place_eval = self.assets.measure_place_xy(gray, curr_z, wide=True)
+                    else:
+                        place_eval = self.assets.measure_place_xy(gray, curr_z, wide=False)
+
+                    vis = self._render_hud(img, roi_mask, stations, lids, place_eval, curr_z)
+                    ok, buf = cv2.imencode(".jpg", vis, [cv2.IMWRITE_JPEG_QUALITY, 78])
+                    jpg = buf.tobytes() if ok else b""
+                    top_flat = lids[0].get("raw_flat") if lids else None
+
+                    clean_lids = [
+                        {
+                            "station": d["station"],
+                            "center_px": d["center_px"],
+                            "edge_mid_px": [round(float(d["edge_mid"][0]), 1), round(float(d["edge_mid"][1]), 1)],
+                            "bbox_px": [
+                                round(float(d["box"][:, 0].min()), 1),
+                                round(float(d["box"][:, 1].min()), 1),
+                                round(float(d["box"][:, 0].max() - d["box"][:, 0].min()), 1),
+                                round(float(d["box"][:, 1].max() - d["box"][:, 1].min()), 1),
+                            ],
+                            "robot_xy": d["robot_xy"],
+                            "pick_z_mm": d.get("pick_z_mm", PICK_Z_MM),
+                            "target_rz": d["target_rz"],
+                            "edge": d["edge"],
+                            "margin": d["margin"],
+                        }
+                        for d in lids
+                    ]
+                    with self._frame_cond:
+                        self.latest_bgr = img
+                        self.latest_hud_bgr = vis
+                        self.latest_depth_mm = depth_mm
+                        if top_flat is not None:
+                            self.latest_top_flat = top_flat
+                        if jpg:
+                            self.latest_jpg = jpg
+                        self.frame_seq += 1
+                        self.camera_fps = round(1.0 / dt, 1)
+                        self.last_lids = clean_lids
+                        self.last_place_servo = place_eval
+                        self._frame_cond.notify_all()
+
+            except Exception as exc:
+                consec_failures += 1
+                with self._lock:
+                    self.camera_connected = False
+                    self.camera_error = str(exc)
+                self.log(f"카메라 스트림 복구 시도 ({sel_serial}: {exc})", "WARN")
+                want_reset = self._cam_reset_req.is_set()
+                self._cam_reset_req.clear()
+                now_ts = time.time()
+                if (want_reset or (consec_failures >= 3 and "didn't arrive" in str(exc))) and (now_ts - last_hw_reset > 25.0):
+                    last_hw_reset = now_ts
+                    consec_failures = 0
+                    try:
+                        ctx = rs.context()
+                        for dev in ctx.query_devices():
+                            if dev.get_info(rs.camera_info.serial_number) == sel_serial:
+                                dev.hardware_reset()
+                                break
+                        time.sleep(3.5)
+                    except Exception:
+                        time.sleep(1.5)
+                else:
+                    time.sleep(1.5)
+            finally:
+                if started:
+                    try:
+                        pipe.stop()
+                    except Exception:
+                        pass
+
+    def _render_hud(
+        self,
+        img: np.ndarray,
+        roi_mask: np.ndarray,
+        stations: dict[str, tuple[float, float]],
+        lids: list[dict[str, Any]],
+        place_eval: dict[str, Any],
+        curr_z: float,
+    ) -> np.ndarray:
+        vis = img.copy()
+        roi_cnts, _ = cv2.findContours(roi_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        cv2.drawContours(vis, roi_cnts, -1, (255, 220, 60), 1)
+        for sn, (sx, sy) in stations.items():
+            cv2.circle(vis, (int(sx), int(sy)), 4, (255, 220, 60), -1)
+            cv2.putText(vis, sn.split("_")[0], (int(sx) + 6, int(sy) - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 220, 60), 1)
+
+        for i, dt in enumerate(lids):
+            box = dt["box"].astype(np.int32).reshape(-1, 1, 2)
+            col = (0, 255, 160) if i == 0 else (80, 200, 255)
+            cv2.polylines(vis, [box], True, col, 2)
+            cx, cy = dt["center_px"]
+            emx, emy = int(round(dt["edge_mid"][0])), int(round(dt["edge_mid"][1]))
+            cv2.arrowedLine(vis, (int(round(cx)), int(round(cy))), (emx, emy), (0, 120, 255), 3, tipLength=0.35)
+            lbl = f"{dt['station']} ({dt['robot_xy'][0]:.0f},{dt['robot_xy'][1]:.0f}) {dt['target_rz']:.0f}deg"
+            cv2.putText(vis, lbl, (max(10, int(cx) - 85), max(28, int(cy) - 34)), cv2.FONT_HERSHEY_SIMPLEX, 0.46, col, 2)
+
+        # Draw conveyor housing 4-magnet center + live servo arrow
+        h_mag = place_eval.get("housing_4mag_px")
+        if h_mag:
+            hx, hy = int(round(h_mag[0])), int(round(h_mag[1]))
+            cv2.drawMarker(vis, (hx, hy), (0, 255, 0), cv2.MARKER_CROSS, 16, 2)
+        if place_eval.get("ok"):
+            tx, ty = int(round(place_eval["target_px"][0])), int(round(place_eval["target_px"][1]))
+            lx, ly = int(round(place_eval["lid_px"][0])), int(round(place_eval["lid_px"][1]))
+            dx_mm, dy_mm = place_eval["corr_xy_mm"]
+            cv2.circle(vis, (tx, ty), 5, (0, 255, 255), -1)
+            cv2.circle(vis, (lx, ly), 5, (0, 120, 255), -1)
+            cv2.arrowedLine(vis, (lx, ly), (tx, ty), (0, 255, 255), 2, tipLength=0.4)
+            cv2.putText(vis, f"SERVO dXY=({dx_mm:+.1f},{dy_mm:+.1f})mm", (890, 342), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 2)
+        elif h_mag:
+            cv2.putText(vis, f"HOUSING OK (Z={curr_z:.0f}mm)", (900, 342), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+
+        # Compact HUD top bar
+        cv2.rectangle(vis, (0, 0), (1280, 30), (16, 18, 22), -1)
+        st_txt = f"STAGE: {self.stage_id} | LIDS: {len(lids)} | Z={curr_z:.1f}mm | RZ=177.67 LOCKED (XY ONLY)"
+        cv2.putText(vis, st_txt, (12, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (230, 236, 244), 1)
+        return vis
+
+    def _robot_poll_loop(self) -> None:
+        indy: IndyDCP3 | None = None
+        while not self._stop_event.is_set():
+            try:
+                if indy is None:
+                    indy = IndyDCP3(ROBOT_IP)
+                d = indy.get_robot_data()
+                do_sigs = indy.get_do().get("signals", [])
+                do0 = next((s["state"] for s in do_sigs if s["address"] == DO_OPEN), None)
+                do1 = next((s["state"] for s in do_sigs if s["address"] == DO_CLOSE), None)
+                op_num = int(d.get("op_state", -1))
+                with self._lock:
+                    self.robot_connected = True
+                    self.robot_error = None
+                    self.robot_data = {
+                        "op_state": op_num,
+                        "op_state_name": OP_STATE_NAMES.get(op_num, f"STATE_{op_num}"),
+                        "q": [round(float(x), 2) for x in d.get("q", [0.0] * 6)],
+                        "p": [round(float(x), 2) for x in d.get("p", [0.0] * 6)],
+                        "gripper_closed": (int(do1) == 1 and int(do0) == 0) if (do0 is not None and do1 is not None) else None,
+                    }
+            except Exception as exc:
+                indy = None
+                with self._lock:
+                    self.robot_connected = False
+                    self.robot_error = str(exc)
+                    self.robot_data["op_state_name"] = "DISCONNECTED"
+            time.sleep(0.12)
+
+    def grab_fresh_with_depth(self, timeout: float = 2.0) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+        with self._frame_cond:
+            target_seq = self.frame_seq + 1
+            deadline = time.time() + timeout
+            while self.frame_seq < target_seq:
+                rem = deadline - time.time()
+                if rem <= 0 or self.latest_bgr is None:
+                    break
+                self._frame_cond.wait(rem)
+            if self.latest_bgr is None:
+                raise RuntimeError("카메라 프레임 대기 시간 초과")
+            depth_copy = self.latest_depth_mm.copy() if self.latest_depth_mm is not None else None
+            return self.latest_bgr.copy(), self.cached_H.copy(), depth_copy
+
+    def grab_fresh(self, timeout: float = 2.0) -> tuple[np.ndarray, np.ndarray]:
+        img, H_use, _ = self.grab_fresh_with_depth(timeout=timeout)
+        return img, H_use
+
+    def grab_stable_lids(self, n_frames: int = 4) -> tuple[list[dict[str, Any]], np.ndarray, np.ndarray]:
+        frame_dets: list[list[dict[str, Any]]] = []
+        last_img: np.ndarray | None = None
+        last_H: np.ndarray | None = None
+        for _ in range(max(1, n_frames)):
+            img, H_use, depth_mm = self.grab_fresh_with_depth()
+            _, _, dets = self.assets.detect_pick_lids(img, H_use, depth_mm=depth_mm)
+            frame_dets.append(dets)
+            last_img = img
+            last_H = H_use
+        assert last_img is not None and last_H is not None
+        return vote_stable_lids(frame_dets), last_img, last_H
+
+    def _wait_motion(self, indy: IndyDCP3, timeout: float = 30.0) -> None:
+        t0 = time.time()
+        while time.time() - t0 < 1.0:
+            if self._abort_event.is_set() or self._stop_event.is_set():
+                raise RuntimeError("사용자 긴급 정지")
+            if indy.get_motion_data()["is_in_motion"]:
+                break
+            time.sleep(0.02)
+        end = time.time() + timeout
+        while time.time() < end:
+            if self._abort_event.is_set() or self._stop_event.is_set():
+                raise RuntimeError("사용자 긴급 정지")
+            m = indy.get_motion_data()
+            if m["is_target_reached"] and not m["is_in_motion"]:
+                return
+            st = int(indy.get_robot_data()["op_state"])
+            if st not in (5, 6):
+                raise RuntimeError(f"로봇 상태 정지 (op_state={st} {OP_STATE_NAMES.get(st, '')})")
+            time.sleep(0.04)
+        raise TimeoutError("로봇 이동 시간 초과")
+
+    def _set_gripper(self, indy: IndyDCP3, close: bool) -> None:
+        on, off = DigitalState.ON, DigitalState.OFF
+        indy.set_do([
+            {"address": DO_CLOSE, "state": on if close else off},
+            {"address": DO_OPEN, "state": off if close else on},
+        ])
+        time.sleep(0.35)
+
+    def _dataset_count(self) -> int:
+        try:
+            return sum(1 for p in self.dataset_dir.glob("*.jpg"))
+        except Exception:
+            return 0
+
+    def status_payload(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "stages": [{"step": s, "id": sid, "label": lbl} for s, sid, lbl in STAGES],
+                "stage_step": self.stage_step,
+                "stage_id": self.stage_id,
+                "stage_label": self.stage_label,
+                "cycle_running": self.cycle_running,
+                "last_cycle_s": self.last_cycle_s,
+                "last_error": self.last_error,
+                "last_retry_count": self.last_retry_count,
+                "camera": {
+                    "connected": self.camera_connected,
+                    "serial": self.active_serial,
+                    "usb_type": self.camera_usb,
+                    "fps": self.camera_fps,
+                    "depth_enabled": self.depth_enabled,
+                    "sift_inliers": self.sift_inliers,
+                    "error": self.camera_error,
+                },
+                "robot": {
+                    "connected": self.robot_connected,
+                    "ip": ROBOT_IP,
+                    **self.robot_data,
+                    "error": self.robot_error,
+                },
+                "vision": {
+                    "lids": self.last_lids,
+                    "place_servo": self.last_place_servo,
+                    "rz_locked_deg": round(self.assets.place_rz, 2),
+                    "detector_mode": "YOLO11n-pose" if self.assets.onnx_det.available else ("OpenCV+Depth" if self.depth_enabled else "OpenCV"),
+                    "has_template": self.assets.tpl_lid_top is not None,
+                },
+                "policy": {
+                    "error_policy": self.error_policy,
+                    "max_retries": self.max_retries,
+                    "auto_tune": self.auto_tune,
+                },
+                "tuning": self.assets.tuning.snapshot(),
+                "learn": {
+                    "session": dict(self.learn_session) if self.learn_session else None,
+                    "calib": self.assets.calib.summary(),
+                    "pick_z_station_mm": float(self.assets.hdata.get("pick_z_station_mm", 289.0)),
+                    "pick_z_floor_mm": float(self.assets.hdata.get("pick_z_floor_mm", 289.0)),
+                    "seat_z_mm": float(self.assets.seat_z_mm),
+                    "release_z_mm": float(self.assets.release_z_mm),
+                },
+                "dataset_count": self._dataset_count(),
+                "incidents": self.incidents.list_incidents(limit=8),
+                "plc": {
+                    "enabled": self.plc_enabled,
+                    "connected": self.plc_connected,
+                    "ip": self.plc_ip,
+                    "port": self.plc_port,
+                    "gateway_url": self.plc_gateway_url,
+                    "shared_port": bool(self.plc_gateway_url),
+                    "error": self.plc_error,
+                    "cycles": self.plc_cycles,
+                    "state": dict(self.plc_state),
+                    "tx": dict(self.plc_tx),
+                    "actual": dict(self.plc_state),
+                    "mismatches": self._plc_mismatches_locked(),
+                    "events": list(self.plc_events),
+                    "last_read_at": self.plc_last_read_at,
+                    "last_trig_at": self.plc_last_trig_at,
+                },
+                "logs": list(self.logs),
+            }
+
+    def _plc_add_event(self, direction: str, summary: str) -> None:
+        ts = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+        with self._lock:
+            self.plc_events.append({
+                "ts": ts,
+                "src": "R2",
+                "dir": direction,
+                "summary": summary,
+            })
+
+    def _plc_mismatches_locked(self) -> list[dict[str, Any]]:
+        if not self.plc_connected:
+            return []
+        out: list[dict[str, Any]] = []
+        for k in ("M420", "M422", "M423", "M424", "D251", "D252", "D253", "D420", "D421"):
+            if k in self.plc_tx and k in self.plc_state:
+                tv = int(self.plc_tx[k])
+                av = int(self.plc_state[k])
+                if tv != av:
+                    out.append({"device": k, "tx": tv, "actual": av})
+        return out
+
+    def _plc_close_locked(self) -> None:
+        mc = self._plc_mc
+        self._plc_mc = None
+        if mc is not None:
+            try:
+                mc.close()
+            except Exception:
+                sock = getattr(mc, "_sock", None)
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except Exception:
+                        pass
+        with self._lock:
+            self.plc_connected = False
+
+    def _plc_connect_locked(self, ip: str, port: int, gateway_url: str = "") -> Any:
+        gw = (gateway_url or "").strip().rstrip("/")
+        if gw:
+            if isinstance(self._plc_mc, ProxyMCClient) and self._plc_mc.gateway_url == gw:
+                return self._plc_mc
+            mc = ProxyMCClient(gw)
+            mc.check_health(timeout=1.0)
+            self._plc_mc = mc
+            with self._lock:
+                self.plc_connected = True
+                self.plc_error = None
+            return mc
+        if pymcprotocol is None:
+            raise RuntimeError("pymcprotocol 미설치")
+        if self._plc_mc is not None and not isinstance(self._plc_mc, ProxyMCClient):
+            return self._plc_mc
+        mc = pymcprotocol.Type3E(plctype="Q")
+        mc.setaccessopt(commtype="binary")
+        mc.connect(ip, port)
+        self._plc_mc = mc
+        with self._lock:
+            self.plc_connected = True
+            self.plc_error = None
+        return mc
+
+    def _plc_read_snapshot_locked(self, mc: Any) -> dict[str, int]:
+        if isinstance(mc, ProxyMCClient):
+            res = mc.batch_ops([
+                {"op": "read_bits", "head": "M101", "size": 1},
+                {"op": "read_bits", "head": "M300", "size": 1},
+                {"op": "read_bits", "head": "M420", "size": 5},
+                {"op": "read_bits", "head": "M505", "size": 3},
+                {"op": "read_bits", "head": "M510", "size": 1},
+                {"op": "read_bits", "head": "M521", "size": 1},
+                {"op": "read_bits", "head": "M526", "size": 1},
+                {"op": "read_bits", "head": "M244", "size": 2},
+                {"op": "read_bits", "head": "M255", "size": 1},
+                {"op": "read_words", "head": "D159", "size": 1},
+                {"op": "read_words", "head": "D216", "size": 1},
+                {"op": "read_words", "head": "D250", "size": 4},
+                {"op": "read_words", "head": "D420", "size": 2},
+                {"op": "read_words", "head": "D710", "size": 1},
+            ])
+            (
+                m_run, m_emg, m_hs, m_mode, m_m510, m_m521, m_m526,
+                m_man, m_m255, d_cnt, d_v1, d_step, d_res, d_710,
+            ) = res
+        else:
+            m_run = mc.batchread_bitunits(headdevice="M101", readsize=1)
+            m_emg = mc.batchread_bitunits(headdevice="M300", readsize=1)
+            m_hs = mc.batchread_bitunits(headdevice="M420", readsize=5)
+            m_mode = mc.batchread_bitunits(headdevice="M505", readsize=3)
+            m_m510 = mc.batchread_bitunits(headdevice="M510", readsize=1)
+            m_m521 = mc.batchread_bitunits(headdevice="M521", readsize=1)
+            m_m526 = mc.batchread_bitunits(headdevice="M526", readsize=1)
+            m_man = mc.batchread_bitunits(headdevice="M244", readsize=2)
+            m_m255 = mc.batchread_bitunits(headdevice="M255", readsize=1)
+            d_cnt = mc.batchread_wordunits(headdevice="D159", readsize=1)
+            d_v1 = mc.batchread_wordunits(headdevice="D216", readsize=1)
+            d_step = mc.batchread_wordunits(headdevice="D250", readsize=4)
+            d_res = mc.batchread_wordunits(headdevice="D420", readsize=2)
+            d_710 = mc.batchread_wordunits(headdevice="D710", readsize=1)
+        return {
+            "M101": int(m_run[0]),
+            "M300": int(m_emg[0]),
+            "M420": int(m_hs[0]),
+            "M421": int(m_hs[1]),
+            "M422": int(m_hs[2]),
+            "M423": int(m_hs[3]),
+            "M424": int(m_hs[4]),
+            "M505": int(m_mode[0]),
+            "M507": int(m_mode[2]),
+            "M510": int(m_m510[0]),
+            "M521": int(m_m521[0]),
+            "M526": int(m_m526[0]),
+            "M244": int(m_man[0]),
+            "M245": int(m_man[1]),
+            "M255": int(m_m255[0]),
+            "D159": int(d_cnt[0]),
+            "D216": int(d_v1[0]),
+            "D250": int(d_step[0]),
+            "D251": int(d_step[1]),
+            "D252": int(d_step[2]),
+            "D253": int(d_step[3]),
+            "D420": int(d_res[0]),
+            "D421": int(d_res[1]),
+            "D710": int(d_710[0]),
+        }
+
+    def _plc_write_bit(self, dev: str, on: bool) -> None:
+        v = 1 if on else 0
+        with self._plc_lock:
+            if self._plc_mc is not None:
+                self._plc_mc.batchwrite_bitunits(headdevice=dev, values=[v])
+                with self._lock:
+                    self.plc_state[dev] = v
+                    self.plc_tx[dev] = v
+                self._plc_add_event("TX", f"{dev}={v}")
+
+    def _plc_write_word(self, dev: str, val: int) -> None:
+        v = int(val)
+        with self._plc_lock:
+            if self._plc_mc is not None:
+                self._plc_mc.batchwrite_wordunits(headdevice=dev, values=[v])
+                with self._lock:
+                    self.plc_state[dev] = v
+                    self.plc_tx[dev] = v
+                self._plc_add_event("TX", f"{dev}={v}")
+
+    def _plc_loop(self) -> None:
+        prev_m300 = 0
+        prev_snap: dict[str, int] | None = None
+        last_err_str: str | None = None
+        watch_keys = ("M421", "M300", "M101", "D710", "M521", "M510", "M255", "M507")
+        while not self._stop_event.is_set():
+            with self._lock:
+                enabled = self.plc_enabled
+                ip = self.plc_ip
+                port = self.plc_port
+                gateway_url = self.plc_gateway_url
+                cam_ok = self.camera_connected
+                rob_ok = self.robot_connected
+                op_st = int(self.robot_data.get("op_state", -1))
+                running = self.cycle_running
+                spd = self.plc_speed
+                sspd = self.plc_servo_speed
+                pspd = self.plc_press_speed
+
+            if not enabled:
+                prev_snap = None
+                last_err_str = None
+                if self._plc_mc is not None:
+                    with self._plc_lock:
+                        try:
+                            if self._plc_mc is not None:
+                                self._plc_mc.batchwrite_bitunits(headdevice="M420", values=[0])
+                                self._plc_mc.batchwrite_bitunits(headdevice="M422", values=[0])
+                                with self._lock:
+                                    self.plc_tx["M420"] = 0
+                                    self.plc_tx["M422"] = 0
+                                self._plc_add_event("TX", "M420=0, M422=0 (연동 해제)")
+                        except Exception:
+                            pass
+                        self._plc_close_locked()
+                time.sleep(0.25)
+                continue
+
+            try:
+                with self._plc_lock:
+                    mc = self._plc_connect_locked(ip, port, gateway_url)
+                    snap = self._plc_read_snapshot_locked(mc)
+                    now_hms = datetime.now().strftime("%H:%M:%S")
+                    with self._lock:
+                        self.plc_state = snap
+                        self.plc_error = None
+                        self.plc_last_read_at = now_hms
+                        if prev_snap is not None and prev_snap.get("M421", 0) == 0 and snap["M421"] == 1:
+                            self.plc_last_trig_at = now_hms
+                    last_err_str = None
+                    if prev_snap is None:
+                        tag = f"공유 {port}" if gateway_url else f"{port}"
+                        self._plc_add_event("SYS", f"R2 PLC 연결됨 ({ip}:{tag})")
+                    else:
+                        changes = [f"{k}:{prev_snap.get(k)}→{snap[k]}" for k in watch_keys if prev_snap.get(k) != snap[k]]
+                        if changes:
+                            self._plc_add_event("RX", " ".join(changes))
+                    prev_snap = dict(snap)
+
+                    if snap["M300"] == 1:
+                        if prev_m300 == 0:
+                            self.log("[PLC] 비상정지(M300=1) 감지 → 로봇 정지 및 M420=0", "WARN")
+                            self._plc_add_event("ERR", "비상정지(M300=1) 감지 → M420=0, M422=0")
+                            try:
+                                self.stop_robot()
+                            except Exception:
+                                pass
+                        if snap["M420"] != 0:
+                            mc.batchwrite_bitunits(headdevice="M420", values=[0])
+                            with self._lock:
+                                self.plc_tx["M420"] = 0
+                                self.plc_state["M420"] = 0
+                            self._plc_add_event("TX", "M420=0 (EMG)")
+                        if snap["M422"] != 0:
+                            mc.batchwrite_bitunits(headdevice="M422", values=[0])
+                            with self._lock:
+                                self.plc_tx["M422"] = 0
+                                self.plc_state["M422"] = 0
+                            self._plc_add_event("TX", "M422=0 (EMG)")
+                        prev_m300 = 1
+                        time.sleep(0.15)
+                        continue
+                    prev_m300 = 0
+
+                    if snap.get("M255", 0) == 1 and snap.get("M424", 0) == 1 and not running:
+                        mc.batchwrite_bitunits(headdevice="M424", values=[0])
+                        mc.batchwrite_wordunits(headdevice="D420", values=[0])
+                        with self._lock:
+                            self.plc_state["M424"] = 0
+                            self.plc_state["D420"] = 0
+                            self.plc_tx["M424"] = 0
+                            self.plc_tx["D420"] = 0
+                        self._plc_add_event("TX", "HMI 재개(M255=1) → M424=0, D420=0")
+                        self.log("[PLC] HMI 재개(M255=1) 수신 → M424=0, D420=0 알람 해제")
+
+                    ready_bit = 1 if (cam_ok and rob_ok and op_st in (5, 6)) else 0
+                    if snap["M420"] != ready_bit:
+                        mc.batchwrite_bitunits(headdevice="M420", values=[ready_bit])
+                        with self._lock:
+                            self.plc_state["M420"] = ready_bit
+                            self.plc_tx["M420"] = ready_bit
+                        self._plc_add_event("TX", f"M420={ready_bit} (READY)")
+
+                    should_start = (
+                        ready_bit == 1
+                        and not running
+                        and snap["M101"] == 1
+                        and snap["M424"] == 0
+                        and snap["M423"] == 0
+                        and snap["M421"] == 1
+                    )
+                if should_start:
+                    with self._lock:
+                        if not self.cycle_running:
+                            self.cycle_running = True
+                            self.last_error = None
+                            self.log(f"[PLC] START(M421=1) 수신 · D710={snap['D710']} · 자동 픽앤플레이스 시작")
+                            self._plc_add_event("RX", f"START(M421=1) → 자동 사이클 시작 (D710={snap['D710']}, D250={snap.get('D250', 0)})")
+                            threading.Thread(
+                                target=self._run_cycle,
+                                args=(False, spd, sspd, pspd, True),
+                                daemon=True,
+                            ).start()
+            except Exception as exc:
+                prev_snap = None
+                err_s = str(exc)
+                with self._plc_lock:
+                    self._plc_close_locked()
+                with self._lock:
+                    self.plc_error = err_s
+                if err_s != last_err_str:
+                    self._plc_add_event("ERR", f"R2 PLC 오류: {err_s}")
+                    last_err_str = err_s
+                time.sleep(1.0)
+                continue
+            time.sleep(0.12)
+
+    def set_plc_mode(
+        self,
+        enabled: bool,
+        ip: str = PLC_DEFAULT_IP,
+        port: int = PLC_DEFAULT_PORT,
+        speed: int = 35,
+        servo_speed: int = 20,
+        press_speed: int = 3,
+        gateway_url: str = "",
+    ) -> dict[str, Any]:
+        gw = (gateway_url or "").strip().rstrip("/")
+        if enabled and not gw and pymcprotocol is None:
+            raise RuntimeError("pymcprotocol이 설치되어 있지 않습니다.")
+        with self._lock:
+            self.plc_ip = ip
+            self.plc_port = int(port)
+            self.plc_speed = int(speed)
+            self.plc_servo_speed = int(servo_speed)
+            self.plc_press_speed = int(press_speed)
+            self.plc_enabled = bool(enabled)
+            if enabled:
+                self.plc_gateway_url = gw
+                self.plc_error = None
+        if enabled:
+            try:
+                with self._plc_lock:
+                    mc = self._plc_connect_locked(self.plc_ip, self.plc_port, gw)
+                    snap = self._plc_read_snapshot_locked(mc)
+                    with self._lock:
+                        cam_ok = self.camera_connected
+                        rob_ok = self.robot_connected
+                        op_st = int(self.robot_data.get("op_state", -1))
+                    ready_bit = 1 if (cam_ok and rob_ok and op_st in (5, 6) and snap["M300"] == 0) else 0
+                    mc.batchwrite_bitunits(headdevice="M420", values=[ready_bit])
+                    snap["M420"] = ready_bit
+                    with self._lock:
+                        self.plc_state = snap
+                        self.plc_tx["M420"] = ready_bit
+                        self.plc_last_read_at = datetime.now().strftime("%H:%M:%S")
+                tag = f"공유 {port}" if gw else f"{port}"
+                self._plc_add_event("SYS", f"R2 PLC 연동 ON ({ip}:{tag}) · M420={ready_bit}")
+                self.log(f"[PLC] 통합 연동 ON ({ip}:{tag} · M420={ready_bit}, M421 대기)")
+                return {"ok": True, "enabled": True, "connected": True, "shared_port": bool(gw)}
+            except Exception as exc:
+                if gw:
+                    with self._plc_lock:
+                        self._plc_close_locked()
+                    with self._lock:
+                        self.plc_connected = False
+                        self.plc_error = "브리지 PLC 연결 대기 중"
+                    self._plc_add_event("SYS", f"R2 PLC 연동 예약 ({ip}:공유 {port}) · 브리지 연결 대기 중")
+                    self.log(f"[PLC] 통합 연동 대기 ({ip}:공유 {port} · {exc})")
+                    return {"ok": True, "enabled": True, "connected": False, "waiting_bridge": True, "shared_port": True}
+                raise
+        else:
+            with self._plc_lock:
+                try:
+                    if self._plc_mc is not None:
+                        self._plc_mc.batchwrite_bitunits(headdevice="M420", values=[0])
+                        self._plc_mc.batchwrite_bitunits(headdevice="M422", values=[0])
+                except Exception:
+                    pass
+                self._plc_close_locked()
+            with self._lock:
+                self.plc_gateway_url = ""
+                self.plc_state["M420"] = 0
+                self.plc_state["M422"] = 0
+                self.plc_tx["M420"] = 0
+                self.plc_tx["M422"] = 0
+            self._plc_add_event("SYS", "R2 PLC 연동 OFF · M420=0, M422=0")
+            self.log("[PLC] V2 단독 모드 전환 (R2 PLC 연동 OFF · M420=0)", "WARN")
+        return {"ok": True, "enabled": self.plc_enabled, "connected": self.plc_connected}
+
+    def set_plc_skip_robot(self, skip: bool) -> dict[str, Any]:
+        with self._lock:
+            gw = self.plc_gateway_url
+            ip = self.plc_ip
+            port = self.plc_port
+        if not gw and pymcprotocol is None:
+            raise RuntimeError("pymcprotocol이 설치되어 있지 않습니다.")
+        v = 1 if skip else 0
+        with self._plc_lock:
+            was_open = self._plc_mc is not None
+            mc = self._plc_connect_locked(ip, port, gw)
+            try:
+                mc.batchwrite_bitunits(headdevice="M507", values=[v])
+                snap = self._plc_read_snapshot_locked(mc)
+                with self._lock:
+                    self.plc_state = snap
+                    self.plc_tx["M507"] = v
+                    self.plc_last_read_at = datetime.now().strftime("%H:%M:%S")
+            finally:
+                if not was_open and not self.plc_enabled:
+                    self._plc_close_locked()
+        self._plc_add_event("TX", f"M507={v} ({'로봇생략 ON' if skip else '로봇실행'})")
+        self.log(f"[PLC] .130 R2 생략 비트 M507 = {v} ({'ON · V2 직통' if skip else 'OFF · R2 실행'})")
+        return {"ok": True, "M507": v}
+
+    def clear_plc_error(self) -> dict[str, Any]:
+        with self._lock:
+            gw = self.plc_gateway_url
+            ip = self.plc_ip
+            port = self.plc_port
+        if not gw and pymcprotocol is None:
+            raise RuntimeError("pymcprotocol이 설치되어 있지 않습니다.")
+        with self._plc_lock:
+            was_open = self._plc_mc is not None
+            mc = self._plc_connect_locked(ip, port, gw)
+            try:
+                mc.batchwrite_bitunits(headdevice="M424", values=[0])
+                mc.batchwrite_wordunits(headdevice="D420", values=[0])
+                snap = self._plc_read_snapshot_locked(mc)
+                with self._lock:
+                    self.plc_state = snap
+                    self.plc_tx["M424"] = 0
+                    self.plc_tx["D420"] = 0
+                    self.plc_last_read_at = datetime.now().strftime("%H:%M:%S")
+            finally:
+                if not was_open and not self.plc_enabled:
+                    self._plc_close_locked()
+        self._plc_add_event("TX", "M424=0, D420=0 (알람 해제)")
+        self.log("[PLC] M424=0, D420=0 에러 해제 완료")
+        return {"ok": True, "M424": 0, "D420": 0}
+
+    def start_cycle(self, dry_run: bool = False, speed: int = 35, servo_speed: int = 20, press_speed: int = 3) -> None:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("이미 R2 사이클이 실행 중입니다.")
+            self.cycle_running = True
+            self.last_error = None
+        threading.Thread(
+            target=self._run_cycle,
+            args=(dry_run, speed, servo_speed, press_speed, False),
+            daemon=True,
+        ).start()
+
+    def _recover_and_lift_safe(self, indy: IndyDCP3, speed: int) -> int:
+        """Recover from fault if needed, wait for IDLE(5), and lift straight to Z_SAFE."""
+        d = indy.get_robot_data()
+        st = int(d.get("op_state", -1))
+        if st == 6:
+            indy.stop_motion()
+            time.sleep(0.4)
+            st = int(indy.get_robot_data().get("op_state", -1))
+        if st != 5:
+            indy.recover()
+            deadline = time.time() + 3.0
+            while time.time() < deadline:
+                st = int(indy.get_robot_data().get("op_state", -1))
+                if st == 5:
+                    break
+                time.sleep(0.15)
+        if st != 5:
+            return st
+        p = list(indy.get_robot_data()["p"])
+        if p[2] < Z_SAFE - 5.0:
+            indy.movel(ttarget=[p[0], p[1], Z_SAFE, p[3], p[4], p[5]], vel_ratio=min(20, speed), acc_ratio=ACC_RATIO)
+            self._wait_motion(indy)
+        return int(indy.get_robot_data().get("op_state", -1))
+
+    def _return_lid_safely(
+        self,
+        indy: IndyDCP3,
+        candidates: list[tuple[str, list[float]]],
+        home_j: list[float],
+        speed: int,
+    ) -> bool:
+        """Set a still-held lid gently back down at its pick station or box center and open gripper."""
+        drop_vel = max(12, min(20, speed // 2))
+        for label, drop_pose in candidates:
+            if self._abort_event.is_set() or self._stop_event.is_set():
+                return False
+            try:
+                st = self._recover_and_lift_safe(indy, speed)
+                if st != 5:
+                    continue
+                above_pose = [drop_pose[0], drop_pose[1], Z_SAFE, drop_pose[3], drop_pose[4], drop_pose[5]]
+                ik_a = indy.inverse_kin(above_pose, home_j)
+                if ik_a.get("response", {}).get("code") != "0":
+                    continue
+                ik_d = indy.inverse_kin(drop_pose, list(ik_a["jpos"]))
+                if ik_d.get("response", {}).get("code") != "0":
+                    continue
+                self.log(f"[복구] 미안착 뚜껑 반환 이동 → {label} XY=({drop_pose[0]}, {drop_pose[1]})", "WARN")
+                indy.movej(jtarget=list(ik_a["jpos"]), vel_ratio=min(25, speed), acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+                indy.movel(ttarget=drop_pose, vel_ratio=drop_vel, acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+                self._set_gripper(indy, close=False)
+                indy.movel(ttarget=above_pose, vel_ratio=min(25, speed), acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+                self.log(f"[복구] 뚜껑 반환 완료 ({label} · 그리퍼 개방)")
+                return True
+            except Exception as ret_exc:
+                if self._abort_event.is_set() or self._stop_event.is_set():
+                    return False
+                self.log(f"[복구] 뚜껑 반환 시도 실패 ({label}: {ret_exc}) → 다음 위치 확인", "WARN")
+        return False
+
+    def _safe_home_after_fault(self, indy: IndyDCP3, home_j: list[float], speed: int) -> bool:
+        """Move safely back to HOME without opening the gripper on fault."""
+        try:
+            st = self._recover_and_lift_safe(indy, speed)
+            if st != 5:
+                return False
+            indy.movej(jtarget=home_j, vel_ratio=min(25, speed), acc_ratio=ACC_RATIO)
+            self._wait_motion(indy)
+            return True
+        except Exception as rec_exc:
+            self.log(f"[복구] 안전 HOME 복귀 실패: {rec_exc}", "ERR")
+            return False
+
+    def _run_cycle(self, dry_run: bool, speed: int, servo_speed: int, press_speed: int, from_plc: bool = False) -> None:
+        t_start = time.time()
+        self._abort_event.clear()
+        err_code = 9
+        holding_lid = False
+        recovered_home = False
+        home_j: list[float] | None = None
+        pick_at: list[float] | None = None
+        tgt_station: str | None = None
+        indy: IndyDCP3 | None = None
+
+        def p_bit(dev: str, val: bool) -> None:
+            if from_plc:
+                self._plc_write_bit(dev, val)
+
+        def p_word(dev: str, val: int) -> None:
+            if from_plc:
+                self._plc_write_word(dev, val)
+
+        with self._lock:
+            self.last_retry_count = 0
+            err_policy = self.error_policy
+            max_retries = self.max_retries
+            auto_tune = self.auto_tune
+
+        try:
+            self.incidents.begin_cycle({"from_plc": from_plc, "dry_run": dry_run, "error_policy": err_policy})
+            if from_plc:
+                p_bit("M424", False)
+                p_word("D420", 0)
+                p_word("D421", 0)
+                p_word("D252", 0)
+                p_word("D253", 0)
+                p_word("D251", 1)
+                p_bit("M422", True)
+
+            with self._cmd_lock:
+                indy = IndyDCP3(ROBOT_IP)
+                d_now = indy.get_robot_data()
+                home_j = list(indy.get_home_pos()["jpos"])
+                if not dry_run and int(d_now["op_state"]) != 5:
+                    raise RuntimeError(f"로봇이 IDLE(5)이 아닙니다: op_state={d_now['op_state']}")
+
+                if not dry_run:
+                    self._set_stage(1, "CAM_SCAN", "HOME 이동 · 뚜껑 인식 준비")
+                    self._set_gripper(indy, close=False)
+                    cur_q = list(d_now["q"])
+                    if max(abs(a - b) for a, b in zip(cur_q, home_j)) >= 2.0:
+                        cur_p = list(d_now["p"])
+                        if cur_p[2] < Z_SAFE - 5.0:
+                            indy.movel(ttarget=[cur_p[0], cur_p[1], Z_SAFE, cur_p[3], cur_p[4], cur_p[5]], vel_ratio=speed, acc_ratio=ACC_RATIO)
+                            self._wait_motion(indy)
+                        indy.movej(jtarget=home_j, vel_ratio=speed, acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                else:
+                    self._set_stage(1, "CAM_SCAN", "비전 인식 (드라이런)")
+
+                dets, img_pick, _ = self.grab_stable_lids(4)
+                if not dets:
+                    err_code = 2
+                    raise RuntimeError("픽업 스테이션(S1~S4 / CENTER)에서 뚜껑을 찾지 못했습니다.")
+
+                tgt = dets[0]
+                tgt_station = str(tgt.get("station", ""))
+                pick_x, pick_y = tgt["robot_xy"]
+                pick_z = float(tgt.get("pick_z_mm", PICK_Z_MM))
+                target_rz = tgt["target_rz"]
+                self.incidents.add_frame("pick_target", self.latest_hud_bgr if self.latest_hud_bgr is not None else img_pick)
+                self.incidents.add_event("CAM_SCAN", {
+                    "count": len(dets),
+                    "target_station": tgt["station"],
+                    "robot_xy": [pick_x, pick_y],
+                    "pick_z": pick_z,
+                    "target_rz": target_rz,
+                    "edge": tgt.get("edge"),
+                    "votes": tgt.get("votes", 1),
+                })
+                self.log(f"[비전] {len(dets)}개 검출(투표) → 1순위 {tgt['station']} XY=({pick_x}, {pick_y}) Z={pick_z} rz={target_rz}°")
+
+                rx, ry, rz_place = self.assets.place_rx, self.assets.place_ry, self.assets.place_rz
+                px_h, py_h = self.assets.tuning.effective_place_xy()
+                pick_above = [pick_x, pick_y, Z_SAFE, rx, ry, target_rz]
+                pick_at = [pick_x, pick_y, pick_z, rx, ry, target_rz]
+                place_above = [px_h, py_h, Z_SAFE, rx, ry, rz_place]
+                place_hover = [px_h, py_h, 310.0, rx, ry, rz_place]
+
+                iks: dict[str, list[float]] = {}
+                for lbl, pose, seed_key in [
+                    ("PICK_ABOVE", pick_above, None),
+                    ("PICK_AT", pick_at, "PICK_ABOVE"),
+                    ("PLACE_ABOVE", place_above, "place_q"),
+                    ("PLACE_HOVER", place_hover, "place_q"),
+                ]:
+                    seed = home_j if seed_key is None else (self.assets.place_q if seed_key == "place_q" else iks[seed_key])
+                    ik = indy.inverse_kin(pose, seed)
+                    if ik.get("response", {}).get("code") != "0":
+                        raise RuntimeError(f"IK 실패 ({lbl}): {ik}")
+                    iks[lbl] = list(ik["jpos"])
+
+                if dry_run:
+                    self.log("[드라이런] 전체 웨이포인트 · IK 검증 통과 (모션 없음)")
+                    with self._lock:
+                        self.last_cycle_s = round(time.time() - t_start, 2)
+                    self._set_stage(0, "IDLE", "드라이런 검증 완료")
+                    return
+
+                # Pick with single safe auto-recovery retry if motion violates before leaving pick zone
+                for pick_try in range(2):
+                    try:
+                        p_word("D251", 2)
+                        self._set_stage(2, "PICK_MOVE", f"픽업 이동 · 파지 ({tgt['station']})")
+                        indy.movej(jtarget=iks["PICK_ABOVE"], vel_ratio=speed, acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                        indy.movel(ttarget=pick_at, vel_ratio=max(15, speed // 2), acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                        self._set_gripper(indy, close=True)
+                        holding_lid = True
+                        p_word("D253", 1)
+                        indy.movel(ttarget=pick_above, vel_ratio=speed, acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                        self.log(f"[픽업] {tgt['station']} 파지 완료")
+                        break
+                    except Exception as pick_exc:
+                        err_code = 1
+                        if self._abort_event.is_set():
+                            raise
+                        if pick_try == 0 and not self.plc_state.get("M300", 0):
+                            self.log(f"[픽업] 이상 감지({pick_exc}) → 자동 복구 후 재시도", "WARN")
+                            st_rec = self._recover_and_lift_safe(indy, speed)
+                            if st_rec == 5:
+                                self._set_gripper(indy, close=False)
+                                holding_lid = False
+                                p_word("D253", 0)
+                                continue
+                        raise
+
+                p_word("D251", 3)
+                self._set_stage(3, "TRANSIT_PLACE", "컨베이어 상단 이동 (Z=380→310)")
+                indy.movej(jtarget=iks["PLACE_ABOVE"], vel_ratio=speed, acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+                indy.movel(ttarget=place_hover, vel_ratio=speed, acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+
+                # PLACE servo + SEAT_PRESS retry state machine (holding_lid stays True until seated!)
+                init_err_xy: tuple[float, float] | None = None
+                z_drift_px: tuple[float, float] | None = None
+                final_place_xy: tuple[float, float] | None = None
+                seat_x, seat_y = px_h, py_h
+                nudge_x, nudge_y = 0.0, 0.0
+                attempt = 0
+
+                while True:
+                    with self._lock:
+                        self.last_retry_count = attempt
+                    tol_310 = 1.0 if attempt == 0 else 0.8
+                    tol_288 = 0.6
+                    eff_press_spd = press_speed if attempt == 0 else min(press_speed, 2)
+                    cur_stage = "PLACE_SERVO"
+
+                    try:
+                        p_word("D251", 4)
+                        self._set_stage(4, "PLACE_SERVO", f"실시간 XY 서보 보정 (시도 {attempt + 1}/{max_retries + 1}, 6축 고정)")
+                        last_err_mag = 999.0
+
+                        for z_lvl, max_it, tol, spd in [
+                            (310.0, 4, tol_310, servo_speed),
+                            (288.0, 3, tol_288, max(10, servo_speed // 2)),
+                        ]:
+                            p_cur = list(indy.get_robot_data()["p"])
+                            if abs(p_cur[2] - z_lvl) > 2.0:
+                                indy.movel(ttarget=[p_cur[0], p_cur[1], z_lvl, rx, ry, rz_place], vel_ratio=max(15, servo_speed), acc_ratio=ACC_RATIO)
+                                self._wait_motion(indy)
+                            for it in range(1, max_it + 1):
+                                p_now = list(indy.get_robot_data()["p"])
+                                n_samples = 3 if z_lvl <= 290.0 else 1
+                                valid_samples: list[tuple[dict[str, Any], np.ndarray]] = []
+                                last_frame: np.ndarray | None = None
+                                last_res: dict[str, Any] | None = None
+                                for _ in range(n_samples):
+                                    fs, _ = self.grab_fresh()
+                                    rs = self.assets.measure_place_xy(cv2.cvtColor(fs, cv2.COLOR_BGR2GRAY), p_now[2], wide=True)
+                                    last_frame = fs
+                                    last_res = rs
+                                    if rs.get("ok"):
+                                        valid_samples.append((rs, fs))
+                                if valid_samples:
+                                    frame_s = valid_samples[-1][1]
+                                    res = dict(valid_samples[-1][0])
+                                    if len(valid_samples) > 1:
+                                        res["corr_xy_mm"] = [
+                                            round(float(np.median([s[0]["corr_xy_mm"][0] for s in valid_samples])), 3),
+                                            round(float(np.median([s[0]["corr_xy_mm"][1] for s in valid_samples])), 3),
+                                        ]
+                                        err_samples = [s[0].get("err_px") for s in valid_samples if s[0].get("err_px")]
+                                        if len(err_samples) == len(valid_samples):
+                                            res["err_px"] = [
+                                                round(float(np.median([ep[0] for ep in err_samples])), 3),
+                                                round(float(np.median([ep[1] for ep in err_samples])), 3),
+                                            ]
+                                else:
+                                    frame_s = last_frame
+                                    res = last_res or {"ok": False, "reason": "No frame"}
+                                self.incidents.add_frame(f"servo_a{attempt}_z{int(z_lvl)}_{it}", self.latest_hud_bgr if self.latest_hud_bgr is not None else frame_s)
+                                if not res.get("ok"):
+                                    err_code = 1
+                                    self.incidents.add_event("PLACE_SERVO", {
+                                        "attempt": attempt, "z_lvl": z_lvl, "it": it, "p": p_now,
+                                        "housing_corr": res.get("housing_corr"), "lid_corr": res.get("lid_corr"),
+                                        "reason": res.get("reason"),
+                                    })
+                                    raise RuntimeError(f"PLACE 서보 인식 실패: {res}")
+
+                                dx_mm, dy_mm = res["corr_xy_mm"]
+                                err_mag = math.hypot(dx_mm, dy_mm)
+                                last_err_mag = err_mag
+                                if init_err_xy is None and abs(z_lvl - 310.0) < 2.0 and it == 1:
+                                    init_err_xy = (dx_mm, dy_mm)
+                                if z_drift_px is None and abs(z_lvl - 288.0) < 2.0 and it == 1 and res.get("err_px"):
+                                    z_drift_px = (float(res["err_px"][0]), float(res["err_px"][1]))
+
+                                cdx = max(-22.0, min(22.0, dx_mm))
+                                cdy = max(-22.0, min(22.0, dy_mm))
+                                next_x = p_now[0] + cdx
+                                next_y = p_now[1] + cdy
+                                cum_mag = math.hypot(next_x - px_h, next_y - py_h)
+                                clamp_hit = cum_mag > 42.0 or abs(dx_mm) > 22.0 or abs(dy_mm) > 22.0
+                                if cum_mag > 42.0:
+                                    scale_c = 42.0 / cum_mag
+                                    next_x = px_h + (next_x - px_h) * scale_c
+                                    next_y = py_h + (next_y - py_h) * scale_c
+
+                                self.incidents.add_event("PLACE_SERVO", {
+                                    "attempt": attempt, "z_lvl": z_lvl, "it": it, "p": p_now,
+                                    "housing_corr": res.get("housing_corr"), "lid_corr": res.get("lid_corr"),
+                                    "err_px": res.get("err_px"), "corr_xy_mm": [dx_mm, dy_mm],
+                                    "move_mm": [round(next_x - p_now[0], 2), round(next_y - p_now[1], 2)],
+                                    "clamp_hit": clamp_hit,
+                                })
+                                self.log(f"[XY서보 Z={int(z_lvl)} #{it}] err=({dx_mm:+.2f}, {dy_mm:+.2f})mm corr=({res.get('lid_corr')})")
+                                if err_mag <= tol:
+                                    break
+                                next_p = [next_x, next_y, p_now[2], rx, ry, rz_place]
+                                ik_s = indy.inverse_kin(next_p, indy.get_robot_data()["q"])
+                                if ik_s.get("response", {}).get("code") != "0":
+                                    raise RuntimeError("PLACE 서보 보정 IK 실패")
+                                indy.movel(ttarget=next_p, vel_ratio=spd, acc_ratio=ACC_RATIO)
+                                self._wait_motion(indy)
+
+                        if last_err_mag > 1.5:
+                            err_code = 1
+                            raise RuntimeError(f"PLACE 서보 미수렴 (잔여 오차 {last_err_mag:.2f}mm > 1.5mm)")
+
+                        cur_stage = "SEAT_PRESS"
+                        p_word("D251", 5)
+                        p_word("D252", 1)
+                        self._set_stage(5, "SEAT_PRESS", f"스프링 저속 안착 (Z={self.assets.release_z_mm}, vel={eff_press_spd}%)")
+                        p2 = list(indy.get_robot_data()["p"])
+                        sox, soy = self.assets.tuning.data.get("seat_offset_mm", [0.0, 0.0])
+                        nudge_x, nudge_y = [(0.0, 0.0), (0.0, -1.2), (0.0, 1.2), (-1.2, 0.0), (1.2, 0.0)][min(attempt, 4)]
+                        total_ox = max(-6.0, min(6.0, float(sox) + nudge_x))
+                        total_oy = max(-6.0, min(6.0, float(soy) + nudge_y))
+                        seat_x = p2[0] + total_ox
+                        seat_y = p2[1] + total_oy
+                        final_place_xy = (float(seat_x), float(seat_y))
+                        pre_s, _ = self.grab_fresh()
+                        self.incidents.add_frame("pre_seat", self.latest_hud_bgr if self.latest_hud_bgr is not None else pre_s)
+                        self.incidents.add_event("SEAT_PRESS", {
+                            "attempt": attempt,
+                            "p": p2,
+                            "vel": eff_press_spd,
+                            "seat_offset_mm": [round(float(sox), 2), round(float(soy), 2)],
+                            "nudge_mm": [nudge_x, nudge_y],
+                        })
+
+                        if abs(total_ox) > 1e-6 or abs(total_oy) > 1e-6:
+                            self.log(
+                                f"[안착보정] 오프셋=({float(sox):+.2f}, {float(soy):+.2f}) + 재시도=({nudge_x:+.2f}, {nudge_y:+.2f})mm → 최종=({total_ox:+.2f}, {total_oy:+.2f})mm"
+                            )
+                            indy.movel(ttarget=[seat_x, seat_y, p2[2], rx, ry, rz_place], vel_ratio=max(8, eff_press_spd * 2), acc_ratio=ACC_RATIO)
+                            self._wait_motion(indy)
+                        indy.movel(ttarget=[seat_x, seat_y, self.assets.release_z_mm, rx, ry, rz_place], vel_ratio=eff_press_spd, acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                        p_word("D252", 2)
+                        self.log("[안착] 하우징 4코너 자석·스프링 안착 완료")
+                        break
+
+                    except Exception as place_exc:
+                        if self._abort_event.is_set():
+                            raise
+                        err_code = 1 if err_code == 9 else err_code
+                        fault_op = -1
+                        fault_p = [0.0] * 6
+                        try:
+                            d_f = indy.get_robot_data()
+                            fault_op = int(d_f.get("op_state", -1))
+                            fault_p = [round(float(v), 2) for v in d_f.get("p", [0.0] * 6)]
+                        except Exception:
+                            pass
+                        self.incidents.add_event("FAULT", {"stage_err": cur_stage, "attempt": attempt, "op_state": fault_op, "p": fault_p, "err": str(place_exc)})
+                        try:
+                            f_err, _ = self.grab_fresh(timeout=0.8)
+                            self.incidents.add_frame("on_fault", self.latest_hud_bgr if self.latest_hud_bgr is not None else f_err)
+                        except Exception:
+                            pass
+                        inc_info = self.incidents.save_incident(f"{cur_stage}_{fault_op}", {"attempt": attempt, "station": tgt["station"]})
+                        self.log(f"[블랙박스] 진단 리포트 저장: {inc_info['id']} ({inc_info['category']})", "WARN")
+
+                        with self._lock:
+                            emg_now = bool(self.plc_state.get("M300", 0))
+                        if emg_now:
+                            raise RuntimeError(f"비상정지(M300) 중 오류: {place_exc}")
+
+                        st_rec = self._recover_and_lift_safe(indy, speed)
+                        lid_visible = False
+                        if st_rec == 5 and holding_lid:
+                            try:
+                                indy.movel(ttarget=place_hover, vel_ratio=min(25, speed), acc_ratio=ACC_RATIO)
+                                self._wait_motion(indy)
+                                f_chk, _ = self.grab_fresh(timeout=1.5)
+                                chk_res = self.assets.measure_place_xy(cv2.cvtColor(f_chk, cv2.COLOR_BGR2GRAY), 310.0, wide=True)
+                                lid_visible = bool(chk_res.get("ok") or (chk_res.get("lid_corr") or 0.0) >= 0.55)
+                            except Exception:
+                                lid_visible = False
+
+                        action = evaluate_place_recovery_action(
+                            attempt=attempt,
+                            max_retries=max_retries,
+                            op_state=st_rec if st_rec == 5 else fault_op,
+                            holding_lid=holding_lid,
+                            lid_visible_at_hover=lid_visible,
+                            emg_active=emg_now,
+                        )
+                        if action == "retry":
+                            attempt += 1
+                            self.log(f"[복구] 그리퍼 유지 · 재접근 재시도 ({attempt}/{max_retries})", "WARN")
+                            continue
+                        if action == "abort_drop":
+                            holding_lid = False
+                            p_word("D253", 0)
+                            raise RuntimeError(f"뚜껑 낙하/분실 감지 ({place_exc}) → 안전 HOME 복귀")
+                        raise RuntimeError(f"PLACE 재시도 초과 ({attempt}/{max_retries}): {place_exc}")
+
+                p_word("D251", 6)
+                self._set_stage(6, "RELEASE_HOME", "그리퍼 개방 · HOME 복귀")
+                self._set_gripper(indy, close=False)
+                holding_lid = False
+                p_word("D253", 0)
+                indy.movel(ttarget=[seat_x, seat_y, Z_SAFE, rx, ry, rz_place], vel_ratio=speed, acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+                indy.movej(jtarget=home_j, vel_ratio=speed, acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+
+                # Update bounded online self-tuning store after verified clean placement
+                try:
+                    self.assets.tuning.record_place_success(
+                        station=tgt["station"],
+                        init_err_xy=None,  # Do not feed PLACE Z=310 hover error back into PICK station_offsets_mm
+                        z_drift_px=z_drift_px,
+                        dz_mm=-22.0,
+                        final_place_xy=final_place_xy,
+                        seat_nudge_mm=(nudge_x, nudge_y),
+                        auto_apply=auto_tune,
+                    )
+                except Exception as tune_exc:
+                    self.log(f"[파인튜닝] 갱신 생략: {tune_exc}", "WARN")
+
+                if from_plc:
+                    p_word("D421", 1)
+                    p_bit("M422", False)
+                    p_bit("M423", True)
+                    with self._lock:
+                        self.plc_cycles += 1
+                    self.log("[PLC] 결과 D421=1, DONE(M423=1) 송신 · PLC START(M421=0) 해제 대기")
+                    t_ack = time.time() + 15.0
+                    while time.time() < t_ack and self.plc_enabled and not self._stop_event.is_set():
+                        with self._lock:
+                            if self.plc_state.get("M421", 0) == 0:
+                                break
+                        time.sleep(0.08)
+                    p_bit("M423", False)
+                    p_word("D251", 0)
+
+                dt_total = round(time.time() - t_start, 2)
+                with self._lock:
+                    self.last_cycle_s = dt_total
+                self.log(f"[완료] 전체 1사이클 성공 ({dt_total}초)")
+                self._set_stage(0, "IDLE", f"대기 · 직전 사이클 성공 ({dt_total}초)")
+        except Exception as exc:
+            with self._lock:
+                emg_active = bool(self.plc_state.get("M300", 0))
+            aborted = self._abort_event.is_set()
+            if (not dry_run) and (not emg_active) and (not aborted) and (indy is not None) and (home_j is not None):
+                if holding_lid:
+                    self._set_stage(6, "RELEASE_HOME", "미안착 뚜껑 반환 중 (제자리/박스 중앙)")
+                    cands = build_lid_return_candidates(
+                        tgt_station, pick_at, self.assets.hdata,
+                        self.assets.place_rx, self.assets.place_ry, self.assets.place_rz,
+                    )
+                    if cands and self._return_lid_safely(indy, cands, home_j, speed):
+                        holding_lid = False
+                        p_word("D253", 0)
+                self._set_stage(6, "RELEASE_HOME", "오류 후 안전 HOME 복귀 중")
+                recovered_home = self._safe_home_after_fault(indy, home_j, speed)
+
+            passed_through = False
+            if from_plc:
+                try:
+                    outcome = decide_plc_error_outcome(err_policy, emg_active or aborted, recovered_home, err_code)
+                    p_word("D420", outcome["D420"])
+                    p_word("D421", outcome["D421"])
+                    p_bit("M422", bool(outcome["M422"]))
+                    p_bit("M424", bool(outcome["M424"]))
+                    if outcome["M423"]:
+                        passed_through = True
+                        p_bit("M423", True)
+                        self.log(f"[PLC] 복구 불가 오류 → 라인 무정지 V2 통과 송신 (D421=2, M423=1, code={err_code})", "WARN")
+                        t_ack = time.time() + 15.0
+                        while time.time() < t_ack and self.plc_enabled and not self._stop_event.is_set():
+                            with self._lock:
+                                if self.plc_state.get("M421", 0) == 0:
+                                    break
+                            time.sleep(0.08)
+                        p_bit("M423", False)
+                        p_word("D251", 0)
+                except Exception:
+                    pass
+            with self._lock:
+                self.last_error = str(exc)
+            self.log(f"[오류] {exc}", "ERR")
+            if passed_through:
+                self._set_stage(0, "IDLE", f"대기 · 직전 팩 V2 통과 처리 ({exc})")
+            else:
+                self._set_stage(0, "ERROR", f"오류 정지: {exc}")
+        finally:
+            if from_plc:
+                try:
+                    p_bit("M422", False)
+                except Exception:
+                    pass
+            with self._lock:
+                self.cycle_running = False
+
+    def stop_robot(self) -> dict[str, Any]:
+        self._abort_event.set()
+        indy = IndyDCP3(ROBOT_IP)
+        res = indy.stop_motion()
+        self.log("긴급 정지(stop_motion) 명령 전송", "WARN")
+        return {"ok": True, "res": res}
+
+    def recover_robot(self) -> dict[str, Any]:
+        acquired = self._cmd_lock.acquire(timeout=2.0)
+        try:
+            indy = IndyDCP3(ROBOT_IP)
+            d = indy.get_robot_data()
+            st = int(d.get("op_state", -1))
+            if st == 6:
+                indy.stop_motion()
+                time.sleep(0.4)
+                st = int(indy.get_robot_data().get("op_state", -1))
+            res: Any = None
+            if st != 5:
+                res = indy.recover()
+                deadline = time.time() + 4.0
+                while time.time() < deadline:
+                    st = int(indy.get_robot_data().get("op_state", -1))
+                    if st == 5:
+                        break
+                    time.sleep(0.15)
+            st_name = OP_STATE_NAMES.get(st, f"STATE_{st}")
+            self.log(f"로봇 에러 복구(recover) 결과 → op_state={st} ({st_name})")
+            return {"ok": True, "op_state": st, "op_state_name": st_name, "res": res}
+        finally:
+            if acquired:
+                self._cmd_lock.release()
+
+    def home_robot(self, speed: int = 25) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 홈 복귀를 시작할 수 없습니다.")
+        with self._cmd_lock:
+            self._abort_event.clear()
+            indy = IndyDCP3(ROBOT_IP)
+            d = indy.get_robot_data()
+            if int(d["op_state"]) != 5:
+                raise RuntimeError(f"로봇이 IDLE(5)이 아닙니다: op_state={d['op_state']}")
+            self._set_stage(6, "RELEASE_HOME", "안전 수직 상승 · HOME 이동")
+            p = list(d["p"])
+            if p[2] < Z_SAFE - 5.0:
+                indy.movel(ttarget=[p[0], p[1], Z_SAFE, p[3], p[4], p[5]], vel_ratio=min(20, speed), acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+            home_j = list(indy.get_home_pos()["jpos"])
+            indy.movej(jtarget=home_j, vel_ratio=speed, acc_ratio=ACC_RATIO)
+            self._wait_motion(indy)
+            self._set_stage(0, "IDLE", "대기 (HOME)")
+            self.log("안전 HOME 복귀 완료")
+            return {"ok": True}
+
+    def reset_camera(self) -> dict[str, Any]:
+        self._cam_reset_req.set()
+        self.log("RealSense D435 스트림 재연결 요청", "WARN")
+        return {"ok": True}
+
+    def set_gripper_manual(self, close: bool) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 수동 그리퍼를 조작할 수 없습니다.")
+        with self._cmd_lock:
+            indy = IndyDCP3(ROBOT_IP)
+            self._set_gripper(indy, close=close)
+        do_lbl = "DO.1 (닫힘)" if close else "DO.0 (열림)"
+        self.log(f"[수동 그리퍼] {do_lbl} 명령 완료")
+        return {"ok": True, "closed": bool(close), "do": "DO.1" if close else "DO.0"}
+
+    def set_policy(
+        self,
+        error_policy: str | None = None,
+        max_retries: int | None = None,
+        auto_tune: bool | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            if error_policy is not None:
+                if error_policy not in ("pass_through", "halt"):
+                    raise ValueError(f"허용되지 않는 error_policy: {error_policy}")
+                self.error_policy = error_policy
+            if max_retries is not None:
+                self.max_retries = max(0, min(5, int(max_retries)))
+            if auto_tune is not None:
+                self.auto_tune = bool(auto_tune)
+            out = {"error_policy": self.error_policy, "max_retries": self.max_retries, "auto_tune": self.auto_tune}
+        self.log(f"[정책] error_policy={out['error_policy']}, retries={out['max_retries']}, auto_tune={out['auto_tune']}")
+        return {"ok": True, **out}
+
+    def capture_dataset_sample(self) -> dict[str, Any]:
+        with self._frame_cond:
+            if self.latest_bgr is None:
+                raise RuntimeError("저장할 카메라 프레임이 아직 없습니다.")
+            bgr = self.latest_bgr.copy()
+            depth = self.latest_depth_mm.copy() if self.latest_depth_mm is not None else None
+            lids = list(self.last_lids)
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+        img_path = self.dataset_dir / f"r2_{ts}.jpg"
+        ok, buf = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        if not ok:
+            raise RuntimeError("JPEG 인코딩 실패")
+        img_path.write_bytes(buf.tobytes())
+        depth_name = None
+        if depth is not None:
+            dp = self.dataset_dir / f"r2_{ts}_depth.npy"
+            np.save(str(dp), depth.astype(np.float32))
+            depth_name = dp.name
+        meta_path = self.dataset_dir / f"r2_{ts}.json"
+        meta_path.write_text(json.dumps({"ts": ts, "lids": lids, "depth_file": depth_name}, ensure_ascii=False, indent=2), encoding="utf-8")
+        cnt = self._dataset_count()
+        self.log(f"[데이터셋] 학습 스냅샷 저장: {img_path.name} (누적 {cnt}장)")
+        return {"ok": True, "file": img_path.name, "has_depth": depth_name is not None, "count": cnt}
+
+    def capture_lid_template(self) -> dict[str, Any]:
+        with self._frame_cond:
+            if self.latest_top_flat is None:
+                raise RuntimeError("검출된 뚜껑 윗면 패치가 없습니다. 먼저 뚜껑 1개를 정방향(TOP)으로 놓아주세요.")
+            patch = self.latest_top_flat.copy()
+        out_path = R2_CFG_DIR / "tpl_lid_top_ref.png"
+        ok, buf = cv2.imencode(".png", patch)
+        if not ok:
+            raise RuntimeError("템플릿 PNG 인코딩 실패")
+        out_path.write_bytes(buf.tobytes())
+        self.assets.reload_top_template()
+        self.log("[비전] 정방향 기준 뚜껑 템플릿(tpl_lid_top_ref.png) 저장 완료 → 4방향 NCC 활성화")
+        return {"ok": True, "file": out_path.name}
+
+    def rollback_tuning(self) -> dict[str, Any]:
+        res = self.assets.tuning.rollback()
+        self.log("[파인튜닝] 모든 자동 보정 값을 초기 캘리브레이션으로 롤백 완료", "WARN")
+        return {"ok": True, **res}
+
+    def nudge_seat_offset(self, dx_mm: float = 0.0, dy_mm: float = 0.0, reset: bool = False) -> dict[str, Any]:
+        with self._lock:
+            res = self.assets.tuning.nudge_seat_offset(dx_mm=dx_mm, dy_mm=dy_mm, reset=reset)
+        so = res.get("seat_offset_mm", [0.0, 0.0])
+        self.log(f"[미세보정] 안착 오프셋: XY=({float(so[0]):+.2f}, {float(so[1]):+.2f})mm")
+        return {"ok": True, **res}
+
+    def teach_station(self, station: str) -> dict[str, Any]:
+        if station not in ("S1_BL", "S2_BR", "S3_FR", "S4_FL"):
+            raise ValueError(f"허용되지 않는 스테이션: {station}")
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 스테이션 좌표를 저장할 수 없습니다.")
+        with self._cmd_lock:
+            indy = IndyDCP3(ROBOT_IP)
+            p = list(indy.get_robot_data()["p"])
+        xy = [round(float(p[0]), 2), round(float(p[1]), 2)]
+        z_val = round(float(p[2]), 2)
+        with self._lock:
+            self.assets.hdata.setdefault("station_fixed_xy_mm", {})[station] = xy
+            (self.assets.hdata.get("station_offsets_mm") or {}).pop(station, None)
+            (R2_CFG_DIR / "r2_homography_rs.json").write_text(
+                json.dumps(self.assets.hdata, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            tun = self.assets.tuning
+            (tun.data.get("station_offsets_mm") or {}).pop(station, None)
+            (tun.data.get("station_samples") or {}).pop(station, None)
+            tun._save()
+        self.log(f"[티칭] {station} 고정 픽업 XY 저장 완료: ({xy[0]}, {xy[1]}) (현재 Z={z_val})")
+        return {"ok": True, "station": station, "xy": xy, "z": z_val}
+
+    def teach_place(self) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 PLACE 기준을 저장할 수 없습니다.")
+        with self._cmd_lock:
+            indy = IndyDCP3(ROBOT_IP)
+            rd = indy.get_robot_data()
+            p = list(rd["p"])
+            q = list(rd["q"])
+        curr_z = float(p[2])
+        if curr_z > 335.0:
+            raise RuntimeError(f"로봇이 너무 높습니다 (Z={curr_z:.1f}mm). 뚜껑을 잡은 채 하우징에 맞춘 위치(또는 바로 위 10~20mm)에서 저장해 주세요.")
+        frame, _ = self.grab_fresh()
+        res = self.assets.measure_place_xy(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), curr_z, wide=True)
+        if not res.get("ok"):
+            raise RuntimeError(f"하우징/뚜껑 동시 인식 실패: {res.get('reason', res)}")
+        orig_u, orig_v = res["housing_tpl_origin"]
+        lid_u, lid_v = res["lid_px"]
+        du_dz, dv_dz = self.assets.tuning.effective_du_dv()
+        new_seat_z = round(curr_z, 2) if curr_z <= 280.0 else self.assets.seat_z_mm
+        dz_total = (curr_z - new_seat_z) + LID_H_MM
+        off_u = round(float(lid_u) - du_dz * dz_total - float(orig_u), 2)
+        off_v = round(float(lid_v) - dv_dz * dz_total - float(orig_v), 2)
+        new_xy = [round(float(p[0]), 2), round(float(p[1]), 2)]
+        with self._lock:
+            self.assets.place_p = [round(float(v), 5) for v in p]
+            self.assets.place_q = [round(float(v), 5) for v in q]
+            self.assets.place_xy = list(new_xy)
+            self.assets.seat_z_mm = new_seat_z
+            self.assets.housing_tpl_to_4mag = (off_u, off_v)
+            self.assets.place_rx, self.assets.place_ry, self.assets.place_rz = (
+                self.assets.place_p[3], self.assets.place_p[4], self.assets.place_p[5]
+            )
+            self.assets.place_data.update({
+                "timestamp": datetime.now().isoformat(timespec="seconds"),
+                "p": self.assets.place_p,
+                "q": self.assets.place_q,
+                "place_xy": new_xy,
+                "seat_z_mm": new_seat_z,
+                "housing_tpl_to_4mag": [off_u, off_v],
+            })
+            (R2_CFG_DIR / "r2_place_pose.json").write_text(
+                json.dumps(self.assets.place_data, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            tun = self.assets.tuning
+            tun.base_place_xy = list(new_xy)
+            tun.data["place_xy_delta_mm"] = [0.0, 0.0]
+            tun.data["seat_offset_mm"] = [0.0, 0.0]
+            tun.data["place_base_sig"] = f"{new_xy[0]:.2f},{new_xy[1]:.2f}|{off_u:.2f},{off_v:.2f}"
+            tun._save()
+        self.log(f"[티칭] PLACE 기준 저장 완료: XY={new_xy}, seat_Z={new_seat_z}, offset=({off_u}, {off_v})px")
+        return {"ok": True, "xy": new_xy, "seat_z_mm": new_seat_z, "housing_tpl_to_4mag": [off_u, off_v]}
+
+    def reload_model(self) -> dict[str, Any]:
+        ok = self.assets.onnx_det.reload()
+        self.log(
+            f"[AI모델] {'YOLO11n-pose ONNX 로드 완료 (' + self.assets.onnx_det.backend + ')' if ok else 'ONNX 모델 없음 → OpenCV 모드 유지'}"
+        )
+        return {"ok": ok, "available": self.assets.onnx_det.available, "backend": self.assets.onnx_det.backend}
+
+    def _apply_fitted_place(self, fit: dict[str, Any]) -> None:
+        off_u, off_v = float(fit["housing_tpl_to_4mag"][0]), float(fit["housing_tpl_to_4mag"][1])
+        new_xy = [round(float(fit["place_xy"][0]), 2), round(float(fit["place_xy"][1]), 2)]
+        new_seat_z = round(float(fit["seat_z_mm"]), 2)
+        new_j = fit["j_inv_place"]
+        with self._lock:
+            self.assets.housing_tpl_to_4mag = (off_u, off_v)
+            self.assets.place_xy = list(new_xy)
+            self.assets.seat_z_mm = new_seat_z
+            keep_rel_z = float(self.assets.place_data["release_z_mm"]) if "release_z_mm" in self.assets.place_data else max(new_seat_z, self.assets.release_z_mm)
+            self.assets.release_z_mm = keep_rel_z
+            self.assets.j_inv_place = np.array(new_j, dtype=np.float64)
+            self.assets.place_data.update({
+                "timestamp": datetime.now().isoformat(timespec="seconds"),
+                "housing_tpl_to_4mag": [off_u, off_v],
+                "place_xy": new_xy,
+                "seat_z_mm": new_seat_z,
+                "release_z_mm": keep_rel_z,
+                "j_inv_place": new_j,
+            })
+            (R2_CFG_DIR / "r2_place_pose.json").write_text(
+                json.dumps(self.assets.place_data, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            tun = self.assets.tuning
+            tun.base_place_xy = list(new_xy)
+            tun.sync_place_base(f"{new_xy[0]:.2f},{new_xy[1]:.2f}|{off_u:.2f},{off_v:.2f}")
+
+    def learn_pick_probe(self, hover_z: float = 315.0, speed: int = 25) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 학습 센터를 시작할 수 없습니다.")
+        hz = max(305.0, min(335.0, float(hover_z)))
+        spd = max(10, min(50, int(speed)))
+        with self._cmd_lock:
+            self._abort_event.clear()
+            indy = IndyDCP3(ROBOT_IP)
+            d = indy.get_robot_data()
+            if int(d["op_state"]) != 5:
+                raise RuntimeError(f"로봇이 IDLE(5)이 아닙니다: op_state={d['op_state']}")
+            self._set_gripper(indy, close=False)
+            p_cur = list(d["p"])
+            home_j = list(indy.get_home_pos()["jpos"])
+            if p_cur[2] < Z_SAFE - 5.0:
+                indy.movel(ttarget=[p_cur[0], p_cur[1], Z_SAFE, p_cur[3], p_cur[4], p_cur[5]], vel_ratio=min(20, spd), acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+            if p_cur[2] < 420.0:
+                indy.movej(jtarget=home_j, vel_ratio=spd, acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+                time.sleep(0.25)
+
+            dets, _, _ = self.grab_stable_lids(4)
+            if not dets:
+                raise RuntimeError("카메라에서 픽업할 뚜껑을 찾지 못했습니다. 박스에 뚜껑을 올려 주세요.")
+            tgt = dets[0]
+            px, py = float(tgt["robot_xy"][0]), float(tgt["robot_xy"][1])
+            rz = float(tgt["target_rz"])
+            rx, ry = self.assets.place_rx, self.assets.place_ry
+            pick_above = [px, py, Z_SAFE, rx, ry, rz]
+            pick_hover = [px, py, hz, rx, ry, rz]
+
+            ik_a = indy.inverse_kin(pick_above, home_j)
+            if ik_a.get("response", {}).get("code") != "0":
+                raise RuntimeError(f"PICK 상공 IK 실패: {ik_a}")
+            ik_h = indy.inverse_kin(pick_hover, list(ik_a["jpos"]))
+            if ik_h.get("response", {}).get("code") != "0":
+                raise RuntimeError(f"PICK 호버 IK 실패: {ik_h}")
+
+            self._set_stage(2, "LEARN_PICK", f"학습 센터(PICK): {tgt['station']} 상공(Z={hz:.0f}) 이동 중")
+            indy.movej(jtarget=list(ik_a["jpos"]), vel_ratio=spd, acc_ratio=ACC_RATIO)
+            self._wait_motion(indy)
+            indy.movel(ttarget=pick_hover, vel_ratio=max(12, spd // 2), acc_ratio=ACC_RATIO)
+            self._wait_motion(indy)
+
+            sess = {
+                "mode": "pick",
+                "station": str(tgt["station"]),
+                "raw_xy": list(tgt.get("raw_robot_xy", tgt["robot_xy"])),
+                "base_xy": list(tgt.get("base_robot_xy", tgt["robot_xy"])),
+                "pred_xy": [round(px, 2), round(py, 2)],
+                "target_rz": round(rz, 2),
+                "pick_z_mm": float(tgt.get("pick_z_mm", PICK_Z_MM)),
+                "hover_z": hz,
+                "origin_p": [round(v, 2) for v in pick_hover],
+                "started_at": datetime.now().isoformat(timespec="seconds"),
+            }
+            with self._lock:
+                self.learn_session = sess
+            self._set_stage(2, "LEARN_PICK", f"학습 센터(PICK): {tgt['station']} 상공(Z={hz:.0f}) 확인 대기")
+        self.log(f"[학습센터] PICK 상공 이동 완료: {sess['station']} XY=({px:.2f}, {py:.2f}) Z={hz:.0f} rz={rz:.1f}° — 맞는지 확인해 주세요")
+        return {"ok": True, "session": sess}
+
+    def learn_place_probe(self, speed: int = 25, servo_speed: int = 18) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 학습 센터를 시작할 수 없습니다.")
+        spd = max(10, min(50, int(speed)))
+        s_spd = max(8, min(30, int(servo_speed)))
+        with self._cmd_lock:
+            self._abort_event.clear()
+            indy = IndyDCP3(ROBOT_IP)
+            d = indy.get_robot_data()
+            if int(d["op_state"]) != 5:
+                raise RuntimeError(f"로봇이 IDLE(5)이 아닙니다: op_state={d['op_state']}")
+            p_cur = list(d["p"])
+            if p_cur[2] < Z_SAFE - 5.0:
+                indy.movel(ttarget=[p_cur[0], p_cur[1], Z_SAFE, p_cur[3], p_cur[4], p_cur[5]], vel_ratio=min(20, spd), acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+
+            rx, ry, rz_place = self.assets.place_rx, self.assets.place_ry, self.assets.place_rz
+            px_h, py_h = self.assets.tuning.effective_place_xy()
+            place_above = [px_h, py_h, Z_SAFE, rx, ry, rz_place]
+            place_hover = [px_h, py_h, 310.0, rx, ry, rz_place]
+            ik_a = indy.inverse_kin(place_above, self.assets.place_q)
+            if ik_a.get("response", {}).get("code") != "0":
+                raise RuntimeError(f"PLACE 상공 IK 실패: {ik_a}")
+            ik_h = indy.inverse_kin(place_hover, list(ik_a["jpos"]))
+            if ik_h.get("response", {}).get("code") != "0":
+                raise RuntimeError(f"PLACE 호버 IK 실패: {ik_h}")
+
+            self._set_stage(4, "LEARN_PLACE", "학습 센터(PLACE): 하우징 위 서보 접근 중")
+            indy.movej(jtarget=list(ik_a["jpos"]), vel_ratio=spd, acc_ratio=ACC_RATIO)
+            self._wait_motion(indy)
+            indy.movel(ttarget=place_hover, vel_ratio=spd, acc_ratio=ACC_RATIO)
+            self._wait_motion(indy)
+
+            res_last: dict[str, Any] | None = None
+            for z_lvl, max_it, tol, mv_spd in [(310.0, 4, 1.0, s_spd), (288.0, 3, 0.6, max(10, s_spd // 2))]:
+                pc = list(indy.get_robot_data()["p"])
+                if abs(pc[2] - z_lvl) > 2.0:
+                    indy.movel(ttarget=[pc[0], pc[1], z_lvl, rx, ry, rz_place], vel_ratio=max(12, s_spd), acc_ratio=ACC_RATIO)
+                    self._wait_motion(indy)
+                for _ in range(max_it):
+                    p_now = list(indy.get_robot_data()["p"])
+                    n_samples = 3 if z_lvl <= 290.0 else 1
+                    valids: list[dict[str, Any]] = []
+                    last_rs: dict[str, Any] | None = None
+                    for _s in range(n_samples):
+                        fs, _ = self.grab_fresh()
+                        rs = self.assets.measure_place_xy(cv2.cvtColor(fs, cv2.COLOR_BGR2GRAY), p_now[2], wide=True)
+                        last_rs = rs
+                        if rs.get("ok"):
+                            valids.append(rs)
+                    if not valids:
+                        raise RuntimeError(f"PLACE 서보 인식 실패 (뚜껑을 잡은 상태인지 확인): {last_rs}")
+                    res = dict(valids[-1])
+                    if len(valids) > 1:
+                        res["corr_xy_mm"] = [
+                            round(float(np.median([x["corr_xy_mm"][0] for x in valids])), 3),
+                            round(float(np.median([x["corr_xy_mm"][1] for x in valids])), 3),
+                        ]
+                    res_last = res
+                    dx_mm, dy_mm = res["corr_xy_mm"]
+                    if math.hypot(dx_mm, dy_mm) <= tol:
+                        break
+                    cdx = max(-22.0, min(22.0, dx_mm))
+                    cdy = max(-22.0, min(22.0, dy_mm))
+                    next_p = [p_now[0] + cdx, p_now[1] + cdy, p_now[2], rx, ry, rz_place]
+                    ik_s = indy.inverse_kin(next_p, indy.get_robot_data()["q"])
+                    if ik_s.get("response", {}).get("code") != "0":
+                        raise RuntimeError("PLACE 서보 보정 IK 실패")
+                    indy.movel(ttarget=next_p, vel_ratio=mv_spd, acc_ratio=ACC_RATIO)
+                    self._wait_motion(indy)
+
+            if res_last is None:
+                raise RuntimeError("PLACE 서보 측정을 완료하지 못했습니다.")
+            p_before_so = list(indy.get_robot_data()["p"])
+            sox, soy = self.assets.tuning.data.get("seat_offset_mm", [0.0, 0.0])
+            if abs(float(sox)) > 1e-6 or abs(float(soy)) > 1e-6:
+                tgt_so = [p_before_so[0] + float(sox), p_before_so[1] + float(soy), p_before_so[2], rx, ry, rz_place]
+                ik_so = indy.inverse_kin(tgt_so, indy.get_robot_data()["q"])
+                if ik_so.get("response", {}).get("code") == "0":
+                    indy.movel(ttarget=tgt_so, vel_ratio=8, acc_ratio=ACC_RATIO)
+                    self._wait_motion(indy)
+
+            pred_x = round(float(p_before_so[0]) + float(sox), 2)
+            pred_y = round(float(p_before_so[1]) + float(soy), 2)
+            sess = {
+                "mode": "place",
+                "housing_origin_px": list(res_last["housing_tpl_origin"]),
+                "lid_px": list(res_last["lid_px"]),
+                "curr_z_mm": round(float(p_before_so[2]), 2),
+                "robot_xy": [round(float(p_before_so[0]), 2), round(float(p_before_so[1]), 2)],
+                "pred_xy": [pred_x, pred_y],
+                "origin_p": [pred_x, pred_y, round(float(p_before_so[2]), 2), rx, ry, rz_place],
+                "press_ok": False,
+                "started_at": datetime.now().isoformat(timespec="seconds"),
+            }
+            with self._lock:
+                self.learn_session = sess
+            self._set_stage(4, "LEARN_PLACE", "학습 센터(PLACE): 하우징 위 Z=288 확인 대기")
+        self.log(f"[학습센터] PLACE 서보 정지 완료: XY=({pred_x:.2f}, {pred_y:.2f}) Z={sess['curr_z_mm']:.1f} — 이 XY로 내릴까요?")
+        return {"ok": True, "session": sess}
+
+    def learn_jog(self, dx_mm: float = 0.0, dy_mm: float = 0.0, dz_mm: float = 0.0, drz_deg: float = 0.0) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 조그 이동할 수 없습니다.")
+            sess = dict(self.learn_session) if self.learn_session else None
+        dx = max(-10.0, min(10.0, float(dx_mm)))
+        dy = max(-10.0, min(10.0, float(dy_mm)))
+        dz = max(-10.0, min(10.0, float(dz_mm)))
+        drz = max(-15.0, min(15.0, float(drz_deg)))
+        with self._cmd_lock:
+            self._abort_event.clear()
+            indy = IndyDCP3(ROBOT_IP)
+            d = indy.get_robot_data()
+            if int(d["op_state"]) != 5:
+                raise RuntimeError(f"로봇이 IDLE(5)이 아닙니다: op_state={d['op_state']}")
+            p = list(d["p"])
+            q = list(d["q"])
+            target_p = [p[0] + dx, p[1] + dy, p[2] + dz, p[3], p[4], wrap_deg(p[5] + drz)]
+            if target_p[2] < 268.0 or target_p[2] > 550.0:
+                raise RuntimeError(f"안전 Z 범위(268~550mm)를 벗어납니다: Z={target_p[2]:.1f}mm")
+            if sess and isinstance(sess.get("origin_p"), list) and len(sess["origin_p"]) >= 2:
+                ox, oy = float(sess["origin_p"][0]), float(sess["origin_p"][1])
+                if math.hypot(target_p[0] - ox, target_p[1] - oy) > 45.0:
+                    raise RuntimeError("학습 시작 위치에서 XY 누적 이동 한계(45mm)를 초과했습니다.")
+            ik = indy.inverse_kin(target_p, q)
+            if ik.get("response", {}).get("code") != "0":
+                raise RuntimeError(f"조그 IK 실패: {ik}")
+            indy.movel(ttarget=target_p, vel_ratio=10, acc_ratio=ACC_RATIO)
+            self._wait_motion(indy)
+            p_after = [round(float(v), 2) for v in indy.get_robot_data()["p"]]
+        self.log(f"[학습조그] d=({dx:+.1f}, {dy:+.1f}, {dz:+.1f}mm, {drz:+.1f}°) → P=({p_after[0]}, {p_after[1]}, {p_after[2]}, rz={p_after[5]})")
+        return {"ok": True, "p": p_after}
+
+    def learn_test_action(self, action: str) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 시험 동작을 실행할 수 없습니다.")
+            sess = dict(self.learn_session) if self.learn_session else None
+        if not sess:
+            raise RuntimeError("먼저 1단계(PICK 상공 이동 또는 PLACE 서보 이동)를 시작해 주세요.")
+        with self._cmd_lock:
+            self._abort_event.clear()
+            indy = IndyDCP3(ROBOT_IP)
+            d = indy.get_robot_data()
+            if int(d["op_state"]) != 5:
+                raise RuntimeError(f"로봇이 IDLE(5)이 아닙니다: op_state={d['op_state']}")
+            p = list(d["p"])
+            if action == "pick_descend":
+                if sess.get("mode") != "pick":
+                    raise RuntimeError("PICK 학습 세션에서만 사용할 수 있습니다.")
+                z_tgt = max(272.0, float(sess.get("pick_z_mm", PICK_Z_MM)))
+                indy.movel(ttarget=[p[0], p[1], z_tgt, p[3], p[4], p[5]], vel_ratio=8, acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+                p_after = [round(float(v), 2) for v in indy.get_robot_data()["p"]]
+                self.log(f"[학습시험] PICK Z 하강 완료: Z={p_after[2]}mm (그리퍼 열림 유지 — 위치/높이 확인 후 저장)")
+                return {"ok": True, "action": action, "p": p_after}
+            if action == "pick_grasp":
+                if sess.get("mode") != "pick":
+                    raise RuntimeError("PICK 학습 세션에서만 사용할 수 있습니다.")
+                self._set_gripper(indy, close=True)
+                indy.movel(ttarget=[p[0], p[1], Z_SAFE, p[3], p[4], p[5]], vel_ratio=20, acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+                p_after = [round(float(v), 2) for v in indy.get_robot_data()["p"]]
+                self.log("[학습시험] 뚜껑 파지(DO.1) 및 안전 상승(Z=380) 완료 — 이어서 PLACE 서보 이동 가능")
+                return {"ok": True, "action": action, "p": p_after}
+            if action == "place_press":
+                if sess.get("mode") != "place":
+                    raise RuntimeError("PLACE 학습 세션에서만 사용할 수 있습니다.")
+                rx, ry, rz_place = self.assets.place_rx, self.assets.place_ry, self.assets.place_rz
+                try:
+                    indy.movel(ttarget=[p[0], p[1], self.assets.release_z_mm, rx, ry, rz_place], vel_ratio=2, acc_ratio=ACC_RATIO)
+                    self._wait_motion(indy)
+                    with self._lock:
+                        if self.learn_session:
+                            self.learn_session["press_ok"] = True
+                    p_after = [round(float(v), 2) for v in indy.get_robot_data()["p"]]
+                    self.log(f"[학습시험] 저속 안착(vel=2%) 성공: Z={p_after[2]}mm — 정답 저장 가능")
+                    return {"ok": True, "action": action, "seated": True, "p": p_after}
+                except Exception as exc:
+                    st = self._recover_and_lift_safe(indy, 20)
+                    if st == 5:
+                        indy.movel(ttarget=[p[0], p[1], 288.0, rx, ry, rz_place], vel_ratio=12, acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                    raise RuntimeError(f"시험 안착 중 간섭 감지({exc}) → Z=288 복귀 완료. XY를 조금 조그한 뒤 다시 시도해 주세요.")
+            raise ValueError(f"알 수 없는 시험 동작: {action}")
+
+    def learn_confirm(self, save_z: bool = False, auto_home: bool = True) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 정답을 저장할 수 없습니다.")
+            sess = dict(self.learn_session) if self.learn_session else None
+        if not sess:
+            raise RuntimeError("저장할 학습 세션이 없습니다. 먼저 1단계를 실행해 주세요.")
+
+        with self._cmd_lock:
+            self._abort_event.clear()
+            indy = IndyDCP3(ROBOT_IP)
+            d = indy.get_robot_data()
+            p = list(d["p"])
+            mode = sess.get("mode")
+            out: dict[str, Any] = {"ok": True, "mode": mode}
+
+            if mode == "pick":
+                true_xy = [round(float(p[0]), 2), round(float(p[1]), 2)]
+                true_rz = round(wrap_deg(float(p[5])), 2)
+                true_z = round(float(p[2]), 2)
+                z_verified = bool(save_z or (270.0 <= true_z <= 296.0))
+                res = self.assets.calib.add_pick_sample(
+                    station=str(sess["station"]),
+                    raw_xy=list(sess["raw_xy"]),
+                    base_xy=list(sess["base_xy"]),
+                    target_rz=float(sess["target_rz"]),
+                    true_xy=true_xy,
+                    true_rz=true_rz,
+                    true_z=true_z,
+                    z_verified=z_verified,
+                )
+                h_changed = False
+                with self._lock:
+                    st = str(sess["station"])
+                    if st in ("S1_BL", "S2_BR", "S3_FR", "S4_FL"):
+                        self.assets.hdata.setdefault("station_fixed_xy_mm", {})[st] = true_xy
+                        self.assets.tuning.data.get("station_offsets_mm", {}).pop(st, None)
+                        self.assets.tuning._save()
+                        h_changed = True
+                        if z_verified and res.get("pick_z_station_mm") is not None:
+                            self.assets.hdata["pick_z_station_mm"] = float(res["pick_z_station_mm"])
+                    elif z_verified and res.get("pick_z_floor_mm") is not None:
+                        self.assets.hdata["pick_z_floor_mm"] = float(res["pick_z_floor_mm"])
+                        h_changed = True
+                    if h_changed:
+                        (R2_CFG_DIR / "r2_homography_rs.json").write_text(
+                            json.dumps(self.assets.hdata, ensure_ascii=False, indent=2),
+                            encoding="utf-8",
+                        )
+                out["calib"] = res
+                self.log(
+                    f"[학습완료] PICK {sess['station']} 저장: true=({true_xy[0]}, {true_xy[1]}) Z={true_z} "
+                    f"(모델={res['pick_model_mode']}, CENTER={res['pick_center_count']}개, LOO={res['pick_loo_rmse_mm']}mm)"
+                )
+            elif mode == "place":
+                true_xy = [round(float(p[0]), 2), round(float(p[1]), 2)]
+                true_z = round(float(p[2]), 2)
+                z_verified = bool(save_z or (268.0 <= true_z <= 278.0))
+                res = self.assets.calib.add_place_sample(
+                    housing_origin_px=list(sess["housing_origin_px"]),
+                    lid_px=list(sess["lid_px"]),
+                    curr_z_mm=float(sess["curr_z_mm"]),
+                    robot_xy=list(sess["robot_xy"]),
+                    true_xy=true_xy,
+                    true_z=true_z,
+                    z_verified=z_verified,
+                )
+                du_dz, dv_dz = self.assets.tuning.effective_du_dv()
+                fit = self.assets.calib.fit_place_params(J_INV_PLACE, du_dz, dv_dz, self.assets.seat_z_mm, LID_H_MM)
+                if fit.get("ok"):
+                    self._apply_fitted_place(fit)
+                out["calib"] = res
+                out["place_fit"] = fit
+                self.log(
+                    f"[학습완료] PLACE 저장 ({res['place_count']}개): offset={fit.get('housing_tpl_to_4mag')}, "
+                    f"seat_Z={fit.get('seat_z_mm')}, RMSE={fit.get('rmse_mm')}mm"
+                )
+                if auto_home and int(d.get("op_state", -1)) == 5 and true_z <= 280.0:
+                    self._set_gripper(indy, close=False)
+            else:
+                raise RuntimeError(f"알 수 없는 학습 모드: {mode}")
+
+            with self._lock:
+                self.learn_session = None
+
+            if auto_home and int(indy.get_robot_data().get("op_state", -1)) == 5:
+                p_cur = list(indy.get_robot_data()["p"])
+                if p_cur[2] < Z_SAFE - 5.0:
+                    indy.movel(ttarget=[p_cur[0], p_cur[1], Z_SAFE, p_cur[3], p_cur[4], p_cur[5]], vel_ratio=20, acc_ratio=ACC_RATIO)
+                    self._wait_motion(indy)
+                home_j = list(indy.get_home_pos()["jpos"])
+                indy.movej(jtarget=home_j, vel_ratio=25, acc_ratio=ACC_RATIO)
+                self._wait_motion(indy)
+            self._set_stage(0, "IDLE", "학습 저장 완료 · 대기")
+        return out
+
+    def learn_cancel(self, go_home: bool = True) -> dict[str, Any]:
+        with self._lock:
+            self.learn_session = None
+            running = self.cycle_running
+        if go_home and not running:
+            with self._cmd_lock:
+                self._abort_event.clear()
+                indy = IndyDCP3(ROBOT_IP)
+                d = indy.get_robot_data()
+                if int(d.get("op_state", -1)) == 5:
+                    p_cur = list(d["p"])
+                    if p_cur[2] < Z_SAFE - 5.0:
+                        indy.movel(ttarget=[p_cur[0], p_cur[1], Z_SAFE, p_cur[3], p_cur[4], p_cur[5]], vel_ratio=20, acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                    home_j = list(indy.get_home_pos()["jpos"])
+                    indy.movej(jtarget=home_j, vel_ratio=25, acc_ratio=ACC_RATIO)
+                    self._wait_motion(indy)
+                self._set_stage(0, "IDLE", "학습 취소 · 대기")
+        self.log("[학습센터] 세션 취소 완료")
+        return {"ok": True}
+
+    def learn_delete_sample(self, kind: str, sample_id: str) -> dict[str, Any]:
+        with self._lock:
+            res = self.assets.calib.delete_sample(kind, sample_id)
+        if kind == "place" and res.get("place_count", 0) > 0:
+            du_dz, dv_dz = self.assets.tuning.effective_du_dv()
+            fit = self.assets.calib.fit_place_params(J_INV_PLACE, du_dz, dv_dz, self.assets.seat_z_mm, LID_H_MM)
+            if fit.get("ok"):
+                self._apply_fitted_place(fit)
+        self.log(f"[학습센터] 샘플 삭제 완료: {kind}/{sample_id}", "WARN")
+        return {"ok": True, **res}
+
+    def learn_set_enabled(self, enabled: bool) -> dict[str, Any]:
+        with self._lock:
+            res = self.assets.calib.set_enabled(enabled)
+        self.log(f"[학습센터] PICK 잔차 모델 {'ON' if enabled else 'OFF'}")
+        return {"ok": True, **res}
+
+
+SUP: R2Supervisor | None = None
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+    def _send_json(self, code: int, data: Any) -> None:
+        self.close_connection = True
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Connection", "close")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json(self) -> dict[str, Any]:
+        n = int(self.headers.get("Content-Length") or "0")
+        if n <= 0:
+            return {}
+        return json.loads(self.rfile.read(n).decode("utf-8"))
+
+    def do_GET(self) -> None:
+        assert SUP is not None
+        if self.path == "/status":
+            self._send_json(200, SUP.status_payload())
+            return
+        if self.path == "/incidents":
+            self._send_json(200, {"items": SUP.incidents.list_incidents()})
+            return
+        if self.path.startswith("/incidents/"):
+            inc_id = self.path.split("/incidents/", 1)[1].strip("/")
+            try:
+                self._send_json(200, SUP.incidents.read_incident(inc_id))
+            except FileNotFoundError:
+                self._send_json(HTTPStatus.NOT_FOUND, {"detail": "Incident not found"})
+            return
+        if self.path.startswith("/stream"):
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            last_seq = -1
+            try:
+                while not SUP._stop_event.is_set():
+                    with SUP._frame_cond:
+                        while SUP.frame_seq == last_seq:
+                            if not SUP._frame_cond.wait(2.0):
+                                break
+                        jpg = SUP.latest_jpg
+                        last_seq = SUP.frame_seq
+                    if not jpg:
+                        continue
+                    hdr = f"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(jpg)}\r\n\r\n".encode("ascii")
+                    self.wfile.write(hdr + jpg + b"\r\n")
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                return
+            return
+        self._send_json(HTTPStatus.NOT_FOUND, {"detail": "Not found"})
+
+    def do_POST(self) -> None:
+        assert SUP is not None
+        try:
+            body = self._read_json()
+            if self.path == "/cycle/start":
+                SUP.start_cycle(
+                    dry_run=bool(body.get("dry_run", False)),
+                    speed=int(body.get("speed", 35)),
+                    servo_speed=int(body.get("servo_speed", 20)),
+                    press_speed=int(body.get("press_speed", 3)),
+                )
+                self._send_json(200, {"started": True, "dry_run": bool(body.get("dry_run", False))})
+            elif self.path == "/robot/stop":
+                self._send_json(200, SUP.stop_robot())
+            elif self.path == "/robot/recover":
+                self._send_json(200, SUP.recover_robot())
+            elif self.path == "/robot/home":
+                self._send_json(200, SUP.home_robot(speed=int(body.get("speed", 25))))
+            elif self.path == "/camera/reset":
+                self._send_json(200, SUP.reset_camera())
+            elif self.path == "/plc/mode":
+                self._send_json(200, SUP.set_plc_mode(
+                    enabled=bool(body.get("enabled", False)),
+                    ip=str(body.get("ip", PLC_DEFAULT_IP)),
+                    port=int(body.get("port", PLC_DEFAULT_PORT)),
+                    speed=int(body.get("speed", 35)),
+                    servo_speed=int(body.get("servo_speed", 20)),
+                    press_speed=int(body.get("press_speed", 3)),
+                    gateway_url=str(body.get("gateway_url", "")),
+                ))
+            elif self.path == "/plc/skip":
+                self._send_json(200, SUP.set_plc_skip_robot(skip=bool(body.get("skip", False))))
+            elif self.path == "/plc/clear_error":
+                self._send_json(200, SUP.clear_plc_error())
+            elif self.path == "/robot/gripper":
+                self._send_json(200, SUP.set_gripper_manual(close=bool(body.get("close", False))))
+            elif self.path == "/policy":
+                self._send_json(200, SUP.set_policy(
+                    error_policy=body.get("error_policy"),
+                    max_retries=body.get("max_retries"),
+                    auto_tune=body.get("auto_tune"),
+                ))
+            elif self.path == "/dataset/capture":
+                self._send_json(200, SUP.capture_dataset_sample())
+            elif self.path == "/template/capture":
+                self._send_json(200, SUP.capture_lid_template())
+            elif self.path == "/tuning/rollback":
+                self._send_json(200, SUP.rollback_tuning())
+            elif self.path == "/station/teach":
+                self._send_json(200, SUP.teach_station(station=str(body.get("station", ""))))
+            elif self.path == "/place/teach":
+                self._send_json(200, SUP.teach_place())
+            elif self.path == "/place/nudge":
+                self._send_json(200, SUP.nudge_seat_offset(
+                    dx_mm=float(body.get("dx_mm", 0.0)),
+                    dy_mm=float(body.get("dy_mm", 0.0)),
+                    reset=bool(body.get("reset", False)),
+                ))
+            elif self.path == "/learn/pick/probe":
+                self._send_json(200, SUP.learn_pick_probe(
+                    hover_z=float(body.get("hover_z", 315.0)),
+                    speed=int(body.get("speed", 25)),
+                ))
+            elif self.path == "/learn/place/probe":
+                self._send_json(200, SUP.learn_place_probe(
+                    speed=int(body.get("speed", 25)),
+                    servo_speed=int(body.get("servo_speed", 18)),
+                ))
+            elif self.path == "/learn/jog":
+                self._send_json(200, SUP.learn_jog(
+                    dx_mm=float(body.get("dx_mm", 0.0)),
+                    dy_mm=float(body.get("dy_mm", 0.0)),
+                    dz_mm=float(body.get("dz_mm", 0.0)),
+                    drz_deg=float(body.get("drz_deg", 0.0)),
+                ))
+            elif self.path == "/learn/test":
+                self._send_json(200, SUP.learn_test_action(action=str(body.get("action", ""))))
+            elif self.path == "/learn/confirm":
+                self._send_json(200, SUP.learn_confirm(
+                    save_z=bool(body.get("save_z", False)),
+                    auto_home=bool(body.get("auto_home", True)),
+                ))
+            elif self.path == "/learn/cancel":
+                self._send_json(200, SUP.learn_cancel(go_home=bool(body.get("go_home", True))))
+            elif self.path == "/learn/sample/delete":
+                self._send_json(200, SUP.learn_delete_sample(
+                    kind=str(body.get("kind", "")),
+                    sample_id=str(body.get("sample_id", "")),
+                ))
+            elif self.path == "/learn/toggle":
+                self._send_json(200, SUP.learn_set_enabled(enabled=bool(body.get("enabled", True))))
+            elif self.path == "/model/reload":
+                self._send_json(200, SUP.reload_model())
+            else:
+                self._send_json(404, {"detail": "Not found"})
+        except Exception as exc:
+            self._send_json(409, {"detail": str(exc)})
+
+
+class _QuietThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 32
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        exc_type, _, _ = sys.exc_info()
+        if exc_type in (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            return
+        super().handle_error(request, client_address)
+
+
+def main() -> None:
+    global SUP
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8511)
+    args = ap.parse_args()
+    SUP = R2Supervisor()
+    srv = _QuietThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        SUP._stop_event.set()
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    main()

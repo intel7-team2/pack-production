@@ -1,0 +1,74 @@
+{
+  "camera_index": 3,
+  "resolution": [
+    1280,
+    720
+  ],
+  "reference_image": "rs_color.jpg",
+  "calibration_method": "4-pedestal floor-center H (via SIFT Hc to rs_color) + solvePnP 24.8mm lid-top linear parallax",
+  "projected_corner_pixels": [
+    [
+      503.7185363769531,
+      411.0506896972656
+    ],
+    [
+      648.5715942382812,
+      438.0565490722656
+    ],
+    [
+      560.8690795898438,
+      555.774658203125
+    ],
+    [
+      400.8081359863281,
+      508.1817321777344
+    ]
+  ],
+  "H_px_to_robot_xy": [
+    [
+      -3.478089633158648,
+      -4.878951874826006,
+      3340.9858059165413
+    ],
+    [
+      -0.7196149831694524,
+      8.868590974986295,
+      -2185.8995292159807
+    ],
+    [
+      -0.001190140341177545,
+      -0.010008940531884062,
+      1.0
+    ]
+  ],
+  "center_pixel": [
+    509.7388000488281,
+    464.88427734375
+  ],
+  "center_robot_xy": [
+    183.6480712890625,
+    -371.1469421386719
+  ],
+  "pick_z_range_mm": [
+    285.9946,
+    292.4026
+  ],
+  "lid_top_xy_offset_mm": [
+    20.58,
+    -30.78
+  ],
+  "pick_z_station_mm": 295.5,
+  "pick_z_floor_mm": 289.0,
+  "station_fixed_xy_mm": {
+    "S1_BL": [112.15, -295.41],
+    "S2_BR": [253.12, -296.49],
+    "S3_FR": [252.64, -447.29],
+    "S4_FL": [116.68, -445.40]
+  },
+  "station_offsets_mm": {},
+  "parallax_slope_x": [-0.05841, 0.0],
+  "parallax_slope_y": [0.0, -0.05841],
+  "lid_size_mm_range": [42.0, 108.0],
+  "depth_bg_mm": null,
+  "depth_height_mm_range": [12.0, 42.0]
+}

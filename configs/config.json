@@ -22,7 +22,7 @@
   },
   "cameras": {
     "v2": {
-      "index": 1,
+      "index": 2,
       "backend": "msmf",
       "device_path": "\\\\?\\usb#vid_8086&pid_0b07&mi_03#6&1b78680&0&0003",
       "width": 1280,
