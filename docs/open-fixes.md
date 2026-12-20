@@ -35,6 +35,8 @@ GX Works2로 읽어 들일 CSV와 넣는 방법: [ladder-fixes-1221](ladder-fixe
 
 ## HMI
 
+화면·파트별로 바꿀 것: [hmi-changes-1221.md](hmi-changes-1221.md).
+
 | | 할 일 |
 |---|---|
 | 🔴 | HMI 1 접속을 `.150`으로 |
