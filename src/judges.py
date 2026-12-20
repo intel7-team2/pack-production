@@ -128,6 +128,8 @@ class Vision1Judge:
             parts = ["극성 4곳 모두 반대 · 팩 방향(90° 회전) 확인"]
         if parts:
             dbg["reason"] = " / ".join(parts)
+        # Only empty slots, every other cell seen clearly and the right way round: R3 may put it in the RETRY-NG box
+        dbg["retry"] = bool(missing) and not flipped and not unsure
         if missing:
             return RES_NG, NG_V1_CELL_COUNT, dbg
         if min_conf < self.conf_thresh:

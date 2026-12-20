@@ -9,6 +9,7 @@
       "v1_trig": "M460",
       "v1_done": "M461",
       "v1_pass": "M121",
+      "v1_retry": "M467",
       "heartbeat": "M465"
     },
     "watch": [

@@ -141,13 +141,16 @@ def log_ng(lcfg: dict[str, Any], st: str, frame: np.ndarray, res: int, ng: int, 
     return str(img_path)
 
 
-def write_result_then_done(plc: Any, devs: dict[str, str], res: int, ng: int) -> None:
+def write_result_then_done(plc: Any, devs: dict[str, str], res: int, ng: int, retry: bool = False) -> None:
     """Result first, DONE last (race-free). .140 reads the PASS bit (M121, 1 = PASS) when DONE (M461) rises.
+    v1_retry (M467) = NG only because a cell is missing: the ladders carry it to R3 as D312 = 103 (RETRY-NG).
     Result/NG words and BUSY are written only when the config names them (.140 has none)."""
     if devs.get("v1_result"):
         plc.batchwrite_wordunits(headdevice=devs["v1_result"], values=[res, ng])
     if devs.get("v1_pass"):
         plc.batchwrite_bitunits(headdevice=devs["v1_pass"], values=[1 if res == RES_PASS else 0])
+    if devs.get("v1_retry"):
+        plc.batchwrite_bitunits(headdevice=devs["v1_retry"], values=[1 if retry and res != RES_PASS else 0])
     if devs.get("v1_busy"):
         plc.batchwrite_bitunits(headdevice=devs["v1_busy"], values=[0])
     plc.batchwrite_bitunits(headdevice=devs["v1_done"], values=[1])
@@ -156,8 +159,9 @@ def write_result_then_done(plc: Any, devs: dict[str, str], res: int, ng: int) ->
 def clear_done(plc: Any, devs: dict[str, str]) -> None:
     """DONE off, and the PASS bit to NG: nothing left for the ladder to read as a verdict."""
     plc.batchwrite_bitunits(headdevice=devs["v1_done"], values=[0])
-    if devs.get("v1_pass"):
-        plc.batchwrite_bitunits(headdevice=devs["v1_pass"], values=[0])
+    for key in ("v1_pass", "v1_retry"):
+        if devs.get(key):
+            plc.batchwrite_bitunits(headdevice=devs[key], values=[0])
 
 
 def main() -> None:
@@ -258,7 +262,7 @@ def main() -> None:
                         r, ng, dbg = RES_NG, NG_SYSTEM_ERR, {"error": str(exc)}
                         print(f"[V1-ERR] {exc}", flush=True)
 
-                    write_result_then_done(plc, devs, r, ng)
+                    write_result_then_done(plc, devs, r, ng, bool(dbg.get("retry")))
                     when = mon.verdict(plc, devs, r, ng, NG_LABELS.get(ng, str(ng)), (time.monotonic() - t_trig) * 1000, dbg)
                     if when and fr is not None:
                         save_in_background(when, fr, r, ng, dbg)
