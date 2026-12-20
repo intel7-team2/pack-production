@@ -117,12 +117,11 @@ const zbox = ([x, w, y, h, a]) => (a ? `transform:rotate(${a}deg);` : '') + `lef
 add('Team', 25, `저희는 10명이 구역을 나눠서 만들었습니다.
 (클릭) PLC와 HMI는 ${who('plc')}. (클릭) 로봇은 ${who('robot')}.
 (클릭) 비전은 ${who('vision')}. (클릭) 전압 모듈은 ${who('volt')}.
-(클릭) 허브와 DB, 3D 모델링은 ${who('data')}입니다.
-(정연우의 담당은 확인해서 채웁니다.)`,
+(클릭) 허브와 DB는 ${who('hub')}, 팩 설계와 3D 모델링은 ${who('model')}입니다.`,
 `${head(2, 'Team', '구역별 담당')}
-${scene(72, 176, 1456, SH, { mode: 'run', off: OFF, over: A.map(([id, t, c, zs], i) => zs.map((z, j) => `<div class="zone" data-pack="${i + 1}-${i + 2}" style="--c:${c};${zbox(z)}">${j === 0 ? `<b>${t}</b>` : ''}</div>`).join('')).join('') + `<div class="zone" data-pack="5-6" style="--c:#DB2777;left:1000px;top:24px;width:420px;height:74px;display:flex;align-items:center;justify-content:center;font-size:25px;font-weight:700;color:#fff;background:#0B1F3A">허브 · 공용 DB · 3D 모델링</div>` })}
+${scene(72, 176, 1456, SH, { mode: 'run', off: OFF, over: A.map(([id, t, c, zs], i) => zs.map((z, j) => `<div class="zone" data-pack="${i + 1}-${i + 2}" style="--c:${c};${zbox(z)}">${j === 0 ? `<b>${t}</b>` : ''}</div>`).join('')).join('') + `<div class="zone" data-pack="5-6" style="--c:#DB2777;left:1000px;top:24px;width:420px;height:74px;display:flex;align-items:center;justify-content:center;font-size:25px;font-weight:700;color:#fff;background:#0B1F3A">허브 · 공용 DB · 팩 설계 (3D)</div>` })}
 <div class="tm" style="top:676px">${TEAM.map(m => `<div data-a="${(m.area || []).join(' ')}"><b>${m.name || todo('이름')}${m.lead ? '<i>팀장</i>' : ''}</b><span>${m.role || todo('담당 확인')}</span></div>`).join('')}</div>
-<style>${A.map(([id, , c], i) => `.slide[data-n="${i + 1}"]>.tm>[data-a~="${id}"]{border-color:${c};background:color-mix(in srgb,${c} 13%,#fff);opacity:1!important}`).join('')}.slide:not([data-n="0"])>.tm>div{opacity:.4}</style>`, { steps: 5, todo: 1 });
+<style>${A.map(([id, , c], i) => `.slide[data-n="${i + 1}"]>.tm>[data-a~="${id}"]{border-color:${c};background:color-mix(in srgb,${c} 13%,#fff);opacity:1!important}`).join('')}.slide:not([data-n="0"])>.tm>div{opacity:.4}</style>`, { steps: 5, todo: TEAM.some(m => !m.name || !m.role) });
 
 const D0 = Date.UTC(2026, 10, 17) - 324e5, gx = ms => 150 + (ms - D0) / 864e5 * 34.6, day = (m, d) => Date.UTC(2026, m - 1, d) - 324e5;
 const GT = [['디지털 트윈', [11, 17], [12, 9], '#8F7BFF'], ['설계 · 하우징', [11, 20], [12, 10], '#FF9D3C'], ['PLC · HMI', [12, 2], [12, 20], '#E5B800'], ['로봇', [12, 3], [12, 20], '#2BBF9E'], ['비전 · 전압', [12, 3], [12, 20], '#3FA9FF'], ['통합', [12, 7], [12, 22], '#FF5FA8']];

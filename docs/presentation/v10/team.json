@@ -4,7 +4,8 @@
   "role": "로봇 · 데이터 파이프라인",
   "area": [
    "robot",
-   "data"
+   "data",
+   "hub"
   ],
   "lead": true
  },
@@ -17,7 +18,13 @@
  },
  {
   "name": "정연우",
-  "area": []
+  "area": [
+   "data",
+   "model",
+   "robot",
+   "vision"
+  ],
+  "role": "배터리 팩 설계 (3D) · 로봇 · 비전"
  },
  {
   "name": "김동혁",
