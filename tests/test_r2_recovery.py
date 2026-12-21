@@ -20,13 +20,17 @@ from station.r2_logic import (
     R2CalibLearner,
     R2TuningStore,
     build_lid_return_candidates,
+    classify_housing_pack_type,
+    classify_lid_pack_type,
     classify_lid_station,
     decide_plc_error_outcome,
     evaluate_place_recovery_action,
+    is_lid_inside_pick_zone,
     resolve_pick_offset,
     resolve_pick_target,
     resolve_pick_z,
     score_four_sides_ncc,
+    select_matching_lids,
     split_and_filter_contours,
     subpixel_peak,
     vote_stable_lids,
@@ -757,6 +761,118 @@ def test_resolve_pick_z_per_station_and_tilted_floor_plane() -> None:
     # Extreme coordinates clamp within +-6.0mm
     assert resolve_pick_z("CENTER", (183.65, -2000.0), hdata) == pytest.approx(295.0)
     assert resolve_pick_z("CENTER", (183.65, 2000.0), hdata) == pytest.approx(283.0)
+
+
+def test_classify_housing_pack_type_4cell_vs_6cell() -> None:
+    def _make_scene(is_6cell: bool) -> np.ndarray:
+        img = np.full((720, 1280, 3), 40, dtype=np.uint8)
+        ou, ov = 944, 485
+        # 2x2 yellow/blue cells (BGR: yellow ~ (30,210,220), blue ~ (200,110,30))
+        cv2.rectangle(img, (ou + 55, ov - 50), (ou + 85, ov - 20), (30, 210, 220), -1)
+        cv2.rectangle(img, (ou + 95, ov - 45), (ou + 125, ov - 18), (200, 110, 30), -1)
+        cv2.rectangle(img, (ou + 55, ov - 14), (ou + 82, ov + 5), (200, 110, 30), -1)
+        cv2.rectangle(img, (ou + 90, ov - 12), (ou + 118, ov + 5), (30, 210, 220), -1)
+        if is_6cell:
+            # Extra front 3rd row extending downward into ov+2..ov+26
+            cv2.rectangle(img, (ou + 52, ov + 4), (ou + 86, ov + 26), (30, 210, 220), -1)
+            cv2.rectangle(img, (ou + 90, ov + 4), (ou + 126, ov + 26), (200, 110, 30), -1)
+        return img
+
+    r4 = classify_housing_pack_type(_make_scene(False), (944.0, 485.0))
+    r6 = classify_housing_pack_type(_make_scene(True), (944.0, 485.0))
+    assert r4["pack_type"] == "4cell" and r4["votes"] < 2
+    assert r6["pack_type"] == "6cell" and r6["votes"] >= 2
+
+
+def test_r2_profile_routes_and_ui() -> None:
+    import station.app as station_app
+
+    paths = {getattr(r, "path", "") for r in station_app.app.routes}
+    for ep in (
+        "/api/r2/profile",
+        "/api/r2/profile/6cell/capture_housing",
+        "/api/r2/profile/6cell/capture_lid",
+    ):
+        assert ep in paths
+    html = (station_app.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    for token in ("setR2ProfileMode", "captureR2SixCellHousing", "captureR2SixCellLid", "r2ProfBadge", "r2ZRelLbl"):
+        assert token in html
+
+
+def test_classify_lid_pack_type_and_select_matching_lids() -> None:
+    # Build synthetic 1px=1mm robot-XY top-down scenes (robot +Y is image -Y).
+    # H maps image (u, v) -> robot (u, -v).
+    H = np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+
+    def _make_lid_scene(w: int, h: int, bearing_deg: float, cx: float = 200.0, cy: float = 200.0) -> np.ndarray:
+        img = np.full((400, 400, 3), (35, 35, 165), dtype=np.uint8)  # dark red box background
+        # Create white lid rectangle aligned vertically (length h along bearing axis, width w across)
+        lid_mask = np.zeros((400, 400), dtype=np.uint8)
+        cv2.rectangle(lid_mask, (int(round(cx - w / 2)), int(round(cy - h / 2))), (int(round(cx + w / 2)), int(round(cy + h / 2))), 255, -1)
+        # Rotate by -bearing_deg so classify_lid_pack_type rotating by +bearing_deg restores vertical alignment
+        rot = cv2.getRotationMatrix2D((cx, cy), -float(bearing_deg), 1.0)
+        lid_rot = cv2.warpAffine(lid_mask, rot, (400, 400), flags=cv2.INTER_NEAREST)
+        img[lid_rot > 0] = (232, 232, 232)
+        return img
+
+    for b in (0.0, 35.0, -70.0, 90.0, -175.0):
+        r4 = classify_lid_pack_type(_make_lid_scene(66, 66, b), H, (200.0, -200.0), b)
+        r6 = classify_lid_pack_type(_make_lid_scene(66, 98, b), H, (200.0, -200.0), b)
+        assert r4["lid_type"] == "4cell", (b, r4)
+        assert r6["lid_type"] == "6cell", (b, r6)
+
+    # Singular/degenerate H falls back safely to 4cell
+    r_bad = classify_lid_pack_type(_make_lid_scene(66, 98, 0.0), np.zeros((3, 3)), (200.0, -200.0), 0.0)
+    assert r_bad["lid_type"] == "4cell"
+
+    # Mixed selection filtering
+    mixed = [
+        {"station": "S1_BL", "lid_type": "4cell"},
+        {"station": "S2_BR", "lid_type": "6cell"},
+        {"station": "CENTER", "lid_type": "4cell"},
+        {"station": "CENTER", "lid_type": "6cell"},
+    ]
+    assert [d["station"] for d in select_matching_lids(mixed, "4cell")] == ["S1_BL", "CENTER"]
+    assert [d["station"] for d in select_matching_lids(mixed, "6cell")] == ["S2_BR", "CENTER"]
+    assert select_matching_lids([{"station": "S1_BL", "lid_type": "4cell"}], "6cell") == []
+
+
+def test_vote_stable_lids_preserves_lid_type() -> None:
+    def mk(st: str, x: float, y: float, lt: str, sz: list[float]) -> dict:
+        return {
+            "station": st,
+            "robot_xy": [x, y],
+            "bearing_deg": 0.0,
+            "target_rz": 177.0,
+            "edge": "POSE2",
+            "margin": 85.0,
+            "center_px": [500.0, 400.0],
+            "lid_type": lt,
+            "lid_size_mm": sz,
+        }
+
+    frames = [
+        [mk("CENTER", 180.0, -370.0, "6cell", [72.0, 102.0])],
+        [mk("CENTER", 181.0, -371.0, "6cell", [73.0, 101.0])],
+        [mk("CENTER", 179.0, -369.0, "4cell", [70.0, 82.0])],
+    ]
+    voted = vote_stable_lids(frames)
+    assert len(voted) == 1
+    assert voted[0]["lid_type"] == "6cell"
+    assert voted[0]["lid_size_mm"] == [72.0, 101.0]
+
+
+def test_is_lid_inside_pick_zone() -> None:
+    corners = np.array([
+        [112.15, -295.41],
+        [253.12, -296.49],
+        [252.64, -447.29],
+        [116.68, -445.40],
+    ])
+    for st in ("S1_BL", "S2_BR", "S3_FR", "S4_FL"):
+        assert is_lid_inside_pick_zone({"station": st, "robot_xy": [0.0, 0.0]}, corners) is True
+    assert is_lid_inside_pick_zone({"station": "CENTER", "robot_xy": [185.1, -370.8]}, corners) is True
+    assert is_lid_inside_pick_zone({"station": "CENTER", "robot_xy": [31.3, -664.0]}, corners) is False
 
 
 

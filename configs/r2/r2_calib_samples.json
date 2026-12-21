@@ -106,9 +106,37 @@
         0.07,
         1.0
       ]
+    },
+    {
+      "id": "pl_20261221_115556_135",
+      "ts": "2026-12-21T11:55:56",
+      "housing_origin_px": [
+        945.79,
+        482.73
+      ],
+      "lid_px": [
+        1059.25,
+        392.85
+      ],
+      "curr_z_mm": 329.7,
+      "robot_xy": [
+        546.57,
+        -230.41
+      ],
+      "true_xy": [
+        546.5,
+        -222.84
+      ],
+      "true_z": 279.98,
+      "z_verified": false,
+      "corr_mm": [
+        -0.07,
+        7.57
+      ]
     }
   ],
   "pick_z_station_mm": null,
   "pick_z_floor_mm": null,
-  "updated_at": "2026-12-20T14:32:49"
+  "station_pick_z_mm": {},
+  "updated_at": "2026-12-21T11:55:56"
 }

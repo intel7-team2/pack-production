@@ -407,6 +407,10 @@ class R2ZHeightsReq(BaseModel):
     release_z_mm: float | None = None
 
 
+class R2ProfileModeReq(BaseModel):
+    mode: str = "auto"
+
+
 class R2PoseAnnItem(BaseModel):
     xc: float
     yc: float
@@ -662,6 +666,21 @@ def api_r2_learn_toggle(req: R2LearnToggleReq) -> Any:
 @app.post("/api/r2/z_heights")
 def api_r2_z_heights(req: R2ZHeightsReq) -> Any:
     return _r2_proxy_json("POST", "/z_heights", req.model_dump(exclude_none=True), timeout=5.0)
+
+
+@app.post("/api/r2/profile")
+def api_r2_profile(req: R2ProfileModeReq) -> Any:
+    return _r2_proxy_json("POST", "/profile", req.model_dump(), timeout=4.0)
+
+
+@app.post("/api/r2/profile/6cell/capture_housing")
+def api_r2_profile_6cell_capture_housing() -> Any:
+    return _r2_proxy_json("POST", "/profile/6cell/capture_housing", timeout=8.0)
+
+
+@app.post("/api/r2/profile/6cell/capture_lid")
+def api_r2_profile_6cell_capture_lid() -> Any:
+    return _r2_proxy_json("POST", "/profile/6cell/capture_lid", timeout=8.0)
 
 
 @app.post("/api/r2/model/reload")
@@ -1315,6 +1334,21 @@ def api_r2_learn_toggle(req: R2LearnToggleReq) -> Any:
 @app.post("/api/r2/z_heights")
 def api_r2_z_heights(req: R2ZHeightsReq) -> Any:
     return _r2_proxy_json("POST", "/z_heights", req.model_dump(exclude_none=True), timeout=5.0)
+
+
+@app.post("/api/r2/profile")
+def api_r2_profile(req: R2ProfileModeReq) -> Any:
+    return _r2_proxy_json("POST", "/profile", req.model_dump(), timeout=4.0)
+
+
+@app.post("/api/r2/profile/6cell/capture_housing")
+def api_r2_profile_6cell_capture_housing() -> Any:
+    return _r2_proxy_json("POST", "/profile/6cell/capture_housing", timeout=8.0)
+
+
+@app.post("/api/r2/profile/6cell/capture_lid")
+def api_r2_profile_6cell_capture_lid() -> Any:
+    return _r2_proxy_json("POST", "/profile/6cell/capture_lid", timeout=8.0)
 
 
 @app.post("/api/r2/model/reload")

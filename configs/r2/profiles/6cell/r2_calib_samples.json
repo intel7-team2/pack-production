@@ -1,0 +1,64 @@
+{
+  "enabled": true,
+  "pick_samples": [],
+  "place_samples": [
+    {
+      "id": "pl_20261221_113940_749",
+      "ts": "2026-12-21T11:39:40",
+      "housing_origin_px": [
+        944.7,
+        485.67
+      ],
+      "lid_px": [
+        1062.76,
+        395.37
+      ],
+      "curr_z_mm": 329.7,
+      "robot_xy": [
+        550.28,
+        -247.5
+      ],
+      "true_xy": [
+        550.2,
+        -234.38
+      ],
+      "true_z": 279.94,
+      "z_verified": false,
+      "corr_mm": [
+        -0.08,
+        13.12
+      ]
+    },
+    {
+      "id": "pl_20261221_114325_860",
+      "ts": "2026-12-21T11:43:25",
+      "housing_origin_px": [
+        944.22,
+        485.44
+      ],
+      "lid_px": [
+        1063.33,
+        386.1
+      ],
+      "curr_z_mm": 329.63,
+      "robot_xy": [
+        548.2,
+        -228.52
+      ],
+      "true_xy": [
+        548.23,
+        -228.5
+      ],
+      "true_z": 279.98,
+      "z_verified": false,
+      "corr_mm": [
+        0.03,
+        0.02
+      ]
+    }
+  ],
+  "pick_z_station_mm": null,
+  "pick_z_floor_mm": null,
+  "station_pick_z_mm": {},
+  "updated_at": "2026-12-21T11:43:25"
+}

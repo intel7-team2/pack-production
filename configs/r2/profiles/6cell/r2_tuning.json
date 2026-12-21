@@ -1,0 +1,29 @@
+{
+  "station_offsets_mm": {},
+  "place_xy_delta_mm": [
+    -0.391,
+    -0.488
+  ],
+  "seat_offset_mm": [
+    0.0,
+    0.0
+  ],
+  "du_dz_scale": 1.0,
+  "dv_dz_scale": 1.0,
+  "station_samples": {},
+  "z_drift_samples": [
+    [
+      -0.32,
+      -3.46,
+      -22.0
+    ],
+    [
+      -0.19,
+      -2.35,
+      -22.0
+    ]
+  ],
+  "updates": 4,
+  "updated_at": "2026-12-21T12:02:50",
+  "place_base_sig": "549.22,-231.44|93.06,-17.00"
+}

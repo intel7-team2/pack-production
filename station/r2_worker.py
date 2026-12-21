@@ -44,14 +44,18 @@ from station.r2_logic import (
     R2CalibLearner,
     R2TuningStore,
     build_lid_return_candidates,
+    classify_housing_pack_type,
+    classify_lid_pack_type,
     classify_lid_station,
     compute_base_pick_xy,
     decide_plc_error_outcome,
     evaluate_place_recovery_action,
+    is_lid_inside_pick_zone,
     order_quad_cw,
     resolve_pick_offset,
     resolve_pick_target,
     score_four_sides_ncc,
+    select_matching_lids,
     split_and_filter_contours,
     subpixel_peak,
     vote_stable_lids,
@@ -59,6 +63,7 @@ from station.r2_logic import (
 )
 
 R2_CFG_DIR = ROOT_DIR / "configs" / "r2"
+R2_PROFILE_6CELL_DIR = R2_CFG_DIR / "profiles" / "6cell"
 V2_CFG_PATH = ROOT_DIR / "configs" / "config.json"
 
 SERIAL = "043322074188"
@@ -220,6 +225,8 @@ class R2Assets:
             f"{self.place_xy[0]:.2f},{self.place_xy[1]:.2f}|{self.housing_tpl_to_4mag[0]:.2f},{self.housing_tpl_to_4mag[1]:.2f}"
         )
         self.onnx_det = OnnxLidPoseDetector(R2_CFG_DIR / "lid_pose.onnx")
+        self.p6: dict[str, Any] = {}
+        self._load_6cell_profile(create_stores=False)
 
         self._sift = cv2.SIFT_create(1200)
         self._sift_mask = None
@@ -302,6 +309,15 @@ class R2Assets:
             "S4_FL": (float(st_px[3, 0]), float(st_px[3, 1])),
         }
 
+        def _annotate_lid_types(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            for d in items:
+                raw_xy = d.get("raw_robot_xy") or d.get("robot_xy") or (0.0, 0.0)
+                info = classify_lid_pack_type(img_bgr, H, raw_xy, float(d.get("bearing_deg", 0.0)))
+                d["lid_type"] = info["lid_type"]
+                d["lid_size_mm"] = [info["sx_mm"], info["sy_mm"]]
+                d["lid_yx_ratio"] = info["yx_ratio"]
+            return items
+
         if self.onnx_det.available:
             onnx_dets = self.onnx_det.detect(
                 img_bgr,
@@ -312,8 +328,9 @@ class R2Assets:
                 tuning_snap,
                 pick_residual_fn=self.calib.predict_pick_residual,
             )
+            onnx_dets = [d for d in onnx_dets if is_lid_inside_pick_zone(d, rb_corners, margin_mm=55.0)]
             if onnx_dets:
-                return roi_mask, stations, onnx_dets
+                return roi_mask, stations, _annotate_lid_types(onnx_dets)
 
         hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
         gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
@@ -471,41 +488,166 @@ class R2Assets:
             detections.append(d)
 
         detections.sort(key=lambda d: (ORDER_MAP.get(d["station"], 9), -d["margin"]))
-        return roi_mask, stations, detections
+        return roi_mask, stations, _annotate_lid_types(detections)
 
-    def measure_place_xy(self, img_gray: np.ndarray, curr_z_mm: float, wide: bool = False) -> dict[str, Any]:
-        """Pure-XY 4-magnet-to-4-hole alignment measurement (6th axis locked at PLACE)."""
-        if self.tpl_housing is None or self.tpl_lid is None:
-            return {"ok": False, "reason": "Templates missing"}
+    def _load_6cell_profile(self, create_stores: bool = False) -> None:
+        pdir = R2_PROFILE_6CELL_DIR
+        pose_path = pdir / "r2_place_pose.json"
+        h_tpl_path = pdir / "tpl_housing.png"
+        l_tpl_path = pdir / "tpl_lid.png"
+        ready = pose_path.is_file()
+        tpl_h = cv2.imdecode(np.fromfile(str(h_tpl_path), dtype=np.uint8), cv2.IMREAD_GRAYSCALE) if h_tpl_path.is_file() else None
+        tpl_l = cv2.imdecode(np.fromfile(str(l_tpl_path), dtype=np.uint8), cv2.IMREAD_GRAYSCALE) if l_tpl_path.is_file() else None
+        pdata: dict[str, Any] = {}
+        if ready:
+            try:
+                pdata = json.loads(pose_path.read_text(encoding="utf-8"))
+            except Exception:
+                pdata = {}
+                ready = False
+        pxy = pdata.get("place_xy")
+        place_xy = [float(pxy[0]), float(pxy[1])] if (isinstance(pxy, list) and len(pxy) >= 2) else list(self.place_xy)
+        seat_z = float(pdata.get("seat_z_mm", self.seat_z_mm))
+        rel_z = float(pdata.get("release_z_mm", self.release_z_mm))
+        ht = pdata.get("housing_tpl_to_4mag")
+        ht_off = (float(ht[0]), float(ht[1])) if (isinstance(ht, list) and len(ht) >= 2) else tuple(self.housing_tpl_to_4mag)
+        ji = pdata.get("j_inv_place")
+        if isinstance(ji, list) and len(ji) == 2 and all(isinstance(r, list) and len(r) == 2 for r in ji):
+            j_inv = np.array(ji, dtype=np.float64)
+        else:
+            j_inv = self.j_inv_place.copy()
+        sr = pdata.get("search_roi")
+        if isinstance(sr, list) and len(sr) == 4:
+            search_roi = (int(sr[0]), int(sr[1]), int(sr[2]), int(sr[3]))
+        elif tpl_h is not None:
+            search_roi = (900, 390, 1150, 620)
+        else:
+            search_roi = (910, 460, 1120, 600)
+        tuning = None
+        calib = None
+        if create_stores or pdir.is_dir():
+            pdir.mkdir(parents=True, exist_ok=True)
+            tuning = R2TuningStore(pdir, place_xy, DU_DZ, DV_DZ)
+            tuning.sync_place_base(f"{place_xy[0]:.2f},{place_xy[1]:.2f}|{ht_off[0]:.2f},{ht_off[1]:.2f}")
+            calib = R2CalibLearner(pdir)
+        self.p6 = {
+            "ready": ready,
+            "has_housing_tpl": tpl_h is not None,
+            "has_lid_tpl": tpl_l is not None,
+            "tpl_housing": tpl_h,
+            "tpl_lid": tpl_l,
+            "place_data": pdata,
+            "place_xy": place_xy,
+            "seat_z_mm": seat_z,
+            "release_z_mm": rel_z,
+            "housing_tpl_to_4mag": ht_off,
+            "j_inv_place": j_inv,
+            "search_roi": search_roi,
+            "tuning": tuning,
+            "calib": calib,
+            "cfg_dir": pdir,
+        }
 
+    def p6_ready(self) -> bool:
+        return bool(self.p6.get("ready"))
+
+    def get_place_bundle(self, profile: str = "4cell") -> dict[str, Any]:
+        if profile != "6cell":
+            return {
+                "profile": "4cell",
+                "search_roi": (910, 460, 1120, 600),
+                "tpl_housing": self.tpl_housing,
+                "tpl_lid": self.tpl_lid,
+                "housing_tpl_to_4mag": self.housing_tpl_to_4mag,
+                "place_xy": self.place_xy,
+                "seat_z_mm": self.seat_z_mm,
+                "release_z_mm": self.release_z_mm,
+                "j_inv_place": self.j_inv_place,
+                "tuning": self.tuning,
+                "calib": self.calib,
+                "place_data": self.place_data,
+                "cfg_dir": R2_CFG_DIR,
+            }
+        if self.p6.get("tuning") is None or self.p6.get("calib") is None:
+            self._load_6cell_profile(create_stores=True)
+        return {
+            "profile": "6cell",
+            "search_roi": self.p6["search_roi"],
+            "tpl_housing": self.p6["tpl_housing"] if self.p6["tpl_housing"] is not None else self.tpl_housing,
+            "tpl_lid": self.p6["tpl_lid"] if self.p6["tpl_lid"] is not None else self.tpl_lid,
+            "housing_tpl_to_4mag": self.p6["housing_tpl_to_4mag"],
+            "place_xy": self.p6["place_xy"],
+            "seat_z_mm": self.p6["seat_z_mm"],
+            "release_z_mm": self.p6["release_z_mm"],
+            "j_inv_place": self.p6["j_inv_place"],
+            "tuning": self.p6["tuning"],
+            "calib": self.p6["calib"],
+            "place_data": self.p6["place_data"],
+            "cfg_dir": R2_PROFILE_6CELL_DIR,
+        }
+
+    def detect_pack_type(self, img_bgr: np.ndarray) -> dict[str, Any]:
+        """Detect whether the conveyor housing is 4cell or 6cell using the 4cell anchor."""
+        if self.tpl_housing is None:
+            return {"ok": False, "pack_type": "4cell", "votes": 0}
+        gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY) if img_bgr.ndim == 3 else img_bgr
         sx0, sy0 = 910, 460
-        rh = cv2.matchTemplate(img_gray[sy0:600, sx0:1120], self.tpl_housing, cv2.TM_CCOEFF_NORMED)
+        rh = cv2.matchTemplate(gray[sy0:600, sx0:1120], self.tpl_housing, cv2.TM_CCOEFF_NORMED)
         _, ch, _, mlh = cv2.minMaxLoc(rh)
         if ch < 0.55:
-            return {"ok": False, "reason": f"Housing not found (corr={ch:.2f})", "housing_corr": round(float(ch), 3)}
+            return {"ok": False, "pack_type": "4cell", "votes": 0, "housing_corr": round(float(ch), 3)}
+        hm_x, hm_y = subpixel_peak(rh, mlh[0], mlh[1])
+        ou, ov = sx0 + hm_x, sy0 + hm_y
+        if img_bgr.ndim == 2:
+            return {"ok": True, "pack_type": "4cell", "votes": 0, "housing_corr": round(float(ch), 3)}
+        res = classify_housing_pack_type(img_bgr, (ou, ov))
+        return {"ok": True, **res, "housing_corr": round(float(ch), 3)}
+
+    def measure_place_xy(
+        self,
+        img_gray: np.ndarray,
+        curr_z_mm: float,
+        wide: bool = False,
+        profile: str = "4cell",
+    ) -> dict[str, Any]:
+        """Pure-XY magnet-to-hole alignment measurement (6th axis locked at PLACE)."""
+        b = self.get_place_bundle(profile)
+        tpl_h = b["tpl_housing"]
+        tpl_l = b["tpl_lid"]
+        if tpl_h is None or tpl_l is None:
+            return {"ok": False, "reason": "Templates missing", "profile": b["profile"]}
+
+        sx0, sy0, sx1, sy1 = b["search_roi"]
+        if sy1 - sy0 <= tpl_h.shape[0] or sx1 - sx0 <= tpl_h.shape[1]:
+            sx0, sy0, sx1, sy1 = 900, 390, 1160, 630
+        rh = cv2.matchTemplate(img_gray[sy0:sy1, sx0:sx1], tpl_h, cv2.TM_CCOEFF_NORMED)
+        _, ch, _, mlh = cv2.minMaxLoc(rh)
+        if ch < 0.55:
+            return {"ok": False, "reason": f"Housing not found (corr={ch:.2f})", "housing_corr": round(float(ch), 3), "profile": b["profile"]}
         hm_x, hm_y = subpixel_peak(rh, mlh[0], mlh[1])
         origin_u = sx0 + hm_x
         origin_v = sy0 + hm_y
-        hx = origin_u + self.housing_tpl_to_4mag[0]
-        hy = origin_v + self.housing_tpl_to_4mag[1]
+        hx = origin_u + b["housing_tpl_to_4mag"][0]
+        hy = origin_v + b["housing_tpl_to_4mag"][1]
 
-        du_dz, dv_dz = self.tuning.effective_du_dv()
-        dz_total = (float(curr_z_mm) - self.seat_z_mm) + LID_H_MM
+        du_dz, dv_dz = b["tuning"].effective_du_dv()
+        dz_total = (float(curr_z_mm) - float(b["seat_z_mm"])) + LID_H_MM
         target_u = hx + du_dz * dz_total
         target_v = hy + dv_dz * dz_total
 
         x1, x2 = max(820, int(target_u - 130)), min(1270, int(target_u + 130))
         y1, y2 = max(240, int(target_v - 105)), min(620, int(target_v + 105))
-        if float(curr_z_mm) > 350.0 or x2 - x1 <= self.tpl_lid.shape[1] or y2 - y1 <= self.tpl_lid.shape[0]:
+        if float(curr_z_mm) > 350.0 or x2 - x1 <= tpl_l.shape[1] or y2 - y1 <= tpl_l.shape[0]:
             return {
                 "ok": False,
                 "reason": "하우징 기준 OK · PLACE 진입 시 XY 서보 추적",
                 "housing_corr": round(float(ch), 3),
                 "housing_4mag_px": [round(hx, 2), round(hy, 2)],
+                "profile": b["profile"],
             }
 
-        h, w = self.tpl_lid.shape
-        r0 = cv2.matchTemplate(img_gray[y1:y2, x1:x2], self.tpl_lid, cv2.TM_CCOEFF_NORMED)
+        h, w = tpl_l.shape
+        r0 = cv2.matchTemplate(img_gray[y1:y2, x1:x2], tpl_l, cv2.TM_CCOEFF_NORMED)
         _, cl0, _, ml0 = cv2.minMaxLoc(r0)
         lm_x, lm_y = subpixel_peak(r0, ml0[0], ml0[1])
         lid_u = x1 + lm_x + w / 2.0
@@ -516,7 +658,7 @@ class R2Assets:
             wx1, wx2 = max(780, int(target_u - 180)), min(1280, int(target_u + 180))
             wy1, wy2 = max(210, int(target_v - 135)), min(660, int(target_v + 135))
             if wx2 - wx1 > w and wy2 - wy1 > h:
-                rw = cv2.matchTemplate(img_gray[wy1:wy2, wx1:wx2], self.tpl_lid, cv2.TM_CCOEFF_NORMED)
+                rw = cv2.matchTemplate(img_gray[wy1:wy2, wx1:wx2], tpl_l, cv2.TM_CCOEFF_NORMED)
                 _, cl_w, _, ml_w = cv2.minMaxLoc(rw)
                 if cl_w > cl0:
                     cl0 = cl_w
@@ -532,11 +674,12 @@ class R2Assets:
                 "lid_corr": round(float(cl0), 3),
                 "housing_4mag_px": [round(hx, 2), round(hy, 2)],
                 "target_px": [round(target_u, 2), round(target_v, 2)],
+                "profile": b["profile"],
             }
 
         err_u = target_u - lid_u
         err_v = target_v - lid_v
-        dxy = self.j_inv_place @ np.array([err_u, err_v], dtype=np.float64)
+        dxy = b["j_inv_place"] @ np.array([err_u, err_v], dtype=np.float64)
         return {
             "ok": True,
             "housing_corr": round(float(ch), 3),
@@ -547,6 +690,7 @@ class R2Assets:
             "lid_px": [round(lid_u, 2), round(lid_v, 2)],
             "err_px": [round(err_u, 2), round(err_v, 2)],
             "corr_xy_mm": [round(float(dxy[0]), 2), round(float(dxy[1]), 2)],
+            "profile": b["profile"],
         }
 
 
@@ -630,11 +774,157 @@ class R2Supervisor:
         self.plc_events: deque[dict[str, str]] = deque(maxlen=150)
         self.plc_last_read_at: str | None = None
         self.plc_last_trig_at: str | None = None
+        self.pack_profile_mode: str = "auto"
+        self.detected_pack_type: str = "4cell"
+        self.detected_pack_info: dict[str, Any] = {}
+        self._pack_votes: deque[str] = deque(maxlen=3)
+        self.active_cycle_profile: str | None = None
 
         self.log("R2 비전·로봇 관제 워커 초기화 (기본 V2 단독 모드 · PLC 연동 OFF)")
         threading.Thread(target=self._camera_loop, daemon=True).start()
         threading.Thread(target=self._robot_poll_loop, daemon=True).start()
         threading.Thread(target=self._plc_loop, daemon=True).start()
+
+    def resolve_effective_profile(self, detected_type: str | None = None) -> str:
+        with self._lock:
+            mode = self.pack_profile_mode
+            det = detected_type or self.detected_pack_type
+        if mode == "4cell":
+            return "4cell"
+        if mode == "6cell":
+            return "6cell"
+        if det == "6cell" and self.assets.p6_ready():
+            return "6cell"
+        return "4cell"
+
+    def resolve_desired_lid_type(self, detected_type: str | None = None) -> str:
+        with self._lock:
+            mode = self.pack_profile_mode
+            det = detected_type or self.detected_pack_type
+        if mode == "6cell":
+            return "6cell"
+        if mode == "4cell":
+            return "4cell"
+        return "6cell" if det == "6cell" else "4cell"
+
+    def set_pack_profile_mode(self, mode: str) -> dict[str, Any]:
+        m = str(mode or "").strip().lower()
+        if m not in ("auto", "4cell", "6cell"):
+            raise ValueError(f"알 수 없는 프로파일 모드: {mode} (auto/4cell/6cell)")
+        with self._lock:
+            self.pack_profile_mode = m
+            eff = self.resolve_effective_profile()
+        self.log(f"[프로파일] 모드 변경 → {m.upper()} (적용={eff.upper()})")
+        return {"ok": True, "mode": m, "effective": eff, "six_cell_ready": self.assets.p6_ready()}
+
+    def capture_6cell_housing_template(self) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 템플릿을 캡처할 수 없습니다.")
+            curr_z = float(self.robot_data["p"][2]) if self.robot_connected else 522.0
+        if curr_z <= 350.0:
+            raise RuntimeError("로봇을 컨베이어 위에서 치운 뒤(Z > 350mm / HOME) 캡처해 주세요.")
+        img, _ = self.grab_fresh(timeout=2.0)
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        if self.assets.tpl_housing is None:
+            raise RuntimeError("기준 하우징 템플릿(tpl_housing_4mag.png)이 없습니다.")
+        sx0, sy0 = 910, 460
+        rh = cv2.matchTemplate(gray[sy0:600, sx0:1120], self.assets.tpl_housing, cv2.TM_CCOEFF_NORMED)
+        _, ch, _, mlh = cv2.minMaxLoc(rh)
+        if ch < 0.50:
+            raise RuntimeError(f"컨베이어에서 6셀 하우징을 찾지 못했습니다 (corr={ch:.2f})")
+        ou = int(round(sx0 + mlh[0]))
+        ov = int(round(sy0 + mlh[1]))
+        ih, iw = gray.shape[:2]
+        top_shift = 60
+        y0 = max(0, ov - top_shift)
+        y1 = min(ih, ov + 95)
+        x0 = max(0, ou)
+        x1 = min(iw, ou + 160)
+        crop = gray[y0:y1, x0:x1]
+        if crop.shape[0] < 80 or crop.shape[1] < 80:
+            raise RuntimeError("6셀 하우징 크롭 영역이 너무 작습니다.")
+
+        R2_PROFILE_6CELL_DIR.mkdir(parents=True, exist_ok=True)
+        out_p = R2_PROFILE_6CELL_DIR / "tpl_housing.png"
+        ok, buf = cv2.imencode(".png", crop)
+        if not ok:
+            raise RuntimeError("PNG 인코딩 실패")
+        out_p.write_bytes(buf.tobytes())
+
+        pose_p = R2_PROFILE_6CELL_DIR / "r2_place_pose.json"
+        actual_shift_y = ov - y0
+        actual_shift_x = ou - x0
+        if not pose_p.is_file():
+            pdata = {
+                "profile": "6cell",
+                "timestamp": datetime.now().isoformat(timespec="seconds"),
+                "housing_tpl_to_4mag": [
+                    round(float(self.assets.housing_tpl_to_4mag[0]) + actual_shift_x, 2),
+                    round(float(self.assets.housing_tpl_to_4mag[1]) + actual_shift_y, 2),
+                ],
+                "place_xy": list(self.assets.place_xy),
+                "p": list(self.assets.place_p),
+                "q": list(self.assets.place_q),
+                "seat_z_mm": float(self.assets.seat_z_mm),
+                "release_z_mm": float(self.assets.release_z_mm),
+                "j_inv_place": self.assets.j_inv_place.tolist(),
+                "search_roi": [max(860, x0 - 45), max(340, y0 - 35), min(iw, x1 + 45), min(ih, y1 + 35)],
+                "notes": "Isolated 6-cell PLACE profile. Existing 4-cell files in configs/r2/ remain untouched.",
+            }
+            pose_p.write_text(json.dumps(pdata, ensure_ascii=False, indent=2), encoding="utf-8")
+        else:
+            try:
+                pdata = json.loads(pose_p.read_text(encoding="utf-8"))
+                pdata["timestamp"] = datetime.now().isoformat(timespec="seconds")
+                pdata["search_roi"] = [max(860, x0 - 45), max(340, y0 - 35), min(iw, x1 + 45), min(ih, y1 + 35)]
+                pose_p.write_text(json.dumps(pdata, ensure_ascii=False, indent=2), encoding="utf-8")
+            except Exception:
+                pass
+
+        with self._lock:
+            self.assets._load_6cell_profile(create_stores=True)
+        self.log(f"[6셀] 하우징 템플릿 캡처 완료 ({crop.shape[1]}x{crop.shape[0]}px, anchor corr={ch:.2f})")
+        return {"ok": True, "size": [int(crop.shape[1]), int(crop.shape[0])], "housing_corr": round(float(ch), 3), "six_cell_ready": self.assets.p6_ready()}
+
+    def capture_6cell_lid_template(self) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 템플릿을 캡처할 수 없습니다.")
+            rp = list(self.robot_data["p"]) if self.robot_connected else [0.0] * 6
+        if rp[0] < 450.0 or rp[2] > 350.0:
+            raise RuntimeError(f"6셀 뚜껑을 잡은 채 하우징 위(X>=450, Z<=350mm)로 이동한 뒤 캡처해 주세요. (현재 X={rp[0]:.0f}, Z={rp[2]:.0f})")
+        img, _ = self.grab_fresh(timeout=2.0)
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+        ry0, ry1, rx0, rx1 = 220, 540, 860, 1240
+        sub_mask = cv2.inRange(hsv[ry0:ry1, rx0:rx1], (0, 0, 155), (180, 45, 255))
+        k5 = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+        sub_mask = cv2.morphologyEx(sub_mask, cv2.MORPH_OPEN, k5)
+        cnts, _ = cv2.findContours(sub_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not cnts:
+            raise RuntimeError("하우징 위에서 흰색 6셀 뚜껑을 찾지 못했습니다.")
+        c = max(cnts, key=cv2.contourArea)
+        if cv2.contourArea(c) < 1200:
+            raise RuntimeError("검출된 뚜껑 영역이 너무 작습니다.")
+        x, y, w, h = cv2.boundingRect(c)
+        cx = rx0 + x + w // 2
+        cy = ry0 + y + h // 2
+        cw, ch_px = 92, 60
+        x0 = max(0, min(gray.shape[1] - cw, cx - cw // 2))
+        y0 = max(0, min(gray.shape[0] - ch_px, cy - ch_px // 2))
+        crop = gray[y0:y0 + ch_px, x0:x0 + cw]
+
+        R2_PROFILE_6CELL_DIR.mkdir(parents=True, exist_ok=True)
+        out_p = R2_PROFILE_6CELL_DIR / "tpl_lid.png"
+        ok, buf = cv2.imencode(".png", crop)
+        if not ok:
+            raise RuntimeError("PNG 인코딩 실패")
+        out_p.write_bytes(buf.tobytes())
+        with self._lock:
+            self.assets._load_6cell_profile(create_stores=True)
+        self.log(f"[6셀] 뚜껑 템플릿 캡처 완료 ({cw}x{ch_px}px, center=({cx},{cy}))")
+        return {"ok": True, "size": [cw, ch_px], "center_px": [int(cx), int(cy)]}
 
     def log(self, msg: str, level: str = "INFO") -> None:
         ts = datetime.now().strftime("%H:%M:%S")
@@ -802,10 +1092,19 @@ class R2Supervisor:
                         stage_lbl = self.stage_id
 
                     roi_mask, stations, lids = self.assets.detect_pick_lids(img, H_use, depth_mm=depth_mm)
+                    if curr_z > 350.0:
+                        dp = self.assets.detect_pack_type(img)
+                        if dp.get("ok"):
+                            with self._lock:
+                                self._pack_votes.append(str(dp["pack_type"]))
+                                maj = "6cell" if self._pack_votes.count("6cell") >= (len(self._pack_votes) + 1) // 2 and self._pack_votes.count("6cell") > self._pack_votes.count("4cell") else "4cell"
+                                self.detected_pack_type = maj
+                                self.detected_pack_info = dp
+                    eff_prof = self.active_cycle_profile or self.resolve_effective_profile()
                     if (curr_z < 360.0 and self.robot_data.get("p", [0])[0] > 420.0) or stage_lbl in ("PLACE_SERVO", "SEAT_PRESS"):
-                        place_eval = self.assets.measure_place_xy(gray, curr_z, wide=True)
+                        place_eval = self.assets.measure_place_xy(gray, curr_z, wide=True, profile=eff_prof)
                     else:
-                        place_eval = self.assets.measure_place_xy(gray, curr_z, wide=False)
+                        place_eval = self.assets.measure_place_xy(gray, curr_z, wide=False, profile=eff_prof)
 
                     vis = self._render_hud(img, roi_mask, stations, lids, place_eval, curr_z)
                     ok, buf = cv2.imencode(".jpg", vis, [cv2.IMWRITE_JPEG_QUALITY, 78])
@@ -828,6 +1127,9 @@ class R2Supervisor:
                             "target_rz": d["target_rz"],
                             "edge": d["edge"],
                             "margin": d["margin"],
+                            "lid_type": d.get("lid_type", "4cell"),
+                            "lid_size_mm": d.get("lid_size_mm", [0.0, 0.0]),
+                            "lid_yx_ratio": d.get("lid_yx_ratio", 1.0),
                         }
                         for d in lids
                     ]
@@ -891,14 +1193,25 @@ class R2Supervisor:
             cv2.circle(vis, (int(sx), int(sy)), 4, (255, 220, 60), -1)
             cv2.putText(vis, sn.split("_")[0], (int(sx) + 6, int(sy) - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 220, 60), 1)
 
-        for i, dt in enumerate(lids):
+        desired_lid = self.resolve_desired_lid_type()
+        first_match_drawn = False
+        for dt in lids:
             box = dt["box"].astype(np.int32).reshape(-1, 1, 2)
-            col = (0, 255, 160) if i == 0 else (80, 200, 255)
+            lt = str(dt.get("lid_type", "4cell"))
+            lt_tag = "6C" if lt == "6cell" else "4C"
+            is_match = lt == desired_lid
+            if is_match and not first_match_drawn:
+                col = (0, 255, 160)
+                first_match_drawn = True
+            elif is_match:
+                col = (80, 200, 255)
+            else:
+                col = (140, 140, 165)
             cv2.polylines(vis, [box], True, col, 2)
             cx, cy = dt["center_px"]
             emx, emy = int(round(dt["edge_mid"][0])), int(round(dt["edge_mid"][1]))
             cv2.arrowedLine(vis, (int(round(cx)), int(round(cy))), (emx, emy), (0, 120, 255), 3, tipLength=0.35)
-            lbl = f"{dt['station']} ({dt['robot_xy'][0]:.0f},{dt['robot_xy'][1]:.0f}) {dt['target_rz']:.0f}deg"
+            lbl = f"{dt['station']}[{lt_tag}] ({dt['robot_xy'][0]:.0f},{dt['robot_xy'][1]:.0f}) {dt['target_rz']:.0f}deg"
             cv2.putText(vis, lbl, (max(10, int(cx) - 85), max(28, int(cy) - 34)), cv2.FONT_HERSHEY_SIMPLEX, 0.46, col, 2)
 
         # Draw conveyor housing 4-magnet center + live servo arrow
@@ -906,6 +1219,9 @@ class R2Supervisor:
         if h_mag:
             hx, hy = int(round(h_mag[0])), int(round(h_mag[1]))
             cv2.drawMarker(vis, (hx, hy), (0, 255, 0), cv2.MARKER_CROSS, 16, 2)
+        with self._lock:
+            det_pt = self.detected_pack_type
+            p_mode = self.pack_profile_mode
         if place_eval.get("ok"):
             tx, ty = int(round(place_eval["target_px"][0])), int(round(place_eval["target_px"][1]))
             lx, ly = int(round(place_eval["lid_px"][0])), int(round(place_eval["lid_px"][1]))
@@ -915,11 +1231,23 @@ class R2Supervisor:
             cv2.arrowedLine(vis, (lx, ly), (tx, ty), (0, 255, 255), 2, tipLength=0.4)
             cv2.putText(vis, f"SERVO dXY=({dx_mm:+.1f},{dy_mm:+.1f})mm", (890, 342), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 2)
         elif h_mag:
-            cv2.putText(vis, f"HOUSING OK (Z={curr_z:.0f}mm)", (900, 342), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+            eff_p = str(place_eval.get("profile") or self.resolve_effective_profile())
+            tag_col = (0, 255, 255) if eff_p == "6cell" else (0, 255, 0)
+            if det_pt == "6cell" and p_mode == "auto" and not self.assets.p6_ready():
+                cv2.putText(vis, "HOUSING 6CELL (NO CAL->4CELL)", (860, 342), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 200, 255), 2)
+            elif p_mode != "auto" and det_pt != eff_p:
+                cv2.putText(vis, f"HOUSING {det_pt.upper()} (LOCK:{eff_p.upper()})", (860, 342), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 180, 255), 2)
+            elif p_mode != "auto":
+                cv2.putText(vis, f"HOUSING {eff_p.upper()} LOCK (Z={curr_z:.0f}mm)", (865, 342), cv2.FONT_HERSHEY_SIMPLEX, 0.5, tag_col, 2)
+            else:
+                cv2.putText(vis, f"HOUSING {eff_p.upper()} OK (Z={curr_z:.0f}mm)", (875, 342), cv2.FONT_HERSHEY_SIMPLEX, 0.5, tag_col, 2)
 
         # Compact HUD top bar
+        n4 = sum(1 for d in lids if str(d.get("lid_type", "4cell")) == "4cell")
+        n6 = len(lids) - n4
+        tgt_lbl = f"{desired_lid.upper()}(LOCK)" if p_mode != "auto" else desired_lid.upper()
         cv2.rectangle(vis, (0, 0), (1280, 30), (16, 18, 22), -1)
-        st_txt = f"STAGE: {self.stage_id} | LIDS: {len(lids)} | Z={curr_z:.1f}mm | RZ=177.67 LOCKED (XY ONLY)"
+        st_txt = f"STAGE: {self.stage_id} | LIDS: {len(lids)} (4C:{n4} 6C:{n6}) | TGT:{tgt_lbl} | Z={curr_z:.1f}mm"
         cv2.putText(vis, st_txt, (12, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (230, 236, 244), 1)
         return vis
 
@@ -1057,17 +1385,38 @@ class R2Supervisor:
                     "auto_tune": self.auto_tune,
                 },
                 "tuning": self.assets.tuning.snapshot(),
+                "profile": {
+                    "mode": self.pack_profile_mode,
+                    "detected": self.detected_pack_type,
+                    "detected_info": dict(self.detected_pack_info),
+                    "desired_lid_type": self.resolve_desired_lid_type(),
+                    "effective": self.active_cycle_profile or self.resolve_effective_profile(),
+                    "six_cell_ready": self.assets.p6_ready(),
+                    "six_cell_has_housing_tpl": bool(self.assets.p6.get("has_housing_tpl")),
+                    "six_cell_has_lid_tpl": bool(self.assets.p6.get("has_lid_tpl")),
+                    "six_cell_place_count": (self.assets.p6["calib"].summary()["place_count"] if self.assets.p6.get("calib") is not None else 0),
+                    "six_cell_release_z_mm": round(float(self.assets.p6.get("release_z_mm", self.assets.release_z_mm)), 2),
+                    "four_cell_release_z_mm": round(float(self.assets.release_z_mm), 2),
+                },
                 "learn": {
                     "session": dict(self.learn_session) if self.learn_session else None,
-                    "calib": self.assets.calib.summary(),
+                    "calib": (
+                        {
+                            **self.assets.calib.summary(),
+                            "place_count": self.assets.p6["calib"].summary()["place_count"],
+                            "recent_place": self.assets.p6["calib"].summary()["recent_place"],
+                        }
+                        if (self.resolve_effective_profile() == "6cell" and self.assets.p6.get("calib") is not None)
+                        else self.assets.calib.summary()
+                    ),
                     "pick_z_station_mm": float(self.assets.hdata.get("pick_z_station_mm", 295.5)),
                     "pick_z_floor_mm": float(self.assets.hdata.get("pick_z_floor_mm", 289.0)),
                     "station_pick_z_mm": {
                         k: round(float((self.assets.hdata.get("station_pick_z_mm") or {}).get(k, self.assets.hdata.get("pick_z_station_mm", 295.5))), 2)
                         for k in ("S1_BL", "S2_BR", "S3_FR", "S4_FL")
                     },
-                    "seat_z_mm": float(self.assets.seat_z_mm),
-                    "release_z_mm": float(self.assets.release_z_mm),
+                    "seat_z_mm": float(self.assets.p6.get("seat_z_mm", self.assets.seat_z_mm) if self.resolve_effective_profile() == "6cell" else self.assets.seat_z_mm),
+                    "release_z_mm": float(self.assets.p6.get("release_z_mm", self.assets.release_z_mm) if self.resolve_effective_profile() == "6cell" else self.assets.release_z_mm),
                 },
                 "dataset_count": self._dataset_count(),
                 "incidents": self.incidents.list_incidents(limit=8),
@@ -1687,11 +2036,34 @@ class R2Supervisor:
                     self._set_stage(1, "CAM_SCAN", "비전 인식 (드라이런)")
 
                 dets, img_pick, _ = self.grab_stable_lids(4)
+                det_pack = self.assets.detect_pack_type(img_pick)
+                det_type = str(det_pack["pack_type"]) if det_pack.get("ok") else None
+                desired_lid_type = self.resolve_desired_lid_type(det_type)
+                cycle_profile = self.resolve_effective_profile(det_type)
+                with self._lock:
+                    self.active_cycle_profile = cycle_profile
+                    if det_pack.get("ok"):
+                        self.detected_pack_type = det_type or "4cell"
+                        self.detected_pack_info = det_pack
+                pb = self.assets.get_place_bundle(cycle_profile)
+                self.log(f"[프로파일] 몸통={(det_type or '?').upper()} → 뚜껑선별={desired_lid_type.upper()} · PLACE={cycle_profile.upper()} (모드={self.pack_profile_mode})")
+
                 if not dets:
                     err_code = 2
                     raise RuntimeError("픽업 스테이션(S1~S4 / CENTER)에서 뚜껑을 찾지 못했습니다.")
 
-                tgt = dets[0]
+                matched_dets = select_matching_lids(dets, desired_lid_type)
+                if not matched_dets:
+                    n4 = sum(1 for d in dets if str(d.get("lid_type", "4cell")) == "4cell")
+                    n6 = len(dets) - n4
+                    err_code = 2
+                    raise RuntimeError(
+                        f"현재 팩({desired_lid_type.upper()})에 맞는 뚜껑이 없습니다 (검출: 4셀 {n4}개, 6셀 {n6}개)"
+                    )
+
+                tgt = matched_dets[0]
+                tgt_lid_type = str(tgt.get("lid_type", "4cell"))
+                lt_tag = "6C" if tgt_lid_type == "6cell" else "4C"
                 tgt_station = str(tgt.get("station", ""))
                 pick_x, pick_y = tgt["robot_xy"]
                 pick_z = float(tgt.get("pick_z_mm", PICK_Z_MM))
@@ -1699,6 +2071,9 @@ class R2Supervisor:
                 self.incidents.add_frame("pick_target", self.latest_hud_bgr if self.latest_hud_bgr is not None else img_pick)
                 self.incidents.add_event("CAM_SCAN", {
                     "count": len(dets),
+                    "matched_count": len(matched_dets),
+                    "desired_lid_type": desired_lid_type,
+                    "lid_type": tgt_lid_type,
                     "target_station": tgt["station"],
                     "robot_xy": [pick_x, pick_y],
                     "pick_z": pick_z,
@@ -1706,10 +2081,10 @@ class R2Supervisor:
                     "edge": tgt.get("edge"),
                     "votes": tgt.get("votes", 1),
                 })
-                self.log(f"[비전] {len(dets)}개 검출(투표) → 1순위 {tgt['station']} XY=({pick_x}, {pick_y}) Z={pick_z} rz={target_rz}°")
+                self.log(f"[비전] 전체 {len(dets)}개 / 일치 {len(matched_dets)}개 → 1순위 {tgt['station']}[{lt_tag}] XY=({pick_x}, {pick_y}) Z={pick_z} rz={target_rz}°")
 
                 rx, ry, rz_place = self.assets.place_rx, self.assets.place_ry, self.assets.place_rz
-                px_h, py_h = self.assets.tuning.effective_place_xy()
+                px_h, py_h = pb["tuning"].effective_place_xy()
                 pick_above = [pick_x, pick_y, Z_SAFE, rx, ry, target_rz]
                 pick_at = [pick_x, pick_y, pick_z, rx, ry, target_rz]
                 place_above = [px_h, py_h, Z_SAFE, rx, ry, rz_place]
@@ -1783,19 +2158,17 @@ class R2Supervisor:
                 while True:
                     with self._lock:
                         self.last_retry_count = attempt
-                    tol_310 = 1.0 if attempt == 0 else 0.8
-                    tol_288 = 0.6
+                    tol_310 = 0.6
                     eff_press_spd = press_speed if attempt == 0 else min(press_speed, 2)
                     cur_stage = "PLACE_SERVO"
 
                     try:
                         p_word("D251", 4)
-                        self._set_stage(4, "PLACE_SERVO", f"실시간 XY 서보 보정 (시도 {attempt + 1}/{max_retries + 1}, 6축 고정)")
+                        self._set_stage(4, "PLACE_SERVO", f"실시간 XY 서보 보정 Z=310 (시도 {attempt + 1}/{max_retries + 1}, 6축 고정)")
                         last_err_mag = 999.0
 
                         for z_lvl, max_it, tol, spd in [
-                            (310.0, 4, tol_310, servo_speed),
-                            (288.0, 3, tol_288, max(10, servo_speed // 2)),
+                            (310.0, 5, tol_310, servo_speed),
                         ]:
                             p_cur = list(indy.get_robot_data()["p"])
                             if abs(p_cur[2] - z_lvl) > 2.0:
@@ -1803,13 +2176,14 @@ class R2Supervisor:
                                 self._wait_motion(indy)
                             for it in range(1, max_it + 1):
                                 p_now = list(indy.get_robot_data()["p"])
-                                n_samples = 3 if z_lvl <= 290.0 else 1
+                                n_samples = 3 if it >= 2 else 1
+                                step_spd = spd if it == 1 else max(10, spd // 2)
                                 valid_samples: list[tuple[dict[str, Any], np.ndarray]] = []
                                 last_frame: np.ndarray | None = None
                                 last_res: dict[str, Any] | None = None
                                 for _ in range(n_samples):
                                     fs, _ = self.grab_fresh()
-                                    rs = self.assets.measure_place_xy(cv2.cvtColor(fs, cv2.COLOR_BGR2GRAY), p_now[2], wide=True)
+                                    rs = self.assets.measure_place_xy(cv2.cvtColor(fs, cv2.COLOR_BGR2GRAY), p_now[2], wide=True, profile=cycle_profile)
                                     last_frame = fs
                                     last_res = rs
                                     if rs.get("ok"):
@@ -1874,7 +2248,7 @@ class R2Supervisor:
                                 ik_s = indy.inverse_kin(next_p, indy.get_robot_data()["q"])
                                 if ik_s.get("response", {}).get("code") != "0":
                                     raise RuntimeError("PLACE 서보 보정 IK 실패")
-                                indy.movel(ttarget=next_p, vel_ratio=spd, acc_ratio=ACC_RATIO)
+                                indy.movel(ttarget=next_p, vel_ratio=step_spd, acc_ratio=ACC_RATIO)
                                 self._wait_motion(indy)
 
                         if last_err_mag > 1.5:
@@ -1884,9 +2258,9 @@ class R2Supervisor:
                         cur_stage = "SEAT_PRESS"
                         p_word("D251", 5)
                         p_word("D252", 1)
-                        self._set_stage(5, "SEAT_PRESS", f"스프링 저속 안착 (Z={self.assets.release_z_mm}, vel={eff_press_spd}%)")
+                        self._set_stage(5, "SEAT_PRESS", f"스프링 저속 안착 ({cycle_profile.upper()}, Z={pb['release_z_mm']}, vel={eff_press_spd}%)")
                         p2 = list(indy.get_robot_data()["p"])
-                        sox, soy = self.assets.tuning.data.get("seat_offset_mm", [0.0, 0.0])
+                        sox, soy = pb["tuning"].data.get("seat_offset_mm", [0.0, 0.0])
                         nudge_x, nudge_y = [(0.0, 0.0), (0.0, -1.2), (0.0, 1.2), (-1.2, 0.0), (1.2, 0.0)][min(attempt, 4)]
                         total_ox = max(-6.0, min(6.0, float(sox) + nudge_x))
                         total_oy = max(-6.0, min(6.0, float(soy) + nudge_y))
@@ -1909,7 +2283,11 @@ class R2Supervisor:
                             )
                             indy.movel(ttarget=[seat_x, seat_y, p2[2], rx, ry, rz_place], vel_ratio=max(8, eff_press_spd * 2), acc_ratio=ACC_RATIO)
                             self._wait_motion(indy)
-                        indy.movel(ttarget=[seat_x, seat_y, self.assets.release_z_mm, rx, ry, rz_place], vel_ratio=eff_press_spd, acc_ratio=ACC_RATIO)
+                        rel_z = float(pb["release_z_mm"])
+                        if p2[2] > 294.0 and rel_z < 292.0:
+                            indy.movel(ttarget=[seat_x, seat_y, 292.0, rx, ry, rz_place], vel_ratio=max(12, servo_speed // 2), acc_ratio=ACC_RATIO)
+                            self._wait_motion(indy)
+                        indy.movel(ttarget=[seat_x, seat_y, rel_z, rx, ry, rz_place], vel_ratio=eff_press_spd, acc_ratio=ACC_RATIO)
                         self._wait_motion(indy)
                         p_word("D252", 2)
                         self.log("[안착] 하우징 4코너 자석·스프링 안착 완료")
@@ -1948,7 +2326,7 @@ class R2Supervisor:
                                 indy.movel(ttarget=place_hover, vel_ratio=min(25, speed), acc_ratio=ACC_RATIO)
                                 self._wait_motion(indy)
                                 f_chk, _ = self.grab_fresh(timeout=1.5)
-                                chk_res = self.assets.measure_place_xy(cv2.cvtColor(f_chk, cv2.COLOR_BGR2GRAY), 310.0, wide=True)
+                                chk_res = self.assets.measure_place_xy(cv2.cvtColor(f_chk, cv2.COLOR_BGR2GRAY), 310.0, wide=True, profile=cycle_profile)
                                 lid_visible = bool(chk_res.get("ok") or (chk_res.get("lid_corr") or 0.0) >= 0.55)
                             except Exception:
                                 lid_visible = False
@@ -1983,7 +2361,7 @@ class R2Supervisor:
 
                 # Update bounded online self-tuning store after verified clean placement
                 try:
-                    self.assets.tuning.record_place_success(
+                    pb["tuning"].record_place_success(
                         station=tgt["station"],
                         init_err_xy=None,  # Do not feed PLACE Z=310 hover error back into PICK station_offsets_mm
                         z_drift_px=z_drift_px,
@@ -2059,6 +2437,7 @@ class R2Supervisor:
                 except Exception:
                     pass
             with self._lock:
+                self.active_cycle_profile = None
                 self.cycle_running = False
 
     def stop_robot(self) -> dict[str, Any]:
@@ -2287,12 +2666,39 @@ class R2Supervisor:
         )
         return {"ok": ok, "available": self.assets.onnx_det.available, "backend": self.assets.onnx_det.backend}
 
-    def _apply_fitted_place(self, fit: dict[str, Any]) -> None:
+    def _apply_fitted_place(self, fit: dict[str, Any], profile: str = "4cell") -> None:
         off_u, off_v = float(fit["housing_tpl_to_4mag"][0]), float(fit["housing_tpl_to_4mag"][1])
         new_xy = [round(float(fit["place_xy"][0]), 2), round(float(fit["place_xy"][1]), 2)]
         new_seat_z = round(float(fit["seat_z_mm"]), 2)
         new_j = fit["j_inv_place"]
         with self._lock:
+            if profile == "6cell":
+                self.assets.p6["housing_tpl_to_4mag"] = (off_u, off_v)
+                self.assets.p6["place_xy"] = list(new_xy)
+                self.assets.p6["seat_z_mm"] = new_seat_z
+                keep_rel_z = float(self.assets.p6["place_data"]["release_z_mm"]) if "release_z_mm" in self.assets.p6["place_data"] else max(new_seat_z, float(self.assets.p6["release_z_mm"]))
+                self.assets.p6["release_z_mm"] = keep_rel_z
+                self.assets.p6["j_inv_place"] = np.array(new_j, dtype=np.float64)
+                self.assets.p6["ready"] = True
+                self.assets.p6["place_data"].update({
+                    "profile": "6cell",
+                    "timestamp": datetime.now().isoformat(timespec="seconds"),
+                    "housing_tpl_to_4mag": [off_u, off_v],
+                    "place_xy": new_xy,
+                    "seat_z_mm": new_seat_z,
+                    "release_z_mm": keep_rel_z,
+                    "j_inv_place": new_j,
+                })
+                R2_PROFILE_6CELL_DIR.mkdir(parents=True, exist_ok=True)
+                (R2_PROFILE_6CELL_DIR / "r2_place_pose.json").write_text(
+                    json.dumps(self.assets.p6["place_data"], ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+                tun = self.assets.p6["tuning"]
+                if tun is not None:
+                    tun.base_place_xy = list(new_xy)
+                    tun.sync_place_base(f"{new_xy[0]:.2f},{new_xy[1]:.2f}|{off_u:.2f},{off_v:.2f}")
+                return
             self.assets.housing_tpl_to_4mag = (off_u, off_v)
             self.assets.place_xy = list(new_xy)
             self.assets.seat_z_mm = new_seat_z
@@ -2338,10 +2744,25 @@ class R2Supervisor:
                 self._wait_motion(indy)
                 time.sleep(0.25)
 
-            dets, _, _ = self.grab_stable_lids(4)
+            dets, img_probe, _ = self.grab_stable_lids(4)
             if not dets:
                 raise RuntimeError("카메라에서 픽업할 뚜껑을 찾지 못했습니다. 박스에 뚜껑을 올려 주세요.")
-            tgt = dets[0]
+            det_type = None
+            with self._lock:
+                p_mode = self.pack_profile_mode
+            if p_mode == "auto":
+                dp = self.assets.detect_pack_type(img_probe)
+                if dp.get("ok"):
+                    det_type = str(dp["pack_type"])
+            desired_lid = self.resolve_desired_lid_type(det_type)
+            matched = select_matching_lids(dets, desired_lid)
+            if not matched:
+                raise RuntimeError(
+                    f"현재 프로파일({desired_lid.upper()})에 맞는 뚜껑을 찾지 못했습니다 (전체 {len(dets)}개 검출)."
+                )
+            tgt = matched[0]
+            tgt_lid_type = str(tgt.get("lid_type", "4cell"))
+            lt_tag = "6C" if tgt_lid_type == "6cell" else "4C"
             px, py = float(tgt["robot_xy"][0]), float(tgt["robot_xy"][1])
             rz = float(tgt["target_rz"])
             rx, ry = self.assets.place_rx, self.assets.place_ry
@@ -2355,7 +2776,7 @@ class R2Supervisor:
             if ik_h.get("response", {}).get("code") != "0":
                 raise RuntimeError(f"PICK 호버 IK 실패: {ik_h}")
 
-            self._set_stage(2, "LEARN_PICK", f"학습 센터(PICK): {tgt['station']} 상공(Z={hz:.0f}) 이동 중")
+            self._set_stage(2, "LEARN_PICK", f"학습 센터(PICK): {tgt['station']}[{lt_tag}] 상공(Z={hz:.0f}) 이동 중")
             indy.movej(jtarget=list(ik_a["jpos"]), vel_ratio=spd, acc_ratio=ACC_RATIO)
             self._wait_motion(indy)
             indy.movel(ttarget=pick_hover, vel_ratio=max(12, spd // 2), acc_ratio=ACC_RATIO)
@@ -2364,6 +2785,7 @@ class R2Supervisor:
             sess = {
                 "mode": "pick",
                 "station": str(tgt["station"]),
+                "lid_type": tgt_lid_type,
                 "raw_xy": list(tgt.get("raw_robot_xy", tgt["robot_xy"])),
                 "base_xy": list(tgt.get("base_robot_xy", tgt["robot_xy"])),
                 "pred_xy": [round(px, 2), round(py, 2)],
@@ -2375,14 +2797,15 @@ class R2Supervisor:
             }
             with self._lock:
                 self.learn_session = sess
-            self._set_stage(2, "LEARN_PICK", f"학습 센터(PICK): {tgt['station']} 상공(Z={hz:.0f}) 확인 대기")
-        self.log(f"[학습센터] PICK 상공 이동 완료: {sess['station']} XY=({px:.2f}, {py:.2f}) Z={hz:.0f} rz={rz:.1f}° — 맞는지 확인해 주세요")
+            self._set_stage(2, "LEARN_PICK", f"학습 센터(PICK): {tgt['station']}[{lt_tag}] 상공(Z={hz:.0f}) 확인 대기")
+        self.log(f"[학습센터] PICK 상공 이동 완료: {sess['station']}[{lt_tag}] XY=({px:.2f}, {py:.2f}) Z={hz:.0f} rz={rz:.1f}° — 맞는지 확인해 주세요")
         return {"ok": True, "session": sess}
 
-    def learn_place_probe(self, speed: int = 25, servo_speed: int = 18) -> dict[str, Any]:
+    def learn_place_probe(self, hover_z: float = 330.0, speed: int = 25, servo_speed: int = 18) -> dict[str, Any]:
         with self._lock:
             if self.cycle_running:
                 raise RuntimeError("사이클 실행 중에는 학습 센터를 시작할 수 없습니다.")
+        hz = max(288.0, min(345.0, float(hover_z)))
         spd = max(10, min(50, int(speed)))
         s_spd = max(8, min(30, int(servo_speed)))
         with self._cmd_lock:
@@ -2396,10 +2819,12 @@ class R2Supervisor:
                 indy.movel(ttarget=[p_cur[0], p_cur[1], Z_SAFE, p_cur[3], p_cur[4], p_cur[5]], vel_ratio=min(20, spd), acc_ratio=ACC_RATIO)
                 self._wait_motion(indy)
 
+            active_prof = self.resolve_effective_profile()
+            pb = self.assets.get_place_bundle(active_prof)
             rx, ry, rz_place = self.assets.place_rx, self.assets.place_ry, self.assets.place_rz
-            px_h, py_h = self.assets.tuning.effective_place_xy()
+            px_h, py_h = pb["tuning"].effective_place_xy()
             place_above = [px_h, py_h, Z_SAFE, rx, ry, rz_place]
-            place_hover = [px_h, py_h, 310.0, rx, ry, rz_place]
+            place_hover = [px_h, py_h, hz, rx, ry, rz_place]
             ik_a = indy.inverse_kin(place_above, self.assets.place_q)
             if ik_a.get("response", {}).get("code") != "0":
                 raise RuntimeError(f"PLACE 상공 IK 실패: {ik_a}")
@@ -2407,30 +2832,36 @@ class R2Supervisor:
             if ik_h.get("response", {}).get("code") != "0":
                 raise RuntimeError(f"PLACE 호버 IK 실패: {ik_h}")
 
-            self._set_stage(4, "LEARN_PLACE", "학습 센터(PLACE): 하우징 위 서보 접근 중")
+            self._set_stage(4, "LEARN_PLACE", f"학습 센터(PLACE {active_prof.upper()}): 하우징 위 Z={hz:.0f} 안전 접근 중")
             indy.movej(jtarget=list(ik_a["jpos"]), vel_ratio=spd, acc_ratio=ACC_RATIO)
             self._wait_motion(indy)
             indy.movel(ttarget=place_hover, vel_ratio=spd, acc_ratio=ACC_RATIO)
             self._wait_motion(indy)
 
             res_last: dict[str, Any] | None = None
-            for z_lvl, max_it, tol, mv_spd in [(310.0, 4, 1.0, s_spd), (288.0, 3, 0.6, max(10, s_spd // 2))]:
+            vision_pending = False
+            last_rs_err: dict[str, Any] | None = None
+            for z_lvl, max_it, tol, mv_spd in [(hz, 4, 1.0, s_spd)]:
                 pc = list(indy.get_robot_data()["p"])
                 if abs(pc[2] - z_lvl) > 2.0:
                     indy.movel(ttarget=[pc[0], pc[1], z_lvl, rx, ry, rz_place], vel_ratio=max(12, s_spd), acc_ratio=ACC_RATIO)
                     self._wait_motion(indy)
-                for _ in range(max_it):
+                for it_idx in range(max_it):
                     p_now = list(indy.get_robot_data()["p"])
-                    n_samples = 3 if z_lvl <= 290.0 else 1
+                    n_samples = 3 if it_idx >= 1 else 1
                     valids: list[dict[str, Any]] = []
                     last_rs: dict[str, Any] | None = None
                     for _s in range(n_samples):
                         fs, _ = self.grab_fresh()
-                        rs = self.assets.measure_place_xy(cv2.cvtColor(fs, cv2.COLOR_BGR2GRAY), p_now[2], wide=True)
+                        rs = self.assets.measure_place_xy(cv2.cvtColor(fs, cv2.COLOR_BGR2GRAY), p_now[2], wide=True, profile=active_prof)
                         last_rs = rs
                         if rs.get("ok"):
                             valids.append(rs)
                     if not valids:
+                        if res_last is None:
+                            vision_pending = True
+                            last_rs_err = last_rs
+                            break
                         raise RuntimeError(f"PLACE 서보 인식 실패 (뚜껑을 잡은 상태인지 확인): {last_rs}")
                     res = dict(valids[-1])
                     if len(valids) > 1:
@@ -2438,6 +2869,18 @@ class R2Supervisor:
                             round(float(np.median([x["corr_xy_mm"][0] for x in valids])), 3),
                             round(float(np.median([x["corr_xy_mm"][1] for x in valids])), 3),
                         ]
+                        ox_list = [x["housing_tpl_origin"] for x in valids if x.get("housing_tpl_origin")]
+                        lx_list = [x["lid_px"] for x in valids if x.get("lid_px")]
+                        if len(ox_list) > 1:
+                            res["housing_tpl_origin"] = [
+                                round(float(np.median([o[0] for o in ox_list])), 2),
+                                round(float(np.median([o[1] for o in ox_list])), 2),
+                            ]
+                        if len(lx_list) > 1:
+                            res["lid_px"] = [
+                                round(float(np.median([o[0] for o in lx_list])), 2),
+                                round(float(np.median([o[1] for o in lx_list])), 2),
+                            ]
                     res_last = res
                     dx_mm, dy_mm = res["corr_xy_mm"]
                     if math.hypot(dx_mm, dy_mm) <= tol:
@@ -2451,10 +2894,27 @@ class R2Supervisor:
                     indy.movel(ttarget=next_p, vel_ratio=mv_spd, acc_ratio=ACC_RATIO)
                     self._wait_motion(indy)
 
-            if res_last is None:
-                raise RuntimeError("PLACE 서보 측정을 완료하지 못했습니다.")
+            if vision_pending or res_last is None:
+                sess = {
+                    "mode": "place",
+                    "profile": active_prof,
+                    "vision_pending": True,
+                    "hover_z": hz,
+                    "curr_z_mm": round(hz, 2),
+                    "robot_xy": [round(float(px_h), 2), round(float(py_h), 2)],
+                    "pred_xy": [round(float(px_h), 2), round(float(py_h), 2)],
+                    "origin_p": [round(float(px_h), 2), round(float(py_h), 2), round(hz, 2), rx, ry, rz_place],
+                    "press_ok": False,
+                    "started_at": datetime.now().isoformat(timespec="seconds"),
+                }
+                with self._lock:
+                    self.learn_session = sess
+                self._set_stage(4, "LEARN_PLACE", f"학습 센터(PLACE {active_prof.upper()}): Z={hz:.0f} 상공 정지 (조그/템플릿 캡처 가능)")
+                self.log(f"[학습센터] PLACE Z={hz:.0f} 상공 정지 (비전 기준 미인식: {last_rs_err}) — 조그 또는 '6셀 뚜껑 템플릿 캡처'를 진행해 주세요", "WARN")
+                return {"ok": True, "session": sess, "vision_pending": True}
+
             p_before_so = list(indy.get_robot_data()["p"])
-            sox, soy = self.assets.tuning.data.get("seat_offset_mm", [0.0, 0.0])
+            sox, soy = pb["tuning"].data.get("seat_offset_mm", [0.0, 0.0])
             if abs(float(sox)) > 1e-6 or abs(float(soy)) > 1e-6:
                 tgt_so = [p_before_so[0] + float(sox), p_before_so[1] + float(soy), p_before_so[2], rx, ry, rz_place]
                 ik_so = indy.inverse_kin(tgt_so, indy.get_robot_data()["q"])
@@ -2466,6 +2926,9 @@ class R2Supervisor:
             pred_y = round(float(p_before_so[1]) + float(soy), 2)
             sess = {
                 "mode": "place",
+                "profile": active_prof,
+                "vision_pending": False,
+                "hover_z": hz,
                 "housing_origin_px": list(res_last["housing_tpl_origin"]),
                 "lid_px": list(res_last["lid_px"]),
                 "curr_z_mm": round(float(p_before_so[2]), 2),
@@ -2477,7 +2940,7 @@ class R2Supervisor:
             }
             with self._lock:
                 self.learn_session = sess
-            self._set_stage(4, "LEARN_PLACE", "학습 센터(PLACE): 하우징 위 Z=288 확인 대기")
+            self._set_stage(4, "LEARN_PLACE", f"학습 센터(PLACE {active_prof.upper()}): 하우징 위 Z={hz:.0f} 확인 대기")
         self.log(f"[학습센터] PLACE 서보 정지 완료: XY=({pred_x:.2f}, {pred_y:.2f}) Z={sess['curr_z_mm']:.1f} — 이 XY로 내릴까요?")
         return {"ok": True, "session": sess}
 
@@ -2549,9 +3012,15 @@ class R2Supervisor:
             if action == "place_press":
                 if sess.get("mode") != "place":
                     raise RuntimeError("PLACE 학습 세션에서만 사용할 수 있습니다.")
+                s_prof = str(sess.get("profile") or "4cell")
+                pb = self.assets.get_place_bundle(s_prof)
                 rx, ry, rz_place = self.assets.place_rx, self.assets.place_ry, self.assets.place_rz
                 try:
-                    indy.movel(ttarget=[p[0], p[1], self.assets.release_z_mm, rx, ry, rz_place], vel_ratio=2, acc_ratio=ACC_RATIO)
+                    rel_z = float(pb["release_z_mm"])
+                    if p[2] > 294.0 and rel_z < 292.0:
+                        indy.movel(ttarget=[p[0], p[1], 292.0, rx, ry, rz_place], vel_ratio=10, acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                    indy.movel(ttarget=[p[0], p[1], rel_z, rx, ry, rz_place], vel_ratio=2, acc_ratio=ACC_RATIO)
                     self._wait_motion(indy)
                     with self._lock:
                         if self.learn_session:
@@ -2560,11 +3029,12 @@ class R2Supervisor:
                     self.log(f"[학습시험] 저속 안착(vel=2%) 성공: Z={p_after[2]}mm — 정답 저장 가능")
                     return {"ok": True, "action": action, "seated": True, "p": p_after}
                 except Exception as exc:
+                    ret_z = max(288.0, min(345.0, float(sess.get("hover_z") or 330.0)))
                     st = self._recover_and_lift_safe(indy, 20)
                     if st == 5:
-                        indy.movel(ttarget=[p[0], p[1], 288.0, rx, ry, rz_place], vel_ratio=12, acc_ratio=ACC_RATIO)
+                        indy.movel(ttarget=[p[0], p[1], ret_z, rx, ry, rz_place], vel_ratio=12, acc_ratio=ACC_RATIO)
                         self._wait_motion(indy)
-                    raise RuntimeError(f"시험 안착 중 간섭 감지({exc}) → Z=288 복귀 완료. XY를 조금 조그한 뒤 다시 시도해 주세요.")
+                    raise RuntimeError(f"시험 안착 중 간섭 감지({exc}) → Z={ret_z:.0f} 복귀 완료. XY를 조금 조그한 뒤 다시 시도해 주세요.")
             raise ValueError(f"알 수 없는 시험 동작: {action}")
 
     def learn_confirm(self, save_z: bool = False, auto_home: bool = True) -> dict[str, Any]:
@@ -2624,10 +3094,14 @@ class R2Supervisor:
                     f"(모델={res['pick_model_mode']}, CENTER={res['pick_center_count']}개, LOO={res['pick_loo_rmse_mm']}mm)"
                 )
             elif mode == "place":
+                if sess.get("vision_pending") or not sess.get("housing_origin_px") or not sess.get("lid_px"):
+                    raise RuntimeError("비전 기준이 아직 잡히지 않았습니다. 먼저 뚜껑 템플릿 캡처 후 '1. PLACE 서보 이동'을 다시 눌러 주세요.")
+                s_prof = str(sess.get("profile") or "4cell")
+                pb = self.assets.get_place_bundle(s_prof)
                 true_xy = [round(float(p[0]), 2), round(float(p[1]), 2)]
                 true_z = round(float(p[2]), 2)
                 z_verified = bool(save_z or (268.0 <= true_z <= 278.0))
-                res = self.assets.calib.add_place_sample(
+                res = pb["calib"].add_place_sample(
                     housing_origin_px=list(sess["housing_origin_px"]),
                     lid_px=list(sess["lid_px"]),
                     curr_z_mm=float(sess["curr_z_mm"]),
@@ -2636,17 +3110,18 @@ class R2Supervisor:
                     true_z=true_z,
                     z_verified=z_verified,
                 )
-                du_dz, dv_dz = self.assets.tuning.effective_du_dv()
-                fit = self.assets.calib.fit_place_params(J_INV_PLACE, du_dz, dv_dz, self.assets.seat_z_mm, LID_H_MM)
+                du_dz, dv_dz = pb["tuning"].effective_du_dv()
+                fit = pb["calib"].fit_place_params(J_INV_PLACE, du_dz, dv_dz, float(pb["seat_z_mm"]), LID_H_MM)
                 if fit.get("ok"):
-                    self._apply_fitted_place(fit)
+                    self._apply_fitted_place(fit, profile=s_prof)
+                out["profile"] = s_prof
                 out["calib"] = res
                 out["place_fit"] = fit
                 self.log(
-                    f"[학습완료] PLACE 저장 ({res['place_count']}개): offset={fit.get('housing_tpl_to_4mag')}, "
+                    f"[학습완료] PLACE ({s_prof.upper()}) 저장 ({res['place_count']}개): offset={fit.get('housing_tpl_to_4mag')}, "
                     f"seat_Z={fit.get('seat_z_mm')}, RMSE={fit.get('rmse_mm')}mm"
                 )
-                if auto_home and int(d.get("op_state", -1)) == 5 and true_z <= max(280.0, self.assets.release_z_mm + 1.0):
+                if auto_home and int(d.get("op_state", -1)) == 5 and true_z <= max(280.0, float(pb["release_z_mm"]) + 1.0):
                     self._set_gripper(indy, close=False)
             else:
                 raise RuntimeError(f"알 수 없는 학습 모드: {mode}")
@@ -2687,15 +3162,17 @@ class R2Supervisor:
         return {"ok": True}
 
     def learn_delete_sample(self, kind: str, sample_id: str) -> dict[str, Any]:
+        active_prof = self.resolve_effective_profile() if kind == "place" else "4cell"
+        pb = self.assets.get_place_bundle(active_prof)
         with self._lock:
-            res = self.assets.calib.delete_sample(kind, sample_id)
+            res = pb["calib"].delete_sample(kind, sample_id)
         if kind == "place" and res.get("place_count", 0) > 0:
-            du_dz, dv_dz = self.assets.tuning.effective_du_dv()
-            fit = self.assets.calib.fit_place_params(J_INV_PLACE, du_dz, dv_dz, self.assets.seat_z_mm, LID_H_MM)
+            du_dz, dv_dz = pb["tuning"].effective_du_dv()
+            fit = pb["calib"].fit_place_params(J_INV_PLACE, du_dz, dv_dz, float(pb["seat_z_mm"]), LID_H_MM)
             if fit.get("ok"):
-                self._apply_fitted_place(fit)
-        self.log(f"[학습센터] 샘플 삭제 완료: {kind}/{sample_id}", "WARN")
-        return {"ok": True, **res}
+                self._apply_fitted_place(fit, profile=active_prof)
+        self.log(f"[학습센터] 샘플 삭제 완료: {active_prof}/{kind}/{sample_id}", "WARN")
+        return {"ok": True, "profile": active_prof, **res}
 
     def learn_set_enabled(self, enabled: bool) -> dict[str, Any]:
         with self._lock:
@@ -2728,9 +3205,20 @@ class R2Supervisor:
                 )
             if release_z_mm is not None:
                 rel_z = round(max(270.0, min(290.0, float(release_z_mm))), 2)
-                self.assets.release_z_mm = rel_z
-                self.assets.place_data["release_z_mm"] = rel_z
-                p_changed = True
+                active_prof = self.resolve_effective_profile()
+                if active_prof == "6cell":
+                    self.assets.p6["release_z_mm"] = rel_z
+                    self.assets.p6["place_data"]["release_z_mm"] = rel_z
+                    self.assets.p6["ready"] = True
+                    R2_PROFILE_6CELL_DIR.mkdir(parents=True, exist_ok=True)
+                    (R2_PROFILE_6CELL_DIR / "r2_place_pose.json").write_text(
+                        json.dumps(self.assets.p6["place_data"], ensure_ascii=False, indent=2),
+                        encoding="utf-8",
+                    )
+                else:
+                    self.assets.release_z_mm = rel_z
+                    self.assets.place_data["release_z_mm"] = rel_z
+                    p_changed = True
             if p_changed:
                 (R2_CFG_DIR / "r2_place_pose.json").write_text(
                     json.dumps(self.assets.place_data, ensure_ascii=False, indent=2),
@@ -2741,7 +3229,8 @@ class R2Supervisor:
                 for k in ("S1_BL", "S2_BR", "S3_FR", "S4_FL")
             }
             out_fl_z = round(float(self.assets.hdata.get("pick_z_floor_mm", 289.0)), 2)
-            out_rel_z = round(float(self.assets.release_z_mm), 2)
+            act_prof = self.resolve_effective_profile()
+            out_rel_z = round(float(self.assets.p6.get("release_z_mm", self.assets.release_z_mm) if act_prof == "6cell" else self.assets.release_z_mm), 2)
         self.log(
             f"[Z높이적용] S1={out_st_z['S1_BL']} S2={out_st_z['S2_BR']} S3={out_st_z['S3_FR']} S4={out_st_z['S4_FL']} "
             f"| 바닥={out_fl_z} | 개방Z={out_rel_z}mm (즉시 적용)"
@@ -2883,6 +3372,7 @@ class Handler(BaseHTTPRequestHandler):
                 ))
             elif self.path == "/learn/place/probe":
                 self._send_json(200, SUP.learn_place_probe(
+                    hover_z=float(body.get("hover_z", 330.0)),
                     speed=int(body.get("speed", 25)),
                     servo_speed=int(body.get("servo_speed", 18)),
                 ))
@@ -2915,6 +3405,12 @@ class Handler(BaseHTTPRequestHandler):
                     pick_z_floor_mm=body.get("pick_z_floor_mm"),
                     release_z_mm=body.get("release_z_mm"),
                 ))
+            elif self.path == "/profile":
+                self._send_json(200, SUP.set_pack_profile_mode(mode=str(body.get("mode", "auto"))))
+            elif self.path == "/profile/6cell/capture_housing":
+                self._send_json(200, SUP.capture_6cell_housing_template())
+            elif self.path == "/profile/6cell/capture_lid":
+                self._send_json(200, SUP.capture_6cell_lid_template())
             elif self.path == "/model/reload":
                 self._send_json(200, SUP.reload_model())
             else:

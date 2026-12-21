@@ -760,9 +760,18 @@
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <button class="keycap keycap-sm keycap-accent" onclick="learnR2PickProbe()">1. PICK XY 상공 이동 (Z=315)</button>
-              <button class="keycap keycap-sm keycap-accent" onclick="learnR2PlaceProbe()">1. PLACE 서보 이동 (Z=288)</button>
+              <button class="keycap keycap-sm keycap-accent" onclick="learnR2PlaceProbe()">1. PLACE 서보 이동 (Z=330)</button>
               <button class="keycap keycap-sm" id="btnR2LearnModel" data-on="1" onclick="toggleR2LearnModel()">잔차 모델: ON</button>
             </div>
+          </div>
+          <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 8px;background:rgba(15,23,42,0.03);border:1px solid var(--border);border-radius:6px;">
+            <span class="engraved" style="margin-right:4px;">[팩 프로파일 · 4셀 기존 보존 / 6셀 PLACE 독립]</span>
+            <button class="keycap keycap-xs" id="btnR2ProfAuto" onclick="setR2ProfileMode('auto')">자동 판별 (4/6셀)</button>
+            <button class="keycap keycap-xs" id="btnR2Prof4" onclick="setR2ProfileMode('4cell')">4셀 고정</button>
+            <button class="keycap keycap-xs" id="btnR2Prof6" onclick="setR2ProfileMode('6cell')">6셀 고정 (6셀 보정)</button>
+            <span class="badge b-ok" id="r2ProfBadge">감지: 4CELL · 적용: 4CELL</span>
+            <button class="keycap keycap-xs" onclick="captureR2SixCellHousing()">6셀 하우징 템플릿 캡처</button>
+            <button class="keycap keycap-xs" onclick="captureR2SixCellLid()">6셀 뚜껑 템플릿 캡처 (상공)</button>
           </div>
           <div id="r2LearnPrompt" class="mono" style="margin-top:8px;font-size:12px;color:var(--ink-0);background:rgba(15,23,42,0.05);border:1px solid var(--border);border-radius:6px;padding:8px 10px;">
             대기 중 · 뚜껑을 놓고 <b>[1. PICK XY 상공 이동]</b> 또는 뚜껑을 잡은 채 <b>[1. PLACE 서보 이동]</b>을 누르세요.
@@ -803,7 +812,7 @@
             <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">S3 <input type="number" step="0.5" id="r2ZS3" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
             <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">S4 <input type="number" step="0.5" id="r2ZS4" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
             <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">바닥 <input type="number" step="0.5" id="r2ZFloor" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
-            <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">개방Z <input type="number" step="0.5" id="r2ZRel" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
+            <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;"><span id="r2ZRelLbl">개방Z(4셀)</span> <input type="number" step="0.5" id="r2ZRel" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
             <button class="keycap keycap-xs keycap-accent" onclick="saveR2ZHeights()">Z 높이 즉시 적용</button>
           </div>
           <div style="margin-top:8px;">
@@ -1821,10 +1830,14 @@ async function learnR2PickProbe() {
 }
 async function learnR2PlaceProbe() {
   try {
-    showToast('PLACE 하우징 서보 이동 중...');
-    const r = await api('/api/r2/learn/place/probe', { method: 'POST', body: JSON.stringify({ speed: 25, servo_speed: 18 }) });
+    showToast('PLACE 하우징 상공(Z=330) 서보 이동 중...');
+    const r = await api('/api/r2/learn/place/probe', { method: 'POST', body: JSON.stringify({ hover_z: 330.0, speed: 25, servo_speed: 18 }) });
     const s = r.session || {};
-    showToast(`PLACE 서보 정지: XY=(${(s.pred_xy || [0, 0]).join(', ')}) — 이 XY로 내릴까요?`);
+    if (r.vision_pending) {
+      showToast(`PLACE 상공(Z=${s.curr_z_mm ?? 330}) 안전 정지 · 조그 또는 뚜껑 템플릿 캡처를 진행하세요`);
+    } else {
+      showToast(`PLACE 서보 정지: XY=(${(s.pred_xy || [0, 0]).join(', ')}) Z=${s.curr_z_mm ?? 330} — 이 XY로 내릴까요?`);
+    }
     pollR2Status();
   } catch (e) { showToast(e.message); }
 }
@@ -1900,6 +1913,29 @@ async function saveR2ZHeights() {
     });
     const sz = r.station_pick_z_mm || {};
     showToast(`Z 즉시 적용: S1=${sz.S1_BL} S2=${sz.S2_BR} S3=${sz.S3_FR} S4=${sz.S4_FL} | 바닥=${r.pick_z_floor_mm} | 개방=${r.release_z_mm}`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function setR2ProfileMode(mode) {
+  try {
+    const r = await api('/api/r2/profile', { method: 'POST', body: JSON.stringify({ mode }) });
+    const elRel = document.getElementById('r2ZRel');
+    if (elRel) delete elRel.dataset.dirty;
+    showToast(`팩 프로파일 모드: ${String(r.mode || mode).toUpperCase()} (적용=${String(r.effective || '').toUpperCase()})`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function captureR2SixCellHousing() {
+  try {
+    const r = await api('/api/r2/profile/6cell/capture_housing', { method: 'POST' });
+    showToast(`6셀 하우징 템플릿 캡처 완료 (${(r.size || []).join('x')}px, corr=${r.housing_corr})`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function captureR2SixCellLid() {
+  try {
+    const r = await api('/api/r2/profile/6cell/capture_lid', { method: 'POST' });
+    showToast(`6셀 뚜껑 템플릿 캡처 완료 (${(r.size || []).join('x')}px)`);
     pollR2Status();
   } catch (e) { showToast(e.message); }
 }
@@ -1992,8 +2028,19 @@ async function pollR2Status() {
     if (bGc) bGc.disabled = !!d.cycle_running;
 
     const lids = (d.vision && d.vision.lids) || [];
+    const desiredLid = (d.profile && d.profile.desired_lid_type) || '4cell';
     document.getElementById('r2LidsBox').innerHTML = lids.length
-      ? lids.map((l, idx) => `<div>#${idx + 1} <b>${l.station}</b> XY=(${l.robot_xy[0]}, ${l.robot_xy[1]}) rz=${l.target_rz}° (${l.edge})</div>`).join('')
+      ? lids.map((l, idx) => {
+          const lt = l.lid_type || '4cell';
+          const ltTag = lt === '6cell' ? '6C' : '4C';
+          const match = lt === desiredLid;
+          const szTxt = (l.lid_size_mm && l.lid_size_mm.length >= 2 && l.lid_size_mm[0] > 0)
+            ? ` (${l.lid_size_mm[0]}×${l.lid_size_mm[1]}mm)`
+            : '';
+          const styleStr = match ? '' : ' style="opacity:0.55"';
+          const waitTxt = match ? '' : ' (대기)';
+          return `<div${styleStr}>#${idx + 1} <b>${_escHtml(l.station)}[${ltTag}]</b> XY=(${l.robot_xy[0]}, ${l.robot_xy[1]}) rz=${l.target_rz}° (${_escHtml(l.edge)})${szTxt}${waitTxt}</div>`;
+        }).join('')
       : '<div>검출된 뚜껑 없음</div>';
 
     const ps = (d.vision && d.vision.place_servo) || {};
@@ -2094,6 +2141,26 @@ async function pollR2Status() {
         : '기록된 PLACE 장애 인시던트 없음';
     }
 
+    const prof = d.profile || {};
+    const pMode = prof.mode || 'auto';
+    const pDet = prof.detected || '4cell';
+    const pEff = prof.effective || '4cell';
+    const pVotes = (prof.detected_info && prof.detected_info.votes !== undefined) ? ` (${prof.detected_info.votes}/3)` : '';
+    const bPA = document.getElementById('btnR2ProfAuto');
+    const bP4 = document.getElementById('btnR2Prof4');
+    const bP6 = document.getElementById('btnR2Prof6');
+    if (bPA) bPA.className = 'keycap keycap-xs' + (pMode === 'auto' ? ' keycap-accent' : '');
+    if (bP4) bP4.className = 'keycap keycap-xs' + (pMode === '4cell' ? ' keycap-accent' : '');
+    if (bP6) bP6.className = 'keycap keycap-xs' + (pMode === '6cell' ? ' keycap-accent' : '');
+    const pBadge = document.getElementById('r2ProfBadge');
+    if (pBadge) {
+      const readyTxt = prof.six_cell_ready ? `6셀교정OK(${prof.six_cell_place_count || 0})` : '6셀미교정';
+      pBadge.textContent = `감지: ${pDet.toUpperCase()}${pVotes} · 적용: ${pEff.toUpperCase()} · ${readyTxt}`;
+      pBadge.className = 'badge ' + ((pDet === '6cell' && !prof.six_cell_ready && pMode === 'auto') ? 'b-warn' : 'b-ok');
+    }
+    const zRelLbl = document.getElementById('r2ZRelLbl');
+    if (zRelLbl) zRelLbl.textContent = `개방Z(${pEff === '6cell' ? '6셀' : '4셀'})`;
+
     const lrn = d.learn || {};
     const cal = lrn.calib || {};
     const sess = lrn.session || null;
@@ -2108,7 +2175,8 @@ async function pollR2Status() {
     const stZ = lrn.station_pick_z_mm || {};
     if (lMeta) {
       const loo = cal.pick_loo_rmse_mm != null ? `±${cal.pick_loo_rmse_mm}mm` : '-';
-      lMeta.textContent = `잔차모델: ${cal.enabled !== false ? 'ON' : 'OFF'} · PICK ${cal.pick_count ?? 0}개 (CENTER ${cal.pick_center_count ?? 0}개 / ${cal.pick_model_mode || 'NONE'} / LOO ${loo}) · PLACE ${cal.place_count ?? 0}개 · Z(S1=${stZ.S1_BL ?? '-'} S2=${stZ.S2_BR ?? '-'} S3=${stZ.S3_FR ?? '-'} S4=${stZ.S4_FL ?? '-'} / 바닥 ${lrn.pick_z_floor_mm ?? '-'} / 개방Z ${lrn.release_z_mm ?? '-'})`;
+      const plLbl = pEff === '6cell' ? '6셀독립' : '4셀';
+      lMeta.textContent = `잔차모델: ${cal.enabled !== false ? 'ON' : 'OFF'} · PICK ${cal.pick_count ?? 0}개 (CENTER ${cal.pick_center_count ?? 0}개 / ${cal.pick_model_mode || 'NONE'} / LOO ${loo}) · PLACE(${plLbl}) ${cal.place_count ?? 0}개 · Z(S1=${stZ.S1_BL ?? '-'} S2=${stZ.S2_BR ?? '-'} S3=${stZ.S3_FR ?? '-'} S4=${stZ.S4_FL ?? '-'} / 바닥 ${lrn.pick_z_floor_mm ?? '-'} / 개방Z ${lrn.release_z_mm ?? '-'})`;
     }
     const zBindings = [
       ['r2ZS1', stZ.S1_BL],
@@ -2128,15 +2196,17 @@ async function pollR2Status() {
     if (lPrompt) {
       const rp = (d.robot && d.robot.p) ? d.robot.p : [0, 0, 0, 0, 0, 0];
       if (!sess) {
-        lPrompt.innerHTML = '대기 중 · 뚜껑을 놓고 <b>[1. PICK XY 상공 이동]</b> 또는 뚜껑을 잡은 채 <b>[1. PLACE 서보 이동]</b>을 누르세요.';
+        const profDesc = pEff === '6cell' ? '6셀 독립 (4셀 미변경)' : '4셀';
+        lPrompt.innerHTML = `대기 중 · 현재 프로파일: <b>${profDesc}</b> · 뚜껑을 놓고 <b>[1. PICK XY 상공 이동]</b> 또는 뚜껑을 잡은 채 <b>[1. PLACE 서보 이동]</b>을 누르세요.`;
       } else {
         const px = (sess.pred_xy || [0, 0])[0];
         const py = (sess.pred_xy || [0, 0])[1];
         const dx = (rp[0] - px).toFixed(2);
         const dy = (rp[1] - py).toFixed(2);
+        const sessPlLbl = sess.profile === '6cell' ? '6셀 독립' : '4셀';
         const qTxt = sess.mode === 'pick'
-          ? `PICK [${_escHtml(sess.station)}] 상공 확인: 이 XY / 각도가 맞나요?`
-          : `PLACE 하우징 위 Z=288 확인: 이 XY로 내릴까요?${sess.press_ok ? ' (저속 안착 OK)' : ''}`;
+          ? `[PICK ${_escHtml(sess.station)} · ${_escHtml((sess.lid_type || '4cell').toUpperCase())}] 상공 확인: 이 XY / 각도가 맞나요?`
+          : `[PLACE ${sessPlLbl}] 하우징 위 Z=${sess.curr_z_mm ?? sess.hover_z ?? 330} 확인: 이 XY로 내릴까요?${sess.vision_pending ? ' (비전 미인식 · 조그/템플릿 캡처 가능)' : (sess.press_ok ? ' (저속 안착 OK)' : '')}`;
         lPrompt.innerHTML = `<b>${qTxt}</b> · 예측=(${px}, ${py}) · 현재 TCP=(${rp[0]}, ${rp[1]}, Z=${rp[2]}, rz=${rp[5]}°) · 보정 Δ=(${dx}, ${dy})mm`;
       }
     }

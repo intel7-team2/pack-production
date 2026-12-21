@@ -298,6 +298,161 @@ def resolve_pick_target(
     return round(base_x, 2), round(base_y, 2), pick_z, round(eff_rz, 2)
 
 
+def classify_housing_pack_type(
+    img_bgr: np.ndarray,
+    housing_origin_px: tuple[float, float],
+) -> dict[str, Any]:
+    """Classify conveyor housing as '4cell' or '6cell' using yellow/blue cell layout above anchor."""
+    ou = int(round(float(housing_origin_px[0])))
+    ov = int(round(float(housing_origin_px[1])))
+    ih, iw = img_bgr.shape[:2]
+    y0, y1 = max(0, ov - 70), min(ih, ov + 30)
+    x0, x1 = max(0, ou + 35), min(iw, ou + 150)
+    if y1 <= y0 or x1 <= x0:
+        return {"pack_type": "4cell", "votes": 0, "cell_px": 0, "v_p94": 0.0, "front": 0.0}
+
+    roi_hsv = cv2.cvtColor(img_bgr[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
+    m_yel = (roi_hsv[:, :, 0] >= 14) & (roi_hsv[:, :, 0] <= 38) & (roi_hsv[:, :, 1] >= 65) & (roi_hsv[:, :, 2] >= 70)
+    m_blu = (roi_hsv[:, :, 0] >= 88) & (roi_hsv[:, :, 0] <= 132) & (roi_hsv[:, :, 1] >= 65) & (roi_hsv[:, :, 2] >= 55)
+    m_cell = (m_yel | m_blu).astype(np.uint8)
+    ys, _ = np.where(m_cell > 0)
+    cell_px = int(m_cell.sum())
+    v_p94 = float(np.percentile(ys, 97) - np.percentile(ys, 3)) if ys.size > 50 else 0.0
+    fy0, fy1 = 72 - (y0 - (ov - 70)), 96 - (y0 - (ov - 70))
+    fx0, fx1 = 50 - (x0 - (ou + 35)), 95 - (x0 - (ou + 35))
+    if 0 <= fy0 < fy1 <= m_cell.shape[0] and 0 <= fx0 < fx1 <= m_cell.shape[1]:
+        front = float(m_cell[fy0:fy1, fx0:fx1].mean())
+    else:
+        front = 0.0
+    votes = int(v_p94 >= 64.5) + int(front >= 0.33) + int(cell_px >= 2350)
+    pack_type = "6cell" if votes >= 2 else "4cell"
+    return {
+        "pack_type": pack_type,
+        "votes": votes,
+        "cell_px": cell_px,
+        "v_p94": round(v_p94, 1),
+        "front": round(front, 3),
+    }
+
+
+def classify_lid_pack_type(
+    img_bgr: np.ndarray,
+    H: np.ndarray,
+    raw_robot_xy: tuple[float, float] | list[float],
+    bearing_deg: float,
+    span_mm: float = 144.0,
+) -> dict[str, Any]:
+    """Classify a detected lid as '4cell' or '6cell' via H-rectified top-face ray-cast spans."""
+    if img_bgr is None or getattr(img_bgr, "ndim", 0) < 3 or H is None:
+        return {"lid_type": "4cell", "sx_mm": 0.0, "sy_mm": 0.0, "yx_ratio": 1.0}
+    H_f = np.asarray(H, dtype=np.float64)
+    if H_f.shape != (3, 3) or abs(float(np.linalg.det(H_f))) <= 1e-9:
+        return {"lid_type": "4cell", "sx_mm": 0.0, "sy_mm": 0.0, "yx_ratio": 1.0}
+    try:
+        H_inv = np.linalg.inv(H_f)
+    except np.linalg.LinAlgError:
+        return {"lid_type": "4cell", "sx_mm": 0.0, "sy_mm": 0.0, "yx_ratio": 1.0}
+
+    rx, ry = float(raw_robot_xy[0]), float(raw_robot_xy[1])
+    sz = max(96, int(round(float(span_mm))))
+    s = float(sz) / float(span_mm)
+    M_p2r = np.array([
+        [1.0 / s, 0.0, rx - (sz / 2.0) / s],
+        [0.0, -1.0 / s, ry + (sz / 2.0) / s],
+        [0.0, 0.0, 1.0],
+    ], dtype=np.float64)
+    patch = cv2.warpPerspective(
+        img_bgr,
+        H_inv @ M_p2r,
+        (sz, sz),
+        flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+        borderMode=cv2.BORDER_REPLICATE,
+    )
+    rot = cv2.getRotationMatrix2D((sz / 2.0, sz / 2.0), float(bearing_deg), 1.0)
+    aligned = cv2.warpAffine(patch, rot, (sz, sz), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+    hsv = cv2.cvtColor(aligned, cv2.COLOR_BGR2HSV)
+    v = hsv[:, :, 2].astype(np.float32)
+    sat = hsv[:, :, 1].astype(np.float32)
+    b = aligned[:, :, 0].astype(np.float32)
+    c = sz // 2
+    core_v = v[c - 16:c + 16, c - 16:c + 16]
+    core_s = sat[c - 16:c + 16, c - 16:c + 16]
+    core_b = b[c - 16:c + 16, c - 16:c + 16]
+    wc = (core_s < 40.0) & (core_v > 140.0)
+    if int(wc.sum()) >= 30:
+        top_v = float(np.percentile(core_v[wc], 50))
+        top_b = float(np.percentile(core_b[wc], 50))
+    else:
+        top_v = float(np.percentile(core_v, 80))
+        top_b = float(np.percentile(core_b, 80))
+
+    # Strict top-face mask without morphological closing so adjacent white lids do not bridge.
+    raw_w = ((v >= top_v - 20.0) & (b >= top_b - 20.0) & (sat <= 40.0)).astype(np.uint8)
+    band_h = raw_w[c - 18:c + 18, :].mean(axis=0)
+    band_v = raw_w[:, c - 18:c + 18].mean(axis=1)
+
+    def _ray_edge(profile: np.ndarray, start: int, step: int, thr: float = 0.35, min_gap: int = 4) -> int:
+        bad = 0
+        last_good = start
+        idx = start
+        n = len(profile)
+        while 0 <= idx < n:
+            if float(profile[idx]) >= thr:
+                last_good = idx
+                bad = 0
+            else:
+                bad += 1
+                if bad >= min_gap:
+                    break
+            idx += step
+        return last_good
+
+    x_lo = _ray_edge(band_h, c, -1)
+    x_hi = _ray_edge(band_h, c, +1)
+    y_lo = _ray_edge(band_v, c, -1)
+    y_hi = _ray_edge(band_v, c, +1)
+    sx = float(x_hi - x_lo) / s
+    sy = float(y_hi - y_lo) / s
+    if sx < 25.0 or sy < 25.0:
+        return {"lid_type": "4cell", "sx_mm": round(sx, 1), "sy_mm": round(sy, 1), "yx_ratio": 1.0}
+    yx = sy / max(sx, 1.0)
+    is_6cell = (sy >= 86.0 and yx >= 1.18) or (sy >= 96.0 and yx >= 1.05)
+    return {
+        "lid_type": "6cell" if is_6cell else "4cell",
+        "sx_mm": round(sx, 1),
+        "sy_mm": round(sy, 1),
+        "yx_ratio": round(yx, 3),
+    }
+
+
+def select_matching_lids(dets: list[dict[str, Any]], target_pack_type: str) -> list[dict[str, Any]]:
+    """Filter lid detections to those matching the target pack type ('4cell' or '6cell')."""
+    tgt = "6cell" if str(target_pack_type or "").strip().lower() == "6cell" else "4cell"
+    return [d for d in dets if str(d.get("lid_type", "4cell")).strip().lower() == tgt]
+
+
+def is_lid_inside_pick_zone(
+    det: dict[str, Any],
+    station_corners_xy: np.ndarray | list[list[float]],
+    margin_mm: float = 55.0,
+) -> bool:
+    """Return True if a detected lid belongs to a station or sits inside the red-box metric bounds."""
+    if str(det.get("station", "CENTER")) != "CENTER":
+        return True
+    pts = np.asarray(station_corners_xy, dtype=np.float64)
+    if pts.ndim != 2 or pts.shape[0] == 0 or pts.shape[1] < 2:
+        return True
+    xy = det.get("robot_xy") or det.get("raw_robot_xy")
+    if not isinstance(xy, (list, tuple)) or len(xy) < 2:
+        return False
+    x, y = float(xy[0]), float(xy[1])
+    return (
+        (float(pts[:, 0].min()) - margin_mm) <= x <= (float(pts[:, 0].max()) + margin_mm)
+        and (float(pts[:, 1].min()) - margin_mm) <= y <= (float(pts[:, 1].max()) + margin_mm)
+    )
+
+
 def build_lid_return_candidates(
     station: str | None,
     pick_at: list[float] | None,
@@ -455,9 +610,18 @@ def vote_stable_lids(frame_lists: list[list[dict[str, Any]]], dist_mm: float = 2
         rep = min(items, key=lambda x: math.hypot(float(x["robot_xy"][0]) - mid_x, float(x["robot_xy"][1]) - mid_y))
         station = Counter(str(x.get("station", "CENTER")) for x in items).most_common(1)[0][0]
         edge = Counter(str(x.get("edge", "TOP")) for x in items).most_common(1)[0][0]
+        lid_type = Counter(str(x.get("lid_type", "4cell")) for x in items).most_common(1)[0][0]
         merged = dict(rep)
         merged["station"] = station
         merged["edge"] = edge
+        merged["lid_type"] = lid_type
+        size_vals = [x["lid_size_mm"] for x in items if isinstance(x.get("lid_size_mm"), (list, tuple)) and len(x["lid_size_mm"]) >= 2]
+        if size_vals:
+            sxs = sorted(float(v[0]) for v in size_vals)
+            sys_ = sorted(float(v[1]) for v in size_vals)
+            msx = sxs[len(sxs) // 2] if len(sxs) % 2 == 1 else 0.5 * (sxs[len(sxs) // 2 - 1] + sxs[len(sxs) // 2])
+            msy = sys_[len(sys_) // 2] if len(sys_) % 2 == 1 else 0.5 * (sys_[len(sys_) // 2 - 1] + sys_[len(sys_) // 2])
+            merged["lid_size_mm"] = [round(msx, 1), round(msy, 1)]
         merged["robot_xy"] = [round(mid_x, 2), round(mid_y, 2)]
         for xy_key in ("base_robot_xy", "raw_robot_xy"):
             vals = [x[xy_key] for x in items if isinstance(x.get(xy_key), (list, tuple)) and len(x[xy_key]) >= 2]
