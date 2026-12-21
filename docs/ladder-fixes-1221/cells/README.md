@@ -22,7 +22,7 @@ R1 PC D405 → .150 M410 → B200 → (.110 B600 → B242) → .140 B142 → M53
 |---|---|---|---|
 | `.150` | `../B_150.csv` | `cells_150.csv` | `cells_150_comment.csv` |
 | `.140` | `../B_140.csv` | `cells_140.csv` | `cells_140_comment.csv` |
-| `.130` | `../refeed/rng_130.csv` (B 역회전 · X104 없음 + R2 뚜껑 NG → RETRY-NG) | `cells_130.csv` | `cells_130_comment.csv` |
+| `.130` | `../refeed/rng_130.csv` (B 역회전 · X104 없음 + R2 뚜껑 NG → RETRY-NG, **12/21 저녁 뺌 → `cells_130_lidfinal.csv`**) | `cells_130.csv` | `cells_130_comment.csv` |
 | `.120` | `../B_120.csv` | `cells_120.csv` | `cells_120_comment.csv` |
 | `.110` | `../refeed/auto_110.csv` (최종 C + 자동 재투입, 바탕화면 `110_래더_자동재투입.csv`) | `cells_110.csv` | `cells_110_comment.csv` |
 
