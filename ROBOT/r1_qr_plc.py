@@ -17,6 +17,8 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
   핸드셰이크  M400 READY  M401 START  M402 BUSY  M403 DONE  M404 ERROR
              D400 에러 코드 (1 잡기 실패, 2 트레이 빔, 3 타임아웃, 9 로봇)
              D401 결과 (1 셀 4개 투입 완료)
+             D405 이 팩에 넣은 셀 수 4 / 6 (DONE 전에 쓴다. 래더가 DONE↑에서 보고 .120 D807까지 넘긴다)
+             M612 / M613 HMI 1에서 고른 4P / 6P (12/21 6P 래더). 새 하우징 START 때 읽어 셀 수로 쓴다
              D410~D413 슬롯 A~D에 넣은 셀의 트레이 칸 번호 (DB가 DONE 뒤에 읽는다)
   .150 래더 (12/14):  START = M101 · M202 · T1 · M400 · M403(b) · M404(b)
                       DONE↑ · ERROR(b) -> 스토퍼 내림 (RST M202, RST T1)
@@ -90,10 +92,15 @@ PLC_PORT = 5010
 HS = dict(READY="M400", START="M401", BUSY="M402", DONE="M403", ERROR="M404",
           CODE="D400", RESULT="D401")
 TRAY_POS = ("D410", "D411", "D412", "D413")    # 슬롯 A~D에 넣은 셀의 트레이 칸
+CELL_COUNT = "D405"      # 이 팩의 셀 수 4 / 6. .150 래더가 DONE↑에서 6이면 M410을 켠다 (docs/ladder-fixes-1221/cells)
 RESULT_OK = 1
+PACK_4P = "M612"         # HMI 1에서 고른 팩 종류 (.150 6P 래더, 정지 중에만 바뀜). 새 하우징 START 때 읽는다
+PACK_6P = "M613"
 
 RUN = "M101"             # .150 운전 중
 HOUSING_SEN = "X101"     # .150 하우징 감지
+REFEED = "B15D"          # .110 B25D: 재투입 역회전 중 (R3가 RETRY-NG 하우징을 R1로 되돌려 보냄). 읽기만
+HOUSING_HELD = "M202"    # .150 하우징 잡음 (래치)
 STOPPER_UP = "Y20"       # .150 스토퍼 출력 (상승 확인 센서가 없어 출력으로 대신)
 
 PERM = "M203"            # 수동 권한 (HMI)
@@ -110,12 +117,14 @@ GRIP_FAIL = "M305"
 # 슬롯 A~D: (트레이 색, PLACES 안의 자리 0 = Place1, 1 = Place2)
 SLOTS = (("yellow", 0), ("blue", 0), ("yellow", 1), ("blue", 1))
 SLOT_NAME = "ABCDEF"
-# 하우징 종류: 셀 수 -> 슬롯마다 (트레이 색, 놓는 자세). 6셀은 관제 화면이나 --cells 6으로 고른다
+# 하우징 종류: 셀 수 -> 슬롯마다 (트레이 색, 놓는 자세). HMI 1 4P/6P(M612/M613)가 있으면 그것을 따르고,
+# 없으면 관제 화면이나 --cells 6으로 고른다
 HOUSINGS = {4: tuple((t, PLACES[t][i]) for t, i in SLOTS), 6: r1_qr.PLACES6}
 QR_RETRY = 3             # QR을 못 읽어 되돌렸을 때 같은 색 다음 칸으로 몇 번까지 다시 집을지
 
 TRAY_CELLS = ROWS * COLS
 STATE_FILE = r1_qr.HERE / "logs" / "r1_qr_plc_tray.json"
+LOOK_GAP_S = 2.0         # REFEED를 이보다 오래 못 봤으면 그 사이에 온 하우징은 재투입인지 모른다 (역회전은 네 대를 지나오므로 훨씬 길다)
 
 # ======================================================== 기록 (덧붙임: 실패해도 사이클은 계속)
 STATION_CODE = "PACK-R1"
@@ -168,6 +177,17 @@ class R1QRStation(Station):
             print(f"  멈춘 자리: 슬롯 {SLOT_NAME[self.cur['slot'] - 1]}, {self.cur['tray']} {self.cur['idx']}번 칸, "
                   f"{STAGE_NAME.get(self.cur['stage'], self.cur['stage'])} -> 거기서 이어 감")
             self.resume_step = self.cur["slot"]    # DONE을 안 보냈으니 하우징은 그대로 R1에 있다
+        # 재투입 (한 칸 비워 보내고, 돌아오면 그 칸만). 다시 켜도 이어 가게 파일에 남긴다
+        #   leave: 다음 하우징에서 비울 슬롯(0 = 다 넣음)  out: 비운 채 나가 있는 하우징의 빈 슬롯(0 = 없음)
+        #   kind/fill: 지금 하우징의 종류(full, leave, refeed)와 넣을 슬롯들. back: 재투입 하우징이 오는 중이거나 와 있음
+        self.rework = load_rework()
+        self.answer = None                  # 화면에서 사람이 고른 답: 넣을 슬롯 목록
+        self.ask = ""                       # 사람에게 물을 것 (화면)
+        self.finished = False
+        self.hmi_pack = None                # HMI 1에서 고른 셀 수 4 / 6, 안 골랐으면 None
+        self.looked_at, self.was_here, self.blind, self.look_err = 0.0, False, False, ""
+        if self.rework["kind"] == "full" and not self.cur:
+            self.rework.update(kind="", fill=[])
         self.show_trays()
         self.plc.set_word(STATE, 0)
         if self.plc.bit(HS["ERROR"]):          # 지난번 에러로 끝났으면: 멈춘 슬롯부터, ERROR 해제
@@ -212,11 +232,79 @@ class R1QRStation(Station):
             self.resume_step = 1
         if self.cur or self.resume_step > 1:
             raise StationError(9, "하던 하우징이 남아 있음 - [재개]로 끝낸 뒤에 바꾸세요")
+        if self.rework["out"] or self.rework["back"]:
+            raise StationError(9, "한 칸 비운 4셀 하우징이 아직 안 돌아옴 - 끝낸 뒤에 바꾸거나 [잊기]를 누르세요")
+        self.set_rework(leave=0, kind="", fill=[])
         self.cells = n
         self.plc.set_word(STEP, 1)                  # 6셀을 끝낸 뒤의 6이 남아 있지 않게
         safe("하우징 종류 저장", self.save_trays)
         self.show_trays()
         print(f"  하우징: {n}셀")
+
+    # ---- 재투입: 한 칸 비워 보내고, RETRY-NG로 돌아오면 그 칸만
+    def set_rework(self, **kw):
+        self.rework = {**self.rework, **kw}
+        safe("재투입 상태 저장", save_rework, self.rework)
+
+    def look_refeed(self):
+        """사이클 사이마다(운전하지 않을 때도): 재투입 역회전이 켜졌었는지 본다. 읽기만.
+        못 본 사이에 온 하우징은 새것인지 돌아온 것인지 모르므로 blind -> 넣기 전에 사람에게 묻는다"""
+        now, gap = time.monotonic(), time.monotonic() - self.looked_at > LOOK_GAP_S
+        try:
+            coming = self.plc.bit(REFEED)           # 이것부터: 꺼진 것을 봤으면 하우징은 이미 와 있다
+            here = self.plc.bit(HOUSING_HELD) or self.plc.bit(HOUSING_SEN)
+            self.look_err = ""
+        except Exception as e:  # noqa: BLE001 - 나가 있는 하우징이 있으면 넣기 전에 묻는다
+            self.blind = self.blind or bool(self.rework["out"])
+            if not self.look_err:
+                print(f"  재투입 신호 {REFEED}를 못 읽음: {type(e).__name__}: {e}")
+            self.look_err = str(e) or type(e).__name__
+            return
+        if coming and not self.rework["back"]:
+            print("  재투입: 하우징이 돌아오는 중 (역회전)")
+            self.set_rework(back=True)
+        if here and gap and not self.was_here and self.rework["out"] and not self.rework["back"]:
+            self.blind = True
+        if self.rework["back"] and not coming and not here:   # 오다 멈췄거나 손으로 뺌: 다음에 오는 것이 무엇인지 모른다
+            self.blind = True
+        self.looked_at, self.was_here = now, here
+
+    def manual(self):
+        self.look_refeed()
+        self.show_hmi_pack()
+        super().manual()
+
+    def plan(self):
+        """새로 온 하우징에 넣을 슬롯을 정한다. 이미 셀이 있는 칸에 넣으면 부딪히므로, 모르면 넣지 않고 묻는다"""
+        rw, every = self.rework, list(range(1, len(self.slots) + 1))
+        if self.answer:
+            fill = [n for n in self.answer if n in every]
+            kind = "full" if fill == every else "refeed"
+        elif rw["back"] and not self.blind and rw["out"] in every:
+            kind, fill = "refeed", [rw["out"]]
+        elif rw["back"] or self.blind:
+            self.ask = ("재투입으로 돌아온 하우징인데 어느 칸이 비었는지 모름" if rw["back"] and not self.blind
+                        else "새 하우징인지 재투입으로 돌아온 하우징인지 모름")
+            raise StationError(9, self.ask + " - 하우징을 보고 관제 화면에서 고르세요")
+        elif rw["leave"] in every:
+            kind, fill = "leave", [n for n in every if n != rw["leave"]]
+        else:
+            kind, fill = "full", every
+        self.answer, self.ask, self.blind = None, "", False
+        self.set_rework(kind=kind, fill=fill, back=kind == "refeed", **({"leave": 0} if kind == "leave" else {}))
+        if kind != "full":
+            print(f"  {'한 칸 비움: ' if kind == 'leave' else '재투입: '}{', '.join(SLOT_NAME[n - 1] for n in fill)}에 넣음")
+        return kind, fill
+
+    def finish_rework(self):
+        """DONE을 보낸 뒤: 비운 채 나간 하우징을 기억하거나, 돌아온 하우징이 끝났다"""
+        kind, fill = self.rework["kind"], self.rework["fill"]
+        new = {"kind": "", "fill": []}
+        if kind == "leave":
+            new["out"] = next(n for n in range(1, len(self.slots) + 1) if n not in fill)
+        elif kind == "refeed":
+            new.update(out=0, back=False)           # 사람이 새 하우징이라고 고른 full이면 out은 그대로: 아직 밖에 있다
+        self.set_rework(**new)
 
     def turn_of(self, tray, idx):
         """실제 칸 번호 -> 몇 번째로 집는지"""
@@ -407,6 +495,13 @@ class R1QRStation(Station):
             raise StationError(9, f"로봇 통신·동작 오류 {type(e).__name__}: {e} - 확인 후 재개") from e
 
     def _cycle(self, start):
+        fresh = self.answer or self.blind or (start == 1 and not self.cur and not self.rework["fill"])
+        if fresh:
+            self.step(1)                                # 여기서 묻고 멈추면 [재개]가 지난 하우징의 단계에서 시작하지 않게
+            self.follow_hmi_pack()                      # 셀 수가 정해진 뒤에 넣을 칸을 정한다
+            _, fill = self.plan()
+        else:
+            fill = self.rework["fill"] or list(range(1, len(self.slots) + 1))
         # 래더 START 조건에 스토퍼(M202)가 있지만, 출력도 한 번 더 본다
         self.wait(STOPPER_UP, timeout=5)
         if self.after_error or self.cur:
@@ -414,18 +509,43 @@ class R1QRStation(Station):
             self.after_error = False
         if self.cur:
             start = self.recover(start)
+        if fresh:
+            start = 1
         if start == 1:
             for dev in TRAY_POS:
                 self.plc.set_word(dev, 0)
-        for n in range(start, len(self.slots) + 1):
+        for n in (n for n in fill if n >= start):
             self.step(n)
             self.plc.set_word(STATE, min(n, 4))         # 5는 완료라서 6셀의 5, 6번째도 4 (지금 슬롯은 D201)
             self.one_slot(n)
             self.inserted += 1
             self.plc.set_word(INSERT_CNT, self.inserted)
         self.qr.safe_home()                             # 위로 빠진 뒤 HOME (하우징 위에서 빠져야 PLC가 보내도 안전)
+        self.plc.set_word(CELL_COUNT, self.cells)       # DONE보다 먼저: 전압 판정(4S/6S)과 6P 분류가 이 값을 쓴다
         self.plc.set_word(STATE, 5)
+        self.finished = True
         return RESULT_OK
+
+    def read_hmi_pack(self):
+        self.hmi_pack = 6 if self.plc.bit(PACK_6P) else 4 if self.plc.bit(PACK_4P) else None
+        return self.hmi_pack
+
+    def show_hmi_pack(self):
+        """하우징 사이에: HMI에서 고르는 대로 화면·수동 동작의 하우징 종류도 바로 맞춘다. 하던 하우징이 있으면 그대로 두고,
+        진짜 결정은 새 하우징 START 때 follow_hmi_pack()이 다시 읽어서 한다"""
+        want = self.read_hmi_pack()
+        rw = self.rework
+        if want and want != self.cells and not (self.cur or self.resume_step > 1 or rw["fill"] or rw["out"] or rw["back"]):
+            print(f"  HMI 1 팩 종류 {want}P")
+            self.set_cells(want)
+
+    def follow_hmi_pack(self):
+        """새 하우징 START 때 HMI 1 선택(.150 M612 4P / M613 6P)을 한 번 읽어 이 팩의 셀 수로 쓴다.
+        둘 다 0(선택 줄이 없는 래더)이면 관제 화면·--cells 값 그대로. 사이클 도중에는 다시 읽지 않는다"""
+        want = self.read_hmi_pack()
+        if want and want != self.cells:
+            print(f"  HMI 1 팩 종류 {want}P -> {want}셀 하우징으로 바꿈 (전: {self.cells}셀)")
+            self.set_cells(want)
 
     def move_j(self, pose, speed=50):
         # Station.run이 시작할 때 HOME으로 보내는 이동: 바로 가지 않고 먼저 위로 똑바로 올라간다
@@ -453,7 +573,13 @@ class R1QRStation(Station):
         }
 
     def do_cycle(self):
-        super().do_cycle()
+        self.finished = False
+        try:
+            super().do_cycle()
+        finally:
+            if self.finished:
+                self.finish_rework()
+            self.looked_at, self.was_here = time.monotonic(), False    # 하우징이 R1에 있는 동안에는 재투입이 돌지 않는다 (.110 /B60C)
         self.plc.set_word(STATE, 0)
 
 
@@ -482,6 +608,28 @@ def save_cur(c):
         return
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
+
+
+def rework_file():
+    return STATE_FILE.with_name("r1_qr_plc_rework.json")
+
+
+def load_rework():
+    rw = {"leave": 0, "out": 0, "back": False, "kind": "", "fill": []}
+    try:
+        f = rework_file()
+        if f.exists():
+            saved = json.loads(f.read_text(encoding="utf-8"))
+            rw.update({k: type(rw[k])(saved[k]) for k in rw if k in saved})
+    except Exception as e:  # noqa: BLE001
+        print(f"  재투입 상태 파일을 못 읽음, 새로 시작: {e}")
+    return rw
+
+
+def save_rework(rw):
+    f = rework_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(rw), encoding="utf-8")
 
 
 def load_trays(a):
@@ -679,6 +827,7 @@ def main(argv=None, standalone=False):
             except Exception as e:  # noqa: BLE001
                 print(f"충돌 여유 기록 준비 실패, 기록 없이 진행: {type(e).__name__}: {e}")
         if a.new_housing:
+            station.set_rework(kind="", fill=[])
             station.resume_step = 1            # 첫 사이클만. 도는 중 에러가 나면 다시 멈춘 슬롯부터
             print("  빈 하우징: 단계 1부터 시작")
         console = next((w for w in watches if hasattr(w, "serve_station")), None) if standalone else None

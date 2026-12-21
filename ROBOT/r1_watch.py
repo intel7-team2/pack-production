@@ -72,6 +72,13 @@ class Watch(WatchBase):
         self.housing += 1 if start == 1 or not self.housing else 0
         self.t0, self.t1 = time.time(), None
 
+    def on_plan(self, r):
+        """한 칸 비워 보내는 하우징 / 재투입으로 돌아온 하우징: 이번에 넣지 않는 칸"""
+        kind, fill = r
+        if kind != "full":
+            self.slots = {n: {"skip": True} if kind == "leave" else {"old": True}
+                          for n in range(1, len(self.station.slots) + 1) if n not in fill}
+
     def on_pick(self, tray, idx):
         s = self.slots.get(self.slot) or {}
         self.slots[self.slot] = {"tray": tray, "idx": idx, "tries": s.get("tries", 0) + 1, "t0": s.get("t0") or time.time()}
@@ -112,6 +119,7 @@ class Watch(WatchBase):
         self.station, self.roi = station, roi
         qr, robot = station.qr, station.robot
         tap(station, "cycle", self.on_cycle, self.on_cycle_end, self.on_cycle_end)
+        tap(station, "plan", None, lambda r: self.on_plan(r))
         tap(station, "one_slot", lambda n: setattr(self, "slot", n), self.on_placed)
         tap(station, "new_tray", self.on_new_tray)
         tap(qr, "pick", self.on_pick)

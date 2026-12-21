@@ -17,7 +17,10 @@ EDITS = {
          ["LD M101", "ANDP M403", "ANI M404", "RST M410",
           "LD M101", "ANDP M403", "ANI M404", "AND= D405", "K6", "SET M410",
           "LD M410", "AND B203", "OUT B200"]),
-        (["ANI M400", "AND M202", "SET M207"], 'replace', ["ANI M400", "AND M202", "SET M207", "RST M410"])],
+        (["ANI M400", "AND M202", "SET M207"], 'replace', ["ANI M400", "AND M202", "SET M207", "RST M410"]),
+        # 12/21 refeed: the housing comes back by the reverse belt and never passes X100, so M205 (belt request) can be
+        # off; after DONE the stopper went down but the forward belt stayed off. The arrival now asks for the belt too
+        (["LD B15D", "ANDP X101", "SET M206"], 'replace', ["LD B15D", "ANDP X101", "SET M206", "SET M205"])],
 # copied while .150 sends the pack (B140) and this station is empty; kept until the next pack
 "140": [(["LD= D700", "K0", "AND B140", "ANI M521", "ANI B14D", "SET M520"], 'before',
          ["LD= D700", "K0", "AND B140", "ANI B142", "RST M531",

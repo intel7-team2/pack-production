@@ -58,6 +58,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .hx i{width:3.1rem;height:3.1rem;border-radius:50%;border:.28rem dashed #B9C4D2;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;color:#8492A4}
 .hx.six{grid-template-rows:1fr 1fr 1fr;gap:.35rem}.hx.six div{flex-direction:row;gap:.5rem;padding:0 .4rem}.hx.six i{width:2.2rem;height:2.2rem;flex:none}.hx.six small{min-width:0}
 .cel{display:flex;gap:.3rem;margin-bottom:.4rem}.cel button{flex:1;height:1.9rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink3);cursor:pointer}.cel button.on{background:var(--ins);border-color:var(--ins);color:#fff}
+.rw{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin-bottom:.4rem;font-size:.95rem;color:var(--ink2)}.rw b{margin-right:auto;white-space:nowrap}.rw button{height:1.9rem;min-width:1.7rem;padding:0 .4rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink2);cursor:pointer}.rw button.on{background:var(--ins);border-color:var(--ins);color:#fff}.rw button:disabled{opacity:.45;cursor:default}
+#auto .rw{grid-column:1/-1;margin:0}#auto .rw button{flex:1;height:2.4rem;background:var(--ins);border-color:var(--ins);color:#fff;white-space:nowrap}#auto .rw b{flex:none;margin:0 .3rem 0 0}#auto .rw [data-fill=new]{flex:1 0 100%;background:#fff;color:var(--ink2);border-color:var(--line)}
+#hmip{font-size:.85rem;color:var(--ink3);margin:-.1rem 0 .3rem}#hmip b{color:var(--al)}.cel button.lk{opacity:.45}
+.hx .skip i{border-style:dashed;border-color:var(--ins);color:var(--in)}
 .hx .done i{border-style:solid;border-color:var(--k);background:var(--k);color:var(--t)}
 .hx .cur i{border-style:solid;border-color:var(--ins);color:var(--in);animation:pu 1s ease-in-out infinite}
 .hx .bad i{border-style:solid;border-color:var(--als);color:var(--al)}
@@ -92,6 +96,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .scroll{flex:1;min-height:0;overflow:auto}
 
 /* V1 */
+#v1fix{margin-left:.7rem;padding:.15rem .8rem;border:1px solid var(--line);border-radius:.4rem;background:var(--card);color:inherit;font:inherit;font-size:.9rem;font-weight:700;cursor:pointer}#v1fix:disabled{opacity:.5}#v1h .r b{color:var(--al)}
 table{width:100%;border-collapse:collapse;font-size:.95rem}
 th{position:sticky;top:0;background:var(--card);text-align:left;color:var(--ink3);font-weight:600;padding:.25rem .4rem;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:.28rem .4rem;border-bottom:1px solid #EEF2F6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:16rem}
@@ -124,12 +129,12 @@ td .chip{font-size:.85rem}
    <div class="proc"><div class="slots" id="slots"></div></div>
    <div class="acts"><button data-do="pick" data-slot>① 집기</button><button data-do="scan">② QR 읽기</button><button data-do="place" data-slot>③ 놓기</button>
     <button data-do="back">셀 되돌리기</button><button data-do="home">HOME</button><button data-do="cell" data-slot>한 셀 전체</button></div>
-   <div class="proc"><button data-do="four" id="fourb"></button><button disabled>재투입: 빈 슬롯만 채우기 (방식 미정)</button></div>
+   <div class="proc"><button data-do="four" id="fourb"></button></div>
    <div class="opt">자동 운전과 같은 시퀀스 · 속도 <span class="num" id="spd"></span></div>
   </div>
   <section class="con"><div class="ch" id="conh"></div><div class="out" id="out"></div></section>
  </section>
- <section class="c" id="hs"><div class="ch" id="hsh"></div><div class="cel" id="cel"><button data-n="4">4셀 하우징</button><button data-n="6">6셀 하우징</button></div><div class="hx" id="hx"></div></section>
+ <section class="c" id="hs"><div class="ch" id="hsh"></div><div class="cel" id="cel"><button data-n="4">4셀 하우징</button><button data-n="6">6셀 하우징</button></div><div id="hmip"></div><div class="rw" id="rw"></div><div class="hx" id="hx"></div></section>
  <section class="c" id="tray"><div class="ch" id="trh"></div><div class="trs" id="trs"></div>
   <div class="trb"><button data-tray="yellow">노랑 ↺</button><button data-tray="blue">파랑 ↺</button><button data-tray="both">모두 ↺</button><button id="startb" style="flex:1.7" title="켜고 칸을 누르면 그 칸부터 집습니다"></button></div></section>
  <div id="ghost"></div>
@@ -259,6 +264,18 @@ $('#cel').addEventListener('click', e => {
   if (!S || !S.cells) return alert('켜져 있는 관제 프로그램이 예전 버전입니다.\n\n관제 창을 닫고 바탕화면 [R1 관제]로 다시 켜세요.');
   if (confirm(`${b.dataset.n}셀 하우징으로 바꿉니다.\n\n놓는 좌표가 바뀝니다. 하우징이 비어 있고 ${b.dataset.n}셀이 맞는지 확인하세요.`)) api('/api/cells', { n: +b.dataset.n });
 });
+/* 재투입: 다음 하우징을 한 칸 비워 보내고, RETRY-NG로 돌아오면 그 칸만 넣는다 */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-rw],[data-fill]'); if (!b || b.disabled) return;
+  if (b.dataset.fill) {
+    const f = b.dataset.fill;
+    if (confirm((f === 'new' ? '새 하우징으로 보고 처음부터 모두 넣습니다.\n\n⚠ 하우징이 완전히 비어 있는지 눈으로 확인하세요.' : `재투입 하우징으로 보고 ${AZ[f - 1]}칸에만 넣습니다.\n\n⚠ ${AZ[f - 1]}칸이 비어 있고 나머지는 차 있는지 눈으로 확인하세요.`) + '\n확인을 누르면 로봇이 바로 움직입니다.')) api('/api/rework', { fill: f === 'new' ? 'new' : +f });
+    return;
+  }
+  if (b.dataset.rw === 'forget') { if (confirm('비운 채 나간 하우징을 잊습니다.\n\n그 하우징을 라인과 RETRY-NG 박스에서 뺐을 때만 누르세요.')) api('/api/rework', { forget: true }); return; }
+  const n = +b.dataset.rw;
+  if (!n || confirm(`다음 하우징 1개는 ${AZ[n - 1]}칸을 비우고 ${cellsOf - 1}개만 넣어 보냅니다. RETRY-NG로 돌아오면 ${AZ[n - 1]}칸만 넣습니다.\n\nR3의 RETRY-NG 박스가 비어 있는지 확인하세요. 다른 팩이 있으면 그 팩이 먼저 돌아올 수 있습니다.`)) api('/api/rework', { leave: n });
+});
 $('#tray').addEventListener('click', e => {
   const b = e.target.closest('[data-tray]'); if (!b) return;
   const w = trayBlock(); if (w) return alert(w);
@@ -336,15 +353,31 @@ async function init3d() {
 }
 
 /* ---- V1: the V1 station's verdict history, read through this program (r1_console.py /api/v1/...) ---- */
-let V1 = { items: [], error: '' }, v1sel = null, v1img = '';
+let V1 = { items: [], error: '' }, V1S = null, v1busy = 0, v1sel = null, v1img = '';
 const V1RES = it => it.res === 1 ? ['ok', 'PASS'] : ['ng', 'NG'];
 async function pollV1() {
   try { V1 = await (await fetch('/api/v1/history?limit=40', { signal: AbortSignal.timeout(3000) })).json(); } catch (e) { V1 = { items: [], error: String(e) }; }
+  try { V1S = await (await fetch('/api/v1/state', { signal: AbortSignal.timeout(3000) })).json(); } catch (e) { V1S = null; }
   drawV1(); setTimeout(pollV1, 2000);
 }
+/* V1 문제 한 줄 (없으면 '') */
+function v1bad() {
+  if (V1.error) return 'V1 스테이션 응답 없음';
+  if (Date.now() < v1busy) return 'V1 다시 켜는 중 (10~20초)';
+  if (!V1S || V1S.running === undefined) return '';
+  if (!V1S.running) return 'V1 판독 꺼짐';
+  const c = (V1S.camera || {}).state;
+  return c === 'lost' ? 'V1 카메라 끊김 · USB 확인' : c === 'opening' ? 'V1 카메라 다시 여는 중' : V1S.link === 'reconnecting' ? 'V1 PLC 연결 끊김' : '';
+}
+$('#v1h').addEventListener('click', async e => {
+  if (!e.target.closest('#v1fix') || !confirm('V1 판독을 껐다 켭니다. 10~20초 동안 V1 판정이 멈춥니다.\n\nV1에 검사할 팩이 서 있지 않을 때 누르세요. 복구할까요?')) return;
+  v1busy = Date.now() + 20000; drawV1();
+  if (!await api('/api/v1/recover')) v1busy = 0;
+  drawV1();
+});
 function drawV1() {
   const it = V1.items || [], last = it[0];
-  put($('#v1h'), `${icon('eye')}V1 판독 기록<span class="r">${V1.error ? 'V1 스테이션 응답 없음' : `${it.length}건 · OK ${it.filter(x => x.res === 1).length} · NG ${it.filter(x => x.res !== 1).length}`}</span>`);
+  put($('#v1h'), `${icon('eye')}V1 판독 기록<button id="v1fix"${Date.now() < v1busy ? ' disabled' : ''}>V1 복구</button><span class="r">${v1bad() ? `<b>${v1bad()}</b>` : `${it.length}건 · OK ${it.filter(x => x.res === 1).length} · NG ${it.filter(x => x.res !== 1).length}`}</span>`);
   put($('#v1rows'), it.map(x => {
     const [k, t] = V1RES(x), pl = (x.checks || []).map(c => `${c.sent}${c.sent === c.read ? '' : '≠' + c.read}`).join(' · ');
     return `<tr data-t="${esc(x.time)}" class="${x.time === (v1sel || (last && last.time)) ? 'sel' : ''}"><td class="num">${esc((x.time || '').slice(5, 19).replace('T', ' '))}</td><td><span class="chip ${k}">${t}</span></td>
@@ -403,7 +436,7 @@ function draw() {
   const v1last = (V1.items || [])[0];
   Watch.header({ id: 'R1', title: '관제 · 셀 삽입 + QR + V1', icon: 'pack', state, msgKind: fault ? 'bad' : '', msg: fault ? fault[1] : busy ? doing : autoOff ? (A.can ? '[자동 운전 시작]을 누르면 PLC START를 받습니다' : '준비 중') : run ? '다음 하우징 기다림' : '',
     tabs: [['R1 펜던트', '#p'], ['QR · 비전', '#v']],
-    links: [['로봇', arms], ['PLC .150', live && g.M400 != null], ['카메라', live && c.real ? true : live ? null : false], ['V1', V1.error ? false : v1last ? true : null], ...(S.hub ? [['허브', live && !S.hub.error]] : [])] });
+    links: [['로봇', arms], ['PLC .150', live && g.M400 != null], ['카메라', live && c.real ? true : live ? null : false], ['V1', v1bad() ? false : v1last ? true : null], ...(S.hub ? [['허브', live && !S.hub.error]] : [])] });
   document.querySelectorAll('#hd .tabs a').forEach(a => a.classList.toggle('cur', a.getAttribute('href') === '#' + tab()));
 
   /* 자동 운전 */
@@ -412,7 +445,9 @@ function draw() {
   const recBox = needRec || down || RM ? `${needRec || down ? `<div class="err"><b>로봇 ${esc(OP[r.op] || '상태 ' + r.op)}</b><small>${needRec ? '1) 부딪힌 것을 치우고  2) [로봇 복구]  3) [재개]' : '비상정지·전원을 확인하고 Conty에서 복구하세요 (화면에서는 풀지 않음)'}</small></div>` : ''}
       ${needRec ? `<button class="rec" data-rec="1" ${!A.can || A.recover ? 'disabled' : ''}>⚠ 로봇 복구 (충돌 해제)</button>` : ''}
       ${RM ? `<div class="rmsg ${RM.ok === false ? 'ng' : RM.ok ? 'ok' : ''}">${esc(RM.text)}</div>` : ''}` : '';
-  const errBox = err ? `<div class="err"><b>에러로 멈춤${g.D400 ? ' · 코드 ' + g.D400 : ''}</b>${esc(S.error || '')}
+  const RW = S.rework, askBox = err && RW && RW.ask ? `<div class="err"><b>${esc(RW.ask)}</b><small>하우징을 눈으로 보고 고르세요. 고르면 바로 넣기 시작합니다</small></div>
+      <div class="rw"><b>빈 칸</b>${SLOT.map((_, i) => `<button data-fill="${i + 1}">${AZ[i]}</button>`).join('')}<button data-fill="new">새 하우징 (다 비어 있음)</button></div>` : '';
+  const errBox = askBox || err ? askBox || `<div class="err"><b>에러로 멈춤${g.D400 ? ' · 코드 ' + g.D400 : ''}</b>${esc(S.error || '')}
       ${K ? `<small>멈춘 자리: 슬롯 ${AZ[K.slot - 1]} · ${TRAY[K.tray] ? TRAY[K.tray][0] : K.tray} ${K.idx}번 칸 · ${STG[K.stage] || K.stage}</small>` : ''}
       <small>로봇이 대기 상태면 [재개]: 위로 빠지고, 든 셀은 원래 칸에 되돌린 뒤 그 슬롯부터 다시 합니다</small></div>
       <button class="res" data-res="1" ${!A.can || A.resume || (S.halt && S.halt.on) || needRec || down || A.recover ? 'disabled' : ''}>⟳ 재개 (멈춘 자리에서)</button>` : '';
@@ -458,7 +493,15 @@ function draw() {
 
   /* 지금 하우징: A B / D C (6셀은 B A / C D / F E, 위에서 본 같은 방향) */
   $('#hx').classList.toggle('six', cellsOf === 6); $('#slots').classList.toggle('six', cellsOf === 6);
-  document.querySelectorAll('#cel button').forEach(b => b.classList.toggle('on', +b.dataset.n === cellsOf));
+  document.querySelectorAll('#cel button').forEach(b => { b.classList.toggle('on', +b.dataset.n === cellsOf); b.classList.toggle('lk', !!S.hmi_pack && +b.dataset.n !== S.hmi_pack); });
+  put($('#hmip'), S.hmi_pack === undefined ? '' : !S.hmi_pack ? 'HMI 1에서 4P/6P 안 고름 (라인 시작 안 됨)' : S.hmi_pack === cellsOf ? `HMI 1 선택: ${S.hmi_pack}P` : `<b>HMI 1은 ${S.hmi_pack}P · 하던 ${cellsOf}셀 하우징을 끝낸 뒤 바뀜</b>`);
+  put($('#rw'), !RW ? '' : RW.kind === 'refeed' ? `<b>재투입: ${RW.fill.map(n => AZ[n - 1]).join('·')}칸만 넣는 중</b>`
+    : RW.ask ? '<b>하우징 확인 필요</b>'
+    : RW.kind === 'leave' ? `<b>이번 하우징은 ${SLOT.length - 1}개만</b>`
+    : RW.out ? `<b>${AZ[RW.out - 1]}칸 비운 하우징 ${RW.back ? '돌아오는 중' : '나가 있음'}</b><button data-rw="forget">잊기</button>`
+    : RW.back ? '<b>재투입 하우징 돌아오는 중 (빈 칸 모름)</b><button data-rw="forget">잊기</button>'
+    : cellsOf !== 4 ? '' : RW.leave ? `<b>다음 하우징: ${AZ[RW.leave - 1]}칸 비우고 3개만</b><button data-rw="0">취소</button>`
+    : '<b title="다음 하우징 1개는 고른 칸을 비우고 보냅니다. RETRY-NG로 돌아오면 그 칸만 넣습니다">1칸 비우기</b>' + SLOT.map((_, i) => `<button data-rw="${i + 1}">${AZ[i]}</button>`).join(''));
   put($('#fourb'), `${cellsOf}셀 전체 (A → ${AZ[cellsOf - 1]}, PLC START 없이)`);
   const placed = SLOT.filter((_, i) => { const s = S.slots[i + 1]; return s && (s.done || s.old); }).length;
   const hdr = `하우징<span class="r num">${S.housing ? `${S.housing}번째 · 셀 ${placed}/${cellsOf} · ${sec((S.t1 || now) - S.t0)}` : ''}</span>`;
@@ -466,7 +509,7 @@ function draw() {
   put($('#packh'), `지금 ${hdr}`);
   const slotInfo = i => {
     const s = S.slots[i + 1], now_ = busy && S.slot === i + 1 && s && !s.done, bad = err && S.slot === i + 1 && !(s && s.done);
-    return { s, cls: s && (s.done || s.old) ? 'done' : bad ? 'bad' : now_ ? 'cur' : '', txt: !s ? '' : s.done ? s.code || '' : s.old ? '이미 놓음' : bad ? '멈춤' : now_ ? PH[S.phase] || '' : '' };
+    return { s, cls: s && (s.done || s.old) ? 'done' : s && s.skip ? 'skip' : bad ? 'bad' : now_ ? 'cur' : '', txt: !s ? '' : s.skip ? '비움' : s.done ? s.code || '' : s.old ? '이미 놓음' : bad ? '멈춤' : now_ ? PH[S.phase] || '' : '' };
   };
   put($('#hx'), (cellsOf === 6 ? [1, 0, 2, 3, 5, 4] : [0, 1, 3, 2]).map(i => { const [t] = SLOT[i], x = slotInfo(i); return `<div class="${x.cls}" style="--k:${TRAY[t][1]};--t:${TRAY[t][2]}"><i>${AZ[i]}</i><small class="num">${esc(x.txt || TRAY[t][0])}</small></div>`; }).join(''));
   put($('#pack'), SLOT.map(([t], i) => { const x = slotInfo(i), s = x.s;

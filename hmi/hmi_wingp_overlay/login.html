@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HMI #{{PANEL}} 모니터</title>
+  <link rel="stylesheet" href="/overlay.css">
+</head>
+<body class="login">
+  <form method="post" action="/login/{{PANEL}}" autocomplete="off">
+    <label for="pin">HMI #{{PANEL}} PIN</label>
+    <div>
+      <input id="pin" name="pin" type="password" inputmode="numeric" minlength="4" maxlength="4" pattern="[0-9]{4}" required autofocus>
+      <button type="submit">열기</button>
+    </div>
+    <p role="status">{{ERROR}}</p>
+  </form>
+</body>
+</html>

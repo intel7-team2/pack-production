@@ -22,7 +22,7 @@ R1 PC D405 → .150 M410 → B200 → (.110 B600 → B242) → .140 B142 → M53
 |---|---|---|---|
 | `.150` | `../B_150.csv` | `cells_150.csv` | `cells_150_comment.csv` |
 | `.140` | `../B_140.csv` | `cells_140.csv` | `cells_140_comment.csv` |
-| `.130` | `../refeed/rng_130.csv` (B 역회전 · X104 없음 + R2 뚜껑 NG → RETRY-NG) | `cells_130.csv` | `cells_130_comment.csv` |
+| `.130` | `../refeed/rng_130.csv` (B 역회전 · X104 없음 + R2 뚜껑 NG → RETRY-NG, **12/21 저녁 뺌 → `cells_130_lidfinal.csv`**) | `cells_130.csv` | `cells_130_comment.csv` |
 | `.120` | `../B_120.csv` | `cells_120.csv` | `cells_120_comment.csv` |
 | `.110` | `../refeed/auto_110.csv` (최종 C + 자동 재투입, 바탕화면 `110_래더_자동재투입.csv`) | `cells_110.csv` | `cells_110_comment.csv` |
 
@@ -55,7 +55,8 @@ R1 PC D405 → .150 M410 → B200 → (.110 B600 → B242) → .140 B142 → M53
 ## R1 로봇 담당
 
 `r1_qr_plc.py`가 DONE(`M403`)을 켜기 **전에** `D405`에 이번 팩에 넣은 셀 수(4 또는 6)를 쓴다. `D410`~`D413`과 같은 때다.
-안 쓰면 0이고, 래더는 4셀로 본다. 6셀 레시피가 들어오기 전까지는 쓰지 않아도 된다.
+안 쓰면 0이고, 래더는 4셀로 본다.
+12/21: `r1_qr_plc.py`·`r1_console.py`에 들어감 (가짜 PLC로만 확인, 실물 전). 화면 [4셀/6셀]이나 `--cells`로 고른 값을 쓴다.
 
 ## 확인할 것 (실물)
 

@@ -399,7 +399,7 @@ async function tick(){
  const rbad=S.robot&&S.robot.ok===false&&S.robot.p;
  $('st').className='status'+(S.stop||rbad||(err&&err[0]==='⚠')?' bad':busy?' busy':'');
  $('rst').classList.toggle('need',!!(S.stop||rbad));
- $('stMain').textContent=rbad?`로봇 에러 ${S.robot.op_state} — 리셋으로 해제`:S.stop?'STOP — 리셋을 눌러야 움직임':busy?S.busy:(S.mode==='AUTO'?'자동 · PLC START 대기':'수동 · 대기');$('stMsg').textContent=err;
+ $('stMain').textContent=rbad?`로봇 에러 ${S.robot.op_state} — 리셋으로 해제`:S.stop?'STOP — 리셋을 눌러야 움직임':busy?S.busy:((S.signals||{}).M444?`PLC 에러 ${S.signals.D440} 남음 — 원인 확인 뒤 [자동(PLC)]을 누르면 해제`:S.mode==='AUTO'?'자동 · PLC START 대기':'수동 · 대기');$('stMsg').textContent=err;
  const sp=Math.round(S.speed*100);if(document.activeElement!==$('spd')){$('spd').value=sp;$('spdv').textContent=sp+'%'}
  if(document.activeElement!==$('car')){$('car').value=Math.round(S.travel*100);$('carv').textContent='×'+S.travel.toFixed(1)}$('carp').textContent='빈손 '+S.travel_v[0]+' · 팩 '+S.travel_v[1]+'%';
  const r=S.robot,p=r.p||[],q=r.q||[];
@@ -412,7 +412,7 @@ async function tick(){
  update3D();drawProg();
  // jobs / boxes
  const st=S.state,b=st.boxes||{},bc={good:'#22c55e',final_ng:'#ef4444',retry_ng:'#f59e0b',good_6p:'#14b8a6'};
- $('boxes').innerHTML=Object.entries(L.boxes).map(([k,n])=>{const v=b[k],cap=(L.box_slots||{})[k]||4;return `<div class="bx" style="--c:${bc[k]}"><b>${n.replace(' box','')}</b><div class="slots">${Array.from({length:cap},(_,i)=>i+1).map(i=>`<i class="${v>=i?'f':''}"></i>`).join('')}</div>${v==null?'모름':v+' / '+cap}<br><button onclick="post('counts',{key:'${k}',value:Math.max(0,(v||0)-1)})" title="한 개 뺌">−</button> <button onclick="post('counts',{key:'${k}',value:Math.min(${cap},(v||0)+1)})" title="한 개 더함 (손으로 넣었을 때)">+</button> <button onclick="post('counts',{key:'${k}',value:0})">비웠음</button></div>`}).join('');
+ $('boxes').innerHTML=Object.entries(L.boxes).map(([k,n])=>{const v=b[k],cap=(L.box_slots||{})[k]||4;return `<div class="bx" style="--c:${bc[k]}"><b>${n.replace(' box','')}</b><div class="slots">${Array.from({length:cap},(_,i)=>i+1).map(i=>`<i class="${v>=i?'f':''}"></i>`).join('')}</div>${v==null?'모름':v+' / '+cap}<br><button onclick="post('counts',{key:'${k}',value:${Math.max(0,(v||0)-1)}})" title="한 개 뺌">−</button> <button onclick="post('counts',{key:'${k}',value:${Math.min(cap,(v||0)+1)}})" title="한 개 더함 (손으로 넣었을 때)">+</button> <button onclick="post('counts',{key:'${k}',value:0})">비웠음</button></div>`}).join('');
  $('pal').innerHTML=st.pallets==null?'모름':st.pallets?'<b style="color:var(--ok)">있음</b>':'<b style="color:var(--warn)">없음</b>';
  $('sjob').textContent=st.job?`${st.job.code} · 단계 ${st.job.op} · ${st.job.holding?'잡고 있음':'빈 손'}`:'없음';
  $('sjobb').innerHTML=st.job?`<button onclick="if(confirm('저장된 작업을 취소할까요? 잡고 있는 부품은 손으로 치워야 합니다.'))post('cancel_job')">취소</button>`:'';

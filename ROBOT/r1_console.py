@@ -25,14 +25,15 @@ r1_qr_plc.py와 동시에 켜지 않는다 (QR 카메라와 .150 R1 포트는 �
   R1 펜던트  : 디지털 트윈, 자동 운전 시작/정지, 로봇 조작부(조깅 등은 아직 자리만), 셀 삽입 현황, 트레이, PLC 신호, 기록
   QR · 비전 : QR 카메라 실시간, QR 판독 결과와 지금 하우징의 셀 QR, 지난 하우징들, V1 판정 기록과 사진
 
-V1 판정은 V1 스테이션(vision-ai station/app.py, 기본 http://127.0.0.1:8500)에서 읽기만 한다:
-/api/bridge/history, /api/bridge/photo/{time}. V1이 꺼져 있거나 느려도 그 칸만 비고 운전은 그대로다.
+V1 판정은 V1 스테이션(vision-ai station/app.py, 기본 http://127.0.0.1:8500)에서 읽는다:
+/api/bridge/history, /api/bridge/photo/{time}, /api/bridge/status. [V1 복구] 버튼만 /api/bridge/restart로 판독을 껐다 켠다. V1이 꺼져 있거나 느려도 그 칸만 비고 운전은 그대로다.
 Page: static/r1_console.html. r1_watch.py(HMI용 보는 화면)는 따로 그대로.
 """
 import json
 import re
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
@@ -164,10 +165,10 @@ class Console(r1_watch.Watch):
                                "code": code, "scan_s": self.scan_s, "spin": self.spin})
 
     def on_cycle_end(self, *a):
-        full = len(self.slots) == len(self.station.slots) and all(s.get("done") or s.get("old") for s in self.slots.values())
+        full = len(self.slots) == len(self.station.slots) and all(s.get("done") or s.get("old") or s.get("skip") for s in self.slots.values())
         if self.t1 is None and full:              # 에러로 멈춘 사이클은 하우징 기록에 넣지 않는다 (재개해서 끝나면 그때)
             self.packs.appendleft({"housing": self.housing, "t0": self.t0, "t1": time.time(),
-                                   "slots": {str(n): {k: s.get(k) for k in ("tray", "idx", "code", "scan_s", "done", "old")}
+                                   "slots": {str(n): {k: s.get(k) for k in ("tray", "idx", "code", "scan_s", "done", "old", "skip")}
                                              for n, s in self.slots.items()}})
         super().on_cycle_end(*a)
 
@@ -338,6 +339,9 @@ class Console(r1_watch.Watch):
     def idle_poll(self, station):
         """운전하지 않을 때: 화면이 멈춰 보이지 않게 로봇 위치와 PLC 핸드셰이크를 읽기만 한다 (같은 스레드라 운전과 겹치지 않음)"""
         try:
+            station.look_refeed()
+            if not (self.man.busy or self.man.req or self.man.held or self.man.placed):
+                station.show_hmi_pack()
             for d in [station.run_dev] + list(station.hs.values()):
                 if d:
                     (station.plc.word if d.startswith("D") else station.plc.bit)(d)
@@ -362,9 +366,50 @@ class Console(r1_watch.Watch):
                 "halt": {"on": bool(self.halt and self.halt.on), "text": self.halt_msg}, "tray_req": list(self.tray_req), "order_req": len(self.order_req), "tray_msg": self.tray_msg,
                 "man": self.man.view() if self.man else None,
                 "cur": getattr(self.station, "cur", None),
+                "hmi_pack": getattr(self.station, "hmi_pack", None), "rework": self.rework_view(),
                 "cells": getattr(self.station, "cells", 4),
                 "layout": [[t, list(p[:3])] for t, p in self.station.slots] if self.station else None,
                 "live": self.live}
+
+    def rework_view(self):
+        s = self.station
+        return {**s.rework, "ask": s.ask, "look_err": s.look_err} if s else None
+
+    def ask_rework(self, x):
+        """한 칸 비우기(leave), 나간 하우징 잊기(forget), 와 있는 하우징이 무엇인지 고르기(fill) -> 이어서 재개"""
+        s, every = self.station, list(range(1, len(self.station.slots) + 1))
+        if "leave" in x:
+            n = x["leave"]
+            if type(n) is not int or n not in (0, *every):
+                return self.reply("슬롯이 잘못됨", 400)
+            if n and s.cells != 4:
+                return self.reply("6셀 하우징은 RETRY-NG 박스 자리가 없어 R3가 에러로 멈춥니다. 4셀만 됩니다")
+            if n and (s.rework["out"] or s.rework["kind"] == "leave"):
+                return self.reply("한 칸 비운 하우징이 이미 나가 있습니다. 돌아와서 끝난 뒤에 하세요")
+            s.set_rework(leave=n)
+            print(f"화면: 다음 하우징 {'한 칸 비움: ' + 'ABCDEF'[n - 1] if n else '한 칸 비우기 취소'}")
+            return self.reply()
+        if x.get("forget"):
+            if s.rework["kind"] == "refeed":
+                return self.reply("돌아온 하우징을 채우는 중입니다")
+            if s.ask:
+                return self.reply("와 있는 하우징이 무엇인지 먼저 고르세요")
+            s.set_rework(out=0, back=False)
+            s.blind = False
+            print("화면: 비운 채 나간 하우징을 잊음")
+            return self.reply()
+        fill = every if x.get("fill") == "new" else [x.get("fill")]
+        if any(type(n) is not int or n not in every for n in fill):
+            return self.reply("슬롯이 잘못됨", 400)
+        if not s.ask:
+            return self.reply("지금은 고를 하우징이 없습니다")
+        why = self.start_block(x) or ("로봇 복구를 먼저 하세요" if (self.robot or {}).get("op") in RECOVER_OPS else "")
+        if why:
+            return self.reply(why)
+        print(f"화면: 와 있는 하우징은 {'새 하우징' if len(fill) > 1 else '재투입, 빈 칸 ' + 'ABCDEF'[fill[0] - 1]}")
+        s.answer, s.ask = fill, ""
+        self.resume_req, self.auto_want = True, True
+        return self.reply()
 
     def stop_now(self):
         """화면 스레드에서 바로: 정지가 먼저, 나머지는 그다음"""
@@ -399,12 +444,14 @@ class Console(r1_watch.Watch):
 
     def post(self, path, body):
         x = json.loads(body or b"{}")
+        if path == "/api/v1/recover":
+            return self.v1_recover()
         if path == "/api/stop":
             return self.stop_now() if self.halt else self.reply("운전 준비 중")
-        if path in ("/api/auto", "/api/resume", "/api/recover", "/api/tray", "/api/manual", "/api/unhalt", "/api/cleared", "/api/cells"):
+        if path in ("/api/auto", "/api/resume", "/api/recover", "/api/tray", "/api/manual", "/api/unhalt", "/api/cleared", "/api/cells", "/api/rework"):
             if not self.can_auto:
                 return self.reply("운전 준비 중")
-            if self.halt.on and path not in ("/api/unhalt", "/api/tray") and x.get("on") is not False:
+            if self.halt.on and path not in ("/api/unhalt", "/api/tray") and not (path == "/api/rework" and "fill" not in x) and x.get("on") is not False:
                 return self.reply("비상정지 중입니다. [비상정지 해제]를 먼저 누르세요")
         if path == "/api/unhalt":
             if self.auto_on or self.man.busy:
@@ -416,10 +463,14 @@ class Console(r1_watch.Watch):
             self.man.placed.clear()
             print("화면: 하우징 비움 확인 (수동으로 놓은 셀을 뺌)")
             return self.reply()
+        if path == "/api/rework":
+            return self.ask_rework(x)
         if path == "/api/cells":
             m, c = self.man, self.station.cur
             if x.get("n") not in (4, 6):
                 return self.reply("셀 수가 잘못됨", 400)
+            if self.station.hmi_pack:
+                return self.reply(f"HMI 1에서 {self.station.hmi_pack}P를 골랐습니다. 라인을 정지하고 HMI 1에서 바꾸세요")
             if self.auto_on or self.auto_want or self.resume_req:
                 return self.reply("자동 운전을 끈 뒤에 바꿀 수 있습니다")
             if m.busy or m.req or m.held or m.placed:
@@ -478,7 +529,36 @@ class Console(r1_watch.Watch):
         with urllib.request.urlopen(self.v1 + path, timeout=V1_TIMEOUT) as r:   # noqa: S310 - our own V1 station
             return r.read(), r.headers.get("Content-Type", "")
 
+    def v1_state(self):
+        """V1 판독 프로그램과 카메라 상태. 못 읽으면 None (화면 칸만 빈다)"""
+        try:
+            s = json.loads(self._v1_get("/api/bridge/status")[0])
+            p = s.get("plc") or {}
+            return {"running": s.get("running"), "link": p.get("link"), "camera": p.get("camera")}
+        except Exception:  # noqa: BLE001
+            return None
+
+    def v1_recover(self):
+        """[V1 복구]: V1 스테이션에 판독 프로그램을 껐다 켜라고 한다. 로봇과 .150은 건드리지 않는다"""
+        try:
+            req = urllib.request.Request(self.v1 + "/api/bridge/restart", data=b"", method="POST")
+            with urllib.request.urlopen(req, timeout=15):   # noqa: S310 - our own V1 station
+                print("화면: V1 복구 (판독 프로그램 다시 시작)")
+                return self.reply()
+        except urllib.error.HTTPError as e:
+            if e.code in (404, 405):
+                return self.reply("V1 스테이션이 예전 버전입니다. V1 스테이션 창을 닫고 다시 켜세요")
+            try:
+                why = json.loads(e.read())["detail"]
+            except Exception:  # noqa: BLE001
+                why = f"V1 스테이션 오류 {e.code}"
+            return self.reply(str(why))
+        except Exception as e:  # noqa: BLE001
+            return self.reply(f"V1 스테이션 응답 없음 ({type(e).__name__})")
+
     def extra(self, path, query):
+        if path == "/api/v1/state":
+            return json.dumps(self.v1_state()).encode(), "application/json", 200
         if path == "/api/v1/history":
             m = re.search(r"limit=(\d+)", query)
             n = min(int(m[1]) if m else 30, 200)
