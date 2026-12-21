@@ -25,14 +25,15 @@ r1_qr_plc.py와 동시에 켜지 않는다 (QR 카메라와 .150 R1 포트는 �
   R1 펜던트  : 디지털 트윈, 자동 운전 시작/정지, 로봇 조작부(조깅 등은 아직 자리만), 셀 삽입 현황, 트레이, PLC 신호, 기록
   QR · 비전 : QR 카메라 실시간, QR 판독 결과와 지금 하우징의 셀 QR, 지난 하우징들, V1 판정 기록과 사진
 
-V1 판정은 V1 스테이션(vision-ai station/app.py, 기본 http://127.0.0.1:8500)에서 읽기만 한다:
-/api/bridge/history, /api/bridge/photo/{time}. V1이 꺼져 있거나 느려도 그 칸만 비고 운전은 그대로다.
+V1 판정은 V1 스테이션(vision-ai station/app.py, 기본 http://127.0.0.1:8500)에서 읽는다:
+/api/bridge/history, /api/bridge/photo/{time}, /api/bridge/status. [V1 복구] 버튼만 /api/bridge/restart로 판독을 껐다 켠다. V1이 꺼져 있거나 느려도 그 칸만 비고 운전은 그대로다.
 Page: static/r1_console.html. r1_watch.py(HMI용 보는 화면)는 따로 그대로.
 """
 import json
 import re
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
@@ -443,6 +444,8 @@ class Console(r1_watch.Watch):
 
     def post(self, path, body):
         x = json.loads(body or b"{}")
+        if path == "/api/v1/recover":
+            return self.v1_recover()
         if path == "/api/stop":
             return self.stop_now() if self.halt else self.reply("운전 준비 중")
         if path in ("/api/auto", "/api/resume", "/api/recover", "/api/tray", "/api/manual", "/api/unhalt", "/api/cleared", "/api/cells", "/api/rework"):
@@ -526,7 +529,36 @@ class Console(r1_watch.Watch):
         with urllib.request.urlopen(self.v1 + path, timeout=V1_TIMEOUT) as r:   # noqa: S310 - our own V1 station
             return r.read(), r.headers.get("Content-Type", "")
 
+    def v1_state(self):
+        """V1 판독 프로그램과 카메라 상태. 못 읽으면 None (화면 칸만 빈다)"""
+        try:
+            s = json.loads(self._v1_get("/api/bridge/status")[0])
+            p = s.get("plc") or {}
+            return {"running": s.get("running"), "link": p.get("link"), "camera": p.get("camera")}
+        except Exception:  # noqa: BLE001
+            return None
+
+    def v1_recover(self):
+        """[V1 복구]: V1 스테이션에 판독 프로그램을 껐다 켜라고 한다. 로봇과 .150은 건드리지 않는다"""
+        try:
+            req = urllib.request.Request(self.v1 + "/api/bridge/restart", data=b"", method="POST")
+            with urllib.request.urlopen(req, timeout=15):   # noqa: S310 - our own V1 station
+                print("화면: V1 복구 (판독 프로그램 다시 시작)")
+                return self.reply()
+        except urllib.error.HTTPError as e:
+            if e.code in (404, 405):
+                return self.reply("V1 스테이션이 예전 버전입니다. V1 스테이션 창을 닫고 다시 켜세요")
+            try:
+                why = json.loads(e.read())["detail"]
+            except Exception:  # noqa: BLE001
+                why = f"V1 스테이션 오류 {e.code}"
+            return self.reply(str(why))
+        except Exception as e:  # noqa: BLE001
+            return self.reply(f"V1 스테이션 응답 없음 ({type(e).__name__})")
+
     def extra(self, path, query):
+        if path == "/api/v1/state":
+            return json.dumps(self.v1_state()).encode(), "application/json", 200
         if path == "/api/v1/history":
             m = re.search(r"limit=(\d+)", query)
             n = min(int(m[1]) if m else 30, 200)

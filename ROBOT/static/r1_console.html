@@ -96,6 +96,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .scroll{flex:1;min-height:0;overflow:auto}
 
 /* V1 */
+#v1fix{margin-left:.7rem;padding:.15rem .8rem;border:1px solid var(--line);border-radius:.4rem;background:var(--card);color:inherit;font:inherit;font-size:.9rem;font-weight:700;cursor:pointer}#v1fix:disabled{opacity:.5}#v1h .r b{color:var(--al)}
 table{width:100%;border-collapse:collapse;font-size:.95rem}
 th{position:sticky;top:0;background:var(--card);text-align:left;color:var(--ink3);font-weight:600;padding:.25rem .4rem;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:.28rem .4rem;border-bottom:1px solid #EEF2F6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:16rem}
@@ -352,15 +353,31 @@ async function init3d() {
 }
 
 /* ---- V1: the V1 station's verdict history, read through this program (r1_console.py /api/v1/...) ---- */
-let V1 = { items: [], error: '' }, v1sel = null, v1img = '';
+let V1 = { items: [], error: '' }, V1S = null, v1busy = 0, v1sel = null, v1img = '';
 const V1RES = it => it.res === 1 ? ['ok', 'PASS'] : ['ng', 'NG'];
 async function pollV1() {
   try { V1 = await (await fetch('/api/v1/history?limit=40', { signal: AbortSignal.timeout(3000) })).json(); } catch (e) { V1 = { items: [], error: String(e) }; }
+  try { V1S = await (await fetch('/api/v1/state', { signal: AbortSignal.timeout(3000) })).json(); } catch (e) { V1S = null; }
   drawV1(); setTimeout(pollV1, 2000);
 }
+/* V1 문제 한 줄 (없으면 '') */
+function v1bad() {
+  if (V1.error) return 'V1 스테이션 응답 없음';
+  if (Date.now() < v1busy) return 'V1 다시 켜는 중 (10~20초)';
+  if (!V1S || V1S.running === undefined) return '';
+  if (!V1S.running) return 'V1 판독 꺼짐';
+  const c = (V1S.camera || {}).state;
+  return c === 'lost' ? 'V1 카메라 끊김 · USB 확인' : c === 'opening' ? 'V1 카메라 다시 여는 중' : V1S.link === 'reconnecting' ? 'V1 PLC 연결 끊김' : '';
+}
+$('#v1h').addEventListener('click', async e => {
+  if (!e.target.closest('#v1fix') || !confirm('V1 판독을 껐다 켭니다. 10~20초 동안 V1 판정이 멈춥니다.\n\nV1에 검사할 팩이 서 있지 않을 때 누르세요. 복구할까요?')) return;
+  v1busy = Date.now() + 20000; drawV1();
+  if (!await api('/api/v1/recover')) v1busy = 0;
+  drawV1();
+});
 function drawV1() {
   const it = V1.items || [], last = it[0];
-  put($('#v1h'), `${icon('eye')}V1 판독 기록<span class="r">${V1.error ? 'V1 스테이션 응답 없음' : `${it.length}건 · OK ${it.filter(x => x.res === 1).length} · NG ${it.filter(x => x.res !== 1).length}`}</span>`);
+  put($('#v1h'), `${icon('eye')}V1 판독 기록<button id="v1fix"${Date.now() < v1busy ? ' disabled' : ''}>V1 복구</button><span class="r">${v1bad() ? `<b>${v1bad()}</b>` : `${it.length}건 · OK ${it.filter(x => x.res === 1).length} · NG ${it.filter(x => x.res !== 1).length}`}</span>`);
   put($('#v1rows'), it.map(x => {
     const [k, t] = V1RES(x), pl = (x.checks || []).map(c => `${c.sent}${c.sent === c.read ? '' : '≠' + c.read}`).join(' · ');
     return `<tr data-t="${esc(x.time)}" class="${x.time === (v1sel || (last && last.time)) ? 'sel' : ''}"><td class="num">${esc((x.time || '').slice(5, 19).replace('T', ' '))}</td><td><span class="chip ${k}">${t}</span></td>
@@ -419,7 +436,7 @@ function draw() {
   const v1last = (V1.items || [])[0];
   Watch.header({ id: 'R1', title: '관제 · 셀 삽입 + QR + V1', icon: 'pack', state, msgKind: fault ? 'bad' : '', msg: fault ? fault[1] : busy ? doing : autoOff ? (A.can ? '[자동 운전 시작]을 누르면 PLC START를 받습니다' : '준비 중') : run ? '다음 하우징 기다림' : '',
     tabs: [['R1 펜던트', '#p'], ['QR · 비전', '#v']],
-    links: [['로봇', arms], ['PLC .150', live && g.M400 != null], ['카메라', live && c.real ? true : live ? null : false], ['V1', V1.error ? false : v1last ? true : null], ...(S.hub ? [['허브', live && !S.hub.error]] : [])] });
+    links: [['로봇', arms], ['PLC .150', live && g.M400 != null], ['카메라', live && c.real ? true : live ? null : false], ['V1', v1bad() ? false : v1last ? true : null], ...(S.hub ? [['허브', live && !S.hub.error]] : [])] });
   document.querySelectorAll('#hd .tabs a').forEach(a => a.classList.toggle('cur', a.getAttribute('href') === '#' + tab()));
 
   /* 자동 운전 */
