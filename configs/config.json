@@ -1,5 +1,5 @@
 {
-  "_notice": "ESP32-32S + WIZ550io + INA226 (SZH-MIN057 R010) 4S 전용 · MELSEC Q03UDV (192.168.3.120:5013, D800~D804) 통합 설정",
+  "_notice": "ESP32-32S + WIZ550io + INA226 (SZH-MIN057 R010) 4S/6S 겸용 · MELSEC Q03UDV (192.168.3.120:5013, D800~D804·D807) 통합 설정",
   "device": {
     "device_id": "VOLT-TRB-01",
     "track": "B",
@@ -35,6 +35,12 @@
       "min_v": 14.4,
       "max_v": 16.8,
       "nominal_v": 16.0
+    },
+    "6S": {
+      "cells": 6,
+      "min_v": 21.6,
+      "max_v": 25.2,
+      "nominal_v": 24.0
     }
   },
   "plc": {

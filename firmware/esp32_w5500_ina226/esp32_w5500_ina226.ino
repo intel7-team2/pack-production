@@ -1,13 +1,15 @@
 // =============================================================================
 // [Track B 현장 펌웨어] ESP32-32S (38P) + WIZ550io (3.3V) + SZH-MIN057 INA226
-// - 4구(4S: PACK_4S_MIN_V ~ PACK_4S_MAX_V) 전용 / 무멈춤 SW-I2C 20kHz (REG_CONFIG=0x4527)
+// - 4구/6구(4S: PACK_4S_MIN_V~MAX_V, 6S: PACK_6S_MIN_V~MAX_V) / 무멈춤 SW-I2C 20kHz
 // - 대상 PLC: config.h 의 PLC_SERVER_IP : PLC_MC3E_PORT (Q03UDV 192.168.3.120:5013)
-// - PLC D레지스터 맵 (config.h 의 PLC_HEAD_D_ADDR 기준 D800~D804):
+// - PLC D레지스터 맵 (config.h 의 PLC_HEAD_D_ADDR 기준 D800~D804, D807):
 //     PLC_D_TRIG      (D800, PLC->ESP) : 트리거 (1=측정 시작, 0=리셋)
 //     PLC_D_DONE      (D801, ESP->PLC) : 완료 카운터 (전압/판정 쓰기 후 마지막에 +1)
-//     PLC_D_VOLT_MV   (D802, ESP->PLC) : 실측 전압 (mV 정수, 예: 15840)
+//     PLC_D_VOLT_MV   (D802, ESP->PLC) : 실측 전압 (mV 정수, 예: 15840 / 24000)
 //     PLC_D_JUDGE     (D803, ESP->PLC) : 판정 (1=GOOD, 2=NG)
 //     PLC_D_HEARTBEAT (D804, ESP->PLC) : 하트비트 (1초마다 +1)
+//     (D805, D806은 PLC 사용 중 - 건드리지 않음)
+//     PLC_D_CELLS     (D807, PLC->ESP) : 셀 수 (0/4=4S, 6=6S, 그 외=NG_CELLS)
 // =============================================================================
 
 #include <SPI.h>
@@ -31,6 +33,7 @@ enum PlcCycleState : uint8_t {
 struct LastTelemetry {
   bool hasData;
   uint32_t seq;
+  int cells;
   float voltageV;
   uint16_t voltageMv;
   uint8_t ngCode;
@@ -57,6 +60,7 @@ static bool gPlcConnected = false;
 static bool gPlcSynced = false;
 static uint16_t gDoneSeq = 0;
 static uint16_t gHeartbeatSeq = 0;
+static uint16_t gLastD807 = 0;
 
 static unsigned long gLastPollMs = 0;
 static unsigned long gLastHbSentMs = 0;
@@ -268,10 +272,11 @@ static bool syncPlcInitialRegisters() {
   }
   gLastSyncAttemptMs = now;
 
-  // 부팅/재연결 시 현재 D800~D804를 읽어 완료 카운터(D801) 및 하트비트(D804) 연속성 유지
-  uint16_t regs[5] = { 0, 0, 0, 0, 0 };
+  // 부팅/재연결 시 현재 D800~D807(8워드)을 읽어 완료(D801)·하트비트(D804)·셀수(D807) 연속성 유지
+  constexpr uint16_t kSyncWords = (PLC_D_CELLS - PLC_D_TRIG) + 1;
+  uint16_t regs[kSyncWords] = { 0 };
   Mc3eReadResult res = mc3eReadDWordsPersistent(
-      gPlcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_D_TRIG, regs, 5, PLC_IO_TIMEOUT_MS);
+      gPlcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_D_TRIG, regs, kSyncWords, PLC_IO_TIMEOUT_MS);
   if (!res.ok) {
     gPlcConnected = false;
     return false;
@@ -279,18 +284,20 @@ static bool syncPlcInitialRegisters() {
 
   gDoneSeq = regs[1];
   gHeartbeatSeq = regs[4];
+  gLastD807 = regs[PLC_D_CELLS - PLC_D_TRIG];
   gPlcConnected = true;
   gPlcSynced = true;
   if (regs[0] == 0) {
     gPlcState = PLC_STATE_WAIT_TRIGGER;
   }
   servicePlcHeartbeat(true);
-  Serial.printf("[PLC] Synced D%d=%u D%d=%u D%d=%u\n",
-                PLC_D_TRIG, regs[0], PLC_D_DONE, gDoneSeq, PLC_D_HEARTBEAT, gHeartbeatSeq);
+  Serial.printf("[PLC] Synced D%d=%u D%d=%u D%d=%u D%d=%u\n",
+                PLC_D_TRIG, regs[0], PLC_D_DONE, gDoneSeq, PLC_D_HEARTBEAT, gHeartbeatSeq,
+                PLC_D_CELLS, gLastD807);
   return true;
 }
 
-static VoltageJudgment measurePack4SWithTimeout(uint8_t& outRetries) {
+static VoltageJudgment measurePackWithTimeout(int rawCells, uint8_t& outRetries) {
   const unsigned long t0 = millis();
   outRetries = 0;
 
@@ -302,6 +309,11 @@ static VoltageJudgment measurePack4SWithTimeout(uint8_t& outRetries) {
     if (!sensorOk) {
       sensorOk = initIna226() && readInaBusVoltageV(vPack);
     }
+  }
+
+  // 비정상 셀 수(0/4/6 외)는 2초 대기 없이 즉시 현재 전압(또는 0V)과 NG_CELLS(4)로 판정
+  if (!isSupportedPackCells(rawCells)) {
+    return evaluatePackVoltage(rawCells, vPack, sensorOk);
   }
 
   // 최대 CONTACT_WAIT_TIMEOUT_MS(2.0초) 접촉 대기 (대기 중에도 D804 하트비트 유지)
@@ -336,14 +348,14 @@ static VoltageJudgment measurePack4SWithTimeout(uint8_t& outRetries) {
     vPack = 0.0f;
   }
 
-  return evaluatePack4SVoltage(vPack, sensorOk);
+  return evaluatePackVoltage(rawCells, vPack, sensorOk);
 }
 
-static LastTelemetry measureAndDispatch(const char* sourceTag, bool writeToPlc) {
+static LastTelemetry measureAndDispatch(const char* sourceTag, bool writeToPlc, int rawCells) {
   const unsigned long t0 = millis();
   uint8_t retries = 0;
 
-  VoltageJudgment j = measurePack4SWithTimeout(retries);
+  VoltageJudgment j = measurePackWithTimeout(rawCells, retries);
 
   bool plcWriteOk = false;
   if (writeToPlc && isLanUp()) {
@@ -374,6 +386,7 @@ static LastTelemetry measureAndDispatch(const char* sourceTag, bool writeToPlc) 
   const uint32_t elapsed = millis() - t0;
   gLast.hasData = true;
   gLast.seq += 1;
+  gLast.cells = j.cells;
   gLast.voltageV = j.voltageV;
   gLast.voltageMv = j.voltageMv;
   gLast.ngCode = j.ngCode;
@@ -387,10 +400,12 @@ static LastTelemetry measureAndDispatch(const char* sourceTag, bool writeToPlc) 
   strncpy(gLast.source, sourceTag, sizeof(gLast.source) - 1);
 
   Serial.printf(
-      "PACK,4S,%s,mV=%u,JUDGE=%u,DONE=%u,HB=%u,PLC=%d,MS=%lu\n",
+      "PACK,cells=%d,%s,mV=%u,JUDGE=%u,NG=%u,DONE=%u,HB=%u,PLC=%d,MS=%lu\n",
+      gLast.cells,
       gLast.ngLabel,
       gLast.voltageMv,
       gLast.plcJudge,
+      gLast.ngCode,
       gDoneSeq,
       gHeartbeatSeq,
       plcWriteOk ? 1 : 0,
@@ -414,14 +429,20 @@ static void servicePlcCycle() {
   if ((now - gLastPollMs) < PLC_POLL_INTERVAL_MS) return;
   gLastPollMs = now;
 
-  uint16_t trigVal = 0;
+  // D800~D807 8워드를 한 번에 읽어 트리거(regs[0])와 셀 수(regs[7])가 어긋나지 않게 함 (D805/D806 무시)
+  constexpr uint16_t kPollWords = (PLC_D_CELLS - PLC_D_TRIG) + 1;
+  uint16_t regs[kPollWords] = { 0 };
   Mc3eReadResult readRes = mc3eReadDWordsPersistent(
-      gPlcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_D_TRIG, &trigVal, 1, PLC_IO_TIMEOUT_MS);
+      gPlcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_D_TRIG, regs, kPollWords, PLC_IO_TIMEOUT_MS);
   if (!readRes.ok) {
     gPlcConnected = false;
     return;
   }
   gPlcConnected = true;
+
+  const uint16_t trigVal = regs[0];
+  const uint16_t cellsVal = regs[PLC_D_CELLS - PLC_D_TRIG];
+  gLastD807 = cellsVal;
 
   if (gPlcState == PLC_STATE_WAIT_RESET) {
     if (trigVal == 0) {
@@ -431,7 +452,7 @@ static void servicePlcCycle() {
   }
 
   if (trigVal == 1) {
-    LastTelemetry res = measureAndDispatch("PLC_D800", true);
+    LastTelemetry res = measureAndDispatch("PLC_D800", true, static_cast<int>(cellsVal));
     if (res.plcWriteOk) {
       gPlcState = PLC_STATE_WAIT_RESET;
     }
@@ -446,17 +467,20 @@ static String buildStatusJson() {
   const uint16_t liveMv = static_cast<uint16_t>(lroundf(max(0.0f, liveV) * 1000.0f));
   const char* linkStr = isLanUp() ? "UP" : "DOWN";
   IPAddress ip = Ethernet.localIP();
+  const int reportedCells = gLast.hasData ? gLast.cells : ((gLastD807 == 0) ? 4 : static_cast<int>(gLastD807));
 
-  char buf[576];
+  char buf[640];
   snprintf(
       buf,
       sizeof(buf),
-      "{\"device_id\":\"%s\",\"pack_mode\":\"4S_ONLY\",\"sensor_ready\":%s,\"i2c_err\":%d,"
-      "\"eth_ready\":%s,\"link\":\"%s\",\"ip\":\"%d.%d.%d.%d\","
+      "{\"device_id\":\"%s\",\"pack_mode\":\"4S_6S\",\"cells\":%d,\"d807_cells\":%u,"
+      "\"sensor_ready\":%s,\"i2c_err\":%d,\"eth_ready\":%s,\"link\":\"%s\",\"ip\":\"%d.%d.%d.%d\","
       "\"plc_ip\":\"%d.%d.%d.%d\",\"plc_port\":%d,\"plc_connected\":%s,\"plc_state\":\"%s\","
       "\"d801_done\":%u,\"d804_hb\":%u,\"live_voltage_v\":%.3f,\"live_voltage_mv\":%u,"
-      "\"has_data\":%s,\"voltage_mv\":%u,\"judge\":\"%s\",\"ng_label\":\"%s\",\"plc_ok\":%s}",
+      "\"has_data\":%s,\"voltage_mv\":%u,\"judge\":\"%s\",\"ng_code\":%u,\"ng_label\":\"%s\",\"plc_ok\":%s}",
       DEVICE_ID,
+      reportedCells,
+      gLastD807,
       gSensorReady ? "true" : "false",
       gLastI2cErr,
       gEthernetReady ? "true" : "false",
@@ -473,6 +497,7 @@ static String buildStatusJson() {
       gLast.hasData ? "true" : "false",
       gLast.voltageMv,
       gLast.hasData ? gLast.judgeStr : "IDLE",
+      gLast.ngCode,
       gLast.hasData ? gLast.ngLabel : "IDLE",
       gLast.plcWriteOk ? "true" : "false");
   return String(buf);
@@ -512,7 +537,9 @@ static void handleSerialCli() {
   if (cmd.length() == 0) return;
 
   if (cmd == "4" || cmd == "4S" || cmd == "MEASURE") {
-    measureAndDispatch("SERIAL", isLanUp() && gPlcSynced);
+    measureAndDispatch("SERIAL", isLanUp() && gPlcSynced, 4);
+  } else if (cmd == "6" || cmd == "6S") {
+    measureAndDispatch("SERIAL", isLanUp() && gPlcSynced, 6);
   } else if (cmd == "READ") {
     float v = 0.0f;
     bool ok = (gSensorReady || initIna226()) && readInaBusVoltageV(v);
@@ -520,7 +547,7 @@ static void handleSerialCli() {
   } else if (cmd == "STATUS" || cmd == "NET") {
     Serial.println(buildStatusJson());
   } else {
-    Serial.println(F("CMD: 4 | MEASURE | READ | STATUS"));
+    Serial.println(F("CMD: 4 | 6 | MEASURE | READ | STATUS"));
   }
 }
 
@@ -528,9 +555,9 @@ void setup() {
   Serial.begin(SERIAL_BAUD_RATE);
   delay(200);
   Serial.println();
-  Serial.printf("=== ESP32 Track B (4S / Q03UDV %d.%d.%d.%d:%d / D%d~D%d) ===\n",
+  Serial.printf("=== ESP32 Track B (4S/6S / Q03UDV %d.%d.%d.%d:%d / D%d~D%d, D%d=cells) ===\n",
                 PLC_SERVER_IP[0], PLC_SERVER_IP[1], PLC_SERVER_IP[2], PLC_SERVER_IP[3],
-                PLC_MC3E_PORT, PLC_D_TRIG, PLC_D_HEARTBEAT);
+                PLC_MC3E_PORT, PLC_D_TRIG, PLC_D_HEARTBEAT, PLC_D_CELLS);
 
   pinMode(PIN_READY_LED, OUTPUT);
 

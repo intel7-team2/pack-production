@@ -43,6 +43,8 @@ def test_rendered_config_h_contains_q03udv_and_pins():
         "#define PIN_W5500_RDY             16",
         "#define PACK_4S_MIN_V             14.40f",
         "#define PACK_4S_MAX_V             16.80f",
+        "#define PACK_6S_MIN_V             21.60f",
+        "#define PACK_6S_MAX_V             25.20f",
         "static const IPAddress LOCAL_IP(192, 168, 3, 85);",
         "static const IPAddress PLC_SERVER_IP(192, 168, 3, 120);",
         "#define PLC_MC3E_PORT             5013",
@@ -52,5 +54,6 @@ def test_rendered_config_h_contains_q03udv_and_pins():
         "#define PLC_D_VOLT_MV             802",
         "#define PLC_D_JUDGE               803",
         "#define PLC_D_HEARTBEAT           804",
+        "#define PLC_D_CELLS               807",
     ):
         assert token in text

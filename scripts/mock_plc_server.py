@@ -32,7 +32,7 @@ def main() -> None:
             logs = srv.get_logs()
             if len(logs) != last_count:
                 last_count = len(logs)
-                regs = srv.get_registers(head_d, 5)
+                regs = srv.get_registers(head_d, 8)
                 print(f"[MOCK-PLC] {regs}", flush=True)
             time.sleep(0.3)
     except KeyboardInterrupt:

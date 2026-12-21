@@ -1,4 +1,4 @@
-"""ESP32+WIZ550io LAN status client and Q03UDV 4S Digital Twin simulator."""
+"""ESP32+WIZ550io LAN status client and Q03UDV 4S/6S Digital Twin simulator."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any, Callable
 import requests
 
 from src.config import parse_head_d_addr
-from src.judge import VoltageResult, judge_voltage, quantize_ina226
+from src.judge import NG_CELLS, NG_OPEN, NG_SENSOR_ERR, VoltageResult, judge_voltage, quantize_ina226
 from src.mc3e_protocol import RawMc3eTcpClient, build_batch_write_d_frame
 
 
@@ -26,7 +26,7 @@ class Esp32LanClient:
 
 
 class TrackBSimulator:
-    """Software twin matching ESP32 4S + Q03UDV (D800~D804) MC 3E handshake."""
+    """Software twin matching ESP32 4S/6S + Q03UDV (D800~D804, D807) MC 3E handshake."""
 
     def __init__(
         self,
@@ -50,23 +50,29 @@ class TrackBSimulator:
         recontact_recover_v: float | None = None,
         send_plc_tcp: bool = False,
         simulate_timeout: bool = False,
+        cells: int | str = 4,
     ) -> dict[str, Any]:
-        """Simulate D800=1 trigger -> 4S SW-I2C read -> D802/D803 write -> D801+1 -> D800=0."""
+        """Simulate D807=cells, D800=1 -> SW-I2C read -> D802/D803 -> D801+1 -> D800=0."""
         t0 = time.monotonic()
         sensor_cfg = self.cfg.get("sensor", {})
         open_v = float(sensor_cfg.get("open_contact_v", 1.0))
 
+        try:
+            raw_cells = int(str(cells).strip().upper().rstrip("S"))
+        except ValueError:
+            raw_cells = -1
+
         sampled_v = quantize_ina226(voltage_v) if sensor_ok else 0.0
         retry_count = 0
 
-        if sensor_ok and sampled_v < open_v:
+        if sensor_ok and raw_cells in (0, 4, 6) and sampled_v < open_v:
             retry_count = 1
             if recontact_recover_v is not None and not simulate_timeout:
                 sampled_v = quantize_ina226(recontact_recover_v)
 
-        res: VoltageResult = judge_voltage(sampled_v, cfg=self.cfg, sensor_ok=sensor_ok)
+        res: VoltageResult = judge_voltage(sampled_v, cfg=self.cfg, sensor_ok=sensor_ok, cells=cells)
         elapsed_ms = max(int(sensor_cfg.get("stabilize_ms", 30)), int((time.monotonic() - t0) * 1000))
-        if res.ng_code in (3, 9) or simulate_timeout:
+        if res.ng_code in (NG_OPEN, NG_SENSOR_ERR) or (simulate_timeout and res.ng_code != NG_CELLS):
             elapsed_ms = max(elapsed_ms, int(round(float(sensor_cfg.get("contact_timeout_sec", 2.0)) * 1000)))
 
         plc_cfg = self.cfg.get("plc", {})
@@ -76,6 +82,7 @@ class TrackBSimulator:
         d_mv_addr = head_d + 2
         d_judge_addr = head_d + 3
         d_hb_addr = head_d + 4
+        d_cells_addr = head_d + 7
 
         plc_ip = self.plc_host_override or str(plc_cfg.get("ip", "192.168.3.120"))
         plc_port = self.plc_port_override or int(plc_cfg.get("port", 5013))
@@ -84,6 +91,7 @@ class TrackBSimulator:
         done_next = (self._done_seq + 1) & 0xFFFF
         hb_next = (self._hb_seq + 1) & 0xFFFF
         trig_val = 0
+        d_cells_val = raw_cells if 0 <= raw_cells <= 0xFFFF else 0
 
         tx_vals_hex = build_batch_write_d_frame(d_mv_addr, [res.voltage_mv, res.plc_judge]).hex(" ").upper()
         rx_vals_hex = ""
@@ -92,11 +100,13 @@ class TrackBSimulator:
         if send_plc_tcp:
             try:
                 cli = RawMc3eTcpClient(plc_ip, plc_port, timeout=plc_timeout)
-                cur_regs, _, _ = cli.batch_read_d(head_d, 5)
+                # Read D800~D807 (8 words) atomically; never write D805/D806
+                cur_regs, _, _ = cli.batch_read_d(head_d, 8)
                 done_next = (cur_regs[1] + 1) & 0xFFFF
                 hb_next = (cur_regs[4] + 1) & 0xFFFF
 
-                # 1) PLC D800=1 시작 트리거 모의
+                # 1) PLC: D807(셀 수) 먼저 쓰고 D800=1 시작 트리거
+                cli.batch_write_d(d_cells_addr, [d_cells_val])
                 cli.batch_write_d(d_trig_addr, [1])
                 # 2) ESP32: D802(mV), D803(판정) 먼저 기록
                 r_vals = cli.batch_write_d(d_mv_addr, [res.voltage_mv, res.plc_judge])
@@ -115,13 +125,13 @@ class TrackBSimulator:
 
         self._done_seq = done_next
         self._hb_seq = hb_next
-        pack_serial = serial_no.strip() or f"SIM-4S-{self._done_seq:04d}"
+        pack_serial = serial_no.strip() or f"SIM-{res.pack_type}-{self._done_seq:04d}"
 
         record_input = {
             "device_id": self.cfg.get("device", {}).get("device_id", "VOLT-TRB-01"),
             "serial_no": pack_serial,
-            "pack_type": "4S",
-            "cells": 4,
+            "pack_type": res.pack_type,
+            "cells": res.cells,
             "voltage_mv": res.voltage_mv,
             "voltage_v": res.voltage_v,
             "judge": res.judge,
@@ -135,6 +145,7 @@ class TrackBSimulator:
             "plc_d_mv": res.voltage_mv,
             "plc_d_judge": res.plc_judge,
             "plc_d_hb": hb_next,
+            "plc_d_cells": d_cells_val,
             "plc_ok": plc_mc3e_ok,
             "source": "SIMULATOR",
         }
@@ -162,6 +173,7 @@ class TrackBSimulator:
                     f"D{d_mv_addr}": res.voltage_mv,
                     f"D{d_judge_addr}": res.plc_judge,
                     f"D{d_hb_addr}": hb_next,
+                    f"D{d_cells_addr}": d_cells_val,
                 },
                 "mc3e_sent": send_plc_tcp,
                 "mc3e_ok": plc_mc3e_ok,

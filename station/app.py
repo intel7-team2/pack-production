@@ -44,8 +44,9 @@ def local_only(request: Request) -> None:
 
 
 class SimulatePayload(BaseModel):
-    """Request body for running 1 simulated 4S Q03UDV inspection cycle."""
+    """Request body for running 1 simulated 4S/6S Q03UDV inspection cycle."""
 
+    cells: int = Field(default=4)
     voltage_v: float = Field(default=16.00)
     serial_no: str = ""
     sensor_ok: bool = True
@@ -65,6 +66,7 @@ class PlcTestWritePayload(BaseModel):
     voltage_mv: int = Field(default=16000, ge=0, le=65535)
     plc_judge: int = Field(default=1, ge=1, le=2)
     heartbeat: int = Field(default=1, ge=0, le=65535)
+    cells: int | None = Field(default=None, ge=0, le=65535)
     use_mock_if_running: bool = True
     # Writing D800~D804 on the real PLC fakes a measurement (D801 done + D803 judge): the line takes it as a
     # result. Only on purpose, never by default.
@@ -109,7 +111,7 @@ def create_app(
                 srv.stop()
                 state["mock_plc"] = None
 
-    app = FastAPI(title="4S Voltage Station (ESP32 + WIZ550io + Q03UDV)", lifespan=lifespan)
+    app = FastAPI(title="4S/6S Voltage Station (ESP32 + WIZ550io + Q03UDV)", lifespan=lifespan)
 
     def _get_cfg() -> dict[str, Any]:
         return load_config(cfg_file)
@@ -128,7 +130,7 @@ def create_app(
         current_h = fw_h_file.read_text(encoding="utf-8") if fw_h_file.exists() else ""
         return {
             "track": "B",
-            "title": "4S 배터리 전압측정 스테이션 (ESP32-32S · WIZ550io · INA226 · Q03UDV)",
+            "title": "4S/6S 배터리 전압측정 스테이션 (ESP32-32S · WIZ550io · INA226 · Q03UDV)",
             "environment": {
                 "python": platform.python_version(),
                 "os": f"{platform.system()} {platform.release()}",
@@ -144,7 +146,7 @@ def create_app(
                 "running": bool(srv and srv.is_running),
                 "host": srv.host if srv else None,
                 "port": srv.bound_port if srv else None,
-                "registers": srv.get_registers(head_d, 5) if (srv and srv.is_running) else {},
+                "registers": srv.get_registers(head_d, 8) if (srv and srv.is_running) else {},
             },
             "last_sim": state["last_sim"],
         }
@@ -167,6 +169,7 @@ def create_app(
             recontact_recover_v=payload.recontact_recover_v,
             simulate_timeout=payload.simulate_timeout,
             send_plc_tcp=payload.send_plc_tcp and mock_running,
+            cells=payload.cells,
         )
         state["last_sim"] = result
         return result
@@ -219,7 +222,7 @@ def create_app(
             "target_port": cfg["plc"]["port"],
             "head_device": f"D{head_d}",
             "mode": cfg["plc"]["mode"],
-            "registers": srv.get_registers(head_d, 5) if (srv and running) else {},
+            "registers": srv.get_registers(head_d, 8) if (srv and running) else {},
             "logs": srv.get_logs() if srv else [],
         }
 
@@ -272,15 +275,19 @@ def create_app(
             int(payload.heartbeat),
         ]
         try:
-            res = RawMc3eTcpClient(ip, port, timeout=float(cfg["plc"].get("timeout_sec", 0.45))).batch_write_d(
-                head_d, words
-            )
+            cli = RawMc3eTcpClient(ip, port, timeout=float(cfg["plc"].get("timeout_sec", 0.45)))
+            res = cli.batch_write_d(head_d, words)
+            if res["ok"] and payload.cells is not None:
+                # Write D807 separately so D805/D806 are never touched.
+                res_cells = cli.batch_write_d(head_d + 7, [int(payload.cells)])
+                res["ok"] = bool(res["ok"] and res_cells["ok"])
             return {
                 "ok": res["ok"],
                 "target": f"{ip}:{port}",
                 "target_kind": target_kind,
                 "head_device": f"D{head_d}",
                 "values": words,
+                "cells": payload.cells,
                 **res,
             }
         except OSError as exc:

@@ -1,4 +1,4 @@
-"""4S pack voltage evaluation aligned 1:1 with ESP32 field firmware."""
+"""4S / 6S pack voltage evaluation aligned 1:1 with ESP32 field firmware."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ NG_OK = 0
 NG_LOW = 1
 NG_HIGH = 2
 NG_OPEN = 3
+NG_CELLS = 4
 NG_SENSOR_ERR = 9
 
 PLC_GOOD = 1
@@ -22,6 +23,7 @@ NG_LABELS: dict[int, str] = {
     NG_LOW: "NG_LOW",
     NG_HIGH: "NG_HIGH",
     NG_OPEN: "NG_OPEN",
+    NG_CELLS: "NG_CELLS",
     NG_SENSOR_ERR: "NG_SENSOR_ERR",
 }
 
@@ -31,10 +33,21 @@ DEFAULT_4S_SPEC: dict[str, float] = {
     "nominal_v": 16.00,
 }
 
+DEFAULT_6S_SPEC: dict[str, float] = {
+    "min_v": 21.60,
+    "max_v": 25.20,
+    "nominal_v": 24.00,
+}
+
+DEFAULT_PACK_SPECS: dict[int, dict[str, float]] = {
+    4: DEFAULT_4S_SPEC,
+    6: DEFAULT_6S_SPEC,
+}
+
 
 @dataclass(frozen=True)
 class VoltageResult:
-    """Result of evaluating a single 4S pack voltage reading."""
+    """Result of evaluating a single 4S or 6S pack voltage reading."""
 
     cells: int
     pack_type: str
@@ -55,27 +68,55 @@ def quantize_ina226(voltage_v: float) -> float:
 
 
 def normalize_cells(pack: int | str = 4) -> int:
-    """Normalize 4 / '4S' pack specification (4S only)."""
+    """Normalize 0/4/'4S' -> 4, 6/'6S' -> 6. Reject other values."""
+    if isinstance(pack, bool):
+        raise ValueError(f"Unsupported cell count: {pack!r}. Expected 0, 4, or 6.")
     if isinstance(pack, int):
-        if pack == 4:
+        if pack in (0, 4):
             return 4
-        raise ValueError(f"Unsupported cell count: {pack}. Only 4S (4 cells) is supported.")
+        if pack == 6:
+            return 6
+        raise ValueError(f"Unsupported cell count: {pack}. Expected 0, 4, or 6.")
     text = str(pack).strip().upper()
-    if text in ("4", "4S", "4S_ONLY"):
+    if text in ("0", "4", "4S", "4S_ONLY"):
         return 4
-    raise ValueError(f"Unsupported pack type: {pack!r}. Only '4S' is supported.")
+    if text in ("6", "6S"):
+        return 6
+    raise ValueError(f"Unsupported pack type: {pack!r}. Expected '0', '4S', or '6S'.")
+
+
+def _pack_spec(cfg: dict[str, Any] | None, n_cells: int) -> tuple[float, float]:
+    pack_key = f"{n_cells}S"
+    if cfg is not None and "packs" in cfg and pack_key in cfg["packs"]:
+        return float(cfg["packs"][pack_key]["min_v"]), float(cfg["packs"][pack_key]["max_v"])
+    return DEFAULT_PACK_SPECS[n_cells]["min_v"], DEFAULT_PACK_SPECS[n_cells]["max_v"]
 
 
 def judge_voltage(
     voltage_v: float,
     cfg: dict[str, Any] | None = None,
     sensor_ok: bool = True,
+    cells: int | str = 4,
 ) -> VoltageResult:
-    """Evaluate 4S pack voltage and produce unified GOOD/NG judgment & PLC code."""
+    """Evaluate 4S/6S pack voltage and produce unified GOOD/NG judgment & PLC code."""
+    raw_cells_int: int | None = None
+    try:
+        n_cells = normalize_cells(cells)
+        cells_valid = True
+    except ValueError:
+        cells_valid = False
+        try:
+            raw_cells_int = int(cells) if not isinstance(cells, bool) else -1
+        except (TypeError, ValueError):
+            raw_cells_int = -1
+        n_cells = raw_cells_int
+
+    pack_type = f"{n_cells}S" if n_cells > 0 else "INVALID"
+
     if not sensor_ok or math.isnan(voltage_v) or math.isinf(voltage_v) or voltage_v < 0.0:
         return VoltageResult(
-            cells=4,
-            pack_type="4S",
+            cells=n_cells,
+            pack_type=pack_type,
             voltage_v=0.0,
             voltage_mv=0,
             is_good=False,
@@ -85,21 +126,32 @@ def judge_voltage(
             plc_judge=PLC_NG,
         )
 
-    if cfg is not None and "packs" in cfg and "4S" in cfg["packs"]:
-        min_v = float(cfg["packs"]["4S"]["min_v"])
-        max_v = float(cfg["packs"]["4S"]["max_v"])
-    else:
-        min_v = DEFAULT_4S_SPEC["min_v"]
-        max_v = DEFAULT_4S_SPEC["max_v"]
-
     open_v = float(cfg.get("sensor", {}).get("open_contact_v", 1.0)) if cfg else 1.0
     v_round = round(float(voltage_v), 4)
+
+    if not cells_valid:
+        if v_round < open_v:
+            v_out, v_mv = 0.0, 0
+        else:
+            v_out = round(v_round, 3)
+            v_mv = max(0, min(65535, int(round(v_round * 1000.0))))
+        return VoltageResult(
+            cells=n_cells,
+            pack_type=pack_type,
+            voltage_v=v_out,
+            voltage_mv=v_mv,
+            is_good=False,
+            judge="NG",
+            ng_code=NG_CELLS,
+            ng_label=NG_LABELS[NG_CELLS],
+            plc_judge=PLC_NG,
+        )
 
     # Field timeout/open-contact (< 1.00V) strictly writes 0V / NG
     if v_round < open_v:
         return VoltageResult(
-            cells=4,
-            pack_type="4S",
+            cells=n_cells,
+            pack_type=pack_type,
             voltage_v=0.0,
             voltage_mv=0,
             is_good=False,
@@ -109,6 +161,7 @@ def judge_voltage(
             plc_judge=PLC_NG,
         )
 
+    min_v, max_v = _pack_spec(cfg, n_cells)
     v_mv = max(0, min(65535, int(round(v_round * 1000.0))))
     if v_round < min_v:
         ng_code = NG_LOW
@@ -119,8 +172,8 @@ def judge_voltage(
 
     is_good = ng_code == NG_OK
     return VoltageResult(
-        cells=4,
-        pack_type="4S",
+        cells=n_cells,
+        pack_type=pack_type,
         voltage_v=round(v_round, 3),
         voltage_mv=v_mv,
         is_good=is_good,

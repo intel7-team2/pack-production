@@ -2,7 +2,7 @@
 // =============================================================================
 // Auto-generated from configs/config.json by scripts/generate_firmware_config.py
 // Track B: ESP32-32S (38P) + WIZ550io (3.3V W5500) + INA226 (SZH-MIN057 R010)
-// 4S 전용 · MELSEC Q03UDV MC 3E Binary TCP
+// 4S/6S 겸용 · MELSEC Q03UDV MC 3E Binary TCP
 // =============================================================================
 
 #include <Arduino.h>
@@ -30,9 +30,11 @@
 #define OPEN_CONTACT_V            1.00f
 #define CONTACT_WAIT_TIMEOUT_MS   2000UL
 
-// --- 4S Pack Voltage Thresholds (4구 전용) ---
+// --- 4S / 6S Pack Voltage Thresholds ---
 #define PACK_4S_MIN_V             14.40f
 #define PACK_4S_MAX_V             16.80f
+#define PACK_6S_MIN_V             21.60f
+#define PACK_6S_MAX_V             25.20f
 
 // --- Wired Ethernet (WIZ550io Static IP) ---
 static const byte W5500_MAC[6] = { 0x00, 0x08, 0xDC, 0x85, 0xD7, 0x00 };
@@ -49,6 +51,7 @@ static const IPAddress DNS_IP(192, 168, 3, 1);
 #define PLC_D_VOLT_MV             802
 #define PLC_D_JUDGE               803
 #define PLC_D_HEARTBEAT           804
+#define PLC_D_CELLS               807
 #define PLC_POLL_INTERVAL_MS      50UL
 #define PLC_HEARTBEAT_INTERVAL_MS 1000UL
 #define PLC_IO_TIMEOUT_MS         450U

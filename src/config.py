@@ -60,6 +60,7 @@ def render_firmware_config_h(cfg: dict[str, Any]) -> str:
     pins = cfg["pins"]
     sensor = cfg["sensor"]
     pack_4s = cfg["packs"]["4S"]
+    pack_6s = cfg["packs"]["6S"]
     plc = cfg["plc"]
 
     mac_bytes = ", ".join(_parse_mac(dev["mac"]))
@@ -80,7 +81,7 @@ def render_firmware_config_h(cfg: dict[str, Any]) -> str:
         "// =============================================================================",
         "// Auto-generated from configs/config.json by scripts/generate_firmware_config.py",
         "// Track B: ESP32-32S (38P) + WIZ550io (3.3V W5500) + INA226 (SZH-MIN057 R010)",
-        "// 4S 전용 · MELSEC Q03UDV MC 3E Binary TCP",
+        "// 4S/6S 겸용 · MELSEC Q03UDV MC 3E Binary TCP",
         "// =============================================================================",
         "",
         "#include <Arduino.h>",
@@ -108,9 +109,11 @@ def render_firmware_config_h(cfg: dict[str, Any]) -> str:
         f'#define OPEN_CONTACT_V            {float(sensor.get("open_contact_v", 1.0)):.2f}f',
         f"#define CONTACT_WAIT_TIMEOUT_MS   {contact_timeout_ms}UL",
         "",
-        "// --- 4S Pack Voltage Thresholds (4구 전용) ---",
+        "// --- 4S / 6S Pack Voltage Thresholds ---",
         f'#define PACK_4S_MIN_V             {float(pack_4s["min_v"]):.2f}f',
         f'#define PACK_4S_MAX_V             {float(pack_4s["max_v"]):.2f}f',
+        f'#define PACK_6S_MIN_V             {float(pack_6s["min_v"]):.2f}f',
+        f'#define PACK_6S_MAX_V             {float(pack_6s["max_v"]):.2f}f',
         "",
         "// --- Wired Ethernet (WIZ550io Static IP) ---",
         f"static const byte W5500_MAC[6] = {{ {mac_bytes} }};",
@@ -127,6 +130,7 @@ def render_firmware_config_h(cfg: dict[str, Any]) -> str:
         f"#define PLC_D_VOLT_MV             {head_d + 2}",
         f"#define PLC_D_JUDGE               {head_d + 3}",
         f"#define PLC_D_HEARTBEAT           {head_d + 4}",
+        f"#define PLC_D_CELLS               {head_d + 7}",
         f"#define PLC_POLL_INTERVAL_MS      {poll_ms}UL",
         f"#define PLC_HEARTBEAT_INTERVAL_MS {hb_ms}UL",
         f"#define PLC_IO_TIMEOUT_MS         {io_timeout_ms}U",

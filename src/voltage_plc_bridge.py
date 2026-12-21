@@ -44,29 +44,33 @@ def main() -> None:
                 plc_host_override="127.0.0.1" if mock_plc else None,
                 plc_port_override=mock_plc.bound_port if mock_plc else None,
             )
-            print("[SIM] 명령: 4 (4S 정상 16.0V) | low (13.1V) | high (17.5V) | zero (0V 타임아웃) | q (종료)", flush=True)
+            print("[SIM] 명령: 4 (4S 정상 16.0V) | 6 (6S 정상 24.0V) | low | high | zero | badcell (D807=5) | q (종료)", flush=True)
             while True:
                 try:
-                    cmd = input("4s-sim> ").strip().lower()
+                    cmd = input("sim> ").strip().lower()
                 except EOFError:
                     break
                 if cmd == "q":
                     break
                 if cmd in ("4", "good"):
-                    out = sim.run_cycle(16.00, send_plc_tcp=bool(mock_plc))
+                    out = sim.run_cycle(16.00, cells=4, send_plc_tcp=bool(mock_plc))
+                elif cmd == "6":
+                    out = sim.run_cycle(24.00, cells=6, send_plc_tcp=bool(mock_plc))
                 elif cmd == "low":
-                    out = sim.run_cycle(13.10, send_plc_tcp=bool(mock_plc))
+                    out = sim.run_cycle(13.10, cells=4, send_plc_tcp=bool(mock_plc))
                 elif cmd == "high":
-                    out = sim.run_cycle(17.50, send_plc_tcp=bool(mock_plc))
+                    out = sim.run_cycle(17.50, cells=4, send_plc_tcp=bool(mock_plc))
                 elif cmd == "zero":
-                    out = sim.run_cycle(0.00, send_plc_tcp=bool(mock_plc), simulate_timeout=True)
+                    out = sim.run_cycle(0.00, cells=4, send_plc_tcp=bool(mock_plc), simulate_timeout=True)
+                elif cmd == "badcell":
+                    out = sim.run_cycle(16.00, cells=5, send_plc_tcp=bool(mock_plc))
                 else:
-                    print("지원 명령: 4 | low | high | zero | q")
+                    print("지원 명령: 4 | 6 | low | high | zero | badcell | q")
                     continue
                 m = out["measurement"]
                 print(
                     f"  -> {m['pack_type']} {m['voltage_v']:.3f}V | {m['judge']} ({m['ng_label']}) "
-                    f"| D{head_d}..D{head_d + 4}={list(out['plc']['registers'].values())}",
+                    f"| regs={out['plc']['registers']}",
                     flush=True,
                 )
         elif args.poll_esp32:
@@ -76,8 +80,9 @@ def main() -> None:
                 try:
                     st = cli.get_status()
                     print(
-                        f"[ESP32] link={st.get('link')} live={st.get('live_voltage_v')}V "
-                        f"plc={st.get('plc_connected')} D801={st.get('d801_done')} D804={st.get('d804_hb')}",
+                        f"[ESP32] link={st.get('link')} cells={st.get('cells')} d807={st.get('d807_cells')} "
+                        f"live={st.get('live_voltage_v')}V plc={st.get('plc_connected')} "
+                        f"D801={st.get('d801_done')} D804={st.get('d804_hb')}",
                         flush=True,
                     )
                     time.sleep(1.0)

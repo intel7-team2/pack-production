@@ -42,7 +42,7 @@ def test_mock_plc_simulate_and_history_csv(tmp_path: Path):
         assert r_start.status_code == 200
         assert r_start.json()["port"] > 0
 
-        r_sim = client.post("/api/simulate", json={"voltage_v": 15.95, "serial_no": "SIM-4S-01"})
+        r_sim = client.post("/api/simulate", json={"voltage_v": 15.95, "serial_no": "SIM-4S-01", "cells": 4})
         assert r_sim.status_code == 200
         sim_data = r_sim.json()
         assert sim_data["plc"]["mc3e_ok"] is True
@@ -52,11 +52,18 @@ def test_mock_plc_simulate_and_history_csv(tmp_path: Path):
             "D802": 15950,
             "D803": 1,
             "D804": 1,
+            "D807": 4,
         }
+
+        r_sim6 = client.post("/api/simulate", json={"voltage_v": 24.00, "serial_no": "SIM-6S-01", "cells": 6})
+        assert r_sim6.status_code == 200
+        assert r_sim6.json()["plc"]["registers"]["D802"] == 24000
+        assert r_sim6.json()["plc"]["registers"]["D803"] == 1
+        assert r_sim6.json()["plc"]["registers"]["D807"] == 6
 
         r_list = client.get("/api/measurements?judge=GOOD")
         assert r_list.status_code == 200
-        assert len(r_list.json()["items"]) == 1
+        assert len(r_list.json()["items"]) == 2
 
         r_csv = client.get("/api/measurements/export.csv")
         assert r_csv.status_code == 200

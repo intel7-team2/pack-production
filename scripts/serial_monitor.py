@@ -35,7 +35,7 @@ def main() -> None:
                 print(f"[ESP32] {line}", flush=True)
 
     threading.Thread(target=_reader, daemon=True).start()
-    print(f"[SERIAL] {args.port}@{args.baud} 연결됨. 명령: 4 | MEASURE | READ | STATUS | CLEAR | q", flush=True)
+    print(f"[SERIAL] {args.port}@{args.baud} 연결됨. 명령: 4 | 6 | MEASURE | READ | STATUS | q", flush=True)
     try:
         while True:
             cmd = input().strip()

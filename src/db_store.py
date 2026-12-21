@@ -29,8 +29,8 @@ class VoltageDatabase:
     def _init_schema(self) -> None:
         with self._lock, self._connect() as conn:
             cols = {r[1] for r in conn.execute("PRAGMA table_info(measurements)").fetchall()}
-            # Drop legacy pre-Q03UDV schema (plc_d200..plc_d203) if present so simulation inserts work cleanly.
-            if cols and "plc_d_trig" not in cols:
+            # Drop legacy schema missing Q03UDV columns (plc_d_trig / plc_d_cells) so simulation inserts work cleanly.
+            if cols and ("plc_d_trig" not in cols or "plc_d_cells" not in cols):
                 conn.execute("DROP TABLE measurements")
             conn.execute(
                 """
@@ -54,6 +54,7 @@ class VoltageDatabase:
                     plc_d_mv INTEGER NOT NULL DEFAULT 0,
                     plc_d_judge INTEGER NOT NULL DEFAULT 0,
                     plc_d_hb INTEGER NOT NULL DEFAULT 0,
+                    plc_d_cells INTEGER NOT NULL DEFAULT 0,
                     plc_ok INTEGER NOT NULL DEFAULT 0,
                     source TEXT NOT NULL DEFAULT 'SIMULATOR'
                 )
@@ -90,6 +91,7 @@ class VoltageDatabase:
             int(record.get("plc_d_mv", voltage_mv)),
             plc_d_judge,
             int(record.get("plc_d_hb", 0)),
+            int(record.get("plc_d_cells", 0)),
             int(bool(record.get("plc_ok", False))),
             str(record.get("source", "SIMULATOR")),
         )
@@ -101,8 +103,8 @@ class VoltageDatabase:
                     created_at, device_id, serial_no, pack_type, cells,
                     voltage_mv, voltage_v, judge, ng_code, ng_label,
                     retry_count, elapsed_ms, plc_head, plc_d_trig, plc_d_done,
-                    plc_d_mv, plc_d_judge, plc_d_hb, plc_ok, source
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    plc_d_mv, plc_d_judge, plc_d_hb, plc_d_cells, plc_ok, source
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 row_tuple,
             )
@@ -173,7 +175,7 @@ class VoltageDatabase:
             "id", "created_at", "device_id", "serial_no", "pack_type", "cells",
             "voltage_mv", "voltage_v", "judge", "ng_code", "ng_label",
             "retry_count", "elapsed_ms", "plc_head", "plc_d_trig", "plc_d_done",
-            "plc_d_mv", "plc_d_judge", "plc_d_hb", "plc_ok", "source",
+            "plc_d_mv", "plc_d_judge", "plc_d_hb", "plc_d_cells", "plc_ok", "source",
         ]
         writer = csv.DictWriter(out, fieldnames=fieldnames)
         writer.writeheader()
