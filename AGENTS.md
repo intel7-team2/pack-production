@@ -45,6 +45,12 @@ PLC 번지를 바꾸면 `bridge/config/pack_line.toml`의 태그도 같이 고�
 R3 코드(`111`, 좌표 12/21)만 들어갔다. 래더 5대·HMI 1·R1·R2·V1·V2·전압은 그 문서의 담당별 할 일. 링크 비트 번호는 아직 정하지 않았다.
 **6P 팩을 전압 지그에 올리기 전에 측정 회로가 25.2 V를 받는지 확인한다.**
 
+### 12/21 웹 패널
+
+GP-Pro EX 화면 대신 웹 화면 [`panel/`](panel/README.md)을 쓴다. 서버 PC(`.179`)가 PLC 5대를 5030으로 읽고 버튼 비트만 쓴다, 패널 4대는 Edge로 화면만 연다.
+**PLC 열기 설정 5030은 한 클라이언트만** — 패널에서 옛 서버를 켜지 않는다. 기록 [docs/web-panel-1221.md](docs/web-panel-1221.md), 번지 해석 [docs/hmi-panel-map-1221.md](docs/hmi-panel-map-1221.md).
+수동 조작 버튼(R1 · R2 · R3 그리퍼 등)과 `.150 M106` · `M107`은 실물 확인 전.
+
 ### 12/21 실운전
 
 [docs/checklist-1221.md](docs/checklist-1221.md) 순서대로. 남은 일은 [docs/open-fixes.md](docs/open-fixes.md). HMI 버튼·알람에서 빠진 것과 넣을 래더는 [docs/hmi-audit-1219.md](docs/hmi-audit-1219.md).

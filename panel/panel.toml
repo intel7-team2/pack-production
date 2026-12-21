@@ -1,0 +1,796 @@
+# 웹 패널 설정 (12/21). 번지·버튼은 여기서만 고친다.
+#
+# 패널 = 작업자 HMI(1층). WinGP 대신 브라우저 화면으로 같은 일을 한다: PLC를 읽고, 버튼 비트를 쓴다.
+# 허브(bridge/)와는 따로 돈다. 허브가 꺼져도 패널은 돌고, 패널이 꺼져도 라인은 돈다 (버튼만 못 누름).
+#
+# 근거: docs/hmi-plan.md, docs/hmi-audit-1219.md, ROBOT/r1_qr_plc.py · r2.py · r3_gripper.py 의 buttons(),
+#       PLC(R1~R3)/*/2026-12-21 래더 (어느 비트를 래더가 읽는지 panel/tools/ladder_check.py 로 확인)
+
+[panel]
+http_host = "127.0.0.1"   # 패널 PC 안에서만 연다. 다른 PC에서 버튼을 누르지 못하게 (바꾸지 않는다)
+http_port = 8790
+hub_config = "bridge/config/pack_line.toml"   # PLC 주소 · 공통 태그는 허브 설정을 그대로 쓴다
+log_dir = "panel/logs"    # 누른 버튼 기록 (하루 한 파일, jsonl)
+scan_ms = 150
+
+# ---- PLC마다 패널 전용 MC 포트 ------------------------------------------------------------------
+# Q 시리즈 TCP 포트 하나 = 클라이언트 하나. 로봇(5010·5012) · 허브(5020, .130은 5021) · 비전 · ESP32(5013)와 겹치면 안 된다.
+# **현장에서 열어야 함 (PLC 담당, GX Works2 > 내장 이더넷 포트 > 오픈 설정): TCP · MC 프로토콜 · 바이너리, 아래 번호,
+#   그리고 "RUN 중 쓰기 허용".** WinGP 패널을 이 웹 패널로 바꾸면 WinGP가 쓰던 줄을 이 번호로 바꿔도 된다.
+# 열기 전에는 그 PLC가 '연결 안 됨'으로 나오고, 그 PLC 버튼은 잠긴다 (다른 PLC는 그대로 돈다).
+[ports]
+r1 = 5030      # .150
+v1 = 5030      # .140
+r2 = 5030      # .130
+vt = 5030      # .120
+main = 5030    # .110
+
+# ---- 카메라 사진 · 로봇 위치 (스테이션 PC의 중계 tools/station_share, 포트 8590) -----------------------
+# 주소를 적지 않는다: 패널이 라인 망(PLC와 같은 192.168.3.x)을 1분마다 훑어 켜져 있는 중계를 스스로 찾는다.
+# 중계가 없으면 카메라 칸은 비고 로봇판은 PLC 단계만 보인다. 끄려면 enabled = false.
+[stations]
+enabled = true
+port = 8590
+video_fps = 5      # 화면에 보내는 영상 1초 장 수. 패널이 무거우면 3, 여유 있으면 10
+
+# ---- 허브 설정에 없는, 화면에 필요한 번지 (읽기) ----------------------------------------------------
+[[tag]]
+plc = "r1"
+name = "state"
+device = "D152"
+kind = "word"
+label = "R1 상태 (0 대기 · 1~4 셀 A~D · 5 완료)"
+[[tag]]
+plc = "r1"
+name = "slot"
+device = "D201"
+kind = "word"
+[[tag]]
+plc = "r1"
+name = "inserted"
+device = "D206"
+kind = "word"
+[[tag]]
+plc = "r1"
+name = "tray_p"
+device = "D208"
+kind = "word"
+label = "+ 트레이 남은 칸"
+[[tag]]
+plc = "r1"
+name = "tray_m"
+device = "D209"
+kind = "word"
+label = "− 트레이 남은 칸"
+[[tag]]
+plc = "r1"
+name = "perm"
+device = "M203"
+label = "R1 수동 권한"
+[[tag]]
+plc = "r1"
+name = "cells"
+device = "D405"
+kind = "word"
+label = "셀 수 (4/6, R1이 씀)"
+[[tag]]
+plc = "r1"
+name = "pack_4p"
+device = "M612"
+[[tag]]
+plc = "r1"
+name = "a_timeout"
+device = "M301"
+[[tag]]
+plc = "r1"
+name = "a_tray_p"
+device = "M302"
+[[tag]]
+plc = "r1"
+name = "a_tray_m"
+device = "M303"
+[[tag]]
+plc = "r1"
+name = "a_stopper"
+device = "M304"
+[[tag]]
+plc = "r1"
+name = "a_grip"
+device = "M305"
+[[tag]]
+plc = "r1"
+name = "a_nopt"
+device = "M614"
+[[tag]]
+plc = "r1"
+name = "btn_tray_p"
+device = "M220"
+[[tag]]
+plc = "r1"
+name = "btn_tray_m"
+device = "M221"
+[[tag]]
+plc = "r1"
+name = "btn_resume"
+device = "M228"
+
+[[tag]]
+plc = "v1"
+name = "a_out"
+device = "M518"
+[[tag]]
+plc = "v1"
+name = "a_hb"
+device = "M519"
+[[tag]]
+plc = "v1"
+name = "bypass2"
+device = "M505"
+
+[[tag]]
+plc = "r2"
+name = "rstep"
+device = "D251"
+kind = "word"
+label = "R2 단계 1 찾기 · 2 집기 · 3 옮기기 · 4 맞추기 · 5 붙이기 · 6 끝"
+[[tag]]
+plc = "r2"
+name = "magnet"
+device = "D252"
+kind = "word"
+[[tag]]
+plc = "r2"
+name = "holding"
+device = "D253"
+kind = "word"
+[[tag]]
+plc = "r2"
+name = "lids"
+device = "D159"
+kind = "word"
+label = "뚜껑 매거진 잔량"
+[[tag]]
+plc = "r2"
+name = "perm"
+device = "M244"
+[[tag]]
+plc = "r2"
+name = "estop"
+device = "M300"
+[[tag]]
+plc = "r2"
+name = "a_mag"
+device = "M307"
+[[tag]]
+plc = "r2"
+name = "a_grip"
+device = "M308"
+[[tag]]
+plc = "r2"
+name = "a_v2"
+device = "M309"
+[[tag]]
+plc = "r2"
+name = "a_conv"
+device = "M517"
+[[tag]]
+plc = "r2"
+name = "a_robot"
+device = "M518"
+[[tag]]
+plc = "r2"
+name = "a_hb"
+device = "M519"
+[[tag]]
+plc = "r2"
+name = "seg_stop"
+device = "M257"
+[[tag]]
+plc = "r2"
+name = "btn_refill"
+device = "M258"
+[[tag]]
+plc = "r2"
+name = "btn_resume"
+device = "M255"
+
+[[tag]]
+plc = "vt"
+name = "bypass"
+device = "M137"
+[[tag]]
+plc = "vt"
+name = "estop"
+device = "M300"
+[[tag]]
+plc = "vt"
+name = "a_meter"
+device = "M313"
+[[tag]]
+plc = "vt"
+name = "a_hb"
+device = "M314"
+[[tag]]
+plc = "vt"
+name = "lo"
+device = "D130"
+kind = "word"
+[[tag]]
+plc = "vt"
+name = "hi"
+device = "D131"
+kind = "word"
+
+[[tag]]
+plc = "main"
+name = "rstate"
+device = "D157"
+kind = "word"
+[[tag]]
+plc = "main"
+name = "box_ok"
+device = "D160"
+kind = "word"
+[[tag]]
+plc = "main"
+name = "box_fng"
+device = "D161"
+kind = "word"
+[[tag]]
+plc = "main"
+name = "box_rng"
+device = "D165"
+kind = "word"
+[[tag]]
+plc = "main"
+name = "pallet_seat"
+device = "D166"
+kind = "word"
+[[tag]]
+plc = "main"
+name = "last_slot"
+device = "D442"
+kind = "word"
+[[tag]]
+plc = "main"
+name = "perm"
+device = "M266"
+[[tag]]
+plc = "main"
+name = "a_timeout"
+device = "M315"
+[[tag]]
+plc = "main"
+name = "a_robot"
+device = "M301"
+[[tag]]
+plc = "main"
+name = "a_nojudge"
+device = "M450"
+[[tag]]
+plc = "main"
+name = "btn_ok_empty"
+device = "M281"
+[[tag]]
+plc = "main"
+name = "btn_fng_empty"
+device = "M282"
+[[tag]]
+plc = "main"
+name = "btn_resume"
+device = "M279"
+[[tag]]
+plc = "main"
+name = "btn_pause"
+device = "M280"
+[[tag]]
+plc = "main"
+name = "btn_pal"
+device = "M284"
+[[tag]]
+plc = "main"
+name = "btn_retry"
+device = "M285"
+
+# ---- 버튼 ---------------------------------------------------------------------------------------
+# kind = "robot"  : 로봇 프로그램이 읽는 비트. 켜고, 로봇이 받아서 끄는지(0.5초 뒤) 지켜본다. 3초 안에 안 끄면 패널이 끄고 '안 받음'.
+# kind = "ladder" : 래더가 읽는 비트. pulse_ms 동안 켰다 끈다.
+# need  : 누를 수 있는 조건. "<plc>.<tag>" 는 켜져 있어야, "!<plc>.<tag>" 는 꺼져 있어야. 안 맞으면 버튼이 잠기고 까닭이 나온다.
+# hold  : 화면에서 이 시간(ms) 눌러야 보냄 (실수 방지)
+# 끝난 뒤 패널은 반드시 0을 쓴다 (켜진 채로 남지 않게).
+
+[[cmd]]
+id = "trayP"
+plc = "r1"
+device = "M220"
+kind = "robot"
+label = "+ 트레이 교체"
+page = "02"
+hold = 1000
+[[cmd]]
+id = "trayM"
+plc = "r1"
+device = "M221"
+kind = "robot"
+label = "− 트레이 교체"
+page = "02"
+hold = 1000
+[[cmd]]
+id = "r1Resume"
+plc = "r1"
+device = "M228"
+kind = "robot"
+label = "R1 재개"
+page = "02"
+hold = 1000
+need = ["r1.perm"]
+why = { "r1.perm" = "R1 수동 권한(M203)이 꺼져 있음 · 라인을 세우면 켜짐" }
+[[cmd]]
+id = "r1Reset"
+plc = "r1"
+device = "M141"
+kind = "ladder"
+pulse_ms = 500
+label = "알람 리셋"
+page = "02"
+
+[[cmd]]
+id = "v1Reset"
+plc = "v1"
+device = "M141"
+kind = "ladder"
+pulse_ms = 500
+label = "비전 1 알람 리셋"
+page = "02"
+
+[[cmd]]
+id = "lidFill"
+plc = "r2"
+device = "M258"
+kind = "robot"
+label = "뚜껑 채움"
+page = "03"
+hold = 1000
+[[cmd]]
+id = "r2Resume"
+plc = "r2"
+device = "M255"
+kind = "robot"
+label = "R2 재개"
+page = "03"
+hold = 1000
+need = ["r2.perm"]
+why = { "r2.perm" = "R2 수동 권한(M244)이 꺼져 있음 · 라인을 세우면 켜짐" }
+[[cmd]]
+id = "r2Stop"
+plc = "r2"
+device = "M257"
+kind = "ladder"
+pulse_ms = 500
+label = "R2 정지"
+page = "03"
+[[cmd]]
+id = "r2Reset"
+plc = "r2"
+device = "M141"
+kind = "ladder"
+pulse_ms = 500
+label = "알람 리셋"
+page = "03"
+
+[[cmd]]
+id = "vtReset"
+plc = "vt"
+device = "M141"
+kind = "ladder"
+pulse_ms = 500
+label = "알람 리셋"
+page = "04"
+
+[[cmd]]
+id = "okE"
+plc = "main"
+device = "M281"
+kind = "robot"
+label = "OK 상자 비움"
+page = "04"
+hold = 1000
+[[cmd]]
+id = "fngE"
+plc = "main"
+device = "M282"
+kind = "robot"
+label = "F-NG 상자 비움"
+page = "04"
+hold = 1000
+[[cmd]]
+id = "palPut"
+plc = "main"
+device = "M284"
+kind = "robot"
+label = "빈 팔레트 놓음"
+page = "04"
+hold = 1000
+[[cmd]]
+id = "r3Resume"
+plc = "main"
+device = "M279"
+kind = "robot"
+label = "R3 재개"
+page = "04"
+hold = 1000
+need = ["main.perm"]
+why = { "main.perm" = "R3 수동 권한(M266)이 꺼져 있음 · 라인을 세우면 켜짐" }
+[[cmd]]
+id = "r3Pause"
+plc = "main"
+device = "M280"
+kind = "robot"
+label = "R3 정지"
+page = "04"
+[[cmd]]
+id = "retry"
+plc = "main"
+device = "M285"
+kind = "ladder"
+pulse_ms = 500
+label = "재작업 투입 (201)"
+page = "04"
+hold = 1000
+need = ["!main.running"]
+why = { "!main.running" = "라인이 도는 중 · 멈춘 뒤에" }
+[[cmd]]
+id = "r3Reset"
+plc = "main"
+device = "M141"
+kind = "ladder"
+pulse_ms = 500
+label = "알람 리셋"
+page = "04"
+
+# 라인 시작 · 정지: .150(6p_hmi_150, 12-21 PLC 쓰기) · .140 · .130 래더가 M106 · M107을 읽는다. .120 · .110은 판넬 버튼(X)만 → 화면에서 못 함
+# .150 시작은 4P / 6P를 고른 뒤에만 M101이 켜진다 (안 고르면 M614 알람)
+[[cmd]]
+id = "r1Start"
+plc = "r1"
+device = "M106"
+kind = "ladder"
+pulse_ms = 500
+label = "R1 구간 시작"
+page = "01"
+hold = 300
+[[cmd]]
+id = "r1Stop"
+plc = "r1"
+device = "M107"
+kind = "ladder"
+pulse_ms = 500
+label = "R1 구간 정지"
+page = "01"
+[[cmd]]
+id = "v1Start"
+plc = "v1"
+device = "M106"
+kind = "ladder"
+pulse_ms = 500
+label = "비전 1 구간 시작"
+page = "01"
+hold = 300
+[[cmd]]
+id = "v1Stop"
+plc = "v1"
+device = "M107"
+kind = "ladder"
+pulse_ms = 500
+label = "비전 1 구간 정지"
+page = "01"
+[[cmd]]
+id = "r2Start"
+plc = "r2"
+device = "M106"
+kind = "ladder"
+pulse_ms = 500
+label = "R2 구간 시작"
+page = "01"
+hold = 300
+[[cmd]]
+id = "r2SegStop"
+plc = "r2"
+device = "M107"
+kind = "ladder"
+pulse_ms = 500
+label = "R2 구간 정지"
+page = "01"
+
+# 4P / 6P: docs/6p-sequence.md · ladder-fixes-1221/6p. .150 6p_hmi_150(12-21 PLC 쓰기)이 M610 · M611을 받는다. 운전 중(M101)엔 안 바뀜
+[[cmd]]
+id = "pt4"
+plc = "r1"
+device = "M610"
+kind = "ladder"
+pulse_ms = 500
+label = "4P"
+page = "01"
+need = ["!r1.running"]
+why = { "!r1.running" = "라인이 도는 중 · 멈춘 뒤에 바꿈" }
+[[cmd]]
+id = "pt6"
+plc = "r1"
+device = "M611"
+kind = "ladder"
+pulse_ms = 500
+label = "6P"
+page = "01"
+need = ["!r1.running"]
+why = { "!r1.running" = "라인이 도는 중 · 멈춘 뒤에 바꿈" }
+
+# ---- 수동 조작 (12-21 현장: 전체 화면 '목표' 자리 → 수동 조작 창). 로봇 프로그램이 받는 버튼만 (docs/hmi-plan.md '됨')
+# 로봇도 수동 권한을 다시 확인한다. 스토퍼 · 측정 실린더(M224 · M225 · M270 ~ M273)는 래더 줄 확인 전이라 넣지 않음
+[[cmd]]
+id = "m_r1Open"
+plc = "r1"
+device = "M222"
+kind = "robot"
+label = "R1 그리퍼 열기"
+page = "01"
+hold = 1000
+need = ["r1.perm"]
+why = { "r1.perm" = "R1 수동 권한(M203)이 꺼져 있음 · 라인을 세우면 켜짐" }
+[[cmd]]
+id = "m_r1Close"
+plc = "r1"
+device = "M223"
+kind = "robot"
+label = "R1 그리퍼 닫기"
+page = "01"
+hold = 1000
+need = ["r1.perm"]
+why = { "r1.perm" = "R1 수동 권한(M203)이 꺼져 있음 · 라인을 세우면 켜짐" }
+[[cmd]]
+id = "m_r1Home"
+plc = "r1"
+device = "M227"
+kind = "robot"
+label = "R1 복구 위치로"
+page = "01"
+hold = 1000
+need = ["r1.perm"]
+why = { "r1.perm" = "R1 수동 권한(M203)이 꺼져 있음 · 라인을 세우면 켜짐" }
+[[cmd]]
+id = "m_r2Open"
+plc = "r2"
+device = "M250"
+kind = "robot"
+label = "R2 그리퍼 열기"
+page = "01"
+hold = 1000
+need = ["r2.perm"]
+why = { "r2.perm" = "R2 수동 권한(M244)이 꺼져 있음 · 자동 · 운전을 끄면 켜짐" }
+[[cmd]]
+id = "m_r2Pick"
+plc = "r2"
+device = "M252"
+kind = "robot"
+label = "R2 뚜껑 집기"
+page = "01"
+hold = 1000
+need = ["r2.perm"]
+why = { "r2.perm" = "R2 수동 권한(M244)이 꺼져 있음 · 자동 · 운전을 끄면 켜짐" }
+[[cmd]]
+id = "m_r2Ng"
+plc = "r2"
+device = "M254"
+kind = "robot"
+label = "R2 이 팩 NG"
+page = "01"
+hold = 1000
+need = ["r2.perm"]
+why = { "r2.perm" = "R2 수동 권한(M244)이 꺼져 있음 · 자동 · 운전을 끄면 켜짐" }
+[[cmd]]
+id = "m_r3Open"
+plc = "main"
+device = "M274"
+kind = "robot"
+label = "R3 그리퍼 열기"
+page = "01"
+hold = 1000
+need = ["main.perm"]
+why = { "main.perm" = "R3 수동 권한(M266)이 꺼져 있음 · 라인을 세우면 켜짐" }
+[[cmd]]
+id = "m_r3Close"
+plc = "main"
+device = "M275"
+kind = "robot"
+label = "R3 그리퍼 닫기"
+page = "01"
+hold = 1000
+need = ["main.perm"]
+why = { "main.perm" = "R3 수동 권한(M266)이 꺼져 있음 · 라인을 세우면 켜짐" }
+
+# ---- 알람 (화면 위 띠). level a = 멈춤(빨강) · w = 주의(노랑) -------------------------------------------
+[[alarm]]
+tag = "r1.a_tray_p"
+text = "+ 트레이 빔"
+level = "a"
+page = "02"
+fix = ["+ 트레이를 채움", "'+ 트레이 교체' 1초", "'R1 재개' 1초"]
+[[alarm]]
+tag = "r1.a_tray_m"
+text = "− 트레이 빔"
+level = "a"
+page = "02"
+fix = ["− 트레이를 채움", "'− 트레이 교체' 1초", "'R1 재개' 1초"]
+[[alarm]]
+tag = "r1.a_grip"
+text = "R1 셀 잡기 · QR 실패"
+level = "a"
+page = "02"
+fix = ["트레이 셀 확인", "'R1 재개' 1초"]
+[[alarm]]
+tag = "r1.robot_error"
+text = "R1 로봇 정지"
+level = "a"
+page = "02"
+code = "r1.error_code"
+codes = { 1 = "잡기 · QR 실패", 2 = "트레이 빔", 3 = "시간 초과", 9 = "로봇 에러" }
+fix = ["로봇 주변 확인", "'R1 재개' 1초"]
+[[alarm]]
+tag = "r1.a_stopper"
+text = "R1 하우징 90초 넘음"
+level = "w"
+page = "02"
+fix = ["R1 로봇 확인", "알람 리셋"]
+[[alarm]]
+tag = "r1.a_timeout"
+text = "R1 로봇 응답 없음"
+level = "a"
+page = "02"
+fix = ["R1 PC 프로그램 확인", "알람 리셋"]
+[[alarm]]
+tag = "r1.a_nopt"
+text = "팩 종류 안 고름 (4P / 6P)"
+level = "a"
+page = "01"
+fix = ["라인 전체 화면에서 4P 또는 6P"]
+[[alarm]]
+tag = "v1.alarm_timeout"
+text = "비전 1 응답 없음"
+level = "a"
+page = "02"
+fix = ["비전 1 PC 창 확인", "비전 1 알람 리셋"]
+[[alarm]]
+tag = "v1.a_out"
+text = "비전 1 배출 12초 넘음"
+level = "a"
+page = "02"
+fix = ["벨트 확인", "비전 1 알람 리셋"]
+[[alarm]]
+tag = "v1.a_hb"
+text = "비전 1 PC 끊김"
+level = "a"
+page = "02"
+fix = ["비전 1 PC 확인", "비전 1 알람 리셋"]
+[[alarm]]
+tag = "r2.a_mag"
+text = "뚜껑 매거진 빔"
+level = "a"
+page = "03"
+fix = ["뚜껑 채움", "'뚜껑 채움' 1초", "'R2 재개' 1초", "알람 리셋"]
+[[alarm]]
+tag = "r2.a_grip"
+text = "R2 뚜껑 잡기 실패"
+level = "a"
+page = "03"
+fix = ["뚜껑 확인", "'R2 재개' 1초", "알람 리셋"]
+[[alarm]]
+tag = "r2.robot_error"
+text = "R2 로봇 정지"
+level = "a"
+page = "03"
+code = "r2.error_code"
+fix = ["로봇 주변 확인", "'R2 재개' 1초", "알람 리셋 (순서 바꾸면 다시 켜짐)"]
+[[alarm]]
+tag = "r2.a_v2"
+text = "비전 2 응답 없음"
+level = "a"
+page = "03"
+fix = ["비전 2 PC 창 확인", "알람 리셋"]
+[[alarm]]
+tag = "r2.a_conv"
+text = "R2 컨베이어 시간 넘음"
+level = "a"
+page = "03"
+fix = ["벨트 확인", "알람 리셋"]
+[[alarm]]
+tag = "r2.a_robot"
+text = "R2 로봇 응답 없음"
+level = "a"
+page = "03"
+fix = ["R2 PC 프로그램 확인", "알람 리셋"]
+[[alarm]]
+tag = "r2.a_hb"
+text = "비전 2 PC 끊김"
+level = "a"
+page = "03"
+fix = ["비전 2 PC 확인", "알람 리셋"]
+[[alarm]]
+tag = "r2.estop"
+text = "비상정지"
+level = "a"
+page = "01"
+fix = ["비상정지 버튼 풀기", "알람 리셋"]
+[[alarm]]
+tag = "vt.a_meter"
+text = "전압 측정기 응답 없음"
+level = "a"
+page = "04"
+fix = ["ESP32 전원 · 랜 확인", "알람 리셋"]
+[[alarm]]
+tag = "vt.a_hb"
+text = "전압 측정기 끊김"
+level = "a"
+page = "04"
+fix = ["ESP32 전원 · 랜 확인", "알람 리셋"]
+[[alarm]]
+tag = "vt.estop"
+text = "비상정지 (전압)"
+level = "a"
+page = "04"
+fix = ["비상정지 버튼 풀기", "알람 리셋"]
+[[alarm]]
+tag = "main.robot_error"
+text = "R3 로봇 정지"
+level = "a"
+page = "04"
+code = "main.error_code"
+codes = { 1 = "집은 뒤 그리퍼에 없음", 2 = "상자 가득 · 수량 모름", 3 = "로봇 이동 시간 초과", 4 = "금지 구역 경로", 5 = "빈 팔레트 없음", 6 = "재투입인데 R-NG 상자 빔", 7 = "판정 코드 이상", 8 = "티칭 안 된 좌표", 9 = "그리퍼 · 로봇 에러" }
+fix = ["화면의 까닭대로 처리", "'R3 재개' 1초"]
+[[alarm]]
+tag = "main.a_nojudge"
+text = "판정 없는 팩"
+level = "a"
+page = "04"
+fix = ["R3 앞 팩을 손으로 빼서 F-NG 상자로", "알람 리셋"]
+[[alarm]]
+tag = "main.a_timeout"
+text = "R3 60초 넘음"
+level = "w"
+page = "04"
+fix = ["R3 확인", "알람 리셋"]
+[[alarm]]
+tag = "main.a_robot"
+text = "R3 로봇 응답 없음"
+level = "a"
+page = "04"
+fix = ["R3 PC 프로그램 확인", "알람 리셋"]
+# 시험 우회 스위치: 실운전 때 모두 OFF
+[[alarm]]
+tag = "v1.bypass"
+text = "비전 1 우회 켜짐 (시험 스위치)"
+level = "w"
+page = "01"
+fix = ["실운전 전에 끄기 (GX Works2)"]
+[[alarm]]
+tag = "r2.bypass_alone"
+text = "R2 단독 우회 켜짐"
+level = "w"
+page = "01"
+fix = ["실운전 전에 끄기"]
+[[alarm]]
+tag = "r2.bypass_robot"
+text = "R2 로봇 생략 켜짐"
+level = "w"
+page = "01"
+fix = ["실운전 전에 끄기"]
+[[alarm]]
+tag = "r2.bypass_v2"
+text = "비전 2 생략 켜짐"
+level = "w"
+page = "01"
+fix = ["실운전 전에 끄기"]
+[[alarm]]
+tag = "vt.bypass"
+text = "측정 우회 켜짐"
+level = "w"
+page = "01"
+fix = ["실운전 전에 끄기"]
