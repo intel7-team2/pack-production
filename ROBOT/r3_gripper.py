@@ -13,6 +13,8 @@ Job code (PLC writes it into JOB_REG = D312, robot reads it once at START)
   101 GOOD      conveyor_pick housing -> GOOD box
   102 FINAL_NG  conveyor_pick housing -> FINAL-NG box
   103 RETRY_NG  conveyor_pick housing -> RETRY-NG box   (R1 missed / misplaced a cell)
+  111 GOOD_6P   6P pack: conveyor_pick_6p housing -> 6P GOOD spot (one place, 12/21)
+  112 / 113     6P FINAL-NG / RETRY-NG: no 6P NG place yet -> ERROR 8 (not taught), stopper holds the pack
   201 RETRY     (no orders left, conveyor has no pallets)
                   1) top pallet from pallet stack -> conveyor_pallet_drop
                   2) last housing put in RETRY-NG box -> onto that pallet (conveyor_pallet_housing_drop)
@@ -56,7 +58,7 @@ Run
   python r3_gripper.py --robot
         Production: waits for PLC START on .110:5012
 
-  --boxes-empty            operator confirmed all 3 boxes are empty (otherwise counts come from the state file)
+  --boxes-empty            operator confirmed all boxes (3 + 6P GOOD) are empty (otherwise counts come from the state file)
   --box-empty retry_ng     operator emptied one box
   --pallets N              operator refilled the pallet stack (N pallets now in the stack)
 """
@@ -123,7 +125,12 @@ EMG = "M300"
 PERM = "M266"
 
 GOOD, FINAL_NG, RETRY_NG, RETRY = 101, 102, 103, 201
-JOB_NAMES = {GOOD: "GOOD", FINAL_NG: "FINAL-NG", RETRY_NG: "RETRY-NG", RETRY: "RETRY re-feed"}
+# 6P pack (12/21): HMI 1 selects 4P / 6P before the pack reaches the line; .110 writes 111~113 instead of 101~103.
+# Only 111 has a place. 112 / 113 are known codes so the error says what is missing (no 6P NG place taught).
+GOOD_6P, FINAL_NG_6P, RETRY_NG_6P = 111, 112, 113
+JOB_NAMES = {GOOD: "GOOD", FINAL_NG: "FINAL-NG", RETRY_NG: "RETRY-NG", RETRY: "RETRY re-feed",
+             GOOD_6P: "6P GOOD", FINAL_NG_6P: "6P FINAL-NG", RETRY_NG_6P: "6P RETRY-NG"}
+PACK_6P = (GOOD_6P, FINAL_NG_6P, RETRY_NG_6P)
 
 ERR_GRIP = 1          # nothing in the jaws after grip (needs DI_GRIP_SENSOR)
 ERR_BOX = 2           # box full or count unknown
@@ -131,8 +138,8 @@ ERR_TIMEOUT = 3       # robot move timeout
 ERR_KEEPOUT = 4       # planned path enters the D_1/D_2/D_3 zone, nothing moved
 ERR_PALLETS = 5       # pallet stack empty / count unknown
 ERR_RETRY_EMPTY = 6   # 201 but no housing in RETRY-NG box
-ERR_BAD_CODE = 7      # JOB_REG not 101/102/103/201
-ERR_NOT_TAUGHT = 8    # a coordinate this job needs is still None
+ERR_BAD_CODE = 7      # JOB_REG not 101/102/103/111~113/201
+ERR_NOT_TAUGHT = 8    # a coordinate this job needs is still None (also 112 / 113: no 6P NG place)
 ERR_GRIPPER = 9       # gripper outputs both ON / robot fault
 
 # ------------------------------------------------------------------------------
@@ -161,6 +168,9 @@ TAUGHT_J = {
     "GOOD_3": [-63.36, -53.01, -48.5, -0.22, -80.21, -63.29],
     "CONVEYOR_PALLET_HOUSING_DROP": None,   # derived, see HOUSING_DROP_FROM
     "GOOD_4": None, "FNG_4": None, "RNG_4": None,   # derived: 4th corner of the 2 x 2 box (teach to override)
+    # 6P pack (taught 12/21 on R3): taller / wider housing, its own grip height and one GOOD place
+    "CONVEYOR_PICK_6P":     [42.15, -39.36, -82.85, 0.22, -58.68, 42.10],
+    "GOOD6_1":              [10.81, 0.33, -134.72, 0.5, -45.93, 10.75],
 }
 
 # Retry housing onto the pallet just dropped on the conveyor (12/17 decision):
@@ -186,6 +196,9 @@ TAUGHT_XYZ = {
     "GOOD_2": [242.2, -599.1, 65.9, -1.1, -179.2, 0.0],
     "GOOD_3": [140.9, -700.6, 63.8, 178.6, -1.0, 180.0],
     "CONVEYOR_PALLET_HOUSING_DROP": None,
+    # 12/21 6P points: indy7_kin.fk (same numbers as the controller for the 12/17 points), not read from Conty
+    "CONVEYOR_PICK_6P": [550.0, 248.2, 22.8, 0.5, -179.2, -0.1],
+    "GOOD6_1": [274.1, -134.7, 66.0, -0.3, -179.6, -0.3],
 }
 
 TRAVEL_Z = 393.5                     # world Z (same TCP) - only used now when the low level can't be reached
@@ -198,12 +211,13 @@ TOP_Z = {
     "RNG_1": 393.0, "RNG_2": 390.8, "RNG_3": 391.2,
     "FNG_1": 388.7, "FNG_2": 389.4, "FNG_3": 255.3,
     "GOOD_1": 389.3, "GOOD_2": 355.9, "GOOD_3": 243.8,
+    "CONVEYOR_PICK_6P": 392.8, "GOOD6_1": 391.0,      # indy7_kin.top_z, 12/21
 }
 TOP_MARGIN = 15.0                    # stay this far below the reach limit
 TOP_RADIUS = 80.0                    # a target within this XY distance of a taught point uses its ceiling
 
 # Filled from TAUGHT_XYZ by apply_taught()
-HOME = CONVEYOR_PICK = CONVEYOR_PALLET_DROP = CONVEYOR_PALLET_HOUSING_DROP = PALLET_PICK = None
+HOME = CONVEYOR_PICK = CONVEYOR_PICK_6P = CONVEYOR_PALLET_DROP = CONVEYOR_PALLET_HOUSING_DROP = PALLET_PICK = None
 D_1 = D_2 = D_3 = None
 
 # Keep-out: the voltage tester. D_1 - D_2 is its face toward the robot; everything further from the
@@ -222,10 +236,16 @@ BLEND_RADIUS = 40.0                  # travel waypoints are rounded (no stop) wi
 
 # Boxes: 2 x 2, slot names in fill order (layout picture: 1 front-right, 2 back-right, 3 front-left).
 # Slots 1-3 are taught; slot 4 (back-left) is derived: 2 + 3 - 1 (the fourth corner), orientation of 1.
+# pick = the conveyor point that job grips the housing at (6P housing has its own).
 BOXES = {
-    GOOD:     dict(key="good",     name="GOOD box",     slots=["GOOD_1", "GOOD_2", "GOOD_3", "GOOD_4"], poses=None),
-    FINAL_NG: dict(key="final_ng", name="FINAL-NG box", slots=["FNG_1", "FNG_2", "FNG_3", "FNG_4"], poses=None),
-    RETRY_NG: dict(key="retry_ng", name="RETRY-NG box", slots=["RNG_1", "RNG_2", "RNG_3", "RNG_4"], poses=None),
+    GOOD:     dict(key="good",     name="GOOD box",     slots=["GOOD_1", "GOOD_2", "GOOD_3", "GOOD_4"], poses=None,
+                   pick="CONVEYOR_PICK"),
+    FINAL_NG: dict(key="final_ng", name="FINAL-NG box", slots=["FNG_1", "FNG_2", "FNG_3", "FNG_4"], poses=None,
+                   pick="CONVEYOR_PICK"),
+    RETRY_NG: dict(key="retry_ng", name="RETRY-NG box", slots=["RNG_1", "RNG_2", "RNG_3", "RNG_4"], poses=None,
+                   pick="CONVEYOR_PICK"),
+    # 6P GOOD: one place (12/21). Full after one pack -> ERROR 2 until the operator empties it (pendant "비웠음").
+    GOOD_6P:  dict(key="good_6p",  name="6P GOOD box",  slots=["GOOD6_1"], poses=None, pick="CONVEYOR_PICK_6P"),
 }
 PALLET_MAX = 1                       # one pallet at the pallet spot
 
@@ -257,10 +277,12 @@ def apply_taught(xyz: Dict[str, Optional[List[float]]]):
     if TAUGHT_NOW.get("CONVEYOR_PALLET_HOUSING_DROP") is None and TAUGHT_NOW.get(xy_from) and TAUGHT_NOW.get(z_from):
         src = TAUGHT_NOW[xy_from]
         TAUGHT_NOW["CONVEYOR_PALLET_HOUSING_DROP"] = [src[0], src[1], TAUGHT_NOW[z_from][2], *src[3:6]]
-    for k in ("HOME", "CONVEYOR_PICK", "CONVEYOR_PALLET_DROP", "CONVEYOR_PALLET_HOUSING_DROP",
+    for k in ("HOME", "CONVEYOR_PICK", "CONVEYOR_PICK_6P", "CONVEYOR_PALLET_DROP", "CONVEYOR_PALLET_HOUSING_DROP",
               "PALLET_PICK", "D_1", "D_2", "D_3"):
         g[k] = TAUGHT_NOW.get(k)
     for box in BOXES.values():                       # 4th corner of each 2 x 2 box
+        if len(box["slots"]) != 4:
+            continue
         s1, s2, s3, s4 = box["slots"]
         p1, p2, p3 = (TAUGHT_NOW.get(s) for s in (s1, s2, s3))
         if TAUGHT_NOW.get(s4) is None and p1 and p2 and p3:
@@ -948,9 +970,12 @@ class R3Gripper(Station):
     # ---- jobs = list of Op, built from the state at START
     def ops_for(self, code, first_op, holding) -> List[Op]:
         st = self.state
+        if code in (FINAL_NG_6P, RETRY_NG_6P):
+            raise StationError(ERR_NOT_TAUGHT, f"{code} {JOB_NAMES[code]}: no 6P NG place taught - take the pack off by hand")
         if code in BOXES:
             box = BOXES[code]
-            self.need(HOME=HOME, CONVEYOR_PICK=CONVEYOR_PICK, TRAVEL_Z=TRAVEL_Z, **{box["key"] + "_box_slots": box["poses"]})
+            pick = TAUGHT_NOW.get(box["pick"])
+            self.need(HOME=HOME, TRAVEL_Z=TRAVEL_Z, **{box["pick"]: pick, box["key"] + "_box_slots": box["poses"]})
             n = st.count(code)
             if n is None:
                 raise StationError(ERR_BOX, f"{box['name']} count unknown - empty it, run with --box-empty {box['key']}")
@@ -961,7 +986,7 @@ class R3Gripper(Station):
             def placed():
                 st.set_count(code, slot)
                 self.plc.set_word(SLOT_REG, slot)
-            return [Op(JOB_NAMES[code], CONVEYOR_PICK, box_slot(box, slot), on_release=placed, slot=slot)]
+            return [Op(JOB_NAMES[code], pick, box_slot(box, slot), on_release=placed, slot=slot)]
 
         # 201: pallet spot -> conveyor, then last RETRY-NG housing -> onto that pallet
         self.need(HOME=HOME, TRAVEL_Z=TRAVEL_Z, PALLET_PICK=PALLET_PICK,
@@ -1046,7 +1071,7 @@ class R3Gripper(Station):
         job = self.state.saved_job()
         code = job["code"] if job else self.plc.word(JOB_REG)    # latch once; a resume finishes the saved job
         if code not in JOB_NAMES:
-            raise StationError(ERR_BAD_CODE, f"{JOB_REG} = {code}: not 101/102/103/201")
+            raise StationError(ERR_BAD_CODE, f"{JOB_REG} = {code}: not 101/102/103/111/112/113/201")
         first, holding = (job["op"], job["holding"]) if job else (0, False)
         print(f"  job {code} {JOB_NAMES[code]}" + (f" (resume op {first}, holding={holding})" if job else ""))
         plan, home = self.plan(code, self.robot.pose(), first, holding)
@@ -1262,7 +1287,7 @@ def check_all(state: State, indy=None):
     r3 = R3Gripper(FakePLC(), FakeR3Robot(HOME), state)
     saved = json.loads(json.dumps(state.d))
     ok = True
-    cases = [(code, slot) for code in (GOOD, FINAL_NG, RETRY_NG) for slot in range(1, capacity(BOXES[code]) + 1)]
+    cases = [(code, slot) for code in BOXES for slot in range(1, capacity(BOXES[code]) + 1)]
     cases += [(RETRY, slot) for slot in range(1, capacity(BOXES[RETRY_NG]) + 1)]
     for code, slot in cases:
         state.d = json.loads(json.dumps(saved))
@@ -1299,7 +1324,7 @@ def check_all(state: State, indy=None):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="R3 gripper sorter (101/102/103) + retry re-feed (201)")
+    ap = argparse.ArgumentParser(description="R3 gripper sorter (101/102/103, 6P 111) + retry re-feed (201)")
     ap.add_argument("--robot", nargs="?", const=ROBOT_IP, help=f"Indy7 IP (default {ROBOT_IP})")
     ap.add_argument("--plc", default=PLC_IP)
     ap.add_argument("--port", type=int, default=PLC_PORT)
@@ -1310,7 +1335,7 @@ def main():
     ap.add_argument("--code", type=int, default=GOOD, choices=sorted(JOB_NAMES), help="job for --fake-plc")
     ap.add_argument("--check", action="store_true",
                     help="plan all jobs/slots, check keep-out (+ controller IK with --robot), then exit. Nothing moves")
-    ap.add_argument("--boxes-empty", action="store_true", help="operator emptied all 3 boxes")
+    ap.add_argument("--boxes-empty", action="store_true", help="operator emptied all boxes (6P GOOD too)")
     ap.add_argument("--box-empty", action="append", default=[], choices=[b["key"] for b in BOXES.values()])
     ap.add_argument("--pallets", type=int, choices=[0, 1], help="1 = a pallet is at the pallet spot")
     ap.add_argument("--state", type=Path, help="state file (default r3_gripper_state.json, fake runs use logs/fake/)")

@@ -96,7 +96,7 @@ h4{margin:14px 0 8px;font-size:13px;color:var(--ink2);font-weight:700}h4:first-c
 .job.g{border-left:4px solid var(--ok)}.job.f{border-left:4px solid var(--bad)}.job.r{border-left:4px solid #F2A900}.job.x{border-left:4px solid #7C3AED}
 .pvb{margin-top:6px;padding:4px 8px;font-size:11.5px}
 pre#pv{max-height:160px;overflow:auto;background:#111A28;color:#D9E1EB;border-radius:7px;padding:8px;font-size:11px;display:none;margin:8px 0 0}
-.boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.boxes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .bx{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;font-size:12px}
 .slots{display:flex;justify-content:center;gap:5px;margin:6px 0}.slots i{width:16px;height:16px;border-radius:4px;border:1.5px solid #B9C4D2;background:#fff}
 .slots i.f{background:var(--c);border-color:var(--c)}.bx button{padding:4px 8px;font-size:11.5px;margin-top:4px}
@@ -223,9 +223,9 @@ function drawJog(){
 }
 // ---------------------------------------------------------------- points
 const GROUPS=[['컨베이어','#38bdf8',['CONVEYOR_PICK','CONVEYOR_PALLET_DROP','CONVEYOR_PALLET_HOUSING_DROP']],['팔레트','#8b5cf6',['PALLET_PICK']],
- ['GOOD 박스','#22c55e',['GOOD_1','GOOD_2','GOOD_3','GOOD_4']],['FINAL-NG 박스','#ef4444',['FNG_1','FNG_2','FNG_3','FNG_4']],['RETRY-NG 박스','#f59e0b',['RNG_1','RNG_2','RNG_3','RNG_4']],
+ ['GOOD 박스','#22c55e',['GOOD_1','GOOD_2','GOOD_3','GOOD_4']],['FINAL-NG 박스','#ef4444',['FNG_1','FNG_2','FNG_3','FNG_4']],['RETRY-NG 박스','#f59e0b',['RNG_1','RNG_2','RNG_3','RNG_4']],['6P','#14b8a6',['CONVEYOR_PICK_6P','GOOD6_1']],
  ['대기','#94a3b8',['HOME']],['측정기 경계 (금지 구역 정의)','#ef4444',['D_1','D_2','D_3']]];
-const NICE={CONVEYOR_PICK:'컨베이어 집기',CONVEYOR_PALLET_DROP:'팔레트 내려놓기',CONVEYOR_PALLET_HOUSING_DROP:'하우징 → 팔레트',PALLET_PICK:'팔레트 집기'};
+const NICE={CONVEYOR_PICK:'컨베이어 집기',CONVEYOR_PALLET_DROP:'팔레트 내려놓기',CONVEYOR_PALLET_HOUSING_DROP:'하우징 → 팔레트',PALLET_PICK:'팔레트 집기',CONVEYOR_PICK_6P:'6P 컨베이어 집기',GOOD6_1:'6P GOOD 자리'};
 const nice=k=>NICE[k]||k.replace('_',' ');
 const colorOf=k=>{for(const[,c,ks]of GROUPS)if(ks.includes(k))return c;return '#94a3b8'};
 function drawPoints(){
@@ -246,7 +246,7 @@ async function teach(k){
  const j=await post('teach',{point:k});if(j&&j.ok){await loadLayout();toast('저장됨: '+nice(k));msg.t='✓ '+nice(k)+' 저장'}
 }
 // ---------------------------------------------------------------- jobs / signals / log
-const JOBS={101:['g','GOOD','컨베이어 → GOOD'],102:['f','FINAL-NG','컨베이어 → FINAL-NG'],103:['r','RETRY-NG','컨베이어 → RETRY-NG'],201:['x','재투입','팔레트→컨베이어, 하우징→팔레트']};
+const JOBS={101:['g','GOOD','컨베이어 → GOOD'],102:['f','FINAL-NG','컨베이어 → FINAL-NG'],103:['r','RETRY-NG','컨베이어 → RETRY-NG'],111:['g','6P GOOD','6P 컨베이어 → 6P GOOD (1칸)'],201:['x','재투입','팔레트→컨베이어, 하우징→팔레트']};
 const FLOW=[['M441','START',1],['D312','작업 코드',1],['M440','READY',0],['M442','BUSY',0],['M443','DONE',0],['M444','ERROR',0],['D441','결과',0],['D442','놓은 칸',0],['D440','에러 코드',0]];
 function drawStatic(){
  $('jobs').innerHTML=Object.entries(JOBS).map(([c,[cl,t,d]])=>`<div class="job ${cl}"><b>${c} ${t}</b><small>${d}</small><div class="row" style="margin-top:6px"><button class="pvb" onclick="job(${c})">실행</button><button class="pvb" onclick="pv(${c})">경로 보기</button></div></div>`).join('');
@@ -338,8 +338,8 @@ function buildCell(){
   for(const dx of[-70,70])cellGroup.add(mesh(new THREE.BoxGeometry(8,1500,30),new THREE.MeshStandardMaterial({color:0x475569,metalness:.6}),cx+dx,-100,zc));
   const lb=label('컨베이어','#94a3b8',26);lb.position.set(cx+120,450,zc);cellGroup.add(lb)}
  // boxes: tray around 3 slot points
- const boxes=[['GOOD',['GOOD_1','GOOD_2','GOOD_3','GOOD_4'],0x22c55e],['FINAL-NG',['FNG_1','FNG_2','FNG_3','FNG_4'],0xef4444],['RETRY-NG',['RNG_1','RNG_2','RNG_3','RNG_4'],0xf59e0b]];
- for(const[n,ks,col]of boxes){const ps=ks.map(pt).filter(Boolean);if(ps.length<2)continue;
+ const boxes=[['GOOD',['GOOD_1','GOOD_2','GOOD_3','GOOD_4'],0x22c55e],['FINAL-NG',['FNG_1','FNG_2','FNG_3','FNG_4'],0xef4444],['RETRY-NG',['RNG_1','RNG_2','RNG_3','RNG_4'],0xf59e0b],['6P GOOD',['GOOD6_1'],0x14b8a6]];
+ for(const[n,ks,col]of boxes){const ps=ks.map(pt).filter(Boolean);if(ps.length<Math.min(2,ks.length))continue;
   const x0=Math.min(...ps.map(p=>p[0]))-55,x1=Math.max(...ps.map(p=>p[0]))+55,y0=Math.min(...ps.map(p=>p[1]))-55,y1=Math.max(...ps.map(p=>p[1]))+55,z=Math.min(...ps.map(p=>p[2]))-12;
   const g=new THREE.BoxGeometry(x1-x0,y1-y0,50),m=mesh(g,new THREE.MeshStandardMaterial({color:col,transparent:true,opacity:.12,depthWrite:false}),(x0+x1)/2,(y0+y1)/2,z+25);
   const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.7}));e.position.copy(m.position);cellGroup.add(m,e);
@@ -411,8 +411,8 @@ async function tick(){
  $('do0').className='lamp'+(r.do0?' on':'');$('do1').className='lamp'+(r.do1?' on':'');
  update3D();drawProg();
  // jobs / boxes
- const st=S.state,b=st.boxes||{},bc={good:'#22c55e',final_ng:'#ef4444',retry_ng:'#f59e0b'};
- $('boxes').innerHTML=Object.entries(L.boxes).map(([k,n])=>{const v=b[k];return `<div class="bx" style="--c:${bc[k]}"><b>${n.replace(' box','')}</b><div class="slots">${[1,2,3,4].map(i=>`<i class="${v>=i?'f':''}"></i>`).join('')}</div>${v==null?'모름':v+' / 4'}<br><button onclick="post('counts',{key:'${k}',value:0})">비웠음</button></div>`}).join('');
+ const st=S.state,b=st.boxes||{},bc={good:'#22c55e',final_ng:'#ef4444',retry_ng:'#f59e0b',good_6p:'#14b8a6'};
+ $('boxes').innerHTML=Object.entries(L.boxes).map(([k,n])=>{const v=b[k];return `<div class="bx" style="--c:${bc[k]}"><b>${n.replace(' box','')}</b><div class="slots">${Array.from({length:(L.box_slots||{})[k]||4},(_,i)=>i+1).map(i=>`<i class="${v>=i?'f':''}"></i>`).join('')}</div>${v==null?'모름':v+' / '+((L.box_slots||{})[k]||4)}<br><button onclick="post('counts',{key:'${k}',value:0})">비웠음</button></div>`}).join('');
  $('pal').innerHTML=st.pallets==null?'모름':st.pallets?'<b style="color:var(--ok)">있음</b>':'<b style="color:var(--warn)">없음</b>';
  $('sjob').textContent=st.job?`${st.job.code} · 단계 ${st.job.op} · ${st.job.holding?'잡고 있음':'빈 손'}`:'없음';
  $('sjobb').innerHTML=st.job?`<button onclick="if(confirm('저장된 작업을 취소할까요? 잡고 있는 부품은 손으로 치워야 합니다.'))post('cancel_job')">취소</button>`:'';

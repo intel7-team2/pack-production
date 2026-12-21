@@ -39,6 +39,12 @@ PLC 번지를 바꾸면 `bridge/config/pack_line.toml`의 태그도 같이 고�
 - **왜 막히나:** 이게 없으면 로봇 파이썬이 START를 받지 못해 R1·R3는 라인 연동 시험을 할 수 없다. DB 수집도 로봇 DONE 상승을 이벤트 시점으로 쓴다 (battery-db `docs/pack-collection.md`).
 - **누가:** R1·R3 PLC 담당이 래더에 넣고, 로봇 담당과 같이 실물로 확인 (START → BUSY → DONE, ERROR 때 스토퍼 유지). MC 프로토콜 포트(로봇 5010·5012)도 그때 같이 연다.
 
+### 12/21 6P 팩
+
+[docs/6p-sequence.md](docs/6p-sequence.md). HMI 1(`.150`)에서 4P/6P를 골라야 라인 READY, 6P면 `.110`이 `D312`에 +10 (`111` 6P GOOD).
+R3 코드(`111`, 좌표 12/21)만 들어갔다. 래더 5대·HMI 1·R1·R2·V1·V2·전압은 그 문서의 담당별 할 일. 링크 비트 번호는 아직 정하지 않았다.
+**6P 팩을 전압 지그에 올리기 전에 측정 회로가 25.2 V를 받는지 확인한다.**
+
 ### 12/21 실운전
 
 [docs/checklist-1221.md](docs/checklist-1221.md) 순서대로. 남은 일은 [docs/open-fixes.md](docs/open-fixes.md). HMI 버튼·알람에서 빠진 것과 넣을 래더는 [docs/hmi-audit-1219.md](docs/hmi-audit-1219.md).
