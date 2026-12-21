@@ -38,8 +38,8 @@ from .stats import Stats
 log = logging.getLogger("bridge.live")
 JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 STATIC = Path(__file__).parent / "static"
-UI = Path(__file__).parent.parent / "ROBOT" / "static"      # look shared with the robot PCs' watch pages
-UI_FILES = {"/ui/watch.css": "text/css; charset=utf-8", "/ui/watch.js": "text/javascript; charset=utf-8"}
+# the hub pages' own look; the HMI and robot watch pages keep ROBOT/static/watch.*
+UI_FILES = {"/hub/hub.css": "text/css; charset=utf-8", "/hub/hub.js": "text/javascript; charset=utf-8"}
 
 
 TAG_KEYS = ("conveyor", "busy", "done", "error", "result", "value", "tag")
@@ -167,7 +167,7 @@ class LiveApi:
                     if path == "/data":
                         return api.send_file(self, STATIC / "data.html", "text/html; charset=utf-8")
                     if path in UI_FILES:
-                        return api.send_file(self, UI / path.rsplit("/", 1)[1], UI_FILES[path])
+                        return api.send_file(self, STATIC / path.rsplit("/", 1)[1], UI_FILES[path])
                     routes = {"/data.json": api.stats.body, "/overview.json": api.overview, "/health": api.health, "/snapshot": api.snapshot,
                               "/tags": api.tags, "/tracker": api.tracker, "/collector": api.collector,
                               "/stations": api.stations, "/mes.json": api.mes.bundle,
