@@ -141,6 +141,7 @@ ERR_RETRY_EMPTY = 6   # 201 but no housing in RETRY-NG box
 ERR_BAD_CODE = 7      # JOB_REG not 101/102/103/111~113/201
 ERR_NOT_TAUGHT = 8    # a coordinate this job needs is still None (also 112 / 113: no 6P NG place)
 ERR_GRIPPER = 9       # gripper outputs both ON / robot fault
+ERR_STOPPED = 10      # STOP pressed in the middle of a PLC job: keeps the stopper up until the operator resumes
 
 # ------------------------------------------------------------------------------
 # TAUGHT POINTS - joint angles (deg), taught 12/17 on R3
@@ -713,19 +714,28 @@ class R3Robot:
         return list(self.indy.get_robot_data()["q"])
 
     def jog_to(self, kind, target, vel):
-        """Start a move toward target without waiting ('task' pose or 'joint' angles), Conty teaching mode."""
+        """Start a move toward target without waiting ('task' pose or 'joint' angles), Conty teaching mode.
+        Returns False when the controller refuses because the previous jog move is still running
+        (Conty 3.3 does not re-target a running move: 'Another motion is running'). 12/19: that refusal
+        used to stop the hold-jog after ~20 mm - now the caller just tries again once the move ends."""
         if self._stopping():
             raise EmergencyStop()
         st = self.indy.get_robot_data().get("op_state")
         if st in self.fault_states:
             raise StationError(ERR_GRIPPER, f"robot op_state {st} - 대시보드 리셋 (또는 Conty 복구)")
-        if kind == "task":
-            self.indy.movel(ttarget=list(target), base_type=self.Base.ABSOLUTE, vel_ratio=vel, acc_ratio=vel,
-                            teaching_mode=True)
-        else:
-            from neuromeka import JointBaseType
-            self.indy.movej(jtarget=list(target), base_type=JointBaseType.ABSOLUTE, vel_ratio=vel, acc_ratio=vel,
-                            teaching_mode=True)
+        try:
+            if kind == "task":
+                self.indy.movel(ttarget=list(target), base_type=self.Base.ABSOLUTE, vel_ratio=vel, acc_ratio=vel,
+                                teaching_mode=True)
+            else:
+                from neuromeka import JointBaseType
+                self.indy.movej(jtarget=list(target), base_type=JointBaseType.ABSOLUTE, vel_ratio=vel, acc_ratio=vel,
+                                teaching_mode=True)
+        except Exception as e:  # noqa: BLE001  (grpc.RpcError)
+            if "Another motion is running" in str(e):
+                return False
+            raise
+        return True
 
     def in_motion(self) -> bool:
         return bool(self.indy.get_motion_data().get("is_in_motion", False))
@@ -825,6 +835,7 @@ class R3Gripper(Station):
         self.motion = threading.Lock()       # one mover at a time (PLC job or dashboard)
         self.shown = {}                      # HMI words already written
         self.soft_stop = threading.Event()   # dashboard STOP: holds until reset
+        self.clear_req = False               # operator acknowledged the error: loop clears M444 once READY is on
         self.fence = KeepOut(D_1, D_2, D_3, KEEPOUT_MARGIN, KEEPOUT_ABOVE_Z)
 
     # ---- speeds / offsets
@@ -1125,7 +1136,10 @@ class R3Gripper(Station):
         try:
             while (max_cycles is None or done < max_cycles) and not should_quit():
                 try:
-                    self.plc.set_bit(hs["READY"], self.robot.ok() and not self.paused)
+                    ready = self.robot.ok() and not self.paused
+                    self.plc.set_bit(hs["READY"], ready)
+                    if ready and self.clear_req:
+                        self.clear_error()
                     if self.emg_dev and self.plc.bit(self.emg_dev):
                         raise EmergencyStop()
                     self.manual()
@@ -1135,6 +1149,15 @@ class R3Gripper(Station):
                         try:
                             self.show(busy=True)
                             self.do_cycle()
+                        except EmergencyStop:
+                            # ERROR before READY can drop (STOP -> MANUAL): with both off the ladder's 5 s timer
+                            # (T1 & /M440 & /M444) lowers the stopper and the unsorted pack leaves.
+                            try:
+                                self.plc.set_word(hs["CODE"], ERR_STOPPED)
+                                self.plc.set_bit(hs["ERROR"], True)
+                            except Exception as e:  # noqa: BLE001 - a dead PLC link must not skip the robot stop
+                                print(f"  PLC write failed on STOP: {e}")
+                            raise
                         finally:
                             self.motion.release()
                         done += 1
@@ -1155,6 +1178,20 @@ class R3Gripper(Station):
         finally:
             self.plc.set_bit(hs["READY"], False)
             self.plc.set_bit(hs["BUSY"], False)
+
+    # ---- error release. M441 START needs /M444, so nothing starts again until the robot side clears it
+    def clear_error(self):
+        """Loop thread only, right after READY = 1 was written (never clear ERROR while READY is off,
+        the ladder would lower the stopper). The pack still at the stopper gets a new START."""
+        self.clear_req = False
+        self.plc.set_word(self.hs["CODE"], 0)
+        self.plc.set_bit(self.hs["ERROR"], False)
+        print("  R3 ERROR cleared by operator - waiting for START")
+
+    def resume(self):
+        """HMI M279. Same release as the dashboard's AUTO button."""
+        self.paused = False
+        self.clear_req = True
 
     # ---- HMI buttons (R3-04 screen, same addresses as r3.py)
     def buttons(self):

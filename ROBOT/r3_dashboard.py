@@ -581,7 +581,7 @@ class Dash:
         def go():
             vel = max(1, round(JOG_VEL_MAX * self.s.speed_scale))
             lead = (8 + 40 * self.s.speed_scale) if (mode == "task" and axis < 3) else (1.5 + 6 * self.s.speed_scale)
-            last = None
+            last, sent = None, 0.0
             while not self.deadman_tripped():
                 if self.s.soft_stop.is_set():
                     raise EmergencyStop()
@@ -605,12 +605,14 @@ class Dash:
                     p_cur, p_tgt = kin.fk(cur), kin.fk(tgt)
                 if self.s.fence.violates(p_tgt) and not self.s.fence.violates(p_cur):
                     raise RuntimeError(f"{name}: 측정기 금지 구역 경계 - 더 못 감")
-                done = last is None or not rob.in_motion() or \
+                # a just-sent move is not 'in motion' yet for ~0.1-0.3 s: wait before re-sending,
+                # else the real controller answers 'Another motion is running' (12/19)
+                settled = time.time() - sent > 0.3
+                done = last is None or (settled and not rob.in_motion()) or \
                     (math.dist(cur[:3], last[:3]) < lead * 0.5 if mode == "task" and axis < 3
                      else max(abs(a - b) for a, b in zip(cur, last)) < lead * 0.5)
-                if done:
-                    rob.jog_to(mode, tgt, vel)
-                    last = tgt
+                if done and rob.jog_to(mode, tgt, vel) is not False:   # False = refused, still moving: retry
+                    last, sent = tgt, time.time()
                 time.sleep(0.06)
             rob.stop()
         self._run(f"조그 {name}", go, held=True)
@@ -774,10 +776,18 @@ class Dash:
         was = self.on_line()
         self.s.hmi_paused = False
         if auto:
+            try:
+                held = self.plc.bit(R.HS["ERROR"])
+            except Exception as e:  # noqa: BLE001
+                raise RuntimeError(f"PLC를 읽을 수 없음: {e}") from e
+            if held:                                  # M444 blocks START: the loop clears it once READY is on
+                self.s.clear_req = True
+                LOG.add("cmd", "page: 에러 확인함 - READY 켠 뒤 M444 해제")
             self.s.paused = False
         LOG.add("cmd", f"page: {'AUTO - waiting for PLC START' if auto else 'MANUAL - PLC START ignored'}")
         if not auto:
             self.s.paused = True
+            self.s.clear_req = False
         if not self.fake_plc and was != (not self.s.paused):
             self.report("r3.run_state", {"auto": not self.s.paused})
 

@@ -399,7 +399,7 @@ async function tick(){
  const rbad=S.robot&&S.robot.ok===false&&S.robot.p;
  $('st').className='status'+(S.stop||rbad||(err&&err[0]==='⚠')?' bad':busy?' busy':'');
  $('rst').classList.toggle('need',!!(S.stop||rbad));
- $('stMain').textContent=rbad?`로봇 에러 ${S.robot.op_state} — 리셋으로 해제`:S.stop?'STOP — 리셋을 눌러야 움직임':busy?S.busy:(S.mode==='AUTO'?'자동 · PLC START 대기':'수동 · 대기');$('stMsg').textContent=err;
+ $('stMain').textContent=rbad?`로봇 에러 ${S.robot.op_state} — 리셋으로 해제`:S.stop?'STOP — 리셋을 눌러야 움직임':busy?S.busy:((S.signals||{}).M444?`PLC 에러 ${S.signals.D440} 남음 — 원인 확인 뒤 [자동(PLC)]을 누르면 해제`:S.mode==='AUTO'?'자동 · PLC START 대기':'수동 · 대기');$('stMsg').textContent=err;
  const sp=Math.round(S.speed*100);if(document.activeElement!==$('spd')){$('spd').value=sp;$('spdv').textContent=sp+'%'}
  if(document.activeElement!==$('car')){$('car').value=Math.round(S.travel*100);$('carv').textContent='×'+S.travel.toFixed(1)}$('carp').textContent='빈손 '+S.travel_v[0]+' · 팩 '+S.travel_v[1]+'%';
  const r=S.robot,p=r.p||[],q=r.q||[];
