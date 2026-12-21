@@ -58,6 +58,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .hx i{width:3.1rem;height:3.1rem;border-radius:50%;border:.28rem dashed #B9C4D2;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;color:#8492A4}
 .hx.six{grid-template-rows:1fr 1fr 1fr;gap:.35rem}.hx.six div{flex-direction:row;gap:.5rem;padding:0 .4rem}.hx.six i{width:2.2rem;height:2.2rem;flex:none}.hx.six small{min-width:0}
 .cel{display:flex;gap:.3rem;margin-bottom:.4rem}.cel button{flex:1;height:1.9rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink3);cursor:pointer}.cel button.on{background:var(--ins);border-color:var(--ins);color:#fff}
+.rw{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin-bottom:.4rem;font-size:.95rem;color:var(--ink2)}.rw b{margin-right:auto;white-space:nowrap}.rw button{height:1.9rem;min-width:1.7rem;padding:0 .4rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink2);cursor:pointer}.rw button.on{background:var(--ins);border-color:var(--ins);color:#fff}.rw button:disabled{opacity:.45;cursor:default}
+#auto .rw{grid-column:1/-1;margin:0}#auto .rw button{flex:1;height:2.4rem;background:var(--ins);border-color:var(--ins);color:#fff;white-space:nowrap}#auto .rw b{flex:none;margin:0 .3rem 0 0}#auto .rw [data-fill=new]{flex:1 0 100%;background:#fff;color:var(--ink2);border-color:var(--line)}
+#hmip{font-size:.85rem;color:var(--ink3);margin:-.1rem 0 .3rem}#hmip b{color:var(--al)}.cel button.lk{opacity:.45}
+.hx .skip i{border-style:dashed;border-color:var(--ins);color:var(--in)}
 .hx .done i{border-style:solid;border-color:var(--k);background:var(--k);color:var(--t)}
 .hx .cur i{border-style:solid;border-color:var(--ins);color:var(--in);animation:pu 1s ease-in-out infinite}
 .hx .bad i{border-style:solid;border-color:var(--als);color:var(--al)}
@@ -124,12 +128,12 @@ td .chip{font-size:.85rem}
    <div class="proc"><div class="slots" id="slots"></div></div>
    <div class="acts"><button data-do="pick" data-slot>① 집기</button><button data-do="scan">② QR 읽기</button><button data-do="place" data-slot>③ 놓기</button>
     <button data-do="back">셀 되돌리기</button><button data-do="home">HOME</button><button data-do="cell" data-slot>한 셀 전체</button></div>
-   <div class="proc"><button data-do="four" id="fourb"></button><button disabled>재투입: 빈 슬롯만 채우기 (방식 미정)</button></div>
+   <div class="proc"><button data-do="four" id="fourb"></button></div>
    <div class="opt">자동 운전과 같은 시퀀스 · 속도 <span class="num" id="spd"></span></div>
   </div>
   <section class="con"><div class="ch" id="conh"></div><div class="out" id="out"></div></section>
  </section>
- <section class="c" id="hs"><div class="ch" id="hsh"></div><div class="cel" id="cel"><button data-n="4">4셀 하우징</button><button data-n="6">6셀 하우징</button></div><div class="hx" id="hx"></div></section>
+ <section class="c" id="hs"><div class="ch" id="hsh"></div><div class="cel" id="cel"><button data-n="4">4셀 하우징</button><button data-n="6">6셀 하우징</button></div><div id="hmip"></div><div class="rw" id="rw"></div><div class="hx" id="hx"></div></section>
  <section class="c" id="tray"><div class="ch" id="trh"></div><div class="trs" id="trs"></div>
   <div class="trb"><button data-tray="yellow">노랑 ↺</button><button data-tray="blue">파랑 ↺</button><button data-tray="both">모두 ↺</button><button id="startb" style="flex:1.7" title="켜고 칸을 누르면 그 칸부터 집습니다"></button></div></section>
  <div id="ghost"></div>
@@ -258,6 +262,18 @@ $('#cel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || +b.dataset.n === cellsOf) return;
   if (!S || !S.cells) return alert('켜져 있는 관제 프로그램이 예전 버전입니다.\n\n관제 창을 닫고 바탕화면 [R1 관제]로 다시 켜세요.');
   if (confirm(`${b.dataset.n}셀 하우징으로 바꿉니다.\n\n놓는 좌표가 바뀝니다. 하우징이 비어 있고 ${b.dataset.n}셀이 맞는지 확인하세요.`)) api('/api/cells', { n: +b.dataset.n });
+});
+/* 재투입: 다음 하우징을 한 칸 비워 보내고, RETRY-NG로 돌아오면 그 칸만 넣는다 */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-rw],[data-fill]'); if (!b || b.disabled) return;
+  if (b.dataset.fill) {
+    const f = b.dataset.fill;
+    if (confirm((f === 'new' ? '새 하우징으로 보고 처음부터 모두 넣습니다.\n\n⚠ 하우징이 완전히 비어 있는지 눈으로 확인하세요.' : `재투입 하우징으로 보고 ${AZ[f - 1]}칸에만 넣습니다.\n\n⚠ ${AZ[f - 1]}칸이 비어 있고 나머지는 차 있는지 눈으로 확인하세요.`) + '\n확인을 누르면 로봇이 바로 움직입니다.')) api('/api/rework', { fill: f === 'new' ? 'new' : +f });
+    return;
+  }
+  if (b.dataset.rw === 'forget') { if (confirm('비운 채 나간 하우징을 잊습니다.\n\n그 하우징을 라인과 RETRY-NG 박스에서 뺐을 때만 누르세요.')) api('/api/rework', { forget: true }); return; }
+  const n = +b.dataset.rw;
+  if (!n || confirm(`다음 하우징 1개는 ${AZ[n - 1]}칸을 비우고 ${cellsOf - 1}개만 넣어 보냅니다. RETRY-NG로 돌아오면 ${AZ[n - 1]}칸만 넣습니다.\n\nR3의 RETRY-NG 박스가 비어 있는지 확인하세요. 다른 팩이 있으면 그 팩이 먼저 돌아올 수 있습니다.`)) api('/api/rework', { leave: n });
 });
 $('#tray').addEventListener('click', e => {
   const b = e.target.closest('[data-tray]'); if (!b) return;
@@ -412,7 +428,9 @@ function draw() {
   const recBox = needRec || down || RM ? `${needRec || down ? `<div class="err"><b>로봇 ${esc(OP[r.op] || '상태 ' + r.op)}</b><small>${needRec ? '1) 부딪힌 것을 치우고  2) [로봇 복구]  3) [재개]' : '비상정지·전원을 확인하고 Conty에서 복구하세요 (화면에서는 풀지 않음)'}</small></div>` : ''}
       ${needRec ? `<button class="rec" data-rec="1" ${!A.can || A.recover ? 'disabled' : ''}>⚠ 로봇 복구 (충돌 해제)</button>` : ''}
       ${RM ? `<div class="rmsg ${RM.ok === false ? 'ng' : RM.ok ? 'ok' : ''}">${esc(RM.text)}</div>` : ''}` : '';
-  const errBox = err ? `<div class="err"><b>에러로 멈춤${g.D400 ? ' · 코드 ' + g.D400 : ''}</b>${esc(S.error || '')}
+  const RW = S.rework, askBox = err && RW && RW.ask ? `<div class="err"><b>${esc(RW.ask)}</b><small>하우징을 눈으로 보고 고르세요. 고르면 바로 넣기 시작합니다</small></div>
+      <div class="rw"><b>빈 칸</b>${SLOT.map((_, i) => `<button data-fill="${i + 1}">${AZ[i]}</button>`).join('')}<button data-fill="new">새 하우징 (다 비어 있음)</button></div>` : '';
+  const errBox = askBox || err ? askBox || `<div class="err"><b>에러로 멈춤${g.D400 ? ' · 코드 ' + g.D400 : ''}</b>${esc(S.error || '')}
       ${K ? `<small>멈춘 자리: 슬롯 ${AZ[K.slot - 1]} · ${TRAY[K.tray] ? TRAY[K.tray][0] : K.tray} ${K.idx}번 칸 · ${STG[K.stage] || K.stage}</small>` : ''}
       <small>로봇이 대기 상태면 [재개]: 위로 빠지고, 든 셀은 원래 칸에 되돌린 뒤 그 슬롯부터 다시 합니다</small></div>
       <button class="res" data-res="1" ${!A.can || A.resume || (S.halt && S.halt.on) || needRec || down || A.recover ? 'disabled' : ''}>⟳ 재개 (멈춘 자리에서)</button>` : '';
@@ -458,7 +476,15 @@ function draw() {
 
   /* 지금 하우징: A B / D C (6셀은 B A / C D / F E, 위에서 본 같은 방향) */
   $('#hx').classList.toggle('six', cellsOf === 6); $('#slots').classList.toggle('six', cellsOf === 6);
-  document.querySelectorAll('#cel button').forEach(b => b.classList.toggle('on', +b.dataset.n === cellsOf));
+  document.querySelectorAll('#cel button').forEach(b => { b.classList.toggle('on', +b.dataset.n === cellsOf); b.classList.toggle('lk', !!S.hmi_pack && +b.dataset.n !== S.hmi_pack); });
+  put($('#hmip'), S.hmi_pack === undefined ? '' : !S.hmi_pack ? 'HMI 1에서 4P/6P 안 고름 (라인 시작 안 됨)' : S.hmi_pack === cellsOf ? `HMI 1 선택: ${S.hmi_pack}P` : `<b>HMI 1은 ${S.hmi_pack}P · 하던 ${cellsOf}셀 하우징을 끝낸 뒤 바뀜</b>`);
+  put($('#rw'), !RW ? '' : RW.kind === 'refeed' ? `<b>재투입: ${RW.fill.map(n => AZ[n - 1]).join('·')}칸만 넣는 중</b>`
+    : RW.ask ? '<b>하우징 확인 필요</b>'
+    : RW.kind === 'leave' ? `<b>이번 하우징은 ${SLOT.length - 1}개만</b>`
+    : RW.out ? `<b>${AZ[RW.out - 1]}칸 비운 하우징 ${RW.back ? '돌아오는 중' : '나가 있음'}</b><button data-rw="forget">잊기</button>`
+    : RW.back ? '<b>재투입 하우징 돌아오는 중 (빈 칸 모름)</b><button data-rw="forget">잊기</button>'
+    : cellsOf !== 4 ? '' : RW.leave ? `<b>다음 하우징: ${AZ[RW.leave - 1]}칸 비우고 3개만</b><button data-rw="0">취소</button>`
+    : '<b title="다음 하우징 1개는 고른 칸을 비우고 보냅니다. RETRY-NG로 돌아오면 그 칸만 넣습니다">1칸 비우기</b>' + SLOT.map((_, i) => `<button data-rw="${i + 1}">${AZ[i]}</button>`).join(''));
   put($('#fourb'), `${cellsOf}셀 전체 (A → ${AZ[cellsOf - 1]}, PLC START 없이)`);
   const placed = SLOT.filter((_, i) => { const s = S.slots[i + 1]; return s && (s.done || s.old); }).length;
   const hdr = `하우징<span class="r num">${S.housing ? `${S.housing}번째 · 셀 ${placed}/${cellsOf} · ${sec((S.t1 || now) - S.t0)}` : ''}</span>`;
@@ -466,7 +492,7 @@ function draw() {
   put($('#packh'), `지금 ${hdr}`);
   const slotInfo = i => {
     const s = S.slots[i + 1], now_ = busy && S.slot === i + 1 && s && !s.done, bad = err && S.slot === i + 1 && !(s && s.done);
-    return { s, cls: s && (s.done || s.old) ? 'done' : bad ? 'bad' : now_ ? 'cur' : '', txt: !s ? '' : s.done ? s.code || '' : s.old ? '이미 놓음' : bad ? '멈춤' : now_ ? PH[S.phase] || '' : '' };
+    return { s, cls: s && (s.done || s.old) ? 'done' : s && s.skip ? 'skip' : bad ? 'bad' : now_ ? 'cur' : '', txt: !s ? '' : s.skip ? '비움' : s.done ? s.code || '' : s.old ? '이미 놓음' : bad ? '멈춤' : now_ ? PH[S.phase] || '' : '' };
   };
   put($('#hx'), (cellsOf === 6 ? [1, 0, 2, 3, 5, 4] : [0, 1, 3, 2]).map(i => { const [t] = SLOT[i], x = slotInfo(i); return `<div class="${x.cls}" style="--k:${TRAY[t][1]};--t:${TRAY[t][2]}"><i>${AZ[i]}</i><small class="num">${esc(x.txt || TRAY[t][0])}</small></div>`; }).join(''));
   put($('#pack'), SLOT.map(([t], i) => { const x = slotInfo(i), s = x.s;
