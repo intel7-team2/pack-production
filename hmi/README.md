@@ -3,6 +3,9 @@
 팩 생산 라인 HMI 3대(HMI 01·02·03)의 화면 프로젝트와 I/O 자료를 모아 둔 폴더입니다.
 
 > **12/17:** HMI 4(R3 옆, `.110`)를 새로 만들고 HMI 1~3을 로봇 코드에 맞추는 계획은 [docs/hmi-plan.md](../docs/hmi-plan.md).
+
+WinGP 위에 R1~R3 보기 화면을 띄우는 패널용 오버레이는 [hmi_wingp_overlay/README.md](hmi_wingp_overlay/README.md)에 설치 방법이 있습니다.
+
 모든 파일은 **두 가지 버전**으로 나뉘며, 파일명 끝의 접미사로 구분합니다.
 
 | 접미사 | 버전 | 설명 |

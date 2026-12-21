@@ -1,0 +1,27 @@
+:root {
+  color-scheme: dark;
+  font: 15px "Malgun Gothic", system-ui, sans-serif;
+  background: #121e31;
+  color: #edf2fb;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
+header { display: flex; gap: 5px; padding: 5px; align-items: center; background: #1a2a43; }
+nav { display: flex; gap: 4px; }
+button, input { font: inherit; color: inherit; border: 1px solid #526889; border-radius: 5px; }
+button { background: #233651; min-width: 42px; min-height: 36px; padding: 4px 9px; cursor: pointer; }
+button[aria-pressed="true"] { background: #b8d8ff; color: #132b4b; border-color: #b8d8ff; font-weight: 700; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid #ffd689; outline-offset: 1px; }
+#home { margin-left: auto; white-space: nowrap; }
+main { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; }
+iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: white; }
+#status { color: #c7d5eb; }
+.login { justify-content: center; align-items: center; }
+.login form { display: grid; gap: 8px; }
+.login label { font-weight: 700; }
+.login form div { display: flex; gap: 6px; }
+.login input { width: 125px; padding: 4px 8px; background: #152338; }
+.login p { margin: 0; min-height: 1.4em; color: #ffc7b7; }
