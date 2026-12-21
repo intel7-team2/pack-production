@@ -1,6 +1,7 @@
 ﻿# R2 뚜껑 덮기 (.130) - r2.py 실행. run\r2.bat 더블클릭, 또는:
 #   .\run\r2.ps1 -Mode run -Mag 8
-#   .\run\r2.ps1 -Script r2_topplace.py      (ROBOT\ 안의 다른 스크립트를 같은 점검 뒤에 실행)
+#   .\run\r2.ps1 -Script r2_topplace.py      실제 티칭 좌표(Conty prj_topplace)로 .130 연동 (모드 1 = --plc)
+#   .\run\r2.ps1 -Script <다른 파일>          (ROBOT\ 안의 다른 스크립트를 같은 점검 뒤에 실행)
 # 12/16 기준 r2.py는 .130 래더에 없는 센서 번지(M114, M240~M243)를 기다린다 (PR #27). R2 담당 확인 전에는 실제 운전 금지.
 param(
     [ValidateSet('', 'run', 'robot', 'dry')][string]$Mode = '',
@@ -25,11 +26,13 @@ $src = Get-Content (Join-Path $robotDir $Script) -Raw -Encoding UTF8
 $hasHub = $src -match '"--hub"'
 $hasWatch = $src -match '"--watch"'
 $isR2 = $Script -eq 'r2.py'
+$isTop = $Script -eq 'r2_topplace.py'
 
-if (-not $Mode -and $isR2) {
+if (-not $Mode -and ($isR2 -or $isTop)) {
     Write-Step '모드'
     Write-Host '  1  실제 운전: .130 START(M421)를 기다려 뚜껑 덮기 (기본)'
-    Write-Host '  2  로봇만 1사이클: PLC 없이 (가짜 PLC)'
+    if ($isTop) { Write-Host '  2  로봇만 1번: PLC 없이 집기 -> 놓기' }
+    else { Write-Host '  2  로봇만 1사이클: PLC 없이 (가짜 PLC)' }
     Write-Host '  3  장비 없이 순서 확인'
     $Mode = @{ '1' = 'run'; '2' = 'robot'; '3' = 'dry'; '' = 'run' }[(Read-Host '  번호').Trim()]
     if (-not $Mode) { $Mode = 'run' }
@@ -43,7 +46,7 @@ if (-not (Stop-Duplicate 'r2\.py|r2_topplace\.py')) { Wait-Close; exit 1 }
 
 Write-Step '장비'
 if ($Mode -ne 'dry') { $null = Test-Device 'R2 로봇' $robot 20002 }
-if ($Mode -eq 'run' -or -not $isR2) { $null = Test-Device 'PLC .130 (R2 MC 포트)' $plc $port }
+if ($Mode -eq 'run' -or -not ($isR2 -or $isTop)) { $null = Test-Device 'PLC .130 (R2 MC 포트)' $plc $port }
 
 $a = @($Script)
 if ($isR2) {
@@ -65,6 +68,19 @@ if ($isR2) {
     }
     if ($Mode -ne 'dry' -and -not $NoWatch) { $a += @('--watch', '8782') }   # 읽기만. 로봇 동작은 같다
     if ($Mag -ge 0) { $first = $a + @('--mag', "$Mag") } else { $first = $a }
+} elseif ($isTop) {
+    $a += @('--speed', "$Speed")
+    switch ($Mode) {
+        'run'   { $a += @('--plc', $plc, '--port', "$port") }
+        'robot' { }
+        'dry'   { $a += @('--fake-robot', '--fake-plc') }
+    }
+    if ($Mode -eq 'run') {
+        Write-Info '.130 래더: 오픈 설정 5011, 시험 우회 M505 · M507 OFF여야 START(M421)가 나온다'
+        Write-Info '파지·자석 안착 센서 확인 없음: 동작을 끝내면 DONE (r2_topplace.py 머리말)'
+    }
+    if ($hasWatch -and -not $NoWatch) { $a += @('--watch', '8782') }
+    $first = $a
 } else {
     if ($hasWatch -and -not $NoWatch) { $a += @('--watch', '8782') }
     $first = $a
