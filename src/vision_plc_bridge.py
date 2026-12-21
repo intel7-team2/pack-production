@@ -144,7 +144,7 @@ def log_ng(lcfg: dict[str, Any], st: str, frame: np.ndarray, res: int, ng: int, 
 def hub_payload(res: int, ng: int, dbg: dict[str, Any], evidence_path: str | None = None) -> dict[str, Any]:
     """What V1 tells the hub about one verdict (attached to the PLC's pack.inspected).
 
-    cells  what each slot holds as this camera sees it ({"A": "neg", "B": "empty", ...}), when all four were found
+    cells  what each slot holds as this camera sees it ({"A": "neg", "B": "empty", ...}), when all four (or six) were found
     fill   only for a RETRY-NG pack (M467): the cell each empty slot still needs ([{"slot": "B", "want": "pos"}]).
            The hub keeps it with the RETRY-NG box slot, so the 201 refeed can say what to put back where."""
     payload: dict[str, Any] = {"result": "OK" if res == RES_PASS else "NG", "ng_code": int(ng)}
@@ -205,7 +205,7 @@ def main() -> None:
 
         v1_m = YOLO(str(model_path))
 
-    v1_j = Vision1Judge(v1_m, cfg["v1"]["conf_thresh"], tuple(cfg["v1"]["expected_cw"]))
+    v1_j = Vision1Judge.from_config(v1_m, cfg["v1"])
     if v1_m is not None:
         # The first inference takes seconds (GPU setup); do it now, not inside .140's 8 s limit (T12).
         v1_j.judge(np.zeros((720, 1280, 3), dtype=np.uint8))
