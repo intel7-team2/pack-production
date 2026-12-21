@@ -133,7 +133,7 @@ class Watch(WatchBase):
         return {**self.base(since, st.robot if st else None),
                 "phase": self.phase, "phase_at": self.phase_at, "slot": self.slot, "housing": self.housing,
                 "slots": {str(k): dict(v) for k, v in list(self.slots.items())}, "t0": self.t0, "t1": self.t1,
-                "next": dict(st.next_cell) if st else {}, "failed": {k: list(v) for k, v in self.failed.items()},
+                "next": dict(st.next_cell) if st else {}, "order": {k: list(v) for k, v in st.order.items()} if st else {}, "failed": {k: list(v) for k, v in self.failed.items()},
                 "inserted": st.inserted if st else 0,
                 "cam": {"n": self.frame_n, "reading": self.reading, "hit": self.hit, "code": self.code,
                         "scan_s": self.scan_s, "spin": self.spin, "real": self.cv2 is not None}}
