@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>팩 색과 비전 판정</title>
+<meta name="claude:search" content="배터리 팩 하우징의 본체, 뚜껑, 받침틀, 배경 색을 바꾸면 위 카메라와 옆 카메라 화면이 어떻게 찍히는지 보여 주는 시뮬레이터입니다. 색과 상황(빈 칸, 뚜껑 뜸, 기울어짐, 조명)을 고르면 흑백 카메라 화면과 빈 칸, 극성, 뚜껑 유무, 뜸 높이 판정 결과가 바로 바뀝니다. 위에는 카메라 화면 두 장, 아래에는 탭으로 나뉜 조작판이 있습니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--band:#0f3157;--line:#1f4a78;--ink:#ffffff;--soft:#b9cce3;--sky:#8fd3ff;--pink:#ff5c8a;--ok:#8fe0a8;--mid:#ffd27a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+header{padding:8px 14px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;font-weight:500;margin:0}
+header span{font-size:13px;color:var(--soft)}
+#main{flex:1;display:flex;flex-direction:column;min-height:0}
+#view{flex:none;padding:10px 12px 8px;background:var(--band)}
+.cams{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cam{cursor:pointer}
+.cam canvas{width:100%;display:block;border-radius:6px;border:1px solid var(--line);background:#000}
+.cam p{margin:4px 0 0;font-size:13px;color:var(--soft);line-height:1.35}
+.cams.one{grid-template-columns:1fr}.cams.one .cam.hide{display:none}
+.cams.one canvas{max-height:58dvh;object-fit:contain}
+.strip{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.chip{font-size:13px;padding:3px 9px;border-radius:12px;border:1px solid var(--line);color:var(--soft)}
+.chip.ok{color:var(--ok);border-color:#2d6b48}.chip.mid{color:var(--mid);border-color:#7a5d24}.chip.bad{color:#fff;background:var(--pink);border-color:var(--pink)}
+#right{flex:1;display:flex;flex-direction:column;min-height:0}
+nav{display:flex;border-bottom:1px solid var(--line);flex:none}
+nav button{flex:1;min-height:44px;border:0;background:none;color:var(--soft);font:inherit;font-size:15px;border-bottom:3px solid transparent;cursor:pointer}
+nav button.on{color:var(--ink);border-bottom-color:var(--sky);font-weight:500}
+#panel{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px 28px}
+.tab{display:none}.tab.on{display:block}
+.f{margin:0 0 14px}
+.f>b{display:block;font-size:14px;font-weight:500;color:var(--soft);margin:0 0 6px}
+.sw{display:flex;flex-wrap:wrap;gap:6px}
+.sw button{min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:15px;display:flex;align-items:center;gap:7px;cursor:pointer}
+.sw button i{width:18px;height:18px;border-radius:4px;border:1px solid #ffffff55;display:inline-block}
+.sw button.on{border-color:var(--sky);background:#8fd3ff22;box-shadow:0 0 0 1px var(--sky) inset}
+.sw button:focus-visible,nav button:focus-visible,input:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.rg{display:flex;align-items:center;gap:12px}
+.rg input{flex:1;accent-color:var(--sky);height:44px}
+.rg output{min-width:64px;text-align:end;font-size:15px}
+.pre{display:flex;flex-direction:column;gap:6px;margin:0 0 16px}
+.pre button{min-height:44px;text-align:start;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--band);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.r{padding:10px 0;border-bottom:1px solid var(--line)}
+.r .t{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.r .t em{font-style:normal}
+.r .s{font-size:13px;color:var(--soft);margin-top:2px}
+.bar{height:8px;border-radius:4px;background:#ffffff1a;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%}
+.note{font-size:13px;color:var(--soft);margin:16px 0 0;line-height:1.6}
+.note p{margin:0 0 6px}
+@media(min-width:900px){#main{flex-direction:row}#view{flex:0 0 58%;overflow:auto;padding:16px}.cams.one canvas{max-height:80dvh}#right{border-left:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>팩 색과 비전 판정</h1><span>카메라 화면을 누르면 크게</span></header>
+<div id="main">
+<section id="view">
+<div class="cams" id="cams">
+<div class="cam" id="camT"><canvas id="ct" width="240" height="240"></canvas><p id="capt">위 카메라 · 비전 1</p></div>
+<div class="cam" id="camS"><canvas id="cs" width="240" height="229"></canvas><p>옆 카메라 (하늘색 윗선 · 노랑 경계선)</p></div>
+</div>
+<div class="strip" id="strip"></div>
+</section>
+<section id="right">
+<nav><button class="on" data-t="t1">색 고르기</button><button data-t="t2">상황</button><button data-t="t3">판정 자세히</button></nav>
+<div id="panel">
+<div class="tab on" id="t1">
+<div class="pre"><button data-p="흰색,흰색,흰색">모두 흰색</button><button data-p="검정,검정,검정">모두 검정</button><button data-p="검정,흰색,회색">본체 검정 · 뚜껑 흰색 · 받침틀 회색</button></div>
+<div class="f"><b>본체</b><div class="sw" data-k="body"></div></div>
+<div class="f"><b>뚜껑</b><div class="sw" data-k="lid"></div></div>
+<div class="f"><b>받침틀</b><div class="sw" data-k="jig"></div></div>
+<div class="f"><b>옆 카메라 뒤 배경</b><div class="sw" data-k="bg"></div></div>
+<div class="f"><b>표면</b><div class="sw" data-k="gloss"></div></div>
+</div>
+<div class="tab" id="t2">
+<div class="f"><b>위 카메라가 찍는 때</b><div class="sw" data-k="v2"></div></div>
+<div class="f"><b>빈 칸</b><div class="sw" data-k="empty"></div></div>
+<div class="f"><b>뚜껑 뜸</b><div class="rg"><input type="range" id="fl" data-k="fl" min="0" max="5" step="0.5" value="0"><output id="flo">0.0 mm</output></div></div>
+<div class="f"><b>뜬 모양</b><div class="sw" data-k="tilt"></div></div>
+<div class="f"><b>셀 + 쪽 링 색 (실제 셀 보고 고르기)</b><div class="sw" data-k="ring"></div></div>
+<div class="f"><b>빈 칸 안으로 드는 빛</b><div class="rg"><input type="range" id="inl" data-k="inl" min="0.1" max="1" step="0.05" value="0.4"><output id="inlo">40%</output></div></div>
+<div class="f"><b>조명 밝기</b><div class="rg"><input type="range" id="lt" data-k="light" min="0.6" max="1.4" step="0.05" value="1"><output id="lto">100%</output></div></div>
+<div class="f"><b>화면</b><div class="sw" data-k="mono"></div></div>
+</div>
+<div class="tab" id="t3">
+<div id="res"></div>
+<div class="note">
+<p>막대는 판정 여유입니다. 화면 잡음에 비해 밝기 차이가 얼마나 큰지를 위험 · 보통 · 넉넉으로 나눴습니다.</p>
+<p>옆 카메라 뜸 재기는 두 가지입니다. 윗선은 뚜껑 위 끝을 배경과 구별해서 찾고, 경계선은 뚜껑과 본체 사이 이음을 찾습니다.</p>
+<p>가정: 조명 · 반사는 단순 계산, 실제 비전 프로그램이 아니라 밝기 기준 판정, 뚜껑은 본체 위에 맞대기, 높이 0은 팔레트 윗면. 셀 + 쪽 링 색과 칸 안 빛은 실제 화면을 보고 맞춰 주세요.</p>
+</div>
+</div>
+</div>
+</section>
+</div>
+<script>
+{
+const C={'흰색':[.9,.9,.89],'회색':[.52,.53,.55],'검정':[.1,.1,.11],'주황':[.94,.55,.18],'파랑':[.2,.38,.66],'노랑':[.95,.77,.2]};
+const BG={'흰 판':[.88,.88,.87],'검은 판':[.07,.07,.08],'회색 벽':[.55,.56,.58],'어수선함':null};
+const S={body:'흰색',lid:'흰색',jig:'흰색',bg:'회색 벽',gloss:false,ring:'어두운',empty:0,inl:.4,light:1,fl:0,tilt:false,v2:false,mono:true};
+const hex=c=>`rgb(${c.map(v=>Math.round(v*255)).join(',')})`;
+const OPT={
+body:Object.keys(C).map(k=>[k,k,hex(C[k])]),lid:Object.keys(C).map(k=>[k,k,hex(C[k])]),jig:Object.keys(C).map(k=>[k,k,hex(C[k])]),
+bg:Object.keys(BG).map(k=>[k,k,BG[k]?hex(BG[k]):'repeating-linear-gradient(45deg,#222 0 4px,#bbb 4px 8px,#666 8px 12px)']),
+gloss:[['무광',false],['광택',true]],v2:[['셀 넣은 뒤 (비전 1)',false],['뚜껑 덮은 뒤 (비전 2)',true]],
+empty:[['없음',0],['1번',1],['2번',2],['3번',3],['4번',4]],tilt:[['양쪽 똑같이',false],['한쪽만 (기울어짐)',true]],
+ring:[['어두운 색','어두운',hex([.17,.15,.13])],['흰색','흰색',hex([.86,.85,.8])]],mono:[['흑백 (카메라 밝기)',true],['컬러',false]]};
+const $=id=>document.getElementById(id);
+for(const el of document.querySelectorAll('.sw')){const k=el.dataset.k;el.innerHTML=OPT[k].map((o,n)=>`<button data-n="${n}">${o[2]?`<i style="background:${o[2]}"></i>`:''}${o[0]}</button>`).join('');
+el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[k]=OPT[k][+b.dataset.n][1];sync();go()})}
+function sync(){for(const el of document.querySelectorAll('.sw')){const k=el.dataset.k;el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',OPT[k][+b.dataset.n][1]===S[k]))}
+$('flo').textContent=S.fl.toFixed(1)+' mm';$('inlo').textContent=Math.round(S.inl*100)+'%';$('lto').textContent=Math.round(S.light*100)+'%'}
+for(const r of document.querySelectorAll('input[type=range]'))r.addEventListener('input',()=>{S[r.dataset.k]=+r.value;sync();go()});
+document.querySelectorAll('.pre button').forEach(b=>b.addEventListener('click',()=>{const p=b.dataset.p.split(',');S.body=p[0];S.lid=p[1];S.jig=p[2];sync();go()}));
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id===b.dataset.t))}));
+const cams=$('cams');[['camT','camS'],['camS','camT']].forEach(([a,o])=>$(a).addEventListener('click',()=>{const big=cams.classList.contains('one')&&!$(a).classList.contains('hide');cams.classList.toggle('one',!big);$(o).classList.toggle('hide',!big);$(a).classList.remove('hide')}));
+
+const SL=[[-11,11,1],[11,11,-1],[-11,-11,-1],[11,-11,1]],W=240,MT=110/W,SH=229,T=20/255;
+function gs(){const u=Math.random()||1e-9,v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function hash(a,b){const t=Math.sin(a*127.1+b*311.7)*43758.5453;return t-Math.floor(t)}
+function topPix(x,y,s,lid,emp){const r=Math.hypot(x,y),sp=(s.gloss?.4:.04)*Math.exp(-(((r-27)/5)**2));const P=(c,k)=>[c[0]*k+sp,c[1]*k+sp,c[2]*k+sp];
+if(Math.abs(x)<=33&&Math.abs(y)<=33){if(lid)return P(C[s.lid],.95);
+for(let n=0;n<4;n++){const q=SL[n],d=Math.hypot(x-q[0],y-q[1]);if(d<9.4){
+if(emp===n+1){if(d<2.5){const m=.75*s.inl;return[m,m,m]}const c=C[s.body],k=.9*s.inl;return[c[0]*k,c[1]*k,c[2]*k]}
+if(d>=7.2)return[.2,.42,.55];if(q[2]>0){if(d<3)return[.84,.84,.85];return s.ring==='흰색'?[.86,.85,.8]:[.17,.15,.13]}return[.76,.76,.77]}}
+return P(C[s.body],.95)}
+if(Math.abs(x)<=48.7&&Math.abs(y)<=48.7)return P(C[s.jig],.95);return[.33,.34,.36]}
+function sidePix(x,z,s,f0){const f=s.tilt?f0*(x+33)/66:f0,sp=(s.gloss?.35:.03)*Math.exp(-((x/5)**2));const P=(c,k)=>[c[0]*k+sp,c[1]*k+sp,c[2]*k+sp];
+if(z<0)return[.3,.31,.33];if(Math.abs(x)<=48.7&&z<=8)return P(C[s.jig],.85);
+if(Math.abs(x)<=33){if(z<=62.31)return z>61.9?P(C[s.body],.47):P(C[s.body],.85);const lb=62.31+f,lt=86.81+f;if(z<lb)return[.04,.04,.045];if(z<=lt)return z<lb+.4?P(C[s.lid],.47):P(C[s.lid],.85)}
+if(s.bg==='어수선함'){const v=.15+.7*hash(Math.floor((x+60)/9),Math.floor((z+10)/7));return[v,v*.97,v*.93]}return BG[s.bg]}
+function rnd(Wd,H,fn,light,noise){const g=new Float32Array(Wd*H),c=new Uint8ClampedArray(Wd*H*4);for(let j=0;j<H;j++)for(let i=0;i<Wd;i++){const p=fn(i,j),n=noise?gs()*.012:0,r=p[0]*light+n,gg=p[1]*light+n,b=p[2]*light+n,k=j*Wd+i;g[k]=Math.min(1,Math.max(0,.299*r+.587*gg+.114*b));c[k*4]=r*255;c[k*4+1]=gg*255;c[k*4+2]=b*255;c[k*4+3]=255}return{g,c,W:Wd,H}}
+const top=(s,lid,emp,light,noise)=>rnd(W,W,(i,j)=>topPix(-55+(i+.5)*MT,55-(j+.5)*MT,s,lid,emp),light,noise);
+const side=(s,f,light,noise)=>rnd(W,SH,(i,j)=>sidePix(-55+(i+.5)*MT,100-(j+.5)*MT,s,f),light,noise);
+const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+function roi(im,cx,cy,r0,r1){const i0=cl(Math.floor((cx-r1+55)/MT)-1,0,im.W-1),i1=cl(Math.ceil((cx+r1+55)/MT)+1,0,im.W-1),j0=cl(Math.floor((55-cy-r1)/MT)-1,0,im.H-1),j1=cl(Math.ceil((55-cy+r1)/MT)+1,0,im.H-1);let a=0,n=0;
+for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const x=-55+(i+.5)*MT,y=55-(j+.5)*MT,d=Math.hypot(x-cx,y-cy);if(d>=r0&&d<r1){a+=im.g[j*im.W+i];n++}}return a/n}
+function box(im,x0,x1,y0,y1){let a=0,n=0;for(let j=0;j<im.H;j++){const y=55-(j+.5)*MT;if(y<y0||y>y1)continue;for(let i=0;i<im.W;i++){const x=-55+(i+.5)*MT;if(x>=x0&&x<=x1){a+=im.g[j*im.W+i];n++}}}return a/n}
+const zOf=j=>100-(j+.5)*MT;
+function prof(im,x){const i=Math.floor((x+55)/MT),p=[];for(let j=0;j<im.H;j++){let a=0;for(let d=-1;d<=1;d++)a+=im.g[j*im.W+i+d];p.push(a/3)}return p}
+function detTop(p){let b=0,n=0;for(let j=0;j<p.length;j++){if(zOf(j)>=97){b+=p[j];n++}}b/=n;for(let j=0;j<p.length;j++){const z=zOf(j);if(z>96.5||z<40)continue;if(Math.abs(p[j]-b)>T)return z+MT/2}return null}
+function detSeam(p){let L=0,n=0;for(let j=0;j<p.length;j++){const z=zOf(j);if(z>=74&&z<=76){L+=p[j];n++}}L/=n;for(let j=0;j<p.length;j++){const z=zOf(j);if(z>74||z<50)continue;if(Math.abs(p[j]-L)>T)return z+MT/2}return null}
+const feat=(im,q)=>roi(im,q[0],q[1],4.5,7)-roi(im,q[0],q[1],0,3);
+function lvl(c){const v=c*255;return v<25?['위험','bad','#ff5c8a']:v<60?['보통','mid','#ffd27a']:['넉넉','ok','#8fe0a8']}
+function draw(cv,im,mono){const ctx=cv.getContext('2d'),d=ctx.createImageData(im.W,im.H);if(mono){for(let k=0;k<im.W*im.H;k++){const v=im.g[k]*255;d.data[k*4]=v;d.data[k*4+1]=v;d.data[k*4+2]=v;d.data[k*4+3]=255}}else d.data.set(im.c);ctx.putImageData(d,0,0);return ctx}
+let pend=false;function go(){if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;up()})}
+function up(){const s=S;
+$('capt').textContent=s.v2?'위 카메라 · 비전 2 (뚜껑 덮은 뒤)':'위 카메라 · 비전 1 (초록 셀 있음 · 분홍 빈 칸)';
+const cE=top(s,false,1,1,false),c0=top(s,false,0,1,false),cL=top(s,true,0,1,false),cS=side(s,0,1,false);
+const T1=top(s,false,s.empty,s.light,true),T2=top(s,true,0,s.light,true),S1=side(s,s.fl,s.light,true);
+const eN=roi(cE,SL[0][0],SL[0][1],0,7),df=[1,2,3].map(n=>roi(cE,SL[n][0],SL[n][1],0,7)-eN),sg=Math.sign(df[0]),same=df.every(v=>Math.sign(v)===sg);
+const c1=same?Math.min(...df.map(Math.abs)):0,thr=eN+sg*c1/2;
+const det=SL.map(q=>same?sg*(roi(T1,q[0],q[1],0,7)-thr)<0:false);
+const ok1=same&&det.every((e,n)=>e===(s.empty===n+1)),found=det.map((e,n)=>e?n+1:0).filter(Boolean);
+const o1=!same?'한 기준으로 못 가름':ok1?(found.length?found.join(',')+'번 빈 칸 맞음':'모두 셀 있음 맞음'):'판정 틀림';
+const fp=feat(c0,SL[3]),fm=feat(c0,SL[1]),c2=Math.abs(fp-fm);let ok2=true;SL.forEach((q,n)=>{if(s.empty===n+1)return;const f=feat(T1,q);if((Math.abs(f-fp)<Math.abs(f-fm))!==(q[2]>0))ok2=false});
+const c3=Math.abs(box(c0,26,31,-4,4)-box(c0,38,46,-4,4));
+const onN=box(cL,-28,28,-28,28),offN=box(c0,-28,28,-28,28),c4=Math.abs(onN-offN),t4=(onN+offN)/2,sg4=Math.sign(onN-offN);
+const ok4=c4>.004&&sg4*(box(T2,-28,28,-28,28)-t4)>0&&sg4*(box(T1,-28,28,-28,28)-t4)<0;
+const X=[-22,22],act=X.map(x=>s.tilt?s.fl*(x+33)/66:s.fl);
+const nA=X.map(x=>detTop(prof(cS,x))),nB=X.map(x=>detSeam(prof(cS,x)));
+const pA=X.map(x=>detTop(prof(S1,x))),pB=X.map(x=>detSeam(prof(S1,x)));
+const mA=pA.map((v,k)=>v===null||nA[k]===null?null:v-nA[k]),mB=pB.map((v,k)=>v===null||nB[k]===null?null:v-nB[k]);
+const M=[['빈 칸 찾기','빈 칸',c1,o1,ok1],['극성 + / −','극성',c2,ok2?'맞게 판정':'판정 틀림',ok2],['팩 테두리','테두리',c3,'받침틀과 본체 차이',true],['뚜껑 있음 (비전 2)','뚜껑 유무',c4,ok4?'맞게 판정':'판정 틀림',ok4]];
+const F=[['뜸 재기 · 윗선','뜸 윗선',mA],['뜸 재기 · 경계선','뜸 경계선',mB]];
+const f1=v=>v===null?'못 찾음':v.toFixed(1);
+const fOk=m=>m.every((v,k)=>v!==null&&Math.abs(v-act[k])<=.7);
+let chips='',rows='';
+for(const [n,sn,c,o,ok] of M){const w=lvl(c),cls=!ok?'bad':w[1];chips+=`<span class="chip ${cls}">${sn} ${ok?w[0]:'틀림'}</span>`;
+rows+=`<div class="r"><div class="t"><span>${n}</span><em style="color:${ok?w[2]:'#ff5c8a'}">${w[0]}</em></div><div class="bar"><i style="width:${Math.min(100,c*255/1.2)}%;background:${w[2]}"></i></div><div class="s">${o}</div></div>`}
+for(const [n,sn,m] of F){const ok=fOk(m);chips+=`<span class="chip ${ok?'ok':'bad'}">${sn} ${ok?'맞음':'틀림'}</span>`;
+rows+=`<div class="r"><div class="t"><span>${n}</span><em style="color:${ok?'#8fe0a8':'#ff5c8a'}">${ok?'맞게 잼':'틀림'}</em></div><div class="s">잰 값 왼쪽 ${f1(m[0])} · 오른쪽 ${f1(m[1])} mm / 실제 ${act[0].toFixed(1)} · ${act[1].toFixed(1)} mm</div></div>`}
+$('strip').innerHTML=chips;$('res').innerHTML=rows;
+const ct=draw($('ct'),s.v2?T2:T1,s.mono);if(!s.v2){ct.lineWidth=2;ct.font='12px sans-serif';SL.forEach((q,n)=>{const px=(q[0]+55)/MT,py=(55-q[1])/MT;ct.strokeStyle=det[n]?'#ff5c8a':'#8fe0a8';ct.beginPath();ct.arc(px,py,9.6/MT,0,7);ct.stroke();ct.fillStyle='#ffd27a';ct.fillText(n+1,px-27,py-17)})}
+const cx=draw($('cs'),S1,s.mono);X.forEach((x,k)=>{const px=(x+55)/MT;cx.lineWidth=2;if(pA[k]!==null){cx.strokeStyle='#8fd3ff';cx.beginPath();cx.moveTo(px-12,(100-pA[k])/MT);cx.lineTo(px+12,(100-pA[k])/MT);cx.stroke()}if(pB[k]!==null){cx.strokeStyle='#ffd27a';cx.beginPath();cx.moveTo(px-12,(100-pB[k])/MT);cx.lineTo(px+12,(100-pB[k])/MT);cx.stroke()}})}
+sync();up();
+}
+</script>
+</body>
+</html>

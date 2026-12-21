@@ -714,7 +714,7 @@ class Dash:
 
     def test_job(self, code):
         if code not in R.JOB_NAMES:
-            raise ValueError("job code 101/102/103/201")
+            raise ValueError("job code 101/102/103/111/112/113/201")
         if self.fake_plc:                             # play the ladder: D312 + START, switch to AUTO
             self.plc.poke(R.JOB_REG, code)
             self.plc.poke("M101", 1)
@@ -875,12 +875,13 @@ class Dash:
                 "joints": {k: v for k, v in R.TAUGHT_J.items() if v is not None}, "saved": saved,
                 "derived": {"CONVEYOR_PALLET_HOUSING_DROP": "팔레트 내려놓기 X/Y + 컨베이어 집기 높이",
                             **{b["slots"][3]: f"{b['slots'][1]} + {b['slots'][2]} - {b['slots'][0]} (네 번째 모서리, 저장하면 그 값 사용)"
-                               for b in R.BOXES.values() if R.TAUGHT_J.get(b["slots"][3]) is None}},
+                               for b in R.BOXES.values() if len(b["slots"]) == 4 and R.TAUGHT_J.get(b["slots"][3]) is None}},
                 "tcp": kin.TCP_MM, "zone": self.s.fence.poly, "margin": R.KEEPOUT_MARGIN,
                 "clearance": R.DETOUR_CLEARANCE, "base_r": R.BASE_MIN_R,"conn": self.conn,
                 "travel_z": R.TRAVEL_Z, "bits": WATCH_BITS, "words": WATCH_WORDS,
                 "robot_writes": sorted(ROBOT_WRITES), "jobs": {str(k): v for k, v in R.JOB_NAMES.items()},
-                "boxes": {b["key"]: b["name"] for b in R.BOXES.values()}}
+                "boxes": {b["key"]: b["name"] for b in R.BOXES.values()},
+                "box_slots": {b["key"]: len(b["slots"]) for b in R.BOXES.values()}}
 
 
 # ==============================================================================

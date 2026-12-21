@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>팩 하우징 조립성 · 나사 구멍 분석 (12-09)</title>
+<style>
+:root { --navy:#1c2a4a; --navy2:#2f436e; --yellow:#f2b705; --ink:#1d2330; --sub:#5a6475; --muted:#5a6475; --dim:#1c2a4a; --line:#d9dee7; --bg:#f4f6f9; --card:#fff;
+        --ok:#1f8a5b; --warn:#b76a00; --bad:#b3372f; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.65 "Malgun Gothic","Apple SD Gothic Neo",sans-serif; }
+header { background:var(--navy); color:#fff; padding:26px 28px 22px; }
+header h1 { margin:0 0 6px; font-size:24px; letter-spacing:-.3px; }
+header p { margin:0; color:#c9d3e6; font-size:14px; }
+nav { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:8px 28px; display:flex; gap:6px; flex-wrap:wrap; }
+nav a { text-decoration:none; color:var(--navy2); font-size:13.5px; padding:5px 10px; border-radius:6px; }
+nav a:hover { background:#eef2f8; }
+main { max-width:1180px; margin:0 auto; padding:22px 28px 60px; }
+section { margin-bottom:36px; }
+h2 { font-size:19px; margin:0 0 12px; padding-left:10px; border-left:5px solid var(--yellow); color:var(--navy); }
+h3 { font-size:15.5px; margin:16px 0 6px; color:var(--navy); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; overflow-x:auto; min-width:0; margin-bottom:12px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+.grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+@media (max-width:900px){ .grid2,.grid3,.grid4 { grid-template-columns:1fr 1fr; } }
+@media (max-width:600px){ main { padding:14px 10px 40px; } header, nav { padding-left:12px; padding-right:12px; } .grid2,.grid3 { grid-template-columns:1fr; } th { white-space:normal; } }
+.num { font-size:25px; font-weight:700; color:var(--navy); line-height:1.2; }
+.num small { font-size:13px; font-weight:400; color:var(--sub); }
+.cap { font-size:13px; color:var(--sub); margin-top:4px; }
+table { border-collapse:collapse; width:100%; font-size:13.5px; }
+th, td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+th { background:#eef2f8; color:var(--navy); font-weight:600; white-space:nowrap; }
+td.r, th.r { text-align:right; }
+code { background:#eef1f6; padding:1px 5px; border-radius:4px; font:12.5px Consolas,monospace; }
+.tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:10px; margin-right:4px; white-space:nowrap; }
+.t-ok { background:#e2f3ea; color:var(--ok); } .t-warn { background:#fbeed6; color:var(--warn); } .t-bad { background:#f8e1de; color:var(--bad); }
+.t-info { background:#e6ecf7; color:var(--navy2); }
+svg { max-width:100%; height:auto; display:block; }
+svg .ol{stroke:var(--ink);stroke-width:1px;vector-effect:non-scaling-stroke}
+svg .cl{stroke:var(--muted);stroke-width:.7px;vector-effect:non-scaling-stroke;fill:none;stroke-dasharray:3 2}
+svg .dl{stroke:var(--dim);stroke-width:1px;vector-effect:non-scaling-stroke;fill:none}
+svg .da{fill:var(--dim);stroke:none}
+svg .dt{fill:var(--dim);font-weight:700;paint-order:stroke;stroke:#fff}
+svg .lb{fill:var(--muted);paint-order:stroke;stroke:#fff}
+figure { margin:0; } figcaption { font-size:13px; color:var(--sub); margin-top:6px; }
+ul, ol { margin:6px 0; padding-left:22px; } li { margin:3px 0; }
+.note { font-size:13px; color:var(--sub); }
+.rank { display:flex; gap:10px; align-items:flex-start; margin:8px 0; }
+.rank .n { flex:0 0 28px; height:28px; border-radius:50%; background:var(--navy); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; }
+.view { display:grid; grid-template-columns:150px 1fr; gap:4px 14px; font-size:14px; }
+.view dt { color:var(--navy); font-weight:700; } .view dd { margin:0; }
+@media (max-width:700px){ .view { grid-template-columns:1fr; } }
+.flow { display:flex; flex-wrap:wrap; gap:6px; align-items:stretch; }
+.flow .s { border:1px solid var(--line); border-radius:8px; padding:6px 9px; font-size:13px; background:#fff; min-width:96px; }
+.flow .s b { display:block; color:var(--navy); font-size:12.5px; }
+.flow .f { background:#f8e1de; border-color:#e7b6af; }
+.flow .u { background:#fbeed6; border-color:#efd29a; }
+.pill { font-size:12px; color:var(--sub); }
+</style>
+</head>
+<body>
+<header>
+  <h1>팩 하우징 조립성 · 나사 구멍 분석</h1>
+  <p>2026-12-09 · 대상: 출력된 PRINT_v5 · v6 (v5 치수, v6은 본체에 자석 자리) · 아래 접점판 B · 본체 A · 뚜껑 몸통 C · 위 접점판 D · 모든 값은 저장소 모델과 G-code에서 계산 · 고치는 것은 모두 제안 (확정 전)</p>
+</header>
+<nav>
+  <a href="#sum">요약</a><a href="#hole">1. 나사 구멍</a><a href="#asm">2. 조립 순서</a><a href="#views">3. 관점별 진단</a>
+  <a href="#plan">4. 개선안 묶음</a><a href="#test">5. 시험 계획</a><a href="#src">6. 근거 · 한계</a>
+</nav>
+<main>
+<div style="border-left:4px solid #f2b705;background:#fffaf0;padding:10px 14px;margin:0 0 18px;font-size:14px"><b>12-09 추가</b>: 구매한 나사는 M3 기계나사가 아니라 <b>굵기 3 접시머리 철판피스</b>(끝이 뾰족하고 나사산이 성긴 나사)였습니다. 이 자료의 나사산 물림(%)과 나사 길이 숫자는 M3 기준이므로 <a href="뚜껑들림_구매나사_직렬확인_1209.html">뚜껑들림_구매나사_직렬확인_1209.html</a> 5장의 표로 바꿔 읽어 주세요. 밑구멍 후보도 Ø2.4 쪽으로 내려갑니다.</div>
+
+<section id="sum">
+  <h2>요약</h2>
+  <div class="grid4">
+    <div class="card"><div class="num">37%<small> 물림</small></div><div class="cap">밑구멍 Ø2.8에 M3를 넣으면 나사산 높이의 37%만 플라스틱을 파고듭니다. G-code도 Ø2.8 그대로 출력하게 되어 있습니다.</div></div>
+    <div class="card"><div class="num">13<small> 개 · 4 번</small></div><div class="cap">팩 하나에 나사 13개, 조립 중 뒤집기 4번. 조립 시간의 절반 이상이 나사로 보입니다(어림).</div></div>
+    <div class="card"><div class="num">4<small> 방향</small></div><div class="cap">팩과 받침틀이 정사각형이라 팩을 네 방향 어디로든 올릴 수 있습니다. 바르게 놓는 방향은 하나뿐입니다.</div></div>
+    <div class="card"><div class="num">±0.9<small> mm</small></div><div class="cap">측정 구멍 위치 오차(보통). 가장 큰 몫은 받침틀 구멍 Ø5.2에 M4를 쓴 놀음(±0.6)입니다.</div></div>
+  </div>
+  <div class="card">
+    <h3>먼저 할 것 (순서대로)</h3>
+    <div class="rank"><div class="n">1</div><div><b>구멍 시험 조각을 뽑아 밑구멍 지름을 정합니다.</b> Ø2.4~2.8을 한 조각에 뚫었습니다(아래 1장). 지름은 모델 변수 하나(<code>PILOT5</code>)라 정하면 모든 나사 자리가 한 번에 바뀝니다.</div></div>
+    <div class="rank"><div class="n">2</div><div><b>모델을 그대로 두고 바로 쓸 수 있는 방법부터 씁니다.</b> 자석과 나사를 먼저 합쳐서 넣기, 남는 뚜껑 몸통을 뒤집기 받침으로 쓰기, 뚜껑 자석을 맨 먼저 넣기, 자석 종류를 봉지에서 바로 표시하기 (4장 A).</div></div>
+    <div class="rank"><div class="n">3</div><div><b>다음 출력에 작은 수정을 같이 넣습니다.</b> 밑구멍 지름, 본체 · 뚜껑 몸통 벽 3겹, 받침틀 방향 모서리, 받침틀 구멍 (4장 B).</div></div>
+    <div class="rank"><div class="n">4</div><div><b>구조를 바꾸는 안은 고른 것만 시험합니다.</b> 위에서만 조립하는 본체(뒤집기 없음), 뚜껑 접착, 자석 출력 중 넣기, 황동 인서트 (4장 C).</div></div>
+    <p class="note">지금까지 다루지 않았던 것: 받침틀 방향 실수, 스프링 · 버튼 접점 바꿔 끼움, 받침틀 구멍 놀음, 셀 길이 산포, 뚜껑 가운데 나사 물림 3.0 · 윗면 살 0.6, 프린터 보정 값이 모델 안에 섞여 있는 것. 각 내용은 3장에 있습니다.</p>
+  </div>
+</section>
+
+<section id="hole">
+  <h2>1. 나사 구멍이 조금 큰 이유와 고치는 법</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>확인한 것</h3>
+      <ul>
+        <li><b>G-code</b>: 받은 v5 본체의 바닥 나사 밑구멍을 층마다 읽었습니다. 구멍을 도는 바깥 벽 경로가 반지름 1.600 → 선 폭 0.4를 빼면 <b>Ø2.80 그대로</b>입니다. 슬라이서가 구멍을 따로 줄이거나 키우지 않습니다.</li>
+        <li><b>3DWOX 설정</b>: 프로파일 137개 항목에 구멍 보정(수평 확장) 항목이 없습니다. 구멍 크기는 모델에서만 맞출 수 있습니다.</li>
+        <li><b>벽</b>: 본체 · 뚜껑 몸통은 벽 0.8(선 2줄), 그 뒤는 채움 10%입니다. 나사산이 파고드는 곳은 첫째 줄 안쪽 0.1 mm뿐입니다.</li>
+        <li><b>바뀐 경위</b>: 제 모델은 Ø2.5였고 v5에서 Ø2.8로 바뀌었습니다. 바꾼 이유는 남아 있지 않습니다(너무 빡빡했을 수 있음). 그래서 이번에는 한 값만 정하지 않고 시험 조각으로 고릅니다.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <figure><svg viewBox="0 0 620 249" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="M3 나사산과 밑구멍 지름"><path d="M30.0 34.0 L310.0 34.0 L310.0 40.9 L310.0 40.9 L120.5 58.1 L120.5 58.1 L120.5 71.8 L120.5 71.8 L310.0 89.0 L310.0 89.0 L310.0 95.9 L310.0 95.9 L120.5 113.1 L120.5 113.1 L120.5 126.8 L120.5 126.8 L310.0 144.0 L310.0 144.0 L310.0 150.9 L310.0 150.9 L120.5 168.1 L120.5 168.1 L120.5 181.8 L120.5 181.8 L310.0 199.0 L30.0 199.0 Z" fill="#5d636d" fill-opacity=".85" stroke="#1d2330" stroke-width="1"/><line x1="135.0" y1="24.0" x2="135.0" y2="207.0" stroke="#1f8a5b" stroke-width="2" stroke-dasharray="6 4"/><text x="135.0" y="223.0" font-size="13" fill="#1f8a5b" font-weight="700" text-anchor="middle">Ø2.5</text><text x="135.0" y="239.0" font-size="12.5" fill="#1f8a5b" text-anchor="middle">92%</text><line x1="170.0" y1="24.0" x2="170.0" y2="207.0" stroke="#6aa84f" stroke-width="2" stroke-dasharray="6 4"/><text x="170.0" y="223.0" font-size="13" fill="#6aa84f" font-weight="700" text-anchor="middle">Ø2.6</text><text x="170.0" y="239.0" font-size="12.5" fill="#6aa84f" text-anchor="middle">74%</text><line x1="205.0" y1="24.0" x2="205.0" y2="207.0" stroke="#b76a00" stroke-width="2" stroke-dasharray="6 4"/><text x="205.0" y="223.0" font-size="13" fill="#b76a00" font-weight="700" text-anchor="middle">Ø2.7</text><text x="205.0" y="239.0" font-size="12.5" fill="#b76a00" text-anchor="middle">55%</text><line x1="240.0" y1="24.0" x2="240.0" y2="207.0" stroke="#b3372f" stroke-width="2" stroke-dasharray="6 4"/><text x="240.0" y="223.0" font-size="13" fill="#b3372f" font-weight="700" text-anchor="middle">Ø2.8</text><text x="240.0" y="239.0" font-size="12.5" fill="#b3372f" text-anchor="middle">37%</text><line x1="310.0" y1="18.0" x2="310.0" y2="203.0" stroke="#1d2330" stroke-width="1"/><text x="316.0" y="26.0" font-size="12" fill="#1d2330">나사 바깥 Ø3.0</text><text x="114.5" y="26.0" font-size="12" fill="#1d2330" text-anchor="end">골 Ø2.46</text><text x="370.0" y="64.0" font-size="12.5" fill="#1c2a4a" font-weight="700">M3 나사 반쪽 (나사산 3개, 크게)</text><text x="370.0" y="83.0" font-size="12.5" fill="#5a6475" font-weight="400">점선 = 밑구멍 벽 위치</text><text x="370.0" y="102.0" font-size="12.5" fill="#5a6475" font-weight="400">점선 ~ 바깥 Ø3.0 사이만큼</text><text x="370.0" y="121.0" font-size="12.5" fill="#5a6475" font-weight="400">나사산이 플라스틱을 파고듦</text><text x="370.0" y="140.0" font-size="12.5" fill="#5a6475" font-weight="400">% = 나사산 높이 0.27 중 파고드는 비율</text></svg><figcaption>M3 나사산(높이 0.27)과 밑구멍 지름. 퍼센트 = 나사산 높이 중 플라스틱을 파고드는 비율. 플라스틱에 직접 나사를 낼 때는 보통 70~90%를 노립니다. 실제 출력 구멍은 지시값보다 0.1 안팎 작게 나오는 일이 많아 시험으로 확인합니다.</figcaption></figure>
+    </div>
+  </div>
+  <div class="card">
+    <h3>나사 네 곳의 물림 (모델 단면 + 나사 치수로 그림)</h3>
+    <div class="grid3">
+      <figure><svg viewBox="12.98 -17.52 22.54 22.04" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="바닥 나사 (아래 접점판 → 본체)"><path d="M-33 -6 L-21.29 -6 L-21 -6.39 L-21 -8.19 L-20.2 -8.99 L-17.8 -8.99 L-17 -8.19 L-17 -6.39 L-16.71 -6 L24.3 -6 L24.3 -2.5 L22.8 -1 L22.7 -1 L22.7 -0 L-32.4 -0 L-33 -0.6 L-33 -6 Z" fill="rgb(89,163,168)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M27.7 -6 L33 -6 L33 -0.6 L32.4 0 L29.3 -0 L29.3 -1 L29.2 -1 L27.7 -2.5 L27.7 -6 Z" fill="rgb(89,163,168)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M-33 -60.81 L-30.72 -60.81 L-30.72 -57.36 L-27.81 -57.36 L-27.81 -49.46 L-25.19 -49.46 L-25.19 -57.36 L-22.28 -57.36 L-22.28 -60.81 L22.28 -60.81 L22.28 -57.36 L25.19 -57.36 L25.19 -49.46 L27.81 -49.46 L27.81 -57.36 L30.72 -57.36 L30.72 -60.81 L33 -60.81 L33 -6.6 L32.4 -6 L27.4 -6 L27.4 -14 L24.6 -14 L24.6 -6 L-16.3 -6 L-16.8 -6.5 L-16.8 -9.5 L-21.2 -9.5 L-21.2 -6.5 L-21.7 -6 L-32.4 -6 L-33 -6.6 L-33 -60.81 Z" fill="rgb(221,211,191)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M23.25 -1.45 L28.75 -1.45 L27.5 -2.7 L27.5 -11.15 L27.2 -11.45 L24.8 -11.45 L24.5 -11.15 L24.5 -2.7 Z" fill="rgb(76,81,89)" fill-opacity="0.92" class="ol"/><path d="M24.81 -2.7L24.81 -11.15" class="cl"/><path d="M27.19 -2.7L27.19 -11.15" class="cl"/><path d="M28.41 -6L30.74 -6" class="dl"/><path d="M28.41 -11.45L30.74 -11.45" class="dl"/><path d="M30.4 -6L30.4 -11.45" class="dl"/><path d="M30.4 -6 L30.55 -6.53 L30.25 -6.53 Z" class="da"/><path d="M30.4 -11.45 L30.25 -10.92 L30.55 -10.92 Z" class="da"/><text x="31.39" y="-8.72" font-size="0.85" text-anchor="middle" class="dt" stroke-width="0.24" transform="rotate(-90 31.39 -8.72)">물림 5.4</text><path d="M23.59 -6L20.86 -6" class="dl"/><path d="M23.59 -14L20.86 -14" class="dl"/><path d="M21.2 -6L21.2 -14" class="dl"/><path d="M21.2 -6 L21.35 -6.53 L21.05 -6.53 Z" class="da"/><path d="M21.2 -14 L21.05 -13.47 L21.35 -13.47 Z" class="da"/><text x="20.82" y="-10" font-size="0.85" text-anchor="middle" class="dt" stroke-width="0.24" transform="rotate(-90 20.82 -10)">밑구멍 8</text><text x="26" y="2.2" font-size="0.81" text-anchor="middle" class="dt" stroke-width="0.23">M3×10 접시머리</text><text x="19.5" y="-3" font-size="0.77" text-anchor="start" class="lb" stroke-width="0.21">아래 접점판 B</text><text x="19.5" y="-12" font-size="0.77" text-anchor="start" class="lb" stroke-width="0.21">본체 A</text></svg><figcaption><b>바닥 나사</b> M3×10 접시머리: 본체에 5.4 물림, 밑구멍 끝까지 2.6 남음. 괜찮음.</figcaption></figure>
+      <figure><svg viewBox="-11.02 -87.83 26.04 20.54" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="뚜껑 가운데 나사 (뚜껑 몸통 → 위 접점판)"><path d="M-33 -80.71 L-33 -60.81 L-31.4 -60.81 L-31.29 -61.1 L-31.18 -61.4 L-31.08 -61.69 L-30.97 -61.98 L-30.86 -62.28 L-30.76 -62.57 L-30.65 -62.86 L-30.54 -63.16 L-30.44 -63.45 L-30.33 -63.74 L-30.23 -64.04 L-30.12 -64.33 L-30.01 -64.62 L-29.91 -64.92 L-29.8 -65.21 L-28.2 -65.21 L-28.03 -64.95 L-27.86 -64.69 L-27.69 -64.43 L-27.52 -64.17 L-27.35 -63.92 L-27.18 -63.66 L-27.01 -63.4 L-26.84 -63.14 L-26.67 -62.88 L-26.5 -62.62 L-26.33 -62.36 L-26.16 -62.1 L-25.99 -61.85 L-25.82 -61.59 L-25.65 -61.33 L-25.48 -61.07 L-25.31 -60.81 L-3.3 -60.81 L-3.3 -74.31 L-1.7 -74.31 L-1.7 -81.31 L-19.3 -81.31 L-19.8 -80.81 L-19.8 -77.81 L-24.2 -77.81 L-24.2 -80.81 L-24.7 -81.31 L-32.4 -81.31 L-33 -80.71 Z" fill="rgb(158,183,214)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M3.3 -74.31 L3.3 -60.81 L26.01 -60.81 L26.17 -60.54 L26.34 -60.28 L26.5 -60.01 L26.67 -59.74 L26.84 -59.48 L27 -59.21 L27.17 -58.94 L27.34 -58.68 L27.5 -58.41 L27.67 -58.14 L27.83 -57.88 L28 -57.61 L28.17 -57.34 L28.33 -57.08 L28.5 -56.81 L29.5 -56.81 L29.59 -57.12 L29.68 -57.43 L29.78 -57.73 L29.87 -58.04 L29.96 -58.35 L30.05 -58.66 L30.14 -58.96 L30.24 -59.27 L30.33 -59.58 L30.42 -59.89 L30.51 -60.19 L30.6 -60.5 L30.7 -60.81 L33 -60.81 L33 -80.71 L32.4 -81.31 L29.2 -81.31 L28.7 -80.81 L28.7 -77.81 L24.3 -77.81 L24.3 -80.81 L23.8 -81.31 L1.7 -81.31 L1.7 -74.31 L3.3 -74.31 Z" fill="rgb(158,183,214)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M-33 -84.71 L-33 -81.31 L-24.29 -81.31 L-24 -80.92 L-24 -79.12 L-23.2 -78.32 L-20.8 -78.32 L-20 -79.12 L-20 -80.92 L-19.71 -81.31 L-1.4 -81.31 L-1.4 -84.71 L1.4 -84.71 L1.4 -81.31 L24.21 -81.31 L24.5 -80.92 L24.5 -79.12 L25.3 -78.32 L27.7 -78.32 L28.5 -79.12 L28.5 -80.92 L28.79 -81.31 L33 -81.31 L33 -84.71 L32.4 -85.31 L-32.4 -85.31 L-33 -84.71 Z" fill="rgb(89,163,168)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M-2.75 -74.31 L2.75 -74.31 L2.75 -71.31 L-2.75 -71.31 Z" fill="rgb(76,81,89)" fill-opacity="0.92" class="ol"/><path d="M-1.5 -74.31 L1.5 -74.31 L1.5 -84.01 L1.2 -84.31 L-1.2 -84.31 L-1.5 -84.01 Z" fill="rgb(76,81,89)" fill-opacity="0.92" class="ol"/><path d="M-1.19 -74.31L-1.19 -84.01" class="cl"/><path d="M1.19 -74.31L1.19 -84.01" class="cl"/><path d="M2.61 -81.31L5.14 -81.31" class="dl"/><path d="M2.61 -84.31L5.14 -84.31" class="dl"/><path d="M4.8 -81.31 L4.65 -80.78 L4.95 -80.78 Z" class="da"/><path d="M4.8 -84.31 L4.95 -84.84 L4.65 -84.84 Z" class="da"/><path d="M4.8 -80.04L4.8 -85.59" class="dl"/><text x="4.8" y="-85.93" font-size="0.85" text-anchor="middle" class="dt" stroke-width="0.24">물림 3.0</text><path d="M-2.61 -84.71L-5.14 -84.71" class="dl"/><path d="M-2.61 -85.31L-5.14 -85.31" class="dl"/><path d="M-4.8 -84.71 L-4.95 -84.18 L-4.65 -84.18 Z" class="da"/><path d="M-4.8 -85.31 L-4.65 -85.84 L-4.95 -85.84 Z" class="da"/><path d="M-4.8 -83.44L-4.8 -86.59" class="dl"/><text x="-4.8" y="-86.93" font-size="0.85" text-anchor="middle" class="dt" stroke-width="0.24">남는 살 0.6</text><text x="0" y="-69.71" font-size="0.81" text-anchor="middle" class="dt" stroke-width="0.23">M3×10 (머리 평평)</text><text x="5.5" y="-83.31" font-size="0.77" text-anchor="start" class="lb" stroke-width="0.21">위 접점판 D</text><text x="5.5" y="-75.81" font-size="0.77" text-anchor="start" class="lb" stroke-width="0.21">뚜껑 몸통 C</text></svg><figcaption><b>뚜껑 가운데 나사</b> M3×10: 위 접점판에 <b>3.0만</b> 물림(나사 지름 1배), 윗면 살 0.6. M3×12를 잘못 넣으면 윗면을 1 mm 뚫고 나옵니다.</figcaption></figure>
+      <figure><svg viewBox="1.48 -88.83 33.54 40.04" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="모서리 (위 접점판 나사 · 뚜껑 자석 나사)"><path d="M-33 -80.71 L-33 -60.81 L-30.75 -60.81 L-30.75 -63.86 L-27.9 -63.86 L-27.9 -71.76 L-25.1 -71.76 L-25.1 -63.86 L-22.25 -63.86 L-22.25 -60.81 L-6.63 -60.81 L-6.33 -60.74 L-6.03 -60.67 L-5.74 -60.6 L-5.44 -60.54 L-5.14 -60.49 L-4.84 -60.43 L-4.54 -60.38 L-4.24 -60.33 L-3.94 -60.29 L-3.64 -60.25 L-3.34 -60.21 L-3.04 -60.18 L-2.73 -60.15 L-2.43 -60.12 L-2.13 -60.1 L-1.82 -60.07 L-1.52 -60.06 L-1.22 -60.04 L-0.91 -60.03 L-0.61 -60.02 L-0.3 -60.02 L-0 -60.02 L0.3 -60.02 L0.61 -60.02 L0.91 -60.03 L1.22 -60.04 L1.52 -60.06 L1.82 -60.07 L2.13 -60.1 L2.43 -60.12 L2.73 -60.15 L3.04 -60.18 L3.34 -60.21 L3.64 -60.25 L3.94 -60.29 L4.24 -60.33 L4.54 -60.38 L4.84 -60.43 L5.14 -60.49 L5.44 -60.54 L5.74 -60.6 L6.03 -60.67 L6.33 -60.74 L6.63 -60.81 L22.25 -60.81 L22.25 -63.86 L25.1 -63.86 L25.1 -71.76 L27.9 -71.76 L27.9 -63.86 L30.75 -63.86 L30.75 -60.81 L33 -60.81 L33 -80.71 L32.4 -81.31 L27.9 -81.31 L27.9 -75.31 L25.1 -75.31 L25.1 -81.31 L-32.4 -81.31 L-33 -80.71 Z" fill="rgb(158,183,214)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M-33 -84.71 L-33 -81.31 L24.8 -81.31 L24.8 -82.71 L23.2 -84.31 L23.2 -85.31 L-32.4 -85.31 L-33 -84.71 Z" fill="rgb(89,163,168)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M28.2 -81.31 L28.2 -82.71 L29.8 -84.31 L29.8 -85.31 L32.4 -85.31 L33 -84.71 L33 -81.31 L28.2 -81.31 Z" fill="rgb(89,163,168)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M-33 -60.81 L-30.75 -60.81 L-30.75 -57.36 L-27.9 -57.36 L-27.9 -49.46 L-25.1 -49.46 L-25.1 -57.36 L-22.25 -57.36 L-22.25 -60.81 L-10.34 -60.81 L-10.06 -60.7 L-9.78 -60.6 L-9.49 -60.5 L-9.21 -60.4 L-8.92 -60.31 L-8.63 -60.22 L-8.34 -60.13 L-8.05 -60.05 L-7.76 -59.96 L-7.47 -59.89 L-7.18 -59.81 L-6.88 -59.74 L-6.59 -59.68 L-6.29 -59.61 L-6 -59.55 L-5.7 -59.5 L-5.41 -59.44 L-5.11 -59.39 L-4.81 -59.35 L-4.51 -59.3 L-4.21 -59.26 L-3.91 -59.22 L-3.61 -59.19 L-3.31 -59.16 L-3.01 -59.13 L-2.71 -59.1 L-2.41 -59.08 L-2.11 -59.06 L-1.81 -59.04 L-1.51 -59.03 L-1.21 -59.02 L-0.91 -59.01 L-0.6 -59 L-0.3 -59 L-0 -59 L0.3 -59 L0.6 -59 L0.91 -59.01 L1.21 -59.02 L1.51 -59.03 L1.81 -59.04 L2.11 -59.06 L2.41 -59.08 L2.71 -59.1 L3.01 -59.13 L3.31 -59.16 L3.61 -59.19 L3.91 -59.22 L4.21 -59.26 L4.51 -59.3 L4.81 -59.35 L5.11 -59.39 L5.41 -59.44 L5.7 -59.5 L6 -59.55 L6.29 -59.61 L6.59 -59.68 L6.88 -59.74 L7.18 -59.81 L7.47 -59.89 L7.76 -59.96 L8.05 -60.05 L8.34 -60.13 L8.63 -60.22 L8.92 -60.31 L9.21 -60.4 L9.49 -60.5 L9.78 -60.6 L10.06 -60.7 L10.34 -60.81 L22.25 -60.81 L22.25 -57.36 L25.1 -57.36 L25.1 -49.46 L27.9 -49.46 L27.9 -57.36 L30.75 -57.36 L30.75 -60.81 L33 -60.81 L33 -6.6 L32.4 -6 L28.65 -6 L28.59 -6.06 L28.53 -6.13 L28.46 -6.19 L28.4 -6.25 L28.33 -6.31 L28.27 -6.38 L28.21 -6.44 L28.14 -6.5 L28.14 -9.5 L23.86 -9.5 L23.86 -6.5 L23.79 -6.44 L23.73 -6.38 L23.67 -6.31 L23.6 -6.25 L23.54 -6.19 L23.47 -6.13 L23.41 -6.06 L23.35 -6 L-24.69 -6 L-24.69 -14 L-27.31 -14 L-27.31 -6 L-32.4 -6 L-33 -6.6 L-33 -60.81 Z" fill="rgb(221,211,191)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M23.75 -83.76 L29.25 -83.76 L28 -82.51 L28 -76.06 L27.7 -75.76 L25.3 -75.76 L25 -76.06 L25 -82.51 Z" fill="rgb(76,81,89)" fill-opacity="0.92" class="ol"/><path d="M25.31 -82.51L25.31 -76.06" class="cl"/><path d="M27.69 -82.51L27.69 -76.06" class="cl"/><path d="M28.91 -75.76L31.24 -75.76" class="dl"/><path d="M28.91 -81.31L31.24 -81.31" class="dl"/><path d="M30.9 -75.76L30.9 -81.31" class="dl"/><path d="M30.9 -75.76 L31.05 -76.29 L30.75 -76.29 Z" class="da"/><path d="M30.9 -81.31 L30.75 -80.78 L31.05 -80.78 Z" class="da"/><text x="31.89" y="-78.54" font-size="0.85" text-anchor="middle" class="dt" stroke-width="0.24" transform="rotate(-90 31.89 -78.54)">물림 5.5</text><path d="M24.09 -75.31L21.56 -75.31" class="dl"/><path d="M24.09 -75.76L21.56 -75.76" class="dl"/><path d="M21.9 -75.31 L21.75 -74.78 L22.05 -74.78 Z" class="da"/><path d="M21.9 -75.76 L22.05 -76.29 L21.75 -76.29 Z" class="da"/><path d="M21.9 -74.04L21.9 -77.04" class="dl"/><text x="21.9" y="-77.38" font-size="0.85" text-anchor="middle" class="dt" stroke-width="0.24">여유 0.45</text><path d="M22.65 -60.86 L22.65 -63.86 L24.9 -63.86 L24.9 -62.51 L23.25 -60.86 Z" fill="rgb(204,91,91)" fill-opacity="0.9" class="ol"/><path d="M30.35 -60.86 L30.35 -63.86 L28.1 -63.86 L28.1 -62.51 L29.75 -60.86 Z" fill="rgb(204,91,91)" fill-opacity="0.9" class="ol"/><path d="M23.75 -61.36 L29.25 -61.36 L28 -62.61 L28 -69.06 L27.7 -69.36 L25.3 -69.36 L25 -69.06 L25 -62.61 Z" fill="rgb(76,81,89)" fill-opacity="0.92" class="ol"/><path d="M25.31 -62.61L25.31 -69.06" class="cl"/><path d="M27.69 -62.61L27.69 -69.06" class="cl"/><path d="M28.91 -63.86L31.24 -63.86" class="dl"/><path d="M28.91 -69.36L31.24 -69.36" class="dl"/><path d="M30.9 -63.86L30.9 -69.36" class="dl"/><path d="M30.9 -63.86 L31.05 -64.39 L30.75 -64.39 Z" class="da"/><path d="M30.9 -69.36 L30.75 -68.83 L31.05 -68.83 Z" class="da"/><text x="31.89" y="-66.61" font-size="0.85" text-anchor="middle" class="dt" stroke-width="0.24" transform="rotate(-90 31.89 -66.61)">물림 5.5</text><path d="M22.65 -60.36 L22.65 -57.36 L24.9 -57.36 L24.9 -58.71 L23.25 -60.36 Z" fill="rgb(204,91,91)" fill-opacity="0.9" class="ol"/><path d="M30.35 -60.36 L30.35 -57.36 L28.1 -57.36 L28.1 -58.71 L29.75 -60.36 Z" fill="rgb(204,91,91)" fill-opacity="0.9" class="ol"/><path d="M23.75 -59.86 L29.25 -59.86 L28 -58.61 L28 -52.16 L27.7 -51.86 L25.3 -51.86 L25 -52.16 L25 -58.61 Z" fill="rgb(76,81,89)" fill-opacity="0.92" class="ol"/><path d="M25.31 -58.61L25.31 -52.16" class="cl"/><path d="M27.69 -58.61L27.69 -52.16" class="cl"/><text x="26.5" y="-86.51" font-size="0.81" text-anchor="middle" class="dt" stroke-width="0.23">M3×8 접시머리</text><text x="17" y="-66.81" font-size="0.81" text-anchor="end" class="dt" stroke-width="0.23">자석용 나사 (M3×8로 그림)</text><text x="17" y="-61.81" font-size="0.77" text-anchor="end" class="lb" stroke-width="0.21">자석 사이 0.5</text><text x="17" y="-82.81" font-size="0.77" text-anchor="end" class="lb" stroke-width="0.21">위 접점판 D</text><text x="17" y="-73.81" font-size="0.77" text-anchor="end" class="lb" stroke-width="0.21">뚜껑 몸통 C</text><text x="17" y="-54.81" font-size="0.77" text-anchor="end" class="lb" stroke-width="0.21">본체 A</text></svg><figcaption><b>모서리</b>: 위에서 M3×8이 뚜껑 몸통에 5.5 물림(밑구멍 여유 0.45). 밑에서 자석 나사가 5.5 물림. 두 나사가 같은 축에 있고 사이 3.5.</figcaption></figure>
+    </div>
+    <p class="note">나사 머리는 M3 접시머리 실제 지름 5.5로 그렸습니다. 자석용 나사는 발주서에 길이 · 굵기가 없어 M3×8로 그렸습니다. 플라스틱에 직접 나사를 낼 때 물림 길이는 보통 나사 지름의 2배(6 mm) 이상을 권합니다.</p>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>고치는 순서</h3>
+      <ol>
+        <li><b>구멍 시험 조각</b>(오른쪽 그림)을 본체 설정(벽 0.8)으로 한 번, 판 설정(벽 1.2)으로 한 번 뽑습니다.</li>
+        <li>실제 쓰는 나사(바닥 M3×10, 자석 나사)를 손 드라이버로 각 구멍에 넣습니다. <b>헛돌지 않고, 머리가 닿은 뒤 1/4바퀴 더 돌려도 구멍이 뭉개지지 않는 가장 큰 지름</b>을 고릅니다. 너무 빡빡해 손으로 안 들어가면 한 단계 큰 것.</li>
+        <li>고른 값을 <code>PILOT5</code>에 넣고 벽 0.8로 충분한지 함께 정합니다. 출력 파일은 그다음에 다시 만듭니다.</li>
+      </ol>
+      <p class="note">'나사 구멍'이 나사가 지나가는 구멍(Ø3.4, 위 접점판 · 아래 접점판 · 뚜껑 몸통 가운데)을 말씀하신 것이라면 고칠 곳이 다릅니다. M3 지나가는 구멍은 보통 Ø3.2~3.4이고, 접시머리 자리와 함께 맞춰야 합니다.</p>
+    </div>
+    <div class="card">
+      <figure><svg viewBox="-34 -14 68 28" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="구멍 시험 조각 위에서 본 그림"><path d="M-30 -9 H25 L30 -4 V9 H-30 Z" fill="#e8e2d3" stroke="#1d2330" stroke-width=".4"/><circle cx="-22" cy="-3" r="1.2" fill="#fff" stroke="#1d2330" stroke-width=".35"/><text x="-22" y="6.2" font-size="3.6" text-anchor="middle" fill="#1c2a4a" font-weight="700">2.4</text><circle cx="-11" cy="-3" r="1.25" fill="#fff" stroke="#1d2330" stroke-width=".35"/><text x="-11" y="6.2" font-size="3.6" text-anchor="middle" fill="#1c2a4a" font-weight="700">2.5</text><circle cx="0" cy="-3" r="1.3" fill="#fff" stroke="#1d2330" stroke-width=".35"/><text x="0" y="6.2" font-size="3.6" text-anchor="middle" fill="#1c2a4a" font-weight="700">2.6</text><circle cx="11" cy="-3" r="1.35" fill="#fff" stroke="#1d2330" stroke-width=".35"/><text x="11" y="6.2" font-size="3.6" text-anchor="middle" fill="#1c2a4a" font-weight="700">2.7</text><circle cx="22" cy="-3" r="1.4" fill="#fff" stroke="#1d2330" stroke-width=".35"/><text x="22" y="6.2" font-size="3.6" text-anchor="middle" fill="#1c2a4a" font-weight="700">2.8</text><text x="0" y="-10.4" font-size="2.6" text-anchor="middle" fill="#5a6475">60 × 18 × 12, 구멍 깊이 10, 깎인 모서리 = 2.8 쪽</text></svg><figcaption>구멍 시험 조각. 막힌 구멍 5개 Ø2.4 · 2.5 · 2.6 · 2.7 · 2.8, 깊이 10, 윗면에 지름 글자. 깎인 모서리가 2.8 쪽.<br>G-code 두 개: <code>H_TEST_구멍시험_본체설정_1시간2분</code>(벽 0.8, 본체 · 뚜껑 몸통과 같은 설정) · <code>H_TEST_구멍시험_판설정_1시간8분</code>(벽 1.2). 두 파일 모두 G-code를 되읽어 구멍 벽 경로가 지시 지름 그대로(Ø2.40 ~ 2.80)인 것과 윗면 글자가 들어간 것을 확인했습니다. 라프트 값은 PRINT_v6과 같습니다.</figcaption></figure>
+      <table style="margin-top:8px">
+        <tr><th>지시 지름</th><th class="r">물림</th><th>예상</th></tr>
+        <tr><td>Ø2.4</td><td class="r">거의 꽉</td><td>손으로 넣기 힘들 수 있음</td></tr>
+        <tr><td>Ø2.5</td><td class="r">92%</td><td>제 원래 값</td></tr>
+        <tr><td>Ø2.6</td><td class="r">74%</td><td>출발점으로 가장 유력</td></tr>
+        <tr><td>Ø2.7</td><td class="r">55%</td><td></td></tr>
+        <tr><td>Ø2.8</td><td class="r">37%</td><td>지금 (헐거움)</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="asm">
+  <h2>2. 지금 조립 순서에서 손이 많이 가는 곳</h2>
+  <div class="card">
+    <h3>지금 순서 (빨강 = 뒤집기, 주황 = 나사)</h3>
+    <div class="flow">
+      <div class="s"><b>본체 쪽</b>B 놓기</div><div class="s">아래 짝 2개 놓기</div><div class="s">A 얹기 (핀)</div>
+      <div class="s f"><b>뒤집기 1</b>B · A 붙잡고</div><div class="s u"><b>나사 2</b>밑에서</div><div class="s f"><b>뒤집기 2</b></div><div class="s u"><b>자석 4 + 나사 4</b>위에서</div>
+    </div>
+    <div class="flow" style="margin-top:8px">
+      <div class="s"><b>뚜껑 쪽</b>D 뒤집어 놓기</div><div class="s">A–D 짝 · B · C 접점</div><div class="s">C 얹기 (핀)</div>
+      <div class="s u"><b>나사 1</b>C 밑면 쪽</div><div class="s f"><b>뒤집기 3</b></div><div class="s u"><b>나사 2</b>D 위에서</div><div class="s f"><b>뒤집기 4</b></div><div class="s u"><b>자석 4 + 나사 4</b>C 밑면</div>
+    </div>
+    <table style="margin-top:12px">
+      <tr><th>세어 본 것 (팩 1개, 납땜 제외)</th><th class="r">개수</th><th>메모</th></tr>
+      <tr><td>손으로 집어 놓는 것</td><td class="r">30</td><td>출력 부품 4 · 접점 묶음 5(짝 3 + 단독 2) · 자석 8 · 나사 13</td></tr>
+      <tr><td>나사</td><td class="r">13</td><td>종류 3 + 자석 나사: M3×10 접시머리 2 · M3×10 평머리 1 · M3×8 접시머리 2 · 자석 나사 8</td></tr>
+      <tr><td>뒤집기</td><td class="r">4</td><td>뒤집을 때마다 안에 놓인 접점이 움직일 수 있음</td></tr>
+      <tr><td>넣는 방향</td><td class="r">3</td><td>위 · 아래 · 뚜껑 안쪽. 한 방향(위에서만)이 가장 빠르고 실수가 적음</td></tr>
+      <tr><td>시간 어림</td><td class="r" style="white-space:nowrap">3~4분</td><td>집어 놓기 4초 · 자석 5초 · 나사 10초 · 뒤집기 4초로 친 값. 이 중 나사가 약 60%. <b>실제 조립을 찍어 초를 재면 이 표를 바꿉니다.</b></td></tr>
+    </table>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <figure><svg viewBox="-35.8 -28.8 71.6 37.6" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="아래 접점 짝과 본체 (y = 13 단면)"><path d="M-33 -0.6 L-32.4 0 L32.4 -0 L33 -0.6 L33 -6 L19.2 -6 L19.2 -5.4 L4 -5.4 L4 -2.8 L-4 -2.8 L-4 -5.4 L-19.2 -5.4 L-19.2 -6 L-33 -6 L-33 -0.6 Z" fill="rgb(89,163,168)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M-3.1 -6.5 L-3.1 -55.21 L-0.6 -60.81 L0.6 -60.81 L3.1 -55.21 L3.1 -6.5 L2.6 -6 L-2.6 -6 L-3.1 -6.5 Z" fill="rgb(221,211,191)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M22.9 -6.5 L22.9 -55.21 L25.4 -60.81 L27.94 -60.81 L28.09 -61.09 L28.23 -61.38 L28.36 -61.67 L28.49 -61.97 L28.61 -62.26 L28.72 -62.57 L28.81 -62.87 L28.89 -63.18 L28.97 -63.33 L29.12 -63.43 L29.29 -63.47 L29.46 -63.47 L29.63 -63.43 L29.79 -63.35 L29.93 -63.24 L30.01 -63.09 L30.1 -62.81 L30.18 -62.52 L30.27 -62.24 L30.36 -61.95 L30.44 -61.67 L30.53 -61.38 L30.61 -61.1 L30.7 -60.81 L33 -60.81 L33 -6.6 L32.4 -6 L23.4 -6 L22.9 -6.5 Z" fill="rgb(221,211,191)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M-33 -6.6 L-32.4 -6 L-23.4 -6 L-22.9 -6.5 L-22.9 -55.21 L-25.4 -60.81 L-27.21 -60.81 L-27.37 -60.52 L-27.53 -60.24 L-27.69 -59.94 L-27.84 -59.65 L-27.98 -59.35 L-28.11 -59.05 L-28.23 -58.74 L-28.35 -58.43 L-28.44 -58.12 L-28.6 -57.85 L-28.87 -57.67 L-29.17 -57.59 L-29.49 -57.6 L-29.8 -57.67 L-30.09 -57.82 L-30.32 -58.03 L-30.49 -58.3 L-30.6 -58.61 L-30.71 -58.93 L-30.83 -59.24 L-30.94 -59.56 L-31.05 -59.87 L-31.17 -60.18 L-31.28 -60.5 L-31.4 -60.81 L-33 -60.81 L-33 -6.6 Z" fill="rgb(221,211,191)" fill-opacity="0.55" fill-rule="evenodd" class="ol"/><path d="M-18.6 -5.4 L-7.4 -5.4 L-7.4 -5.91 L-18.6 -5.91 Z" fill="rgb(204,158,51)" fill-opacity="0.95" class="ol"/><path d="M7.4 -5.4 L18.6 -5.4 L18.6 -5.91 L7.4 -5.91 Z" fill="rgb(204,158,51)" fill-opacity="0.95" class="ol"/><path d="M-7.4 -5.4 L-1 -5.4 L-1 -5.91 L-7.4 -5.91 Z" fill="rgb(204,158,51)" fill-opacity="0.95" class="ol"/><path d="M1 -5.4 L7.4 -5.4 L7.4 -5.91 L1 -5.91 Z" fill="rgb(204,158,51)" fill-opacity="0.95" class="ol"/><circle cx="0" cy="-4.4" r="0.8" fill="rgb(191,51,51)" class="ol"/><path d="M-17.6 -5.91 L-8.52 -6.53 L-17.37 -7.14 L-8.75 -7.76 L-17.13 -8.38 L-8.98 -8.99 L-16.9 -9.61 L-9.22 -10.23 L-16.67 -10.84 L-9.45 -11.46 L-16.43 -12.08 L-9.68 -12.69 L-16.2 -13.31 L-9.92 -13.93 L-15.97 -14.54 L-10.15 -15.16 L-15.73 -15.78 L-10.38 -16.39 L-15.5 -17.01" fill="none" class="ol"/><path d="M10 -5.91 L16 -5.91 L16 -6.81 L10 -6.81 Z" fill="rgb(204,158,51)" fill-opacity="0.95" class="ol"/><path d="M-22.9 -24L-3.1 -24" class="dl"/><path d="M-22.9 -24 L-21.97 -23.74 L-21.97 -24.26 Z" class="da"/><path d="M-3.1 -24 L-4.03 -24.26 L-4.03 -23.74 Z" class="da"/><text x="-13" y="-24.63" font-size="1.5" text-anchor="middle" class="dt" stroke-width="0.42">셀 구멍 Ø19.8</text><path d="M7.4 -5.03L7.4 -1.6" class="dl"/><path d="M18.6 -5.03L18.6 -1.6" class="dl"/><path d="M7.4 -2.2 L6.47 -2.46 L6.47 -1.94 Z" class="da"/><path d="M18.6 -2.2 L19.53 -1.94 L19.53 -2.46 Z" class="da"/><path d="M5.15 -2.2L20.85 -2.2" class="dl"/><text x="21.45" y="-1.66" font-size="1.5" text-anchor="start" class="dt" stroke-width="0.42">접점 판 11.2</text><text x="-13" y="4.8" font-size="1.27" text-anchor="middle" class="lb" stroke-width="0.36">A 칸: 스프링 접점</text><text x="13" y="4.8" font-size="1.27" text-anchor="middle" class="lb" stroke-width="0.36">B 칸: 버튼 접점</text><text x="0" y="-9.2" font-size="1.27" text-anchor="middle" class="lb" stroke-width="0.36">벽</text><text x="0" y="-1" font-size="1.05" text-anchor="middle" class="lb" stroke-width="0.29">잇는 선</text></svg><figcaption><b>뒤집을 때 아래 접점</b>: 접점 판(11.2 × 12)이 셀 구멍(Ø19.8)보다 작아서 본체가 판을 덮지 못합니다. 판을 붙잡는 것은 자리 깊이 0.6(판 두께 0.51)과 벽 밑에 낀 탭뿐이라, 뒤집으면 판이 탭을 축으로 셀 구멍 쪽으로 들릴 수 있습니다.</figcaption></figure>
+    </div>
+    <div class="card">
+      <h3>그 밖에 손이 가는 곳</h3>
+      <ul>
+        <li><b>뒤집어 놓으면 기욺</b>: 본체 윗면 동 · 남 변에 높이 4 등성이가 있어, 뒤집은 B · A는 등성이 두 줄과 반대쪽 모서리로 서서 약 4° 기웁니다. 밑에서 나사를 누르면 흔들립니다. 뚜껑 몸통도 밑면 등성이 때문에 같습니다.</li>
+        <li><b>자석과 나사</b>: 자석이 드라이버 끝과 나사를 끌어당기고, 옆 자석끼리 튀어 붙습니다. N극형 · S극형은 겉모양이 같습니다.</li>
+        <li><b>나사 길이 3가지</b>: 섞이면 표가 나지 않다가 윗면이 뚫리거나 머리가 뜹니다(1장 그림).</li>
+        <li><b>꼭 필요한 부품 수</b>(DFA 세 질문: 다른 부품과 움직이나 / 재료가 달라야 하나 / 따로 떼야 하나): 출력 부품 중 B와 A, C와 D는 서로 움직이지 않고 재료도 같아 접점을 넣는 방법만 바뀌면 하나로 합칠 후보입니다. 나사 13개는 세 질문을 모두 통과하지 못합니다. 자석 · 접점 · PTC는 꼭 필요합니다.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="views">
+  <h2>3. 관점별 진단 (각 분야 담당자가 이 설계를 본다면)</h2>
+  <p class="note">항목마다: 부족하다고 볼 점 → 쓰는 방법론 → 분석 도구 → 우리 숫자 → 개선 방법. 개선 방법의 기호(A1, B2 …)는 4장 묶음 번호입니다.</p>
+
+  <div class="card"><h3>3-1. 조립 공정 (DFA 담당)</h3><dl class="view"><dt>부족한 점</dt><dd>나사 13개 · 뒤집기 4번 · 넣는 방향 3가지. 뒤집을 때 안에 놓인 접점이 고정되지 않음.</dd><dt>방법론</dt><dd>Boothroyd-Dewhurst DFA: 부품마다 세 질문으로 꼭 필요한 부품 수를 세고, 조작마다 집기 · 넣기 시간을 매겨 조립 효율(= 3초 × 꼭 필요한 부품 수 ÷ 실제 조립 시간)을 냅니다. 여기에 '위에서만 쌓는 조립(한 방향 조립)', '넣자마자 제자리에 머무는 부품' 원칙.</dd><dt>분석 도구</dt><dd>DFA 표(조작마다 시간), 조립 영상 + 스톱워치, 순서도(무엇을 먼저 해야 하는지).</dd><dt>우리 숫자</dt><dd>2장 표. 꼭 필요한 부품 약 19개(B · C · 접점 8 · PTC · 자석 8) 대비 손으로 다루는 것 30개 + 뒤집기 4번.</dd><dt>개선</dt><dd>A1 자석 + 나사 미리 합치기, A2 뒤집기 받침, A3 접점 밑 테이프, A6 뚜껑 자석 먼저(뒤집기 −1), B5 뚜껑 나사 한 방향 · 한 길이, C1 위에서만 조립하는 본체, C2 뚜껑 접착.</dd></dl></div>
+
+  <div class="card"><h3>3-2. 체결 (나사 · 나사 자리)</h3><dl class="view"><dt>부족한 점</dt><dd>밑구멍 Ø2.8이면 나사산 물림 37%. 뚜껑 가운데 나사는 물림 3.0(지름 1배)에 윗면 살 0.6. 모서리 나사 밑구멍 여유 0.45라 길이를 잘못 넣으면 바닥에 닿음. 나사 둘레 벽 2줄 뒤는 채움 10%.</dd><dt>방법론</dt><dd>나사산 물림률 계산(나사 바깥 지름 − 구멍 지름)/2 ÷ 나사산 높이, 플라스틱 직접 나사 설계 기준(물림 길이 ≥ 2 × 지름, 나사 자리 바깥 지름 2~2.5 × 지름), 조임 · 헛돎 비교 시험.</dd><dt>분석 도구</dt><dd>구멍 시험 조각(Ø2.4~2.8), 캘리퍼스, 드릴 날 뒤쪽을 핀 게이지 대신(Ø2.5 · 2.6 … 드릴 날 자루로 구멍 지름 확인), 있으면 토크 드라이버.</dd><dt>우리 숫자</dt><dd>1장 그림 · 표.</dd><dt>개선</dt><dd>B1 밑구멍 지름, B2 본체 · 뚜껑 몸통 벽 3겹(1.2), B5 가운데 나사를 위에서 넣는 접시머리로(뚜껑 몸통에 약 5.5 물림, 윗면 뚫릴 일 없음), C4 황동 인서트.</dd></dl></div>
+
+  <div class="card"><h3>3-3. FDM 출력 설계 (DfAM)</h3><dl class="view"><dt>부족한 점</dt><dd>3DWOX에 구멍 보정이 없어 모델 값이 곧 출력 지시 값인데, 프린터 보정이 모델 값 안에 섞여 있습니다(밑구멍 2.5 → 2.8, 핀 구멍 4.6 '출력하면 약 4.35'). 프린터 · 필라멘트 · 설정이 바뀌면 어느 값이 설계 의도인지 알 수 없습니다. 정렬 핀 Ø4 × 3을 세워 뽑아 층 사이로 꺾이는 힘을 받습니다(잘못 끼우면 뿌리에서 부러짐). 접시머리 자리는 베드 쪽이라 원뿔면이 45° 아래를 향해 조금 처질 수 있습니다.</dd><dt>방법론</dt><dd>설계 치수(의도)와 프린터 보정 표를 따로 둠. 보정 표는 시험 조각으로 잰 값(구멍 · 핀 · 끼움 틈). 힘 방향과 층 방향을 맞춰 출력 방향을 고름.</dd><dt>분석 도구</dt><dd>보정 시험 조각, G-code 읽기(이번에 구멍 경로를 확인한 방법), 슬라이서 층 미리보기.</dd><dt>우리 숫자</dt><dd>밑구멍 경로 반지름 1.600(층마다 같음), 72점 원. 벽 2줄 = 0.8.</dd><dt>개선</dt><dd>B8 모델에 '설계 값'과 '보정 값'을 나눠 적기(예: 밑구멍 = M3 기준 2.5 + 보정 +0.1). 핀이 자주 부러지면 강철 평행핀 Ø4(구매)로 바꾸는 안.</dd></dl></div>
+
+  <div class="card"><h3>3-4. 공차 · 위치 (측정 구멍까지 오차 누적)</h3>
+    <div class="grid2">
+      <div><dl class="view"><dt>부족한 점</dt><dd>측정 스프링이 구멍 가운데에서 2 mm 비켜 내려오는 데다(스프링 간격 30, 구멍 간격 26) 위치 오차가 쌓입니다. 구멍 입구 아래 1.2 높이에서 스프링이 이미 벽에 약 0.4 걸리는 값입니다. 오차 중 가장 큰 것은 받침틀 구멍 Ø5.2에 M4를 쓴 놀음(±0.6)입니다.</dd><dt>방법론</dt><dd>공차 누적: 최악값(모두 한쪽으로) · 제곱합(실제로 흔한 범위). 기준면 정하기(어느 면이 어느 면을 잡는지 한 줄로).</dd><dt>분석 도구</dt><dd>누적 표(오른쪽), 실물에서 스프링을 10번 내려 사진으로 위치 보기.</dd><dt>개선</dt><dd>B4 받침틀을 판 모서리에 맞대고 조이거나 구멍을 Ø4.4로, B9 스프링 간격을 26으로 맞추는 설비 쪽 브래킷(설비 쪽 보정 원칙) 또는 팩 구멍을 30으로(C3에서 했던 배치).</dd></dl></div>
+      <div>
+        <table><tr><th>오차 (흐름을 가로지르는 방향)</th><th class="r">±mm</th></tr><tr><td>팩 ↔ 받침틀 (안쪽 66.8, 팩 66)</td><td class='r'>±0.40</td></tr><tr><td>받침틀 ↔ 알루미늄 판 (구멍 Ø5.2에 M4)</td><td class='r'>±0.60</td></tr><tr><td>알루미늄 판 ↔ 덧판 (흐름 가로, 한쪽 0.3)</td><td class='r'>±0.30</td></tr><tr><td>뚜껑 몸통 ↔ 본체 (등성이 · 골 틈)</td><td class='r'>±0.30</td></tr><tr><td>위 접점판 ↔ 뚜껑 몸통 (핀 Ø4.0 · 구멍 Ø4.4)</td><td class='r'>±0.20</td></tr><tr><td>출력 위치 오차 (부품 3개, 어림 ±0.1씩)</td><td class='r'>±0.10</td></tr>
+          <tr><td><b>최악값 (단순 합)</b></td><td class="r"><b>±2.1</b></td></tr>
+          <tr><td><b>제곱합 (보통)</b></td><td class="r"><b>±0.88</b></td></tr></table>
+        <figure style="margin-top:8px;max-width:360px"><svg viewBox="-70 -70 160 140" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="측정 구멍과 스프링 위치"><circle cx="0.0" cy="0.0" r="60.0" fill="none" stroke="#9aa3b2" stroke-width="1.4" stroke-dasharray="4 3"/><circle cx="0.0" cy="0.0" r="48.0" fill="#eef1f6" stroke="#1d2330" stroke-width="1.4" /><circle cx="20.0" cy="0.0" r="32.2" fill="#1c2a4a33" stroke="#1c2a4a" stroke-width="1.4" /><circle cx="20.0" cy="0.0" r="21.0" fill="#b3372f14" stroke="#b3372f" stroke-width="1.4" stroke-dasharray="3 2"/><circle cx="20.0" cy="0.0" r="8.8" fill="#b76a0022" stroke="#b76a00" stroke-width="1.4" /><line x1="0" y1="0" x2="20.0" y2="0" stroke="#1d2330" stroke-width="1.2"/><circle cx="0" cy="0" r="1.6" fill="#1d2330"/><circle cx="20.0" cy="0" r="1.6" fill="#1c2a4a"/><text x="10.0" y="-5" font-size="9" text-anchor="middle" fill="#1d2330">2</text></svg><figcaption>위에서 본 측정 구멍(위 접점판). 회색 점선 = 입구 Ø12, 검은 원 = 구멍 Ø9.6, 남색 = 스프링(구멍 입구 아래 1.2 높이에서 지름 6.4, 어림), 주황 = 스프링 중심이 보통 올 수 있는 범위 ±0.9, 빨강 점선 = 오차가 한쪽으로 다 몰릴 때 ±2.1. 스프링 원뿔 크기는 사진 어림이라 실물로 확인이 필요합니다. 흐름 방향(스토퍼 반복 위치)은 값을 몰라 넣지 않았습니다.</figcaption></figure>
+      </div>
+    </div>
+  </div>
+
+  <div class="card"><h3>3-5. 힘 (스프링이 밀어 올리는 힘 ↔ 자석이 잡는 힘)</h3>
+    <div class="grid2">
+      <div><dl class="view"><dt>부족한 점</dt><dd>v5에서 아래 접점 자리가 1.0 → 0.6으로 얕아져 스프링이 4.5 눌립니다(설계 3.0의 1.5배). 뚜껑을 밀어 올리는 힘도 그만큼 큽니다. 셀은 1개만 쟀고(68.0), 길이가 1 mm 달라지면 눌림도 1 mm 달라집니다. 스프링 힘은 아직 모릅니다.</dd><dt>방법론</dt><dd>힘 평형: 자석 4쌍이 잡는 힘 ≥ 스프링 4개 힘 × 2(안전율). 셀 길이 범위 전체에서 확인.</dd><dt>분석 도구</dt><dd>주방 저울(스프링 접점 하나를 1 mm씩 눌러 무게 기록, 자석 한 쌍을 종이 몇 장 사이에 두고 떼는 힘), 셀 10개 길이.</dd><dt>우리 숫자</dt><dd>오른쪽 표 두 개. 자석은 계산 값(어림).</dd><dt>개선</dt><dd>B6 아래 접점 자리 깊이를 1.0으로 되돌리는 안(v5에서 바꾼 이유 확인 뒤), 스프링 힘을 재서 자석 틈(0.5)을 조정.</dd></dl></div>
+      <div>
+        <table><tr><th class="r">셀 길이</th><th class="r">스프링 길이</th><th class="r">눌림</th><th>설계(3.0) 대비</th></tr><tr><td class='r'>67.0</td><td class='r'>7.6</td><td class='r'>3.5</td><td>1.2배</td></tr><tr><td class='r'>67.5</td><td class='r'>7.1</td><td class='r'>4.0</td><td>1.3배</td></tr><tr><td class='r'>68.0</td><td class='r'>6.6</td><td class='r'>4.5</td><td>1.5배</td></tr><tr><td class='r'>68.5</td><td class='r'>6.1</td><td class='r'>5.0</td><td>1.7배</td></tr><tr><td class='r'>69.0</td><td class='r'>5.6</td><td class='r'>5.5</td><td>1.8배</td></tr><tr><td class='r'>70.0</td><td class='r'>4.6</td><td class='r'>6.5</td><td>2.2배</td></tr></table>
+        <p class="note">v5 치수(아래 접점 0.4 높음), 스프링 자유 길이 11.1 기준.</p>
+        <table style="margin-top:8px"><tr><th class="r">자석 사이 틈</th><th class="r">한 쌍 (N, 계산)</th><th class="r">0.5 대비</th><th class="r">구멍 없는 원판이면</th></tr><tr><td class='r'>0.1</td><td class='r'>10.1</td><td class='r'>174%</td><td class='r'>16.8</td></tr><tr><td class='r'>0.5</td><td class='r'>5.8</td><td class='r'>100%</td><td class='r'>9.8</td></tr><tr><td class='r'>0.8</td><td class='r'>4.3</td><td class='r'>74%</td><td class='r'>8.2</td></tr><tr><td class='r'>1.0</td><td class='r'>3.6</td><td class='r'>62%</td><td class='r'>7.3</td></tr><tr><td class='r'>1.5</td><td class='r'>2.5</td><td class='r'>42%</td><td class='r'>5.7</td></tr><tr><td class='r'>2.0</td><td class='r'>1.8</td><td class='r'>31%</td><td class='r'>4.5</td></tr><tr><td class='r'>3.0</td><td class='r'>1.1</td><td class='r'>19%</td><td class='r'>2.9</td></tr><tr><td class='r'>4.0</td><td class='r'>0.7</td><td class='r'>13%</td><td class='r'>2.0</td></tr></table>
+        <p class="note">Ø7.7 × 3 접시 자석 두 개, 접시 면끼리 마주 봄, Br 1.2 T 가정. 접시 구멍 때문에 마주 보는 면이 줄어 같은 크기 원판의 약 60%입니다. 강철 나사 머리가 구멍을 채우는 효과는 빠져 있어 실제는 조금 더 셀 수 있습니다.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card"><h3>3-6. 실수 방지 (포카요케)</h3>
+    <dl class="view"><dt>부족한 점</dt><dd>모양으로 막혀 있지 않은 실수가 네 가지 있습니다. ① 팩을 받침틀에 돌려 올림 ② 위 · 아래 접점에서 스프링 접점과 버튼 접점을 바꿔 끼움(같은 네모 자리) ③ 뚜껑 · 본체에 같은 종류 자석 ④ 나사 길이를 섞음.</dd><dt>방법론</dt><dd>포카요케 순위: 모양으로 아예 못 끼우게 > 끼우는 순간 알아채게 > 작업 지시. 실수마다 '어디서 알아채나'를 적음(늦게 알수록 비쌈).</dd><dt>분석 도구</dt><dd>실수 목록과 결과 표(아래), 일부러 틀리게 한 번씩 해 보기.</dd><dt>개선</dt><dd>B3 받침틀 방향 모서리, B7 버튼 칸 턱 구멍을 작게(스프링이 걸려 뚜껑이 안 닫힘), A4 자석 종류 표시 + 극 확인 블록, B5 · C1 나사 길이 한 가지로.</dd></dl>
+    <div class="grid4" style="margin-top:10px"><figure><svg viewBox="-46 -46 92 100" xmlns="http://www.w3.org/2000/svg" role="img"><rect x="-40.4" y="-40.4" width="80.8" height="80.8" rx="10" fill="#f2c27a" stroke="#1d2330" stroke-width=".6"/><rect x="-33.4" y="-33.4" width="66.8" height="66.8" rx="5.4" fill="#fff" stroke="#1d2330" stroke-width=".6"/><g transform="rotate(0)"><rect x="-33" y="-33" width="66" height="66" rx="5" fill="#e8e2d3" stroke="#1d2330" stroke-width=".8"/><circle cx="-13.0" cy="-13.0" r="9.9" fill="#f6d9d6" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="-13.0" r="9.9" fill="#dbe4f3" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="13.0" r="9.9" fill="#f6d9d6" stroke="#5a6475" stroke-width=".5"/><circle cx="-13.0" cy="13.0" r="9.9" fill="#dbe4f3" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="13.0" r="4.8" fill="none" stroke="#b3372f" stroke-width="1.2" stroke-dasharray="2 1.5"/><circle cx="13.0" cy="-13.0" r="4.8" fill="none" stroke="#b3372f" stroke-width="1.2" stroke-dasharray="2 1.5"/><rect x="31" y="-17" width="2.4" height="34" fill="#1c2a4a"/><rect x="-17" y="31" width="34" height="2.4" fill="#1c2a4a"/></g><text x="-13.0" y="-9.4" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">+</text><text x="13.0" y="-9.4" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">−</text><text x="13.0" y="16.6" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">+</text><text x="-13.0" y="16.6" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">−</text><text x="0" y="51" font-size="8" text-anchor="middle" fill="#1c2a4a" font-weight="700">바른 방향</text></svg></figure><figure><svg viewBox="-46 -46 92 100" xmlns="http://www.w3.org/2000/svg" role="img"><rect x="-40.4" y="-40.4" width="80.8" height="80.8" rx="10" fill="#f2c27a" stroke="#1d2330" stroke-width=".6"/><rect x="-33.4" y="-33.4" width="66.8" height="66.8" rx="5.4" fill="#fff" stroke="#1d2330" stroke-width=".6"/><g transform="rotate(-90)"><rect x="-33" y="-33" width="66" height="66" rx="5" fill="#e8e2d3" stroke="#1d2330" stroke-width=".8"/><circle cx="-13.0" cy="-13.0" r="9.9" fill="#f6d9d6" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="-13.0" r="9.9" fill="#dbe4f3" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="13.0" r="9.9" fill="#f6d9d6" stroke="#5a6475" stroke-width=".5"/><circle cx="-13.0" cy="13.0" r="9.9" fill="#dbe4f3" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="13.0" r="4.8" fill="none" stroke="#b3372f" stroke-width="1.2" stroke-dasharray="2 1.5"/><circle cx="13.0" cy="-13.0" r="4.8" fill="none" stroke="#b3372f" stroke-width="1.2" stroke-dasharray="2 1.5"/><rect x="31" y="-17" width="2.4" height="34" fill="#1c2a4a"/><rect x="-17" y="31" width="34" height="2.4" fill="#1c2a4a"/></g><text x="-13.0" y="16.6" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">+</text><text x="-13.0" y="-9.4" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">−</text><text x="13.0" y="-9.4" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">+</text><text x="13.0" y="16.6" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">−</text><text x="0" y="51" font-size="8" text-anchor="middle" fill="#1c2a4a" font-weight="700">90° 돌림</text></svg></figure><figure><svg viewBox="-46 -46 92 100" xmlns="http://www.w3.org/2000/svg" role="img"><rect x="-40.4" y="-40.4" width="80.8" height="80.8" rx="10" fill="#f2c27a" stroke="#1d2330" stroke-width=".6"/><rect x="-33.4" y="-33.4" width="66.8" height="66.8" rx="5.4" fill="#fff" stroke="#1d2330" stroke-width=".6"/><g transform="rotate(-180)"><rect x="-33" y="-33" width="66" height="66" rx="5" fill="#e8e2d3" stroke="#1d2330" stroke-width=".8"/><circle cx="-13.0" cy="-13.0" r="9.9" fill="#f6d9d6" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="-13.0" r="9.9" fill="#dbe4f3" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="13.0" r="9.9" fill="#f6d9d6" stroke="#5a6475" stroke-width=".5"/><circle cx="-13.0" cy="13.0" r="9.9" fill="#dbe4f3" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="13.0" r="4.8" fill="none" stroke="#b3372f" stroke-width="1.2" stroke-dasharray="2 1.5"/><circle cx="13.0" cy="-13.0" r="4.8" fill="none" stroke="#b3372f" stroke-width="1.2" stroke-dasharray="2 1.5"/><rect x="31" y="-17" width="2.4" height="34" fill="#1c2a4a"/><rect x="-17" y="31" width="34" height="2.4" fill="#1c2a4a"/></g><text x="13.0" y="16.6" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">+</text><text x="-13.0" y="16.6" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">−</text><text x="-13.0" y="-9.4" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">+</text><text x="13.0" y="-9.4" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">−</text><text x="0" y="51" font-size="8" text-anchor="middle" fill="#1c2a4a" font-weight="700">180° 돌림</text></svg></figure><figure><svg viewBox="-46 -46 92 100" xmlns="http://www.w3.org/2000/svg" role="img"><rect x="-40.4" y="-40.4" width="80.8" height="80.8" rx="10" fill="#f2c27a" stroke="#1d2330" stroke-width=".6"/><rect x="-33.4" y="-33.4" width="66.8" height="66.8" rx="5.4" fill="#fff" stroke="#1d2330" stroke-width=".6"/><g transform="rotate(-270)"><rect x="-33" y="-33" width="66" height="66" rx="5" fill="#e8e2d3" stroke="#1d2330" stroke-width=".8"/><circle cx="-13.0" cy="-13.0" r="9.9" fill="#f6d9d6" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="-13.0" r="9.9" fill="#dbe4f3" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="13.0" r="9.9" fill="#f6d9d6" stroke="#5a6475" stroke-width=".5"/><circle cx="-13.0" cy="13.0" r="9.9" fill="#dbe4f3" stroke="#5a6475" stroke-width=".5"/><circle cx="13.0" cy="13.0" r="4.8" fill="none" stroke="#b3372f" stroke-width="1.2" stroke-dasharray="2 1.5"/><circle cx="13.0" cy="-13.0" r="4.8" fill="none" stroke="#b3372f" stroke-width="1.2" stroke-dasharray="2 1.5"/><rect x="31" y="-17" width="2.4" height="34" fill="#1c2a4a"/><rect x="-17" y="31" width="34" height="2.4" fill="#1c2a4a"/></g><text x="13.0" y="-9.4" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">+</text><text x="13.0" y="16.6" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">−</text><text x="-13.0" y="16.6" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">+</text><text x="-13.0" y="-9.4" font-size="11" text-anchor="middle" fill="#1d2330" font-weight="700">−</text><text x="0" y="51" font-size="8" text-anchor="middle" fill="#1c2a4a" font-weight="700">270° 돌림</text></svg></figure></div>
+    <table style="margin-top:8px">
+      <tr><th>팩 방향</th><th>R1이 셀을 넣으면 (정해진 자리에 정해진 극으로)</th><th>R2가 뚜껑을 놓으면</th><th>측정</th></tr>
+      <tr><td>바른 방향</td><td>정상</td><td>정상</td><td>정상</td></tr>
+      <tr><td>90° · 270°</td><td>+ 위 칸과 − 위 칸이 바뀌어 네 셀이 모두 반대</td><td>등성이가 서로 부딪혀 안 앉음</td><td>측정 구멍이 스프링 밑에 없음</td></tr>
+      <tr><td>180°</td><td>극 배치는 같음</td><td>등성이가 부딪혀 안 앉음</td><td>측정 구멍이 반대쪽</td></tr>
+    </table>
+    <p class="note">그림: 주황 = 받침틀, 분홍 칸 = + 위 셀, 파란 칸 = − 위 셀, 빨강 점선 = 측정 구멍, 남색 막대 = 본체 등성이. 틀린 방향은 셀이 다 들어간 뒤 R2에서야 드러납니다. 받침틀 안에서 팩이 돌 수 있는 각도는 0.7°뿐이라, 실수는 '놓을 때'에만 생깁니다.</p>
+    <p class="note">② 스프링 · 버튼을 바꿔 끼우면: 셀 칸마다 스프링이 하나씩 있어야 하는데, 바뀐 칸 하나는 스프링이 없어 접촉이 안 되고(0 V), 다른 칸은 스프링이 둘이라 뚜껑이 안 닫힙니다. 측정에서 잡히지만 다시 열어야 합니다.</p>
+  </div>
+
+  <div class="card"><h3>3-7. 로봇 · 자동화 (R1 · R2 · R3)</h3><dl class="view"><dt>잘 되어 있는 점</dt><dd>자석 힘이 틈 4 mm에서는 0.5 mm일 때의 약 13%입니다. 뚜껑 등성이(높이 4)가 골에 먼저 들어간 뒤에 자석이 세게 당기므로, 자석이 뚜껑을 비뚤게 끌어 붙이는 일은 적습니다. 셀 입구 깔때기 Ø24.8은 셀(Ø18.5)을 한쪽 약 3.1까지 받아 줍니다.</dd><dt>부족한 점</dt><dd>팩 방향이 틀리면 R2에서야 드러납니다(3-6). 뚜껑이 안 앉았을 때 무엇으로 알아채는지 정해져 있지 않습니다(측정에서 0 V로만).</dd><dt>방법론</dt><dd>자동 조립 설계: 받아 주는 범위 ≥ 위치 오차. 실패마다 '감지 → 멈춤 → 되돌리기' 순서를 정함.</dd><dt>분석 도구</dt><dd>로봇 반복 시험(10번씩, 위치를 일부러 ±0.5 비켜서), 실패 기록표.</dd><dt>개선</dt><dd>B3 방향 모서리. R2 뒤 뚜껑 높이 확인(센서 또는 측정 머리 내려가는 거리).</dd></dl></div>
+
+  <div class="card"><h3>3-8. 신뢰성 (DFMEA, 첫 판단)</h3>
+    <table><tr><th>고장 모양</th><th>원인 (우리 숫자)</th><th class="r">심각</th><th class="r">발생</th><th class="r">검출</th><th class="r">곱</th><th>대책</th></tr><tr><td>뒤집을 때 아래 접점이 자리에서 들림</td><td>접점 판(11.2 × 12)이 셀 구멍(Ø19.8)보다 작아 본체가 덮지 못함, 자리 깊이 0.6</td><td class='r'>6</td><td class='r'>5</td><td class='r'>5</td><td class='r'><b>150</b></td><td>뒤집기 받침 · 테이프 / 위에서만 조립하는 구조</td></tr><tr><td>팩을 받침틀에 돌려 올림</td><td>받침틀 · 팩이 정사각형이라 네 방향 모두 들어감</td><td class='r'>7</td><td class='r'>4</td><td class='r'>4</td><td class='r'><b>112</b></td><td>아래 접점판 한 모서리 + 받침틀 같은 모서리로 방향 고정</td></tr><tr><td>측정 스프링이 구멍 벽에 걸림</td><td>스프링 간격 30 · 구멍 간격 26, 이미 벽에 약 0.4 걸림 + 위치 오차 ±0.9</td><td class='r'>6</td><td class='r'>6</td><td class='r'>3</td><td class='r'><b>108</b></td><td>스프링 간격을 26으로 (설비 쪽 브래킷) 또는 구멍을 30으로</td></tr><tr><td>나사가 헛돌거나 덜 물림</td><td>밑구멍 Ø2.8 → 나사산 37%만 물림, 벽 2겹 뒤는 채움 10%</td><td class='r'>5</td><td class='r'>7</td><td class='r'>3</td><td class='r'><b>105</b></td><td>구멍 시험 조각 → 지름 줄이기, A · C 벽 3겹</td></tr><tr><td>셀 길이가 달라 스프링이 너무 눌리거나 덜 닿음</td><td>셀 1개만 잼(68.0). 보호회로 셀은 69~70도 있음</td><td class='r'>6</td><td class='r'>4</td><td class='r'>4</td><td class='r'><b>96</b></td><td>셀 10개 길이 재기, 스프링 눌림 범위 확인</td></tr><tr><td>시간이 지나며 나사 · 접점 힘이 풀림</td><td>PLA는 계속 힘을 받으면 조금씩 눌려 변함(크리프)</td><td class='r'>4</td><td class='r'>3</td><td class='r'>6</td><td class='r'><b>72</b></td><td>12-22까지는 다시 조이기로 충분, 오래 쓸 거면 인서트</td></tr><tr><td>스프링 접점과 버튼 접점을 바꿔 끼움</td><td>같은 네모 자리, 뒤바뀌면 한 칸은 스프링이 없어 0 V, 다른 칸은 스프링 두 개라 뚜껑이 안 닫힘</td><td class='r'>6</td><td class='r'>3</td><td class='r'>3</td><td class='r'><b>54</b></td><td>버튼 칸 턱 구멍을 작게 (스프링이 걸림)</td></tr><tr><td>접시 자석이 조이다 깨짐</td><td>나사 머리가 자석 접시 면을 직접 누름</td><td class='r'>4</td><td class='r'>4</td><td class='r'>3</td><td class='r'><b>48</b></td><td>머리가 닿은 뒤 1/8바퀴, 전동 드라이버는 가장 약하게</td></tr><tr><td>나사 길이를 섞어 넣음</td><td>가운데에 M3×12 → 위 접점판 윗면 1 mm 뚫고 나옴 / 모서리에 M3×10 → 밑구멍 바닥에 닿음(여유 0.45)</td><td class='r'>4</td><td class='r'>3</td><td class='r'>4</td><td class='r'><b>48</b></td><td>나사 길이를 한 가지로, 밑구멍은 길이 + 1.5 이상</td></tr><tr><td>뚜껑 · 본체에 같은 종류 자석</td><td>N극형 · S극형 접시 자석은 겉모양이 같음</td><td class='r'>5</td><td class='r'>4</td><td class='r'>2</td><td class='r'><b>40</b></td><td>봉지에서 바로 한 종류 표시, 극 확인 블록</td></tr></table>
+    <p class="note">점수(1~10)는 제 첫 판단입니다. 심각 = 생기면 얼마나 나쁜가, 발생 = 얼마나 자주, 검출 = 놓치기 쉬운 정도(높을수록 못 잡음). 팀이 다시 매기면 순서가 바뀔 수 있습니다.</p>
+  </div>
+
+  <div class="card"><h3>3-9. 생산 계획 (출력 시간 · 수량)</h3><dl class="view"><dt>부족한 점</dt><dd>12-22까지 몇 벌이 필요한지 정해져 있지 않아 출력 계획을 세울 수 없습니다.</dd><dt>방법론</dt><dd>가능 수량 = 남은 시간 × 가동률 ÷ 한 벌 시간, 실패율을 뺌.</dd><dt>우리 숫자</dt><dd>한 벌 17시간 20분(따로) · 17시간 44분(판 두 장 + 몸통 두 개). 낮 DB 5:20 + 밤 CA 12:24로 하루 한 벌이면 12-10 ~ 12-21에 12벌 안팎, 실패 10~20%를 빼면 10벌 안팎. 라프트가 한 벌에 약 3시간 20분.</dd><dt>개선</dt><dd>필요 수량을 먼저 정함. 시간이 모자라면: 판 두 장은 라프트 없이 브림, 라프트 속도 10 → 20(한 벌 약 1시간 35분 줄어듦), 본체 층 0.25(셀 구멍은 틈이 넉넉) — 각각 시험 필요.</dd></dl></div>
+
+  <div class="card"><h3>3-10. 설계 관리 (값 · 기록)</h3><dl class="view"><dt>부족한 점</dt><dd>v5가 다른 컴퓨터에서 갈라지며 값이 여러 개 바뀌었는데(밑구멍 2.5 → 2.8, 아래 자리 1.0 → 0.6, 측정 구멍 30 → 26 등) 이유가 남지 않았습니다. 이번 나사 구멍처럼 되돌릴지 판단할 근거가 없습니다. G-code만 받아 모델을 되읽어야 했습니다.</dd><dt>방법론</dt><dd>값 표(값 · 이유 · 바꾼 날 · 시험 근거)와 변경 기록. 첫 출력 검사(정해 둔 10곳을 캘리퍼스로 재서 기록).</dd><dt>분석 도구</dt><dd>저장소의 모델 하나 + 값 표, 출력마다 검사표 한 장.</dd><dt>개선</dt><dd>B8 값 표, 다른 컴퓨터에서 고칠 때도 같은 모델 파일을 고치고 커밋.</dd></dl></div>
+
+  <div class="card"><h3>3-11. 작업대 · 작업 지시 (사람)</h3><dl class="view"><dt>부족한 점</dt><dd>작은 부품(자석 8 · 나사 13 · 접점 8)을 섞어 놓고 고르게 됩니다. 조이는 정도가 정해져 있지 않아 PLA 나사 자리와 자석이 망가질 수 있습니다.</dd><dt>방법론</dt><dd>키트(한 팩 분량을 칸마다 나눠 담기), 작업대 보조 도구(지그), 사진 작업 지시서.</dd><dt>개선</dt><dd>A1 · A2 · A4 · A5, 출력 키트 트레이(칸: 뚜껑 자석 · 본체 자석 · 나사 길이별 · 접점), 사진 한 장짜리 순서표.</dd></dl></div>
+</section>
+
+<section id="plan">
+  <h2>4. 개선안 묶음</h2>
+  <div class="card"><h3>A. 지금 바로 (모델 그대로, 부품 추가 없음)</h3>
+    <table><tr><th></th><th>방법</th><th>효과</th><th>확인할 것</th></tr>
+      <tr><td>A1</td><td>자석을 나사에 먼저 끼워(자석이 나사 머리를 잡음) 한 덩어리로 넣고, 나사를 손으로 2~3바퀴 돌린 뒤 드라이버</td><td>집는 횟수 8번 줄어듦, 드라이버 끝에 자석이 붙지 않음</td><td>-</td></tr>
+      <tr><td>A2</td><td>뒤집을 때 남는 뚜껑 몸통(C)을 받침으로: 본체 등성이가 C의 골에 들어가 수평으로 놓임</td><td>뒤집은 B · A가 기울지 않음, 밑에서 나사 조일 때 흔들림 없음</td><td>남는 C 하나 (실패 출력도 됨)</td></tr>
+      <tr><td>A3</td><td>아래 접점 판 밑에 얇은 양면테이프 작은 조각</td><td>뒤집어도 판이 안 들림</td><td>테이프 두께만큼(0.1 안팎) 접점이 높아짐</td></tr>
+      <tr><td>A4</td><td>자석 봉지에서 바로 한 종류에 매직 점. 본체 자석 하나를 출력 블록에 박아 '극 확인 블록'으로 — 뚜껑 자석을 대 보아 붙으면 맞음</td><td>같은 종류 실수 없음</td><td>-</td></tr>
+      <tr><td>A5</td><td>조이는 정도: 머리가 닿은 뒤 1/8바퀴. 전동 드라이버는 가장 약한 클러치</td><td>나사 자리 · 접시 자석 보호</td><td>-</td></tr>
+      <tr><td>A6</td><td>뚜껑 자석을 맨 먼저, 뚜껑 몸통(C)만 있을 때 넣기. 그다음 D · 접점 · C 순서</td><td>뚜껑 쪽 마지막 뒤집기가 없어짐 (뒤집기 4 → 3)</td><td>-</td></tr>
+    </table>
+  </div>
+  <div class="card"><h3>B. 다음 출력에 같이 넣을 작은 수정 (모델 수정, 시험 조각 뒤)</h3>
+    <table><tr><th></th><th>수정</th><th>효과</th><th>확인할 것</th></tr>
+      <tr><td>B1</td><td>나사 밑구멍 Ø2.8 → 시험 조각으로 고른 값 (변수 하나)</td><td>나사가 제대로 물림</td><td>시험 조각</td></tr>
+      <tr><td>B2</td><td>본체 · 뚜껑 몸통 벽 0.8 → 1.2 (선 3줄)</td><td>나사 둘레가 단단해짐, 겉면도 튼튼</td><td>출력 시간 조금 늘어남 (슬라이싱으로 확인)</td></tr>
+      <tr><td>B3</td><td>아래 접점판 한 모서리를 8 mm 모따기 + 받침틀 같은 모서리에 높이 5 채움 (C 칸 · P+ 쪽 모서리)</td><td>팩을 받침틀에 한 방향으로만 올릴 수 있음</td><td>받침틀 다시 출력 (2시간 46분)</td></tr>
+      <tr><td>B4</td><td>받침틀 구멍 Ø5.2 → Ø4.4, 또는 판 모서리에 맞대고 조이기</td><td>위치 오차 ±0.6 → ±0.2</td><td>받침틀 다시 출력 때 같이</td></tr>
+      <tr><td>B5</td><td>뚜껑 가운데 나사를 위 접점판 위에서 넣는 접시머리로 (지금 위 모서리 2개와 같은 방식). 모서리 밑구멍 6 → 8로 늘려 뚜껑 나사 3개를 모두 M3×10 접시머리 하나로</td><td>물림 3.0 → 약 5.5, 윗면 뚫릴 일 없음, 뚜껑 나사 길이 · 방향이 한 가지</td><td>측정 머리가 내려오는 윗면에 머리가 묻히는지</td></tr>
+      <tr><td>B6</td><td>아래 접점 자리 깊이 0.6 → 1.0</td><td>스프링 눌림 4.5 → 4.1, 접점이 자리에 더 깊이 앉음</td><td>v5에서 0.6으로 바꾼 이유 (모르면 시험)</td></tr>
+      <tr><td>B7</td><td>뚜껑 몸통 위 턱 구멍 Ø10.4 → 버튼 칸(A · C)만 Ø8.0</td><td>스프링 접점을 버튼 칸에 넣으면 뚜껑이 안 닫혀 바로 드러남</td><td>셀 + 볼록 · 버튼 지름, 스프링 밑 지름 실측</td></tr>
+      <tr><td>B8</td><td>모델 값 표: 설계 값과 프린터 보정 값을 나눠 적기</td><td>다음 프린터 · 필라멘트에서 보정만 바꾸면 됨</td><td>-</td></tr>
+      <tr><td>B9</td><td>측정 스프링 간격 26 맞춤 브래킷 (설비 쪽) — 또는 팩 측정 구멍을 30으로</td><td>스프링이 구멍 가운데로</td><td>스테이션 브래킷 실측</td></tr>
+    </table>
+  </div>
+  <div class="card"><h3>C. 구조를 바꾸는 안 (고른 것만 검토 · 시험)</h3>
+    <table><tr><th></th><th>안</th><th>나사 · 뒤집기</th><th>좋은 점</th><th>걸리는 점</th></tr>
+      <tr><td>C1</td><td><b>위에서만 조립하는 본체</b>: 본체 자석 나사를 길게(약 M3×58) 해서 본체를 지나 아래 접점판까지. 바닥 나사 2개 없앰</td><td>13 → 11개, 뒤집기 4 → 2</td><td>본체 쪽은 위에서만 쌓음. 자석 나사가 본체와 아래 접점판을 같이 조임</td><td>긴 접시머리 나사 구하기, 아래 접점판 모서리 살, 핀(−26, 26)이 모서리 나사 자리와 겹쳐 옮겨야 함</td></tr>
+      <tr><td>C2</td><td><b>뚜껑 몸통 + 위 접점판 접착</b> (다시 열 일이 없다면)</td><td>13 → 10개, 뒤집기 4 → 2</td><td>나사 3개와 뚜껑 쪽 뒤집기 2번 없어짐</td><td>접점이 고장 나면 뚜껑을 통째로 다시 출력 (약 7시간)</td></tr>
+      <tr><td>C3</td><td><b>자석을 출력 중에 넣기</b> (그 높이에서 멈추고 넣은 뒤 이어서)</td><td>13 → 5개</td><td>자석 나사 8개 · 자석 취급이 없어짐</td><td>덮개 0.4씩이면 자석 사이 0.5 → 1.3, 힘 약 48%. 17시간 출력 중 정해진 때에 사람이 있어야 함</td></tr>
+      <tr><td>C4</td><td><b>황동 인서트</b> (M3, 인두로 박음)</td><td>개수 같음</td><td>나사 구멍 문제를 근본적으로 없앰, 여러 번 풀어도 됨</td><td>구매, 박는 시간 (팩당 5~13개), 구멍 지름을 인서트에 맞춰 다시 설계</td></tr>
+      <tr><td>C5</td><td><b>접점을 나중에 넣는 본체</b>: B · A를 먼저 조이고 셀 구멍으로 접점을 넣음 (판 11.2 × 12가 Ø19.8로 들어감)</td><td>뒤집기 중 접점 문제 없음</td><td>B · A를 한 부품으로 합칠 길이 열림</td><td>짝을 잇는 선이 벽 밑을 지나야 해서 짝 만드는 방법이 바뀜. 검토만</td></tr>
+    </table>
+    <p class="note">C안은 모두 제안입니다. 고르시면 그 안만 모델로 만들어 단면 · 조립 순서를 보여 드리고, 시험 조각으로 확인한 뒤 출력 파일을 만듭니다.</p>
+  </div>
+</section>
+
+<section id="test">
+  <h2>5. 시험 계획 (무엇을 · 무엇으로 · 기준)</h2>
+  <div class="card"><table>
+    <tr><th>시험</th><th>도구</th><th>기준 / 기록</th></tr>
+    <tr><td>T1 구멍 시험 조각 (벽 0.8 · 1.2 두 번)</td><td>실제 나사, 손 드라이버</td><td>헛돌지 않고 머리가 닿은 뒤 1/4바퀴 더 돌려도 괜찮은 가장 큰 지름</td></tr>
+    <tr><td>T2 셀 길이 10개</td><td>캘리퍼스</td><td>가장 짧은 · 긴 값 → 스프링 눌림 표에 넣음</td></tr>
+    <tr><td>T3 스프링 접점 힘</td><td>주방 저울</td><td>접점 하나를 1 mm씩 눌러 0~5 mm 무게 기록</td></tr>
+    <tr><td>T4 자석 한 쌍 힘</td><td>저울, 종이(0.1 mm 안팎)</td><td>틈 0.5 · 1.0에서 떼는 힘. 4쌍 ≥ 스프링 4개 × 2</td></tr>
+    <tr><td>T5 조립 시간</td><td>휴대폰 영상</td><td>단계별 초 → 2장 표를 실제 값으로</td></tr>
+    <tr><td>T6 방향 실수</td><td>손</td><td>팩을 90° 돌려 올리고 뚜껑을 얹어 결과 사진</td></tr>
+    <tr><td>T7 측정 스프링</td><td>스테이션, 사진</td><td>10번 내려 10번 모두 전압, 스프링이 구멍 벽에 닿는지 사진</td></tr>
+  </table></div>
+</section>
+
+<section id="src">
+  <h2>6. 근거 · 계산 방법 · 한계</h2>
+  <div class="card"><ul>
+    <li><b>G-code 구멍 경로</b>: <code>팩하우징\분석_1209\hole_path.py</code> — 받은 v5 본체(SEPARATE\A) 바닥 나사 자리 (131, 126)을 도는 벽 경로 반지름. 층마다 바깥 벽 1.600 · 안쪽 벽 2.002.</li>
+    <li><b>단면 그림 · 계산</b>: <code>figs.py</code> — 저장소 모델(<code>pack_top.py</code> 장면 v5m)을 잘라 그림. 나사 · 자석 · 접점은 치수로 그린 것.</li>
+    <li><b>나사산</b>: M3 × 0.5, 나사산 높이 0.541 × 피치 = 0.27, 골 지름 2.39 (ISO 미터 나사 기본 치수).</li>
+    <li><b>조립 효율</b>: Boothroyd-Dewhurst DFA (3초 × 꼭 필요한 부품 수 ÷ 실제 조립 시간). 시간은 어림이며 T5로 바꿀 것.</li>
+    <li><b>플라스틱 직접 나사</b>: 물림 길이 2 × 지름 이상, 물림률 70~90% — 일반적인 설계 기준. 프린터 · 재료마다 달라 시험 조각으로 정함.</li>
+    <li><b>자석 힘</b>: <code>magnet_gap.py</code> — 축 방향 자화 원통을 얇은 층으로 나눈 자하 모델, Br 1.2 T 가정. 절대값은 어림이고 틈에 따른 비율을 보는 용도. 강철 나사 머리 효과는 빠짐.</li>
+    <li><b>모르는 값</b>: 스프링 힘, 자석 실제 힘, 자석 나사 규격, 셀 길이 산포, 스토퍼 반복 위치, 측정 스프링 실제 크기, 출력 구멍 실제 지름, 필요한 팩 수량, v5에서 값을 바꾼 이유.</li>
+  </ul></div>
+</section>
+</main>
+</body>
+</html>

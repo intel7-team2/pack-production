@@ -1,0 +1,226 @@
+{
+ "stack": {
+  "now": {
+   "tab_gap": 0.0,
+   "tab_gap_worst": -0.09,
+   "tab_gap_print": -0.09,
+   "pair_shift": 0.7,
+   "depth": 0.6,
+   "free": 0.09,
+   "well": [
+    3.4,
+    4.0,
+    1.0
+   ],
+   "well_room": 1.09,
+   "relief": 0.0,
+   "press": 3.1,
+   "press_worst": 1.1,
+   "nub": 0.6,
+   "flat": 0.4,
+   "ledge": 1.2,
+   "side_design": [
+    -0.1,
+    -0.1
+   ],
+   "side_print": [
+    -0.22,
+    -0.22
+   ],
+   "skin_top": 2.4,
+   "skin_bot": 4.4,
+   "body_h": 56.31,
+   "total": 86.81,
+   "joint": 62.31,
+   "n_top": 3,
+   "n_bot": 2
+  },
+  "S1": {
+   "tab_gap": 0.0,
+   "tab_gap_worst": -0.7,
+   "tab_gap_print": -0.46,
+   "pair_shift": 0.7,
+   "depth": 1.0,
+   "free": 0.49,
+   "well": [
+    3.4,
+    4.0,
+    1.0
+   ],
+   "well_room": 1.49,
+   "relief": 0.0,
+   "press": 3.1,
+   "press_worst": 1.1,
+   "nub": 0.6,
+   "flat": 0.4,
+   "ledge": 0.8,
+   "side_design": [
+    0.3,
+    0.3
+   ],
+   "side_print": [
+    0.18,
+    0.18
+   ],
+   "skin_top": 2.0,
+   "skin_bot": 4.0,
+   "body_h": 55.51,
+   "total": 86.01,
+   "joint": 61.51,
+   "n_top": 5,
+   "n_bot": 4
+  },
+  "S2": {
+   "tab_gap": 0.0,
+   "tab_gap_worst": -0.7,
+   "tab_gap_print": -0.46,
+   "pair_shift": 0.7,
+   "depth": 0.6,
+   "free": 0.09,
+   "well": [
+    8.0,
+    5.0,
+    2.0
+   ],
+   "well_room": 2.09,
+   "relief": 0.6,
+   "press": 3.1,
+   "press_worst": 1.1,
+   "nub": 0.6,
+   "flat": 0.4,
+   "ledge": 1.2,
+   "side_design": [
+    0.3,
+    0.3
+   ],
+   "side_print": [
+    0.18,
+    0.18
+   ],
+   "skin_top": 1.4,
+   "skin_bot": 3.4,
+   "body_h": 56.31,
+   "total": 86.81,
+   "joint": 62.31,
+   "n_top": 5,
+   "n_bot": 4
+  },
+  "S3": {
+   "tab_gap": 0.7,
+   "tab_gap_worst": 0.0,
+   "tab_gap_print": 0.24,
+   "pair_shift": 0.35,
+   "depth": 0.8,
+   "free": 0.29,
+   "well": [
+    8.0,
+    5.0,
+    1.6
+   ],
+   "well_room": 1.89,
+   "relief": 0.6,
+   "press": 2.7,
+   "press_worst": 0.7,
+   "nub": 0.6,
+   "flat": 0.4,
+   "ledge": 1.0,
+   "side_design": [
+    0.3,
+    0.3
+   ],
+   "side_print": [
+    0.18,
+    0.18
+   ],
+   "skin_top": 1.6,
+   "skin_bot": 3.6,
+   "body_h": 56.31,
+   "total": 86.81,
+   "joint": 62.31,
+   "n_top": 5,
+   "n_bot": 4
+  }
+ },
+ "checks": {
+  "now": {
+   "valid": true,
+   "solids": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "ct_bot": 0.334,
+   "ct_top": 0.334,
+   "ct_body": 0.0,
+   "ct_lid": 0.0,
+   "bot_body": 0.0,
+   "lid_top": 0.105,
+   "body_lid": 0.0,
+   "wire_bot": 0.0,
+   "wire_top": 0.0,
+   "wire_body": 0.0,
+   "wire_lid": 0.0
+  },
+  "S1": {
+   "valid": true,
+   "solids": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "ct_bot": 0.0,
+   "ct_top": 0.0,
+   "ct_body": 0.0,
+   "ct_lid": 0.0,
+   "bot_body": 0.0,
+   "lid_top": 0.0,
+   "body_lid": 0.0,
+   "wire_bot": 0.0,
+   "wire_top": 0.0,
+   "wire_body": 0.0,
+   "wire_lid": 0.0
+  },
+  "S2": {
+   "valid": true,
+   "solids": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "ct_bot": 0.0,
+   "ct_top": 0.0,
+   "ct_body": 0.0,
+   "ct_lid": 0.0,
+   "bot_body": 0.0,
+   "lid_top": 0.0,
+   "body_lid": 0.0,
+   "wire_bot": 0.0,
+   "wire_top": 0.0,
+   "wire_body": 0.0,
+   "wire_lid": 0.0
+  },
+  "S3": {
+   "valid": true,
+   "solids": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "ct_bot": 0.0,
+   "ct_top": 0.0,
+   "ct_body": 0.0,
+   "ct_lid": 0.0,
+   "bot_body": 0.0,
+   "lid_top": 0.0,
+   "body_lid": 0.0,
+   "wire_bot": 0.0,
+   "wire_top": 0.0,
+   "wire_body": 0.0,
+   "wire_lid": 0.0
+  }
+ }
+}
