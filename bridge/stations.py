@@ -76,6 +76,7 @@ class StationSpec:
         self.defaults = dict(cfg.get("payload", {}))  # added to direct events when the station leaves them out
         self.note = cfg.get("note", "")
         self.attached_by: list[str] = []  # rule names that take this station's reports
+        self.attach_types: set[str] = set()  # their event types: only these reports are held for a rule
         self.last_seen: float | None = None
         self.info: dict = {}
         self.clock_offset_s: float | None = None
@@ -116,6 +117,7 @@ class StationHub:
                 raise ValueError(f"rule {r.name}: attach = {name!r} is not a [[stations.station]]")
             if r.enabled:
                 self.stations[name].attached_by.append(r.name)
+                self.stations[name].attach_types.add(r.event_type)
         clash = []
         for r in self.collector.rules:
             if not r.enabled:
@@ -186,7 +188,9 @@ class StationHub:
             self.outbox.add_report(rid, spec.name, "direct", rep, at, received,
                                    event=self.collector.event_body(et, spec.station_code, ent, p, at))
             spec.counts["direct"] += 1
-        elif spec.attached_by:
+        elif et in spec.attach_types:
+            # held for the rule that attaches it. Other reports of the same station (R3's r3.refeed, r3.log)
+            # go on now: held, they waited hold_s and could be attached to the wrong event
             self.outbox.add_report(rid, spec.name, "held", {**rep, "entity_id": entity_id}, at, received)
             spec.counts["held"] += 1
         else:
@@ -226,10 +230,11 @@ class StationHub:
             p["pallet_no"] = no
         return self.collector.event_body(STATION_REPORT, spec.station_code, f"#{no}" if no is not None else None, p, at)
 
-    def take(self, name: str, at: float, window_s: float) -> dict | None:
-        """For a rule with attach: the held report of this station nearest to the PLC edge, consumed."""
+    def take(self, name: str, at: float, window_s: float, event_type: str | None = None) -> dict | None:
+        """For a rule with attach: the held report of this station (of the rule's event type) nearest to the
+        PLC edge, consumed."""
         with self.lock:
-            row = self.outbox.take_report(name, at, window_s)
+            row = self.outbox.take_report(name, at, window_s, event_type)
             if row is None:
                 return None
             self.stations[name].counts["attached"] += 1

@@ -30,6 +30,7 @@ from pathlib import Path
 from .core import Link
 from .devices import Device
 from .line import Line
+from .retry_box import RetryBox
 
 log = logging.getLogger("bridge.collect")
 
@@ -38,6 +39,7 @@ PRIORITIES = {"EMERGENCY", "HIGH", "MEDIUM", "LOW"}
 TRACK_ALARM = {"code": "A-TRK-01", "station": "팔레트 추적",
                "what": "팔레트 추적 끊김 (놓침·유령): 이 뒤 팩 번호가 틀릴 수 있음. 라인을 비우고 RESET"}
 
+STATION_REPORT_TYPE = "station.report"   # = stations.STATION_REPORT: what a station report becomes when no rule takes it
 MISSING_ALARM = "A-TRK-02"     # a pallet that never reached the next zone, or was lifted off a station
 RESTORE_S = 600.0       # the hub was down longer than this: the packs on the line are not the same ones
 VERDICT_ALARM = "A-QC-01"      # R3 put a pack in a box its own inspections do not allow
@@ -109,15 +111,18 @@ class Outbox:
                 self.db.execute("ROLLBACK")
                 raise
 
-    def take_report(self, station: str, at: float, window_s: float) -> tuple[str, dict, float] | None:
+    def take_report(self, station: str, at: float, window_s: float,
+                    event_type: str | None = None) -> tuple[str, dict, float] | None:
         with self.lock:
-            row = self.db.execute(
+            rows = self.db.execute(
                 "SELECT report_id, body, at FROM report WHERE station = ? AND state = 'held' AND at BETWEEN ? AND ? "
-                "ORDER BY abs(at - ?) LIMIT 1", (station, at - window_s, at + window_s, at)).fetchone()
+                "ORDER BY abs(at - ?)", (station, at - window_s, at + window_s, at)).fetchall()
+            row = next(((rid, json.loads(b), t) for rid, b, t in rows
+                        if event_type is None or json.loads(b).get("event_type") == event_type), None)
             if row is None:
                 return None
             self.db.execute("UPDATE report SET state = 'attached' WHERE report_id = ?", (row[0],))
-        return row[0], json.loads(row[1]), row[2]
+        return row
 
     def held_before(self, received_before: float) -> list[tuple[str, str, dict, float]]:
         with self.lock:
@@ -468,6 +473,9 @@ class Collector:
         self.book: dict[str, dict] = dict(self.outbox.meta("book", {}) or {}) if self._fresh and not fake else {}
         self._book_saved = 0.0
         self.hub_alarms: dict[str, dict] = {} if fake else dict(self.outbox.meta("hub_alarms", {}) or {})
+        # RETRY-NG box slot -> pack and the cells it still needs. The box keeps its packs over a restart
+        # or a night, so this is restored whatever _fresh says (r3.box_count starts it over)
+        self.retry_box = RetryBox(cfg.get("retry_box"), None if fake else self.outbox.meta("retry_box", {}))
         self._qc: list[tuple[str, str, float]] = []      # (entity, what, at) from _judge, raised by the loop
         self.counters: dict[str, int] = dict(self.outbox.meta("counters", {}) or {})
         if tracker is not None:
@@ -492,6 +500,7 @@ class Collector:
         self.stats["events"] += 1
         if entity and entity.startswith("#"):
             self._judge(event_type, station, entity, payload, at)
+        self._retry(event_type, entity, payload, at)
         return {"event_type": event_type, "station_code": station, "entity": entity,
                 "payload": payload, "occurred_at": iso(at)}
 
@@ -506,6 +515,8 @@ class Collector:
                     cells.append(p["slot"])
             elif event_type == "pack.inspected":
                 b["v2" if station == "PACK-VIS2" else "v1"] = _verdict(p.get("result"))
+                if station != "PACK-VIS2" and "cells" in p:
+                    b["v1_slots"] = {"result": _verdict(p.get("result")), "cells": p.get("cells"), "fill": p.get("fill")}
             elif event_type == "pack.lidded":
                 b["lid"] = _verdict(p.get("result"))
             elif event_type == "pack.voltage":
@@ -532,6 +543,25 @@ class Collector:
                 return
             while len(self.book) > 50:
                 self.book.pop(next(iter(self.book)))
+
+    def _retry(self, event_type: str, entity: str | None, p: dict, at: float) -> None:
+        """RETRY-NG box map (retry_box.py). R3's refeed and box count come as station.report."""
+        rb = self.retry_box
+        if event_type == "pack.sorted" and p.get("box") == rb.box:
+            with self._book_lock:
+                v1 = dict((self.book.get(entity or "") or {}).get("v1_slots") or {})
+            rb.sorted_in(p.get("slot"), entity, v1, at)
+        elif event_type == STATION_REPORT_TYPE and p.get("station") == "R3":
+            inner = p.get("payload") or {}
+            if p.get("event_type") == "r3.refeed":
+                p.update(rb.refeed(inner.get("slot"), at))
+            elif p.get("event_type") == "r3.box_count" and inner.get("box") == rb.box:
+                rb.counted(inner.get("count"), inner.get("by"), at)
+        else:
+            return
+        if rb.changed:
+            rb.changed = False
+            self.outbox.set_meta("retry_box", rb.state())
 
     def _save_state(self) -> None:
         """Pallets and results survive a bridge restart (crash, Windows update). Once a second at most."""
@@ -660,7 +690,7 @@ class Collector:
             return
         now, left = time.monotonic(), []
         for r, bodies, at, deadline in self.awaiting:
-            detail = self.stations.take(r.attach, at, r.attach_window_s)
+            detail = self.stations.take(r.attach, at, r.attach_window_s, r.event_type)
             # wait only for a station that is up; an offline one would delay every event by attach_wait_ms
             if detail is None and now < deadline and self.stations.online(r.attach):
                 left.append((r, bodies, at, deadline))

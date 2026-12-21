@@ -170,7 +170,8 @@ class LiveApi:
                         return api.send_file(self, UI / path.rsplit("/", 1)[1], UI_FILES[path])
                     routes = {"/data.json": api.stats.body, "/overview.json": api.overview, "/health": api.health, "/snapshot": api.snapshot,
                               "/tags": api.tags, "/tracker": api.tracker, "/collector": api.collector,
-                              "/stations": api.stations, "/mes.json": api.mes.bundle}
+                              "/stations": api.stations, "/mes.json": api.mes.bundle,
+                              "/retry-box": api.retry_box}
                     if path not in routes:
                         return api.send(self, 404, {"error": "not found", "paths": ["/"] + sorted(routes)})
                     body = routes[path]()
@@ -254,6 +255,11 @@ class LiveApi:
         if c is None:
             return {"enabled": False}
         return {**c.status(), "recent": c.outbox.recent(30)}
+
+    def retry_box(self) -> dict:
+        """RETRY-NG box: which pack is in which slot and, after a 201 refeed, which cells to put back."""
+        c = self.bridge.collector
+        return c.retry_box.status() if c is not None else {"error": "collector off"}
 
     def stations(self) -> dict:
         s = self.bridge.stations

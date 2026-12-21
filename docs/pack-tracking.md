@@ -30,7 +30,7 @@
 ```
 R1 입구   pack.identified            → PK n 생성
 R1        pack.cell_placed ×4        → PK n 의 칸마다 실물 셀 ID       (R1 보고)
-V1        pack.inspected (조립)      → PK n
+V1        pack.inspected (조립)      → PK n  + cells (칸별), fill (RETRY 팩의 빈 칸·필요한 셀)
 R2        pack.lidded                → PK n
 V2        pack.inspected (최종)      → PK n  + lid_id (뚜껑 QR)       ← 새로 넣을 것
 전압      pack.voltage               → PK n
@@ -52,6 +52,12 @@ R1 입구   pack.identified            → PK m (재투입된 하우징)  →  P
 2. **꺼낼 때:** 201은 맨 마지막에 넣은 칸부터 꺼낸다. `r3.refeed`에 `box = retry_ng, slot = k`(꺼낸 칸)가 남는다.
 3. **DB가 찾는다:** 그 박스가 마지막으로 비워진(`r3.box_count`) 뒤 `retry_ng` 칸 `k`에 들어간 `pack.sorted` → `PK n`.
    셀은 `PK n`의 `pack.cell_placed`.
+   **허브도 바로 찾는다 (12/21, `bridge/retry_box.py`):** V1이 M467(빈 칸만 NG) 팩에 `fill`(V1 칸 A~D와 들어가야 할 셀 `pos`/`neg`)을 보내고,
+   허브는 `pack.sorted`(retry_ng, 칸 k) 때 그 팩과 `fill`을 칸 k에 기억한다. `r3.refeed`(칸 k)가 오면 그 이벤트에
+   `refeed_of`(`#n`), `fill`(+ `orientation` 1/2, `v1_to_r1`을 설정하면 `r1_slot`), `refeed_check`, `refeed_what`(한 줄 설명)을 붙이고
+   `GET /retry-box`(`:8770`)에 보여 준다. `r3.box_count`(손으로 고침)는 수량보다 위 칸을 지우고 남은 칸은 `by_hand`(확인 필요)로 둔다.
+   허브 기억은 재시작해도 남는다. 라인은 이 값을 기다리지 않는다: R1·작업자 참고용이고, 다시 V1이 검사한다.
+   `refeed_check`: `ok` / `by_hand` / `no_v1_slots`(V1 칸 정보 없음) / `no_record`(그 칸에 들어간 기록 없음).
 4. **다시 들어오면:** 201 다음 R1 입구의 `pack.identified` → `PK m`. `PK m.rework_of = PK n`, 재작업 횟수 = `PK n`의 횟수 + 1.
 5. **재작업이 V2까지 통과하면** 그 뚜껑 QR을 `PK m`에 묶는다. 제품 시리얼 → `PK m` → `PK n`으로 첫 시도 이력까지 따라간다.
 
@@ -80,6 +86,8 @@ R1 입구   pack.identified            → PK m (재투입된 하우징)  →  P
 | V2: 뚜껑 QR 판독 → 최종 `pack.inspected` 보고에 `lid_id`, `lid_read` | `vision-v2` 브랜치 (V2 담당) | 안 함 |
 | 뚜껑 라벨: 크기·위치·내용 (셀 라벨처럼 ID 문자열만, 1.5 cm 이상) · 매거진에 넣기 전 부착 | 현장 | 안 함 |
 | DB: 팩 ↔ `lid_id` 별칭, `rework_of`, 재작업 횟수, R3 박스 칸 지도 (박스 회차) | battery-db | 안 함 |
+| V1: RETRY 팩의 빈 칸·필요한 셀 보고 (`cells`, `fill`) | `vision-ai` `src/vision_plc_bridge.py` `hub_payload` | **됨** (12/21), 실물 확인 전 |
+| 허브: RETRY-NG 칸 → 팩 → 빈 칸 기억, `r3.refeed`에 붙이기, `GET /retry-box` | `bridge/retry_box.py` | **됨** (12/21). V1 칸 → R1 칸 번호(`v1_to_r1`) 현장 확인 필요 |
 | 재투입 연결 (refeed → 다음 `pack.identified`) | DB 수집 쪽 (권장) 또는 브리지 트래커 | 안 함. 아래 "정할 것" 3번 |
 | R1: 재작업 팩의 셀 재스캔을 `duplicate`로 막지 않기 | `ROBOT/cell_scan.py` 판정 + DB | 정할 것 1번 뒤 |
 

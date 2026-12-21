@@ -789,6 +789,14 @@ pack_id_format = "R{run:04d}-PK{no:04d}" # 팩 ID 형식 미정 (pack-collection
 flush_ms = 1000
 zone_labels = { r1 = "R1", v1 = "비전1", r2 = "R2", v2 = "비전2", vt = "전압", r3 = "R3" }   # 알람 글에 쓰는 이름
 
+# RETRY-NG 박스 칸 → 팩 → 비전1이 본 빈 칸 (bridge/retry_box.py). 201 재투입 때 r3.refeed에 "어느 칸에 어떤 셀"을 붙이고
+# GET /retry-box에 보여 준다. 라인 동작은 바꾸지 않는다 (R1·작업자 참고용).
+[collector.retry_box]
+box = "retry_ng"
+# 비전1 칸 이름(카메라 화면 A 왼쪽 위부터 시계 방향) → R1 칸 번호. 현장 확인 전이라 비워 둔다:
+# 비전1 기대 극성은 A~D = - + - +, R1 레시피는 1~4 = + - + - 라서 A = 1이 아닐 수 있다. 확인하면 예:
+# v1_to_r1 = { A = 2, B = 1, C = 4, D = 3 }
+
 [[collector.rule]]
 event = "pack.cell_placed"
 when = "r1.robot_done"
