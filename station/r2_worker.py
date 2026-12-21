@@ -208,6 +208,12 @@ class R2Assets:
             self.hdata["pick_z_station_mm"] = float(self.calib.data["pick_z_station_mm"])
         if self.calib.data.get("pick_z_floor_mm") is not None:
             self.hdata["pick_z_floor_mm"] = float(self.calib.data["pick_z_floor_mm"])
+        cal_st_z = self.calib.data.get("station_pick_z_mm") or {}
+        if cal_st_z:
+            dst_st_z = self.hdata.setdefault("station_pick_z_mm", {})
+            for k, v in cal_st_z.items():
+                if v is not None:
+                    dst_st_z[str(k)] = round(float(v), 2)
 
         self.tuning = R2TuningStore(R2_CFG_DIR, self.place_xy, DU_DZ, DV_DZ)
         self.tuning.sync_place_base(
@@ -609,13 +615,13 @@ class R2Supervisor:
         self.plc_gateway_url = ""
         self.plc_error: str | None = None
         self.plc_cycles = 0
-        self.plc_speed = 35
+        self.plc_speed = 45
         self.plc_servo_speed = 20
         self.plc_press_speed = 3
         self.plc_state: dict[str, int] = {
-            "M101": 0, "M300": 0,
+            "M101": 0, "M102": 0, "M300": 0,
             "M420": 0, "M421": 0, "M422": 0, "M423": 0, "M424": 0,
-            "M505": 0, "M507": 0, "M510": 0, "M521": 0, "M526": 0,
+            "M505": 0, "M507": 0, "M510": 0, "M518": 0, "M521": 0, "M526": 0,
             "M244": 0, "M245": 0, "M255": 0,
             "D159": 0, "D216": 0, "D250": 0, "D251": 0, "D252": 0, "D253": 0,
             "D420": 0, "D421": 0, "D710": 0,
@@ -1054,8 +1060,12 @@ class R2Supervisor:
                 "learn": {
                     "session": dict(self.learn_session) if self.learn_session else None,
                     "calib": self.assets.calib.summary(),
-                    "pick_z_station_mm": float(self.assets.hdata.get("pick_z_station_mm", 289.0)),
+                    "pick_z_station_mm": float(self.assets.hdata.get("pick_z_station_mm", 295.5)),
                     "pick_z_floor_mm": float(self.assets.hdata.get("pick_z_floor_mm", 289.0)),
+                    "station_pick_z_mm": {
+                        k: round(float((self.assets.hdata.get("station_pick_z_mm") or {}).get(k, self.assets.hdata.get("pick_z_station_mm", 295.5))), 2)
+                        for k in ("S1_BL", "S2_BR", "S3_FR", "S4_FL")
+                    },
                     "seat_z_mm": float(self.assets.seat_z_mm),
                     "release_z_mm": float(self.assets.release_z_mm),
                 },
@@ -1147,11 +1157,12 @@ class R2Supervisor:
     def _plc_read_snapshot_locked(self, mc: Any) -> dict[str, int]:
         if isinstance(mc, ProxyMCClient):
             res = mc.batch_ops([
-                {"op": "read_bits", "head": "M101", "size": 1},
+                {"op": "read_bits", "head": "M101", "size": 2},
                 {"op": "read_bits", "head": "M300", "size": 1},
                 {"op": "read_bits", "head": "M420", "size": 5},
                 {"op": "read_bits", "head": "M505", "size": 3},
                 {"op": "read_bits", "head": "M510", "size": 1},
+                {"op": "read_bits", "head": "M518", "size": 1},
                 {"op": "read_bits", "head": "M521", "size": 1},
                 {"op": "read_bits", "head": "M526", "size": 1},
                 {"op": "read_bits", "head": "M244", "size": 2},
@@ -1163,15 +1174,16 @@ class R2Supervisor:
                 {"op": "read_words", "head": "D710", "size": 1},
             ])
             (
-                m_run, m_emg, m_hs, m_mode, m_m510, m_m521, m_m526,
+                m_run, m_emg, m_hs, m_mode, m_m510, m_m518, m_m521, m_m526,
                 m_man, m_m255, d_cnt, d_v1, d_step, d_res, d_710,
             ) = res
         else:
-            m_run = mc.batchread_bitunits(headdevice="M101", readsize=1)
+            m_run = mc.batchread_bitunits(headdevice="M101", readsize=2)
             m_emg = mc.batchread_bitunits(headdevice="M300", readsize=1)
             m_hs = mc.batchread_bitunits(headdevice="M420", readsize=5)
             m_mode = mc.batchread_bitunits(headdevice="M505", readsize=3)
             m_m510 = mc.batchread_bitunits(headdevice="M510", readsize=1)
+            m_m518 = mc.batchread_bitunits(headdevice="M518", readsize=1)
             m_m521 = mc.batchread_bitunits(headdevice="M521", readsize=1)
             m_m526 = mc.batchread_bitunits(headdevice="M526", readsize=1)
             m_man = mc.batchread_bitunits(headdevice="M244", readsize=2)
@@ -1183,6 +1195,7 @@ class R2Supervisor:
             d_710 = mc.batchread_wordunits(headdevice="D710", readsize=1)
         return {
             "M101": int(m_run[0]),
+            "M102": int(m_run[1]),
             "M300": int(m_emg[0]),
             "M420": int(m_hs[0]),
             "M421": int(m_hs[1]),
@@ -1192,6 +1205,7 @@ class R2Supervisor:
             "M505": int(m_mode[0]),
             "M507": int(m_mode[2]),
             "M510": int(m_m510[0]),
+            "M518": int(m_m518[0]),
             "M521": int(m_m521[0]),
             "M526": int(m_m526[0]),
             "M244": int(m_man[0]),
@@ -1232,7 +1246,7 @@ class R2Supervisor:
         prev_m300 = 0
         prev_snap: dict[str, int] | None = None
         last_err_str: str | None = None
-        watch_keys = ("M421", "M300", "M101", "D710", "M521", "M510", "M255", "M507")
+        watch_keys = ("M421", "M300", "M101", "M102", "M518", "D710", "M521", "M510", "M255", "M507")
         while not self._stop_event.is_set():
             with self._lock:
                 enabled = self.plc_enabled
@@ -1323,7 +1337,7 @@ class R2Supervisor:
                         self._plc_add_event("TX", "HMI 재개(M255=1) → M424=0, D420=0")
                         self.log("[PLC] HMI 재개(M255=1) 수신 → M424=0, D420=0 알람 해제")
 
-                    ready_bit = 1 if (cam_ok and rob_ok and op_st in (5, 6)) else 0
+                    ready_bit = 1 if (cam_ok and rob_ok and ((op_st in (5, 6)) if running else (op_st == 5))) else 0
                     if snap["M420"] != ready_bit:
                         mc.batchwrite_bitunits(headdevice="M420", values=[ready_bit])
                         with self._lock:
@@ -1333,6 +1347,7 @@ class R2Supervisor:
 
                     should_start = (
                         ready_bit == 1
+                        and op_st == 5
                         and not running
                         and snap["M101"] == 1
                         and snap["M424"] == 0
@@ -1370,7 +1385,7 @@ class R2Supervisor:
         enabled: bool,
         ip: str = PLC_DEFAULT_IP,
         port: int = PLC_DEFAULT_PORT,
-        speed: int = 35,
+        speed: int = 45,
         servo_speed: int = 20,
         press_speed: int = 3,
         gateway_url: str = "",
@@ -1397,7 +1412,8 @@ class R2Supervisor:
                         cam_ok = self.camera_connected
                         rob_ok = self.robot_connected
                         op_st = int(self.robot_data.get("op_state", -1))
-                    ready_bit = 1 if (cam_ok and rob_ok and op_st in (5, 6) and snap["M300"] == 0) else 0
+                        running = self.cycle_running
+                    ready_bit = 1 if (cam_ok and rob_ok and ((op_st in (5, 6)) if running else (op_st == 5)) and snap["M300"] == 0) else 0
                     mc.batchwrite_bitunits(headdevice="M420", values=[ready_bit])
                     snap["M420"] = ready_bit
                     with self._lock:
@@ -1577,6 +1593,22 @@ class R2Supervisor:
             self.log(f"[복구] 안전 HOME 복귀 실패: {rec_exc}", "ERR")
             return False
 
+    def _wait_plc_done_ack(self, min_hold_s: float = 0.6, timeout_s: float = 15.0) -> None:
+        t0 = time.time()
+        deadline = t0 + timeout_s
+        while time.time() < deadline and self.plc_enabled and not self._stop_event.is_set():
+            elapsed = time.time() - t0
+            if elapsed >= min_hold_s:
+                with self._lock:
+                    m421 = int(self.plc_state.get("M421", 0))
+                    d710 = int(self.plc_state.get("D710", 0))
+                    m102 = int(self.plc_state.get("M102", 0))
+                if m421 == 0 and d710 != 3:
+                    return
+                if m102 == 1 and elapsed >= 1.5:
+                    return
+            time.sleep(0.08)
+
     def _run_cycle(self, dry_run: bool, speed: int, servo_speed: int, press_speed: int, from_plc: bool = False) -> None:
         t_start = time.time()
         self._abort_event.clear()
@@ -1617,20 +1649,40 @@ class R2Supervisor:
                 indy = IndyDCP3(ROBOT_IP)
                 d_now = indy.get_robot_data()
                 home_j = list(indy.get_home_pos()["jpos"])
+                if not dry_run and int(d_now["op_state"]) == 6:
+                    wait_end = time.time() + 4.0
+                    while time.time() < wait_end and not self._abort_event.is_set() and not self._stop_event.is_set():
+                        time.sleep(0.15)
+                        d_now = indy.get_robot_data()
+                        if int(d_now["op_state"]) != 6:
+                            break
                 if not dry_run and int(d_now["op_state"]) != 5:
                     raise RuntimeError(f"로봇이 IDLE(5)이 아닙니다: op_state={d_now['op_state']}")
 
                 if not dry_run:
-                    self._set_stage(1, "CAM_SCAN", "HOME 이동 · 뚜껑 인식 준비")
-                    self._set_gripper(indy, close=False)
-                    cur_q = list(d_now["q"])
-                    if max(abs(a - b) for a, b in zip(cur_q, home_j)) >= 2.0:
-                        cur_p = list(d_now["p"])
-                        if cur_p[2] < Z_SAFE - 5.0:
-                            indy.movel(ttarget=[cur_p[0], cur_p[1], Z_SAFE, cur_p[3], cur_p[4], cur_p[5]], vel_ratio=speed, acc_ratio=ACC_RATIO)
-                            self._wait_motion(indy)
-                        indy.movej(jtarget=home_j, vel_ratio=speed, acc_ratio=ACC_RATIO)
-                        self._wait_motion(indy)
+                    for home_try in range(2):
+                        try:
+                            self._set_stage(1, "CAM_SCAN", "HOME 이동 · 뚜껑 인식 준비")
+                            self._set_gripper(indy, close=False)
+                            cur_q = list(d_now["q"])
+                            if max(abs(a - b) for a, b in zip(cur_q, home_j)) >= 2.0:
+                                cur_p = list(d_now["p"])
+                                if cur_p[2] < Z_SAFE - 5.0:
+                                    indy.movel(ttarget=[cur_p[0], cur_p[1], Z_SAFE, cur_p[3], cur_p[4], cur_p[5]], vel_ratio=speed, acc_ratio=ACC_RATIO)
+                                    self._wait_motion(indy)
+                                indy.movej(jtarget=home_j, vel_ratio=speed, acc_ratio=ACC_RATIO)
+                                self._wait_motion(indy)
+                            break
+                        except Exception as home_exc:
+                            with self._lock:
+                                emg_h = bool(self.plc_state.get("M300", 0))
+                            if self._abort_event.is_set() or emg_h or home_try >= 1:
+                                raise
+                            self.log(f"[복구] 초기 HOME 이동 오류 → 자동 복구 후 1회 재시도: {home_exc}", "WARN")
+                            st_h = self._recover_and_lift_safe(indy, speed)
+                            if st_h != 5:
+                                raise
+                            d_now = indy.get_robot_data()
                 else:
                     self._set_stage(1, "CAM_SCAN", "비전 인식 (드라이런)")
 
@@ -1949,13 +2001,8 @@ class R2Supervisor:
                     p_bit("M423", True)
                     with self._lock:
                         self.plc_cycles += 1
-                    self.log("[PLC] 결과 D421=1, DONE(M423=1) 송신 · PLC START(M421=0) 해제 대기")
-                    t_ack = time.time() + 15.0
-                    while time.time() < t_ack and self.plc_enabled and not self._stop_event.is_set():
-                        with self._lock:
-                            if self.plc_state.get("M421", 0) == 0:
-                                break
-                        time.sleep(0.08)
+                    self.log("[PLC] 결과 D421=1, DONE(M423=1) 송신 · PLC D710 이송 확인 대기")
+                    self._wait_plc_done_ack(min_hold_s=0.6, timeout_s=15.0)
                     p_bit("M423", False)
                     p_word("D251", 0)
 
@@ -1992,13 +2039,8 @@ class R2Supervisor:
                     if outcome["M423"]:
                         passed_through = True
                         p_bit("M423", True)
-                        self.log(f"[PLC] 복구 불가 오류 → 라인 무정지 V2 통과 송신 (D421=2, M423=1, code={err_code})", "WARN")
-                        t_ack = time.time() + 15.0
-                        while time.time() < t_ack and self.plc_enabled and not self._stop_event.is_set():
-                            with self._lock:
-                                if self.plc_state.get("M421", 0) == 0:
-                                    break
-                            time.sleep(0.08)
+                        self.log(f"[PLC] 복구 불가 오류 → 라인 무정지 V2 통과 송신 (D420=0, D421=2, M423=1, 원인코드={err_code})", "WARN")
+                        self._wait_plc_done_ack(min_hold_s=0.6, timeout_s=15.0)
                         p_bit("M423", False)
                         p_word("D251", 0)
                 except Exception:
@@ -2545,7 +2587,7 @@ class R2Supervisor:
                 true_xy = [round(float(p[0]), 2), round(float(p[1]), 2)]
                 true_rz = round(wrap_deg(float(p[5])), 2)
                 true_z = round(float(p[2]), 2)
-                z_verified = bool(save_z or (270.0 <= true_z <= 296.0))
+                z_verified = bool(save_z or (270.0 <= true_z <= 306.0))
                 res = self.assets.calib.add_pick_sample(
                     station=str(sess["station"]),
                     raw_xy=list(sess["raw_xy"]),
@@ -2564,6 +2606,8 @@ class R2Supervisor:
                         self.assets.tuning.data.get("station_offsets_mm", {}).pop(st, None)
                         self.assets.tuning._save()
                         h_changed = True
+                        if z_verified:
+                            self.assets.hdata.setdefault("station_pick_z_mm", {})[st] = round(true_z, 2)
                         if z_verified and res.get("pick_z_station_mm") is not None:
                             self.assets.hdata["pick_z_station_mm"] = float(res["pick_z_station_mm"])
                     elif z_verified and res.get("pick_z_floor_mm") is not None:
@@ -2602,7 +2646,7 @@ class R2Supervisor:
                     f"[학습완료] PLACE 저장 ({res['place_count']}개): offset={fit.get('housing_tpl_to_4mag')}, "
                     f"seat_Z={fit.get('seat_z_mm')}, RMSE={fit.get('rmse_mm')}mm"
                 )
-                if auto_home and int(d.get("op_state", -1)) == 5 and true_z <= 280.0:
+                if auto_home and int(d.get("op_state", -1)) == 5 and true_z <= max(280.0, self.assets.release_z_mm + 1.0):
                     self._set_gripper(indy, close=False)
             else:
                 raise RuntimeError(f"알 수 없는 학습 모드: {mode}")
@@ -2658,6 +2702,56 @@ class R2Supervisor:
             res = self.assets.calib.set_enabled(enabled)
         self.log(f"[학습센터] PICK 잔차 모델 {'ON' if enabled else 'OFF'}")
         return {"ok": True, **res}
+
+    def set_z_heights(
+        self,
+        station_pick_z_mm: dict[str, float] | None = None,
+        pick_z_floor_mm: float | None = None,
+        release_z_mm: float | None = None,
+    ) -> dict[str, Any]:
+        h_changed = False
+        p_changed = False
+        with self._lock:
+            if station_pick_z_mm:
+                st_map = self.assets.hdata.setdefault("station_pick_z_mm", {})
+                for k, v in station_pick_z_mm.items():
+                    if k in ("S1_BL", "S2_BR", "S3_FR", "S4_FL") and v is not None:
+                        st_map[k] = round(max(272.0, min(310.0, float(v))), 2)
+                        h_changed = True
+            if pick_z_floor_mm is not None:
+                self.assets.hdata["pick_z_floor_mm"] = round(max(272.0, min(310.0, float(pick_z_floor_mm))), 2)
+                h_changed = True
+            if h_changed:
+                (R2_CFG_DIR / "r2_homography_rs.json").write_text(
+                    json.dumps(self.assets.hdata, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+            if release_z_mm is not None:
+                rel_z = round(max(270.0, min(290.0, float(release_z_mm))), 2)
+                self.assets.release_z_mm = rel_z
+                self.assets.place_data["release_z_mm"] = rel_z
+                p_changed = True
+            if p_changed:
+                (R2_CFG_DIR / "r2_place_pose.json").write_text(
+                    json.dumps(self.assets.place_data, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+            out_st_z = {
+                k: round(float((self.assets.hdata.get("station_pick_z_mm") or {}).get(k, self.assets.hdata.get("pick_z_station_mm", 295.5))), 2)
+                for k in ("S1_BL", "S2_BR", "S3_FR", "S4_FL")
+            }
+            out_fl_z = round(float(self.assets.hdata.get("pick_z_floor_mm", 289.0)), 2)
+            out_rel_z = round(float(self.assets.release_z_mm), 2)
+        self.log(
+            f"[Z높이적용] S1={out_st_z['S1_BL']} S2={out_st_z['S2_BR']} S3={out_st_z['S3_FR']} S4={out_st_z['S4_FL']} "
+            f"| 바닥={out_fl_z} | 개방Z={out_rel_z}mm (즉시 적용)"
+        )
+        return {
+            "ok": True,
+            "station_pick_z_mm": out_st_z,
+            "pick_z_floor_mm": out_fl_z,
+            "release_z_mm": out_rel_z,
+        }
 
 
 SUP: R2Supervisor | None = None
@@ -2749,7 +2843,7 @@ class Handler(BaseHTTPRequestHandler):
                     enabled=bool(body.get("enabled", False)),
                     ip=str(body.get("ip", PLC_DEFAULT_IP)),
                     port=int(body.get("port", PLC_DEFAULT_PORT)),
-                    speed=int(body.get("speed", 35)),
+                    speed=int(body.get("speed", 45)),
                     servo_speed=int(body.get("servo_speed", 20)),
                     press_speed=int(body.get("press_speed", 3)),
                     gateway_url=str(body.get("gateway_url", "")),
@@ -2815,6 +2909,12 @@ class Handler(BaseHTTPRequestHandler):
                 ))
             elif self.path == "/learn/toggle":
                 self._send_json(200, SUP.learn_set_enabled(enabled=bool(body.get("enabled", True))))
+            elif self.path == "/z_heights":
+                self._send_json(200, SUP.set_z_heights(
+                    station_pick_z_mm=body.get("station_pick_z_mm"),
+                    pick_z_floor_mm=body.get("pick_z_floor_mm"),
+                    release_z_mm=body.get("release_z_mm"),
+                ))
             elif self.path == "/model/reload":
                 self._send_json(200, SUP.reload_model())
             else:

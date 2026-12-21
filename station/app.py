@@ -336,7 +336,7 @@ class R2PlcModeReq(BaseModel):
     enabled: bool = False
     ip: str = "192.168.3.130"
     port: int = 5020
-    speed: int = 35
+    speed: int = 45
     servo_speed: int = 20
     press_speed: int = 3
     gateway_url: str = ""
@@ -399,6 +399,12 @@ class R2LearnDeleteReq(BaseModel):
 
 class R2LearnToggleReq(BaseModel):
     enabled: bool
+
+
+class R2ZHeightsReq(BaseModel):
+    station_pick_z_mm: dict[str, float] | None = None
+    pick_z_floor_mm: float | None = None
+    release_z_mm: float | None = None
 
 
 class R2PoseAnnItem(BaseModel):
@@ -651,6 +657,11 @@ def api_r2_learn_sample_delete(req: R2LearnDeleteReq) -> Any:
 @app.post("/api/r2/learn/toggle")
 def api_r2_learn_toggle(req: R2LearnToggleReq) -> Any:
     return _r2_proxy_json("POST", "/learn/toggle", req.model_dump(), timeout=5.0)
+
+
+@app.post("/api/r2/z_heights")
+def api_r2_z_heights(req: R2ZHeightsReq) -> Any:
+    return _r2_proxy_json("POST", "/z_heights", req.model_dump(exclude_none=True), timeout=5.0)
 
 
 @app.post("/api/r2/model/reload")
@@ -934,6 +945,7 @@ def api_bridge_start(req: BridgeStartReq) -> dict[str, Any]:
                     "enabled": True,
                     "ip": str(plc_cfg.get("ip", "192.168.3.130")),
                     "port": int(plc_cfg.get("port", 5020)),
+                    "speed": 45,
                     "gateway_url": PLC_GATEWAY_URL,
                 },
                 timeout=3.0,
@@ -1298,6 +1310,11 @@ def api_r2_learn_sample_delete(req: R2LearnDeleteReq) -> Any:
 @app.post("/api/r2/learn/toggle")
 def api_r2_learn_toggle(req: R2LearnToggleReq) -> Any:
     return _r2_proxy_json("POST", "/learn/toggle", req.model_dump(), timeout=5.0)
+
+
+@app.post("/api/r2/z_heights")
+def api_r2_z_heights(req: R2ZHeightsReq) -> Any:
+    return _r2_proxy_json("POST", "/z_heights", req.model_dump(exclude_none=True), timeout=5.0)
 
 
 @app.post("/api/r2/model/reload")

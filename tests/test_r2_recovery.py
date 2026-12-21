@@ -25,6 +25,7 @@ from station.r2_logic import (
     evaluate_place_recovery_action,
     resolve_pick_offset,
     resolve_pick_target,
+    resolve_pick_z,
     score_four_sides_ncc,
     split_and_filter_contours,
     subpixel_peak,
@@ -34,7 +35,10 @@ from station.r2_logic import (
 
 def test_decide_plc_error_outcome() -> None:
     assert decide_plc_error_outcome("pass_through", False, True, 1) == {
-        "M422": 0, "M423": 1, "M424": 0, "D420": 1, "D421": 2,
+        "M422": 0, "M423": 1, "M424": 0, "D420": 0, "D421": 2,
+    }
+    assert decide_plc_error_outcome("pass_through", False, True, 9) == {
+        "M422": 0, "M423": 1, "M424": 0, "D420": 0, "D421": 2,
     }
     assert decide_plc_error_outcome("halt", False, True, 2) == {
         "M422": 0, "M423": 0, "M424": 1, "D420": 2, "D421": 2,
@@ -575,12 +579,14 @@ def test_r2_learn_routes_and_ui() -> None:
         "/api/r2/learn/cancel",
         "/api/r2/learn/sample/delete",
         "/api/r2/learn/toggle",
+        "/api/r2/z_heights",
     ):
         assert ep in paths
     html = (station_app.STATIC_DIR / "index.html").read_text(encoding="utf-8")
     assert "learnR2PickProbe()" in html
     assert "learnR2PlaceProbe()" in html
     assert "learnR2Confirm(true)" in html
+    assert "saveR2ZHeights()" in html
 
 
 def test_r2_unified_plc_trace_and_tab04_ui(monkeypatch) -> None:
@@ -716,6 +722,41 @@ def test_classify_lid_station_metric_margin() -> None:
     h_empty = {"station_fixed_xy_mm": {}}
     assert classify_lid_station((561.0, 520.0), (0.0, 0.0), stations_px, h_empty) == "S3_FR"
     assert classify_lid_station((500.0, 470.0), (0.0, 0.0), stations_px, h_empty) == "CENTER"
+
+
+def test_resolve_pick_z_per_station_and_tilted_floor_plane() -> None:
+    hdata = {
+        "center_robot_xy": [183.65, -371.15],
+        "pick_z_station_mm": 295.5,
+        "pick_z_floor_mm": 289.0,
+        "station_fixed_xy_mm": {
+            "S1_BL": [112.15, -295.41],
+            "S2_BR": [253.12, -296.49],
+            "S3_FR": [252.64, -447.29],
+            "S4_FL": [116.68, -445.40],
+        },
+        "station_pick_z_mm": {
+            "S1_BL": 295.5,
+            "S2_BR": 295.5,
+            "S3_FR": 298.0,
+            "S4_FL": 298.0,
+        },
+    }
+
+    assert resolve_pick_z("S1_BL", (112.15, -295.41), hdata) == pytest.approx(295.5)
+    assert resolve_pick_z("S2_BR", (253.12, -296.49), hdata) == pytest.approx(295.5)
+    assert resolve_pick_z("S3_FR", (252.64, -447.29), hdata) == pytest.approx(298.0)
+    assert resolve_pick_z("S4_FL", (116.68, -445.40), hdata) == pytest.approx(298.0)
+
+    # CENTER midpoint stays at pick_z_floor_mm (289.0)
+    assert resolve_pick_z("CENTER", (183.65, -371.15), hdata) == pytest.approx(289.0, abs=0.05)
+    # Near front (S3/S4 side) tilts up ~ +1.25mm
+    assert resolve_pick_z("CENTER", (183.65, -446.3), hdata) == pytest.approx(290.25, abs=0.1)
+    # Near back (S1/S2 side) tilts down ~ -1.25mm
+    assert resolve_pick_z("CENTER", (183.65, -295.9), hdata) == pytest.approx(287.75, abs=0.1)
+    # Extreme coordinates clamp within +-6.0mm
+    assert resolve_pick_z("CENTER", (183.65, -2000.0), hdata) == pytest.approx(295.0)
+    assert resolve_pick_z("CENTER", (183.65, 2000.0), hdata) == pytest.approx(283.0)
 
 
 

@@ -59,6 +59,12 @@
   ],
   "pick_z_station_mm": 295.5,
   "pick_z_floor_mm": 289.0,
+  "station_pick_z_mm": {
+    "S1_BL": 295.5,
+    "S2_BR": 295.5,
+    "S3_FR": 298.0,
+    "S4_FL": 298.0
+  },
   "station_fixed_xy_mm": {
     "S1_BL": [112.15, -295.41],
     "S2_BR": [253.12, -296.49],

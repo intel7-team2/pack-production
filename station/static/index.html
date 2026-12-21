@@ -796,6 +796,16 @@
             <button class="keycap keycap-xs" onclick="learnR2Confirm(false)">정답 저장 (제자리)</button>
             <button class="keycap keycap-xs" onclick="learnR2Cancel(true)">취소 · HOME</button>
           </div>
+          <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span class="engraved" style="margin-right:4px;">[Z 높이 개별 보정 · 즉시 적용 (재시작 불필요)]</span>
+            <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">S1 <input type="number" step="0.5" id="r2ZS1" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
+            <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">S2 <input type="number" step="0.5" id="r2ZS2" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
+            <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">S3 <input type="number" step="0.5" id="r2ZS3" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
+            <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">S4 <input type="number" step="0.5" id="r2ZS4" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
+            <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">바닥 <input type="number" step="0.5" id="r2ZFloor" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
+            <label class="mono" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">개방Z <input type="number" step="0.5" id="r2ZRel" oninput="this.dataset.dirty='1'" style="width:64px;height:26px;font-size:11px;padding:0 5px;border:1px solid var(--border);border-radius:4px;" /></label>
+            <button class="keycap keycap-xs keycap-accent" onclick="saveR2ZHeights()">Z 높이 즉시 적용</button>
+          </div>
           <div style="margin-top:8px;">
             <span class="engraved">[누적 학습 샘플 (최근 8건 · 클릭 삭제 즉시 재학습)]</span>
             <div id="r2LearnSamplesBox" class="mono" style="margin-top:4px;font-size:11px;color:var(--ink-1);background:rgba(15,23,42,0.04);border:1px solid var(--border);border-radius:6px;padding:6px 10px;max-height:130px;overflow:auto;">
@@ -1507,7 +1517,8 @@ async function loadPlcTrace() {
       [devs.heartbeat || 'M465', 'V2 1Hz 하트비트', tx[devs.heartbeat || 'M465'], actual[devs.heartbeat || 'M465']],
       [devs.sys_ready || 'M466', 'V2 시스템 준비', tx[devs.sys_ready || 'M466'], actual[devs.sys_ready || 'M466']],
       ['M101', '.130 운전 중', '-', monPick('M101')],
-      ['M102', '.130 알람', '-', mon.M102],
+      ['M102', '.130 알람', '-', monPick('M102')],
+      ['M518', 'R2 타임아웃/에러 알람 (.130)', '-', r2.available ? r2Act.M518 : undefined],
       ['M300', '.130 비상정지 (EMG)', '-', monPick('M300')],
       ['D710', '.130 내부 스텝', '-', monPick('D710')],
       ['M505', '단독 우회 (실운전 OFF)', '-', monPick('M505')],
@@ -1516,7 +1527,7 @@ async function loadPlcTrace() {
     ];
     for (const [dev, desc, tv, av] of monDefs) {
       let b = '<span class="badge b-warn">-</span>';
-      if ((dev === 'M505' || dev === 'M507' || dev === 'M508' || dev === 'M102' || dev === 'M300') && av !== undefined) {
+      if ((dev === 'M505' || dev === 'M507' || dev === 'M508' || dev === 'M102' || dev === 'M518' || dev === 'M300') && av !== undefined) {
         b = Number(av) === 1 ? '<span class="badge b-ng">ON</span>' : '<span class="badge b-ok">OFF</span>';
       } else if (av !== undefined) {
         b = `<span class="badge b-ok">${av}</span>`;
@@ -1868,6 +1879,30 @@ async function deleteR2LearnSample(kind, sampleId) {
     pollR2Status();
   } catch (e) { showToast(e.message); }
 }
+async function saveR2ZHeights() {
+  const num = (id) => parseFloat(document.getElementById(id)?.value || '');
+  const s1 = num('r2ZS1'), s2 = num('r2ZS2'), s3 = num('r2ZS3'), s4 = num('r2ZS4');
+  const fl = num('r2ZFloor'), rel = num('r2ZRel');
+  const body = {};
+  const stMap = {};
+  if (Number.isFinite(s1)) stMap.S1_BL = s1;
+  if (Number.isFinite(s2)) stMap.S2_BR = s2;
+  if (Number.isFinite(s3)) stMap.S3_FR = s3;
+  if (Number.isFinite(s4)) stMap.S4_FL = s4;
+  if (Object.keys(stMap).length) body.station_pick_z_mm = stMap;
+  if (Number.isFinite(fl)) body.pick_z_floor_mm = fl;
+  if (Number.isFinite(rel)) body.release_z_mm = rel;
+  try {
+    const r = await api('/api/r2/z_heights', { method: 'POST', body: JSON.stringify(body) });
+    ['r2ZS1', 'r2ZS2', 'r2ZS3', 'r2ZS4', 'r2ZFloor', 'r2ZRel'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) delete el.dataset.dirty;
+    });
+    const sz = r.station_pick_z_mm || {};
+    showToast(`Z 즉시 적용: S1=${sz.S1_BL} S2=${sz.S2_BR} S3=${sz.S3_FR} S4=${sz.S4_FL} | 바닥=${r.pick_z_floor_mm} | 개방=${r.release_z_mm}`);
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
 async function toggleR2LearnModel() {
   const cur = document.getElementById('btnR2LearnModel')?.dataset?.on === '1';
   try {
@@ -2070,9 +2105,24 @@ async function pollR2Status() {
       bLM.className = 'keycap keycap-sm' + (lon ? ' keycap-accent' : '');
     }
     const lMeta = document.getElementById('r2LearnMeta');
+    const stZ = lrn.station_pick_z_mm || {};
     if (lMeta) {
       const loo = cal.pick_loo_rmse_mm != null ? `±${cal.pick_loo_rmse_mm}mm` : '-';
-      lMeta.textContent = `잔차모델: ${cal.enabled !== false ? 'ON' : 'OFF'} · PICK ${cal.pick_count ?? 0}개 (CENTER ${cal.pick_center_count ?? 0}개 / ${cal.pick_model_mode || 'NONE'} / LOO ${loo}) · PLACE ${cal.place_count ?? 0}개 · Z(스테이션 ${lrn.pick_z_station_mm ?? '-'} / 바닥 ${lrn.pick_z_floor_mm ?? '-'} / 안착 ${lrn.seat_z_mm ?? '-'})`;
+      lMeta.textContent = `잔차모델: ${cal.enabled !== false ? 'ON' : 'OFF'} · PICK ${cal.pick_count ?? 0}개 (CENTER ${cal.pick_center_count ?? 0}개 / ${cal.pick_model_mode || 'NONE'} / LOO ${loo}) · PLACE ${cal.place_count ?? 0}개 · Z(S1=${stZ.S1_BL ?? '-'} S2=${stZ.S2_BR ?? '-'} S3=${stZ.S3_FR ?? '-'} S4=${stZ.S4_FL ?? '-'} / 바닥 ${lrn.pick_z_floor_mm ?? '-'} / 개방Z ${lrn.release_z_mm ?? '-'})`;
+    }
+    const zBindings = [
+      ['r2ZS1', stZ.S1_BL],
+      ['r2ZS2', stZ.S2_BR],
+      ['r2ZS3', stZ.S3_FR],
+      ['r2ZS4', stZ.S4_FL],
+      ['r2ZFloor', lrn.pick_z_floor_mm],
+      ['r2ZRel', lrn.release_z_mm],
+    ];
+    for (const [id, val] of zBindings) {
+      const el = document.getElementById(id);
+      if (el && val !== undefined && val !== null && document.activeElement !== el && !el.dataset.dirty) {
+        if (el.value !== String(val)) el.value = String(val);
+      }
     }
     const lPrompt = document.getElementById('r2LearnPrompt');
     if (lPrompt) {

@@ -162,11 +162,51 @@ def resolve_pick_offset(
             ox += float(tun_offs[station][0])
             oy += float(tun_offs[station][1])
 
-    if station == "CENTER":
-        pick_z = float(hdata.get("pick_z_floor_mm", 289.0))
-    else:
-        pick_z = float(hdata.get("pick_z_station_mm", 289.0))
+    pick_z = resolve_pick_z(station, robot_xy, hdata)
     return round(ox, 3), round(oy, 3), round(pick_z, 3)
+
+
+def resolve_pick_z(
+    station: str,
+    robot_xy: tuple[float, float],
+    hdata: dict[str, Any],
+) -> float:
+    """Resolve pick Z per station (S1..S4) or tilted floor plane for CENTER."""
+    st_z_map = hdata.get("station_pick_z_mm") or {}
+    if station != "CENTER":
+        if station in st_z_map and st_z_map[station] is not None:
+            return round(float(st_z_map[station]), 3)
+        return round(float(hdata.get("pick_z_station_mm", 295.5)), 3)
+
+    base_floor_z = float(hdata.get("pick_z_floor_mm", 289.0))
+    fixed_map = hdata.get("station_fixed_xy_mm") or {}
+    pts_xy: list[tuple[float, float]] = []
+    pts_z: list[float] = []
+    for k, z_val in st_z_map.items():
+        if z_val is None or k not in fixed_map:
+            continue
+        fxy = fixed_map[k]
+        if isinstance(fxy, (list, tuple)) and len(fxy) >= 2:
+            pts_xy.append((float(fxy[0]), float(fxy[1])))
+            pts_z.append(float(z_val))
+
+    if len(pts_xy) >= 3:
+        c_xy = hdata.get("center_robot_xy")
+        if isinstance(c_xy, (list, tuple)) and len(c_xy) >= 2:
+            cx, cy = float(c_xy[0]), float(c_xy[1])
+        else:
+            cx = sum(p[0] for p in pts_xy) / len(pts_xy)
+            cy = sum(p[1] for p in pts_xy) / len(pts_xy)
+        A = np.array([[1.0, p[0] - cx, p[1] - cy] for p in pts_xy], dtype=np.float64)
+        b_vec = np.array(pts_z, dtype=np.float64)
+        try:
+            coef, _, _, _ = np.linalg.lstsq(A, b_vec, rcond=None)
+            dz = float(coef[1]) * (float(robot_xy[0]) - cx) + float(coef[2]) * (float(robot_xy[1]) - cy)
+            dz = _clamp(dz, -6.0, 6.0)
+            return round(base_floor_z + dz, 3)
+        except Exception:
+            pass
+    return round(base_floor_z, 3)
 
 
 def classify_lid_station(
@@ -242,11 +282,11 @@ def resolve_pick_target(
     fixed_map = hdata.get("station_fixed_xy_mm") or {}
     if station != "CENTER" and station in fixed_map and len(fixed_map[station]) >= 2:
         px, py = compute_base_pick_xy(station, raw_robot_xy, hdata, tuning_snap)
-        pick_z = float(hdata.get("pick_z_station_mm", 289.0))
+        pick_z = resolve_pick_z(station, (px, py), hdata)
         eff_rz = wrap_deg(place_rz) if abs(wrap_deg(target_rz - place_rz)) <= station_rz_snap_deg else wrap_deg(target_rz)
         return round(px, 2), round(py, 2), round(pick_z, 3), round(eff_rz, 2)
 
-    ox, oy, pick_z = resolve_pick_offset(station, raw_robot_xy, hdata, tuning_snap)
+    ox, oy, _ = resolve_pick_offset(station, raw_robot_xy, hdata, tuning_snap)
     base_x = float(raw_robot_xy[0]) + ox
     base_y = float(raw_robot_xy[1]) + oy
     eff_rz = wrap_deg(target_rz)
@@ -254,6 +294,7 @@ def resolve_pick_target(
         res_dx, res_dy = pick_residual_fn((base_x, base_y), eff_rz)
         base_x += float(res_dx)
         base_y += float(res_dy)
+    pick_z = resolve_pick_z(station, (base_x, base_y), hdata)
     return round(base_x, 2), round(base_y, 2), pick_z, round(eff_rz, 2)
 
 
@@ -448,7 +489,7 @@ def decide_plc_error_outcome(
             "M422": 0,
             "M423": 1,
             "M424": 0,
-            "D420": int(err_code),
+            "D420": 0,
             "D421": 2,
         }
     return {
@@ -738,6 +779,7 @@ class R2CalibLearner:
             "place_samples": [],
             "pick_z_station_mm": None,
             "pick_z_floor_mm": None,
+            "station_pick_z_mm": {},
             "updated_at": None,
         }
 
@@ -893,18 +935,23 @@ class R2CalibLearner:
             self._loo_rmse_mm = None
 
     def _recompute_pick_z(self) -> None:
-        st_z = [
-            float(s["true_z"])
-            for s in (self.data.get("pick_samples") or [])
-            if s.get("z_verified") and s.get("station") != "CENTER" and 275.0 <= float(s.get("true_z", 0.0)) <= 305.0
-        ]
-        fl_z = [
-            float(s["true_z"])
-            for s in (self.data.get("pick_samples") or [])
-            if s.get("z_verified") and s.get("station") == "CENTER" and 268.0 <= float(s.get("true_z", 0.0)) <= 300.0
-        ]
+        st_z: list[float] = []
+        per_st: dict[str, list[float]] = {}
+        fl_z: list[float] = []
+        for s in (self.data.get("pick_samples") or []):
+            if not s.get("z_verified"):
+                continue
+            tz = float(s.get("true_z", 0.0))
+            st = str(s.get("station", ""))
+            if st == "CENTER":
+                if 268.0 <= tz <= 300.0:
+                    fl_z.append(tz)
+            elif 275.0 <= tz <= 310.0:
+                st_z.append(tz)
+                per_st.setdefault(st, []).append(tz)
         self.data["pick_z_station_mm"] = round(float(np.median(st_z)), 2) if st_z else None
         self.data["pick_z_floor_mm"] = round(float(np.median(fl_z)), 2) if fl_z else None
+        self.data["station_pick_z_mm"] = {k: round(float(np.median(vs)), 2) for k, vs in per_st.items() if vs}
 
     def predict_pick_residual(self, base_xy: tuple[float, float], target_rz: float) -> tuple[float, float]:
         if not self.data.get("enabled", True) or not self._pick_model:
@@ -1118,6 +1165,7 @@ class R2CalibLearner:
             "place_count": len(place_list),
             "pick_z_station_mm": self.data.get("pick_z_station_mm"),
             "pick_z_floor_mm": self.data.get("pick_z_floor_mm"),
+            "station_pick_z_mm": dict(self.data.get("station_pick_z_mm") or {}),
             "recent_pick": list(reversed(pick_list[-8:])),
             "recent_place": list(reversed(place_list[-8:])),
             "updated_at": self.data.get("updated_at"),
