@@ -917,7 +917,7 @@ bits = { M404 = { code = "A-R1-ERR", what = "R1 로봇 에러", priority = "HIGH
 [[collector.alarms]]
 plc = "main"
 station = "PACK-R3"
-bits = { M444 = { code = "A-R3-ERR", what = "R3 로봇 에러", priority = "HIGH", detail = "main.error_code", detail_map = { "1" = "잡은 팩 없음", "2" = "박스 가득 또는 수량 모름", "3" = "로봇 이동 시간 초과", "4" = "경로가 측정기 금지 구역에 들어감", "5" = "빈 팔레트 없음", "6" = "재투입인데 RETRY-NG 박스가 빔", "7" = "판정 코드가 101·102·103·201이 아님", "8" = "티칭 안 된 좌표", "9" = "그리퍼 출력 이상·로봇 에러" } }, M315 = { code = "A-R3-01", what = "R3 스토퍼 올린 뒤 60초 안에 로봇이 끝내지 않음 (T4)", priority = "HIGH" }, M301 = { code = "A-SYS-02", what = "R3 START 뒤 5초 안에 BUSY 없음 (로봇 프로그램 확인, T5)", priority = "HIGH" }, M450 = { code = "A-R3-450", what = "판정 없는 팩이 R3에서 5초 대기 (D312 = 0, 로봇은 집지 않음, T6)", priority = "HIGH" } }
+bits = { M444 = { code = "A-R3-ERR", what = "R3 로봇 에러", priority = "HIGH", detail = "main.error_code", detail_map = { "1" = "잡은 팩 없음", "2" = "박스 가득 또는 수량 모름", "3" = "로봇 이동 시간 초과", "4" = "경로가 측정기 금지 구역에 들어감", "5" = "빈 팔레트 없음", "6" = "재투입인데 RETRY-NG 박스가 빔", "7" = "판정 코드가 101·102·103·201이 아님", "8" = "티칭 안 된 좌표", "9" = "그리퍼 출력 이상·로봇 에러" } }, M315 = { code = "A-R3-01", what = "R3 스토퍼 올린 뒤 60초 안에 로봇이 끝내지 않음 (T4)", priority = "HIGH" }, M301 = { code = "A-SYS-02", what = "R3 START 뒤 5초 안에 BUSY 없음 (로봇 프로그램 확인, T5)", priority = "HIGH" }, M450 = { code = "A-R3-450", what = "판정 없는 팩이 R3에서 5초 대기 (D312 = 0, 로봇은 집지 않음, T6)", priority = "HIGH" }, M451 = { code = "A-R3-451", what = "재투입 역회전 90초 안에 .150에 팔레트가 안 옴 (T8, 래더 C_110부터)", priority = "HIGH" } }
 # 12/16 .110 래더: M315·M301·M450은 래더가 래치, 해제 X103 | M141. M444는 래더가 따로 래치하지 않는다 (두 번 세지 않음)
 
 [[collector.alarms]]
