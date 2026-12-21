@@ -54,9 +54,9 @@ R1 입구   pack.identified            → PK m (재투입된 하우징)  →  P
    셀은 `PK n`의 `pack.cell_placed`.
    **허브도 바로 찾는다 (12/21, `bridge/retry_box.py`):** V1이 M467(빈 칸만 NG) 팩에 `fill`(V1 칸 A~D와 들어가야 할 셀 `pos`/`neg`)을 보내고,
    허브는 `pack.sorted`(retry_ng, 칸 k) 때 그 팩과 `fill`을 칸 k에 기억한다. `r3.refeed`(칸 k)가 오면 그 이벤트에
-   `refeed_of`(`#n`), `fill`(+ `orientation` 1/2, `v1_to_r1`을 설정하면 `r1_slot`), `refeed_check`, `refeed_what`(한 줄 설명)을 붙이고
+   `refeed_of`(팩 ID `R<run>-PK<n>`, 박스는 런을 넘어 남으므로 넣을 때의 런으로. 런을 모르면 `#n`), `refeed_pallet`(`#n`), `fill`(+ `orientation` 1/2, `v1_to_r1`을 설정하면 `r1_slot`), `refeed_check`, `refeed_what`(한 줄 설명)을 붙이고
    `GET /retry-box`(`:8770`)에 보여 준다. `r3.box_count`(손으로 고침)는 수량보다 위 칸을 지우고 남은 칸은 `by_hand`(확인 필요)로 둔다.
-   허브 기억은 재시작해도 남는다. 라인은 이 값을 기다리지 않는다: R1·작업자 참고용이고, 다시 V1이 검사한다.
+   허브 기억은 재시작해도 남는다. 규칙이 제때 못 가져간 V1·R3 보고(따로 나간 station.report)의 칸 정보도 쓴다. 라인은 이 값을 기다리지 않는다: R1·작업자 참고용이고, 다시 V1이 검사한다.
    `refeed_check`: `ok` / `by_hand` / `no_v1_slots`(V1 칸 정보 없음) / `no_record`(그 칸에 들어간 기록 없음).
 4. **다시 들어오면:** 201 다음 R1 입구의 `pack.identified` → `PK m`. `PK m.rework_of = PK n`, 재작업 횟수 = `PK n`의 횟수 + 1.
 5. **재작업이 V2까지 통과하면** 그 뚜껑 QR을 `PK m`에 묶는다. 제품 시리얼 → `PK m` → `PK n`으로 첫 시도 이력까지 따라간다.

@@ -475,7 +475,8 @@ class Collector:
         self.hub_alarms: dict[str, dict] = {} if fake else dict(self.outbox.meta("hub_alarms", {}) or {})
         # RETRY-NG box slot -> pack and the cells it still needs. The box keeps its packs over a restart
         # or a night, so this is restored whatever _fresh says (r3.box_count starts it over)
-        self.retry_box = RetryBox(cfg.get("retry_box"), None if fake else self.outbox.meta("retry_box", {}))
+        self.retry_box = RetryBox(cfg.get("retry_box"), None if fake else self.outbox.meta("retry_box", {}),
+                                  cfg.get("pack_id_format", "R{run:04d}-PK{no:04d}"))
         self._qc: list[tuple[str, str, float]] = []      # (entity, what, at) from _judge, raised by the loop
         self.counters: dict[str, int] = dict(self.outbox.meta("counters", {}) or {})
         if tracker is not None:
@@ -545,16 +546,26 @@ class Collector:
                 self.book.pop(next(iter(self.book)))
 
     def _retry(self, event_type: str, entity: str | None, p: dict, at: float) -> None:
-        """RETRY-NG box map (retry_box.py). R3's refeed and box count come as station.report."""
+        """RETRY-NG box map (retry_box.py). R3's refeed and box count come as station.report. So do a V1 or R3
+        report that no rule took in time (unmatched): its slots and box still count, on the pallet it names."""
         rb = self.retry_box
+        inner = (p.get("payload") or {}) if event_type == STATION_REPORT_TYPE else {}
+        if event_type == STATION_REPORT_TYPE:
+            pallet = f"#{p['pallet_no']}" if p.get("pallet_no") is not None else None
+            if p.get("station") == "V1" and p.get("event_type") == "pack.inspected" and "cells" in inner and pallet:
+                with self._book_lock:
+                    self.book.setdefault(pallet, {})["v1_slots"] = {
+                        "result": _verdict(inner.get("result")), "cells": inner.get("cells"), "fill": inner.get("fill")}
+                return
+            if p.get("station") == "R3" and p.get("event_type") == "pack.sorted":
+                event_type, entity, p = "pack.sorted", pallet, inner
         if event_type == "pack.sorted" and p.get("box") == rb.box:
             with self._book_lock:
                 v1 = dict((self.book.get(entity or "") or {}).get("v1_slots") or {})
-            rb.sorted_in(p.get("slot"), entity, v1, at)
+            rb.sorted_in(p.get("slot"), entity, v1, at, self.run_id)
         elif event_type == STATION_REPORT_TYPE and p.get("station") == "R3":
-            inner = p.get("payload") or {}
             if p.get("event_type") == "r3.refeed":
-                p.update(rb.refeed(inner.get("slot"), at))
+                p.update(rb.refeed(inner.get("slot"), at, self.run_id))
             elif p.get("event_type") == "r3.box_count" and inner.get("box") == rb.box:
                 rb.counted(inner.get("count"), inner.get("by"), at)
         else:
@@ -967,6 +978,10 @@ class Collector:
         if self.run_id is None or self.api is None or not self.send_enabled:
             return
         self._hub_clear(time.time(), by="run_end")       # numbers start again: #3 will be another pack
+        self.retry_box.pin_run(self.run_id)              # the RETRY-NG box keeps its packs into the next run
+        if self.retry_box.changed:
+            self.retry_box.changed = False
+            self.outbox.set_meta("retry_box", self.retry_box.state())
         self.send()
         if self.outbox.counts()["pending"]:
             log.warning("run %d not ended: events still pending in the outbox", self.run_id)

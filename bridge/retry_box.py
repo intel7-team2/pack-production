@@ -37,8 +37,9 @@ def _slot(v) -> int | None:
 
 
 class RetryBox:
-    def __init__(self, cfg: dict | None = None, state: dict | None = None):
+    def __init__(self, cfg: dict | None = None, state: dict | None = None, pack_id_format: str = "R{run:04d}-PK{no:04d}"):
         cfg = cfg or {}
+        self.pack_id_format = pack_id_format
         self.box = str(cfg.get("box", "retry_ng"))
         self.v1_to_r1 = {str(k): int(v) for k, v in (cfg.get("v1_to_r1") or {}).items()}
         self.lock = threading.Lock()
@@ -52,15 +53,16 @@ class RetryBox:
             return {"slots": dict(self.slots), "last": list(self.last)}
 
     # ---- events -------------------------------------------------------------------
-    def sorted_in(self, slot, entity: str | None, v1: dict | None, at: float) -> None:
-        """pack.sorted into this box: remember who went into the slot and what V1 said it needs."""
+    def sorted_in(self, slot, entity: str | None, v1: dict | None, at: float, run: int | None = None) -> None:
+        """pack.sorted into this box: remember who went into the slot and what V1 said it needs.
+        run: the hub's DB run. Pallet numbers start again with each run, and the box outlives runs."""
         k = _slot(slot)
         if k is None:
             return
         v1 = v1 or {}
         with self.lock:
             self.slots[str(k)] = {"entity": entity, "fill": v1.get("fill"), "cells": v1.get("cells"),
-                                  "v1": v1.get("result"), "at": at, "by_hand": False}
+                                  "v1": v1.get("result"), "at": at, "by_hand": False, "run": run}
             self.changed = True
 
     def counted(self, count, by: str | None, at: float) -> None:
@@ -75,8 +77,24 @@ class RetryBox:
                     self.slots[k]["by_hand"] = True
             self.changed = True
 
-    def refeed(self, slot, at: float) -> dict:
-        """r3.refeed: the pack 201 took from the slot and what to put back. Keys for the event payload."""
+    def pin_run(self, run: int | None) -> None:
+        """The run is ending: packs sorted before the hub knew its run number belong to this one."""
+        if run is None:
+            return
+        with self.lock:
+            for e in self.slots.values():
+                if e.get("run") is None:
+                    e["run"] = run
+                    self.changed = True
+
+    def _pack_id(self, entity, run):
+        if isinstance(entity, str) and entity.startswith("#") and entity[1:].isdigit() and run is not None:
+            return self.pack_id_format.format(run=int(run), no=int(entity[1:]))
+        return entity
+
+    def refeed(self, slot, at: float, run: int | None = None) -> dict:
+        """r3.refeed: the pack 201 took from the slot and what to put back. Keys for the event payload.
+        refeed_of is the pack id (R<run>-PK<n>) when the run is known, else the pallet number #n."""
         k = _slot(slot)
         with self.lock:
             entry = self.slots.pop(str(k), None) if k is not None else None
@@ -87,18 +105,20 @@ class RetryBox:
             out["refeed_what"] = (f"RETRY-NG {k}번 칸에 들어간 팩 기록 없음" if k is not None
                                   else "R3가 꺼낸 칸을 모름 (박스 수량 미설정)")
         else:
-            out["refeed_of"] = entry.get("entity")
+            run_of = entry.get("run") if entry.get("run") is not None else run
+            out["refeed_of"] = self._pack_id(entry.get("entity"), run_of)
+            out["refeed_pallet"] = entry.get("entity")
             fill = entry.get("fill")
             if fill is None:
                 out["refeed_check"] = "no_v1_slots"
-                out["refeed_what"] = f"{entry.get('entity') or '팩 번호 없음'} 재투입: 비전1 칸 정보 없음"
+                out["refeed_what"] = f"{out['refeed_of'] or '팩 번호 없음'} 재투입: 비전1 칸 정보 없음"
             else:
                 out["fill"] = [self._fill(f) for f in fill]
                 out["refeed_check"] = "by_hand" if entry.get("by_hand") else "ok"
                 what = ", ".join(f"{V1_SLOT_LABEL.get(f.get('slot'), f.get('slot'))}에 {WANT_LABEL.get(f.get('want'), f.get('want'))} 셀"
                                  + (f" (R1 {self.v1_to_r1[f['slot']]}번)" if f.get("slot") in self.v1_to_r1 else "")
                                  for f in fill)
-                out["refeed_what"] = f"{entry.get('entity') or '팩 번호 없음'} 재투입: 비전1 {what or '빈 칸 없음'}"
+                out["refeed_what"] = f"{out['refeed_of'] or '팩 번호 없음'} 재투입: 비전1 {what or '빈 칸 없음'}"
                 if entry.get("by_hand"):
                     out["refeed_what"] += " · 박스를 손으로 고친 뒤라 확인 필요"
             if entry.get("cells"):
