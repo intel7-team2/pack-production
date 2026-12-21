@@ -1,9 +1,9 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#14213A"><title>팩 라인</title><link rel="stylesheet" href="/ui/watch.css">
+<meta name="theme-color" content="#14213A"><title>팩 라인</title><link rel="stylesheet" href="/hub/hub.css">
 <style>
 :root{--bg:#F3F6F9;--mute:#536277;--ok-bg:#E3F4E8;--bad:#D72339;--bad-bg:#FDE5E8;--warn:#B87A00;--warn-bg:#FFF2CC;--acc-bg:#1F4C8F}
-main{flex:1;min-height:0;overflow:hidden auto;display:flex;flex-direction:column;gap:.75rem;padding:.75rem}main>*{flex:none}
-.plcs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.75rem}
+main{display:flex;flex-direction:column}main>*{flex:none}
+.plcs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1rem}
 .card .top{display:flex;align-items:center;gap:.5rem;height:1.7rem;font-size:1.1rem;font-weight:700;color:var(--ink2);white-space:nowrap}.card .top .name{overflow:hidden;text-overflow:ellipsis}
 .lk{margin-left:auto;display:inline-flex;align-items:center;gap:.4rem;font-size:.95rem;font-weight:600;color:var(--al)}.lk i{width:.75rem;height:.75rem;border-radius:50%;background:var(--als)}.lk.ONLINE{color:var(--ok)}.lk.ONLINE i{background:var(--oks)}
 .card .sub{display:flex;justify-content:space-between;color:var(--ink3);margin-bottom:.35rem}
@@ -12,12 +12,14 @@ main{flex:1;min-height:0;overflow:hidden auto;display:flex;flex-direction:column
 .err{color:var(--al);overflow-wrap:anywhere}.mute{color:var(--ink3)}.mono{font-family:Consolas,monospace}
 .card.flash{outline:.2rem solid var(--ins)}
 .lg{display:flex;flex-wrap:wrap;gap:.2rem 1.2rem;margin-left:auto;font-size:.95rem;font-weight:400;color:var(--ink3)}
+.sec{display:flex;align-items:center;gap:.45rem;margin:.6rem 0 -.4rem;font-size:1.1rem;font-weight:700;color:var(--ink2)}.sec .i{color:var(--acc)}.sec .r{margin-left:auto;font-size:.95rem;font-weight:400;color:var(--ink3)}
 .track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.6rem}.zone{background:var(--sunk);border-radius:.5rem;padding:.5rem .7rem;min-height:5.2rem}.zn{font-weight:700}.ze{color:var(--ink3);font-size:.9rem;overflow:hidden;text-overflow:ellipsis}
 .chip{display:inline-block;margin:.25rem .25rem 0 0;padding:0 .5rem;border-radius:.35rem;background:var(--acc);color:#fff;font-weight:700}.chip.mv{background:transparent;color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}.gone{color:var(--al);font-weight:700}
 .stats{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;color:var(--ink3);margin-top:.6rem}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:.75rem}
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:1rem;align-items:start}
 table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:600;color:var(--ink3);white-space:nowrap}th,td{padding:.35rem .5rem .35rem 0;border-bottom:1px solid var(--app);vertical-align:top}tbody tr:hover td{background:var(--sunk)}td.t{white-space:nowrap}
 .scroll{overflow-x:auto}
+.two>.c{height:27rem}.two .scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}.two thead th{position:sticky;top:0;z-index:1;background:var(--card);box-shadow:inset 0 -1px 0 var(--line)}
 .tg{display:inline-block;padding:0 .5rem;border-radius:.35rem;font-weight:700;white-space:nowrap}.tg.on{background:var(--okb);color:var(--ok)}.tg.bad{background:var(--alb);color:var(--al)}.tg.warn{background:var(--wnb);color:var(--wn)}.tg.fake{background:var(--inb);color:var(--in)}
 button{font:inherit;height:2rem;padding:0 .9rem;border-radius:.4rem;border:1px solid var(--line);background:#fff;color:var(--in);font-weight:700;cursor:pointer;margin-left:auto}button:hover{background:var(--inb);border-color:var(--ins)}
 /* line diagram */
@@ -56,19 +58,21 @@ button{font:inherit;height:2rem;padding:0 .9rem;border-radius:.4rem;border:1px s
 .dia .pal.gone rect { stroke-dasharray:3 2; stroke:var(--acc); fill:var(--card); }
 .dia .pal.gone text { fill:var(--acc); }
 @media (prefers-reduced-motion:reduce){.dia .flow.on{animation:none}.dia .pal{transition:none}}
-@media (max-width:800px){main{overflow:visible}.plcs,.two{grid-template-columns:minmax(0,1fr)}.track{grid-template-columns:repeat(2,minmax(0,1fr))}.hide-sm{display:none}.lg{display:none}}
+@media (max-width:1100px){.plcs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:800px){.plcs,.two{grid-template-columns:minmax(0,1fr)}.track{grid-template-columns:repeat(2,minmax(0,1fr))}.hide-sm{display:none}.lg{display:none}}
 </style></head><body>
 <header id="hd"></header>
 <main>
  <section class="c" id="dsec"><div class="ch" id="h1"></div><div class="dia"><svg id="dia" viewBox="0 0 1200 250" role="img" aria-label="라인 그림"></svg></div></section>
- <div id="plcs" class="plcs"></div>
  <section class="c"><div class="ch" id="h2"></div><div id="track" class="track"></div><div id="tstats" class="stats"></div></section>
  <div class="two">
-  <section class="c"><div class="ch" id="h3"></div><div class="scroll"><table><thead><tr><th>이벤트</th><th class="hide-sm">신호</th><th>횟수</th><th>상태</th></tr></thead><tbody id="rules"></tbody></table></div><div id="cstats" class="stats"></div></section>
   <section class="c"><div class="ch" id="h4"></div><div class="scroll"><table><thead><tr><th class="hide-sm">#</th><th>시각</th><th>이벤트</th><th>대상</th><th class="hide-sm">값</th><th>DB</th></tr></thead><tbody id="events"></tbody></table></div></section>
+  <section class="c"><div class="ch" id="h3"></div><div class="scroll"><table><thead><tr><th>이벤트</th><th class="hide-sm">신호</th><th>횟수</th><th>상태</th></tr></thead><tbody id="rules"></tbody></table></div><div id="cstats" class="stats"></div></section>
  </div>
+ <h2 class="sec" id="h5"></h2>
+ <div id="plcs" class="plcs"></div>
 </main>
-<script src="/ui/watch.js"></script>
+<script src="/hub/hub.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -293,7 +297,8 @@ async function tick() {
 const hh = (i, t, r) => Watch.icon(i) + t + (r || "");
 $("h1").innerHTML = hh("line", "라인", '<span class="lg"><span>● 센서</span><span>▮ 스토퍼</span><span>노랑 동작 중</span><span>초록 완료</span><span>#번호 팩</span></span>');
 $("h2").innerHTML = hh("track", "팩 위치", '<button id="reset" title="라인이 비었을 때만: 모든 구역의 팩 번호를 지운다">구역 비우기</button>');
-$("h3").innerHTML = hh("plug", "수집 규칙"); $("h4").innerHTML = hh("list", "최근 이벤트");
+$("h3").innerHTML = hh("plug", "수집 규칙"); $("h4").innerHTML = hh("list", "최근 이벤트", '<span class="lg"><span>최신이 위</span></span>');
+$("h5").innerHTML = hh("plug", "PLC 신호", '<span class="r">PLC별 읽은 값 · 라인 그림의 구간을 누르면 해당 PLC로</span>');
 $("reset").onclick = async () => {
   if (!confirm("라인이 비었나요? 모든 구역의 팔레트 번호를 지웁니다.")) return;
   await fetch("tracker/reset", {method: "POST"});
