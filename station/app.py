@@ -797,6 +797,30 @@ def api_camera_release() -> dict[str, Any]:
     return {"released": True}
 
 
+LAST_START: dict[str, BridgeStartReq] = {}  # what [시작] was last pressed with, for the recover button
+RESTART_LOCK = threading.Lock()
+
+
+@app.post("/api/bridge/restart")
+def api_bridge_restart() -> dict[str, Any]:
+    """[V1 복구]: stop V1 and start it again the same way. Also used by the R1 console's button."""
+    req = LAST_START.get("req")
+    if req is None:
+        raise HTTPException(status_code=409, detail="V1을 아직 한 번도 시작하지 않았습니다. V1 화면에서 [시작]을 누르세요.")
+    if not RESTART_LOCK.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="이미 복구하는 중입니다.")
+    try:
+        if not req.mock_cam:
+            try:
+                resolve_index(_load_config()["cameras"]["v1"])  # no camera: a restart would only leave V1 off
+            except RuntimeError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        BRIDGE.stop()
+        return api_bridge_start(req)
+    finally:
+        RESTART_LOCK.release()
+
+
 @app.post("/api/bridge/start")
 def api_bridge_start(req: BridgeStartReq) -> dict[str, Any]:
     if req.mock_cam and not req.mock_plc:
@@ -829,6 +853,7 @@ def api_bridge_start(req: BridgeStartReq) -> dict[str, Any]:
     if not BRIDGE.is_running():
         PLC_STATE.clear()
     BRIDGE.start(cmd)
+    LAST_START["req"] = req
     return {"started": True, "command": " ".join(cmd)}
 
 
