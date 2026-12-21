@@ -144,7 +144,7 @@ def log_ng(lcfg: dict[str, Any], st: str, frame: np.ndarray, res: int, ng: int, 
 def hub_payload(res: int, ng: int, dbg: dict[str, Any], evidence_path: str | None = None) -> dict[str, Any]:
     """What V1 tells the hub about one verdict (attached to the PLC's pack.inspected).
 
-    cells  what each slot holds as this camera sees it ({"A": "neg", "B": "empty", ...}), when all four were found
+    cells  what each slot holds as this camera sees it ({"A": "neg", "B": "empty", ...}), when all four (or six) were found
     fill   only for a RETRY-NG pack (M467): the cell each empty slot still needs ([{"slot": "B", "want": "pos"}]).
            The hub keeps it with the RETRY-NG box slot, so the 201 refeed can say what to put back where."""
     payload: dict[str, Any] = {"result": "OK" if res == RES_PASS else "NG", "ng_code": int(ng)}

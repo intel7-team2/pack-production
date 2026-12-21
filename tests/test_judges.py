@@ -114,6 +114,7 @@ def test_six_cells_clockwise_and_each_fault():
         changed[i] = dict(dets[i], cls="empty")
         res, ng, dbg = judge.evaluate(changed)
         assert (res, ng, dbg["retry"]) == (RES_NG, NG_V1_CELL_COUNT, True)
+        assert dbg["fill"] == [{"slot": slot, "want": dets[i]["cls"]}]
         changed[i] = dict(dets[i], conf=.84)
         assert judge.evaluate(changed)[:2] == (RES_NG, NG_V1_LOW_CONF)
         changed.pop(i)
