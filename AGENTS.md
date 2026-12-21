@@ -45,9 +45,9 @@ PLC 번지를 바꾸면 `bridge/config/pack_line.toml`의 태그도 같이 고�
 R3 코드(`111`, 좌표 12/21)만 들어갔다. 래더 5대·HMI 1·R1·R2·V1·V2·전압은 그 문서의 담당별 할 일. 링크 비트 번호는 아직 정하지 않았다.
 **6P 팩을 전압 지그에 올리기 전에 측정 회로가 25.2 V를 받는지 확인한다.**
 
-### 12/21 실운전
+### 12/22 최종 시험 · 촬영
 
-[docs/checklist-1221.md](docs/checklist-1221.md) 순서대로. 남은 일은 [docs/open-fixes.md](docs/open-fixes.md). HMI 버튼·알람에서 빠진 것과 넣을 래더는 [docs/hmi-audit-1219.md](docs/hmi-audit-1219.md).
+[docs/checklist-1222.md](docs/checklist-1222.md) 순서대로 (HMI 마무리 → 라인 최종 시험 → 촬영 → 발표 자료). 12/21은 [docs/checklist-1221.md](docs/checklist-1221.md). 남은 일은 [docs/open-fixes.md](docs/open-fixes.md). HMI 버튼·알람에서 빠진 것과 넣을 래더는 [docs/hmi-audit-1219.md](docs/hmi-audit-1219.md).
 
 ### 12/20 래더 CSV: 무엇을 넣어도 되나 (PLC를 다루기 전에 사람에게 먼저 알려 준다)
 
