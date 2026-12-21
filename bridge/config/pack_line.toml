@@ -590,6 +590,14 @@ kind = "word"
 writer = "meter"
 note = "12/15: ESP32 하트비트"
 
+[[tag]]
+plc = "vt"
+name = "cells"
+device = "D807"
+kind = "word"
+label = "셀 수"
+note = "12/21 래더(cells_120): 4 또는 6. R1 D405 → .150 → .140 → .130 → .120. ESP32가 D800과 같이 읽어 4S/6S 범위로 판정"
+
 
 # .110 메인 · R3 · 배출 (12/15 점검: R3 핸드셰이크 래더에 들어감, 실물 시험 전)
 [[tag]]
@@ -843,7 +851,7 @@ event = "pack.voltage"
 when = "~vt.esp_count"
 station = "PACK-VT"
 entity = "zone:vt"
-values = { pack_voltage_mv = "vt.esp_mv", result = "vt.esp_judge" }
+values = { pack_voltage_mv = "vt.esp_mv", result = "vt.esp_judge", cells = "vt.cells" }
 map = { result = { "1" = "OK", "2" = "NG" } }
 enabled = true
 note = "12/15: ESP32가 .120에 직접 씀 → PC 보고 대신 PLC 규칙. D801이 바뀔 때 D802 mV · D803 판정. 12/19 켬 (허브로 실물 확인 전)"
