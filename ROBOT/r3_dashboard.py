@@ -113,31 +113,47 @@ class RecPLC:
     def __init__(self, plc, writable):
         self.plc, self.lock, self.last, self.writable = plc, threading.Lock(), {}, writable
 
+    def _io(self, fn, *args):
+        """One PLC call. If the link is broken (PLC write, STOP/RUN, cable), drop it and connect again
+        so the next call works; the error still goes up and the R3 program restarts as before."""
+        real = hasattr(self.plc, "reconnect")
+        with self.lock:
+            if real and not self.plc.connected():
+                self.plc.reconnect()                    # still down -> OSError, the caller sees a PLC error
+                LOG.add("err", "PLC 다시 연결함")
+            try:
+                return fn(*args)
+            except OSError as e:
+                if real:
+                    LOG.add("err", f"PLC 연결 끊김 ({type(e).__name__}) - 다시 연결")
+                    try:
+                        self.plc.reconnect()
+                        LOG.add("err", "PLC 다시 연결함")
+                    except OSError as e2:
+                        LOG.add("err", f"PLC 다시 연결 실패 ({type(e2).__name__}) - 다음 호출에서 또 시도")
+                raise
+
     def _seen(self, dev, v, wrote):
         if self.last.get(dev) != v:
             self.last[dev] = v
             LOG.add("plc_w" if wrote else "plc_r", f"{dev} = {int(v)}" + ("  (robot -> PLC)" if wrote else "  (PLC -> robot)"))
 
     def bit(self, dev):
-        with self.lock:
-            v = self.plc.bit(dev)
+        v = self._io(self.plc.bit, dev)
         self._seen(dev, bool(v), False)
         return v
 
     def word(self, dev):
-        with self.lock:
-            v = self.plc.word(dev)
+        v = self._io(self.plc.word, dev)
         self._seen(dev, int(v), False)
         return v
 
     def set_bit(self, dev, on):
-        with self.lock:
-            self.plc.set_bit(dev, on)
+        self._io(self.plc.set_bit, dev, on)
         self._seen(dev, bool(on), True)
 
     def set_word(self, dev, value):
-        with self.lock:
-            self.plc.set_word(dev, value)
+        self._io(self.plc.set_word, dev, value)
         self._seen(dev, int(value), True)
 
     def poke(self, dev, value):
