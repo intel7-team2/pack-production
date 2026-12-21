@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HMI #{{PANEL}} 모니터</title>
+  <link rel="stylesheet" href="/overlay.css">
+</head>
+<body data-home="{{PANEL}}">
+  <header>
+    <nav aria-label="공정 화면">
+      <button type="button" data-station="1">#1</button>
+      <button type="button" data-station="2">#2</button>
+      <button type="button" data-station="3">#3</button>
+    </nav>
+    <button type="button" id="camera" aria-pressed="false" hidden>QR</button>
+    <button type="button" id="home">내 화면</button>
+  </header>
+  <main>
+    <iframe id="screen" title="공정 모니터" hidden></iframe>
+    <p id="status" role="status"></p>
+  </main>
+  <script>
+    const home = document.body.dataset.home;
+    const buttons = [...document.querySelectorAll('[data-station]')];
+    const camera = document.querySelector('#camera');
+    const back = document.querySelector('#home');
+    const screen = document.querySelector('#screen');
+    const status = document.querySelector('#status');
+    let selection;
+
+    async function check(view) {
+      view.controller = new AbortController();
+      const timeout = setTimeout(() => view.controller.abort(), 3500);
+      try {
+        const reply = await fetch(`/view/${view.station}/api/layout`, { signal: view.controller.signal });
+        if (view !== selection) return;
+        if (reply.status === 401) return location.reload();
+        if (!reply.ok) throw new Error('offline');
+        if (screen.hidden) {
+          screen.src = `/view/${view.station}/watch?only=${view.mode}`;
+          screen.title = `#${view.station} ${view.mode === 'camera' ? 'QR 카메라' : '3D'}`;
+          screen.hidden = false;
+        }
+        status.hidden = true;
+      } catch {
+        if (view !== selection) return;
+        screen.hidden = true;
+        screen.removeAttribute('src');
+        status.textContent = `#${view.station} 연결 끊김`;
+        status.hidden = false;
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (view === selection) view.timer = setTimeout(() => check(view), 2500);
+    }
+
+    function show(station, mode = 'twin') {
+      if (selection?.station === station && selection.mode === mode) return;
+      if (selection) {
+        selection.controller.abort();
+        clearTimeout(selection.timer);
+      }
+      selection = { station, mode };
+      for (const button of buttons) button.setAttribute('aria-pressed', button.dataset.station === station);
+      camera.hidden = station !== '1';
+      camera.setAttribute('aria-pressed', mode === 'camera');
+      back.disabled = station === home && mode === 'twin';
+      screen.hidden = true;
+      screen.removeAttribute('src');
+      status.textContent = `#${station} 연결 중`;
+      status.hidden = false;
+      check(selection);
+    }
+
+    for (const button of buttons) button.addEventListener('click', () => show(button.dataset.station));
+    camera.addEventListener('click', () => show('1', selection.mode === 'camera' ? 'twin' : 'camera'));
+    back.addEventListener('click', () => show(home));
+    show(home);
+  </script>
+</body>
+</html>
