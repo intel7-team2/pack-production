@@ -72,6 +72,29 @@ def test_v1_missing_cell_only_sets_retry_before_done() -> None:
     assert "retry" not in judge.evaluate(dets(*good)[:3])[2]  # a slot not seen at all = position problem, not retry
 
 
+def test_v1_hub_report_names_the_empty_slots_of_a_retry_pack() -> None:
+    """A RETRY-NG pack's report says which slot is empty and which cell it needs; other packs carry no fill."""
+    from src.judges import Vision1Judge
+    from src.vision_plc_bridge import hub_payload
+
+    def dets(*cells):
+        xy = ((0, 0), (9, 0), (9, 9), (0, 9))
+        return [{"cx": x, "cy": y, "cls": c, "conf": 0.95} for (x, y), c in zip(xy, cells)]
+
+    judge = Vision1Judge(None, 0.85, ("neg", "pos", "neg", "pos"))
+    p = hub_payload(*judge.evaluate(dets("neg", "empty", "neg", "empty")), "logs/ng.jpg")
+    assert p["result"] == "NG" and p["ng_code"] == 101 and p["retry"] is True and p["evidence"] == "logs/ng.jpg"
+    assert p["cells"] == {"A": "neg", "B": "empty", "C": "neg", "D": "empty"}
+    assert p["fill"] == [{"slot": "B", "want": "pos"}, {"slot": "D", "want": "pos"}]
+
+    flipped = hub_payload(*judge.evaluate(dets("pos", "empty", "neg", "pos")))
+    assert "fill" not in flipped and "retry" not in flipped and flipped["cells"]["B"] == "empty"
+    ok = hub_payload(*judge.evaluate(dets("neg", "pos", "neg", "pos")))
+    assert ok["result"] == "OK" and "fill" not in ok
+    three = hub_payload(*judge.evaluate(dets("neg", "pos", "neg")))  # a slot not seen: no slot map at all
+    assert "cells" not in three and "fill" not in three
+
+
 def test_v1_clear_done_leaves_no_verdict_for_the_ladder() -> None:
     """.140 reads M461 + M121 as levels: on connect and when the trigger falls both go to 0."""
     import json

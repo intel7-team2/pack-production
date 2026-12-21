@@ -130,6 +130,11 @@ class Vision1Judge:
             dbg["reason"] = " / ".join(parts)
         # Only empty slots, every other cell seen clearly and the right way round: R3 may put it in the RETRY-NG box
         dbg["retry"] = bool(missing) and not flipped and not unsure
+        # For the hub: what each slot holds and, for a retry, which cell each empty slot still needs.
+        # Slot names are this camera's A-D; the hub maps them to R1's slot numbers.
+        dbg["cells"] = {s: str(d["cls"]) for s, d in slots.items()}
+        if dbg["retry"]:
+            dbg["fill"] = [{"slot": s, "want": want} for s, want in zip("ABCD", self.expected_cw) if s in missing]
         if missing:
             return RES_NG, NG_V1_CELL_COUNT, dbg
         if min_conf < self.conf_thresh:
