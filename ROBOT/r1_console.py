@@ -14,6 +14,8 @@ r1_qr_plc.py와 동시에 켜지 않는다 (QR 카메라와 .150 R1 포트는 �
     급히 멈출 때는 지금처럼 비상정지, 또는 이 창 닫기 (로봇 정지 후 꺼짐).
   - 운전하지 않을 때도 로봇 위치와 PLC 신호를 읽어 화면에 보인다 (읽기만).
   - 운전하지 않는 동안은 HMI 버튼(M203 수동)을 받지 않는다.
+  - 로봇 에러로 멈추면 (충돌, 통신 끊김 등) 화면에 멈춘 자리가 나오고, Conty에서 복구한 뒤 [재개]를 누르면 그 자리에서 이어 간다
+    (R1QRStation.recover: 위로 빠짐 -> 든 셀은 원래 칸에 되돌리고 같은 칸을 다시 집음. HMI 재개 M228도 같다).
 
 탭 두 개 (키보드 1·2):
   R1 펜던트  : 디지털 트윈, 자동 운전 시작/정지, 로봇 조작부(조깅 등은 아직 자리만), 셀 삽입 현황, 트레이, PLC 신호, 기록
@@ -116,6 +118,7 @@ class Console(r1_watch.Watch):
         self.live = False                  # 카메라를 계속 받는지 (LiveCamera)
         self.auto_want = self.auto_on = False
         self.can_auto = False              # serve_station()이 돌 때만 버튼이 듣는다
+        self.resume_req = False            # 화면 [재개]: 운전 스레드가 다음 틈에 station.resume() (HMI 재개 M228과 같다)
         self.idle_err = ""
 
     # ---- what goes by (r1_watch.Watch가 하는 일에 기록만 더한다)
@@ -146,7 +149,8 @@ class Console(r1_watch.Watch):
                                "code": code, "scan_s": self.scan_s, "spin": self.spin})
 
     def on_cycle_end(self, *a):
-        if self.t1 is None and self.slots:
+        full = len(self.slots) == 4 and all(s.get("done") or s.get("old") for s in self.slots.values())
+        if self.t1 is None and full:              # 에러로 멈춘 사이클은 하우징 기록에 넣지 않는다 (재개해서 끝나면 그때)
             self.packs.appendleft({"housing": self.housing, "t0": self.t0, "t1": time.time(),
                                    "slots": {str(n): {k: s.get(k) for k in ("tray", "idx", "code", "scan_s", "done", "old")}
                                              for n, s in self.slots.items()}})
@@ -156,12 +160,19 @@ class Console(r1_watch.Watch):
     def serve_station(self, station, cycles=None, auto=False):
         """r1_qr_plc.main()의 station.run() 자리. [자동 운전 시작]이면 station.run(), [정지]면 하던 하우징을 끝내고 여기로."""
         self.auto_want, self.can_auto = bool(auto), True
+        real_manual = station.manual
+
+        def manual():                                    # 운전 루프가 사이클 사이마다 부른다 (PLC를 쓰는 스레드가 하나로)
+            self.take_resume(station)
+            real_manual()
+        station.manual = manual
         stop_on_close()
         print("관제: 자동 운전 대기. 화면의 [자동 운전 시작]을 누르면 대기 위치로 간 뒤 PLC START를 받습니다"
               if not auto else "관제: 자동 운전 시작 (--auto)")
         try:
             while True:
                 if not self.auto_want:
+                    self.take_resume(station)
                     self.idle_poll(station)
                     time.sleep(IDLE_S)
                     continue
@@ -181,6 +192,12 @@ class Console(r1_watch.Watch):
             print("\n끝")
         finally:
             self.can_auto = self.auto_want = False
+
+    def take_resume(self, station):
+        if self.resume_req:
+            self.resume_req = False
+            print("화면: 재개 (ERROR 해제, 멈춘 자리에서 다시)")
+            station.resume()
 
     def idle_poll(self, station):
         """운전하지 않을 때: 화면이 멈춰 보이지 않게 로봇 위치와 PLC 핸드셰이크를 읽기만 한다 (같은 스레드라 운전과 겹치지 않음)"""
@@ -202,7 +219,9 @@ class Console(r1_watch.Watch):
     # ---- for the page
     def snapshot(self, since):
         return {**super().snapshot(since), "reads": list(self.reads), "packs": list(self.packs), "v1_url": self.v1,
-                "auto": {"can": self.can_auto, "want": self.auto_want, "on": self.auto_on, "idle_err": self.idle_err},
+                "auto": {"can": self.can_auto, "want": self.auto_want, "on": self.auto_on, "idle_err": self.idle_err,
+                         "resume": self.resume_req},
+                "cur": getattr(self.station, "cur", None),
                 "live": self.live}
 
     def post(self, path, body):
@@ -214,6 +233,11 @@ class Console(r1_watch.Watch):
                 print(f"화면: 자동 운전 {'시작' if on else '정지 (하던 하우징을 끝낸 뒤)'}")
             self.auto_want = on
             return json.dumps({"ok": True, "want": on}).encode(), "application/json", 200
+        if path == "/api/resume":
+            if not self.can_auto:
+                return json.dumps({"ok": False, "error": "운전 준비 중"}).encode(), "application/json", 409
+            self.resume_req, self.auto_want = True, True
+            return json.dumps({"ok": True}).encode(), "application/json", 200
         return None
 
     def _v1_get(self, path):

@@ -9,6 +9,8 @@ param(
     [switch]$Auto,               # 창으로만 묻기 (START_*.bat)
     [switch]$NoPull,
     [switch]$NoHub,
+    [int]$TurnSpeed = 0,         # R1: 높은 곳 가로 이동 상한 % (0 = 기본 30)
+    [switch]$Blend,              # R1: 위로 -> 가로를 멈추지 않고 이어서
     [switch]$Console,            # R1: PC 관제 화면 http://127.0.0.1:8785 (START_R1_CONSOLE.bat)
     [int]$WaitSec = 60           # 비전·전압 화면이 뜰 때까지 기다리는 시간
 )
@@ -172,4 +174,5 @@ elseif ($Mode -eq 'dry') {
     $p.Extra = @{ R1 = '--watch 8781 --trays-full --cycles 99'; R2 = '--watch 8782 --cycles 0' }[$r]
 }
 if ($Console -and $r -eq 'R1') { $p.Console = $true }
+if ($r -eq 'R1') { if ($TurnSpeed -gt 0) { $p.TurnSpeed = $TurnSpeed }; if ($Blend) { $p.Blend = $true } }
 & (Join-Path $PSScriptRoot $All[$r].File) @p

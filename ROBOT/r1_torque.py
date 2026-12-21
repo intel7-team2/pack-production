@@ -124,8 +124,8 @@ def attach(station):
                         pass
         setattr(obj, name, call)
 
-    for name in ("move_l", "move_j"):
-        wrap(qr, name, lambda pose, speed: t.on_move(pose, qr.sp(speed)))
+    wrap(qr, "move_l", lambda pose, speed: t.on_move(pose, qr.sp(speed)))
+    wrap(qr, "move_j", lambda pose, speed: t.on_move(pose, getattr(qr, "turn_sp", qr.sp)(speed)))   # 실제로 낸 속도
     wrap(qr, "scan", lambda *a, **kw: t.segment("QR 읽기·회전", 0))    # 회전은 move_l을 거치지 않는다
     wrap(station, "one_slot", lambda n: setattr(t, "slot", n))
     wrap(station, "cycle", t.on_cycle, t.on_cycle_end)
