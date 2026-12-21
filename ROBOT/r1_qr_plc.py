@@ -109,7 +109,9 @@ GRIP_FAIL = "M305"
 
 # 슬롯 A~D: (트레이 색, PLACES 안의 자리 0 = Place1, 1 = Place2)
 SLOTS = (("yellow", 0), ("blue", 0), ("yellow", 1), ("blue", 1))
-SLOT_NAME = "ABCD"
+SLOT_NAME = "ABCDEF"
+# 하우징 종류: 셀 수 -> 슬롯마다 (트레이 색, 놓는 자세). 6셀은 관제 화면이나 --cells 6으로 고른다
+HOUSINGS = {4: tuple((t, PLACES[t][i]) for t, i in SLOTS), 6: r1_qr.PLACES6}
 QR_RETRY = 3             # QR을 못 읽어 되돌렸을 때 같은 색 다음 칸으로 몇 번까지 다시 집을지
 
 TRAY_CELLS = ROWS * COLS
@@ -152,11 +154,20 @@ class R1QRStation(Station):
     retreat_on_error = True  # 에러면 위로 빠진 뒤 HOME (그리퍼는 닫은 채)
     retreat_lift = r1_qr.RETREAT_LIFT
 
-    def __init__(self, plc, robot, camera, speed_scale, next_cell):
+    def __init__(self, plc, robot, camera, speed_scale, next_cell, order=None, unread=None, cells=4):
         super().__init__(plc, robot, HS, HOME, speed_scale)
         self.qr = R1QR(robot, camera, speed_scale=speed_scale, wait_after_place=False)
-        self.next_cell = next_cell          # {"yellow": 다음에 집을 칸, "blue": ...}
+        self.next_cell = next_cell          # {"yellow": 다음이 몇 번째인지, "blue": ...}. order가 기본이면 칸 번호와 같다
+        self.order = order or {k: list(range(1, TRAY_CELLS + 1)) for k in next_cell}   # 집는 순서대로 실제 칸 번호 (관제 화면에서 바꾼다)
+        self.unread = unread or {k: [] for k in next_cell}    # QR을 못 읽어 되돌린 칸: 차례는 지났지만 셀이 있다
+        self.cells = cells                  # 하우징 셀 수 (HOUSINGS)
         self.inserted = 0
+        self.after_error = False            # 에러 뒤 첫 사이클: Conty 복구로 바뀐 툴·감도부터 맞춘다
+        self.cur = load_cur()               # 멈춘 슬롯 (집던/든/놓던 셀). 다시 켜도 이어 가게 파일에도 남긴다
+        if self.cur:
+            print(f"  멈춘 자리: 슬롯 {SLOT_NAME[self.cur['slot'] - 1]}, {self.cur['tray']} {self.cur['idx']}번 칸, "
+                  f"{STAGE_NAME.get(self.cur['stage'], self.cur['stage'])} -> 거기서 이어 감")
+            self.resume_step = self.cur["slot"]    # DONE을 안 보냈으니 하우징은 그대로 R1에 있다
         self.show_trays()
         self.plc.set_word(STATE, 0)
         if self.plc.bit(HS["ERROR"]):          # 지난번 에러로 끝났으면: 멈춘 슬롯부터, ERROR 해제
@@ -166,25 +177,95 @@ class R1QRStation(Station):
     # ---- 트레이 칸
     def save_trays(self):
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        STATE_FILE.write_text(json.dumps(self.next_cell), encoding="utf-8")
+        STATE_FILE.write_text(json.dumps({**self.next_cell, "order": self.order, "unread": self.unread, "cells": self.cells}), encoding="utf-8")
 
     def show_trays(self):
         for tray, dev in REMAIN.items():
             self.plc.set_word(dev, max(0, TRAY_CELLS - self.next_cell[tray] + 1))
 
     def take_cell(self, tray):
-        idx = self.next_cell[tray]
-        if idx > TRAY_CELLS:
+        turn = self.next_cell[tray]
+        if turn > TRAY_CELLS:
             raise StationError(2, f"{tray} 트레이 빔 - 채운 뒤 HMI 트레이 교체 완료(M220/M221)")
-        self.next_cell[tray] = idx + 1
+        idx = self.order[tray][turn - 1]
+        self.drop_unread(tray)
+        self.next_cell[tray] = turn + 1
         safe("트레이 칸 저장", self.save_trays)   # 못 저장하면 다시 켤 때 --yellow/blue-start로 맞춘다
         self.show_trays()
         return idx
+
+    @property
+    def slots(self):
+        return HOUSINGS[self.cells]
+
+    def set_cells(self, n):
+        """하우징 종류 바꾸기. 빈 하우징에서만: 놓던 하우징이 있으면 거절"""
+        if n not in HOUSINGS:
+            raise StationError(9, f"{n}셀 하우징은 없음")
+        if n == self.cells:
+            return
+        c = self.cur
+        if c and c["slot"] == 1 and c["stage"] in ("pick", "back") and not self.gripper_closed():
+            if c["stage"] == "pick":                # 첫 셀을 잡기 전에 멈춤: 셀은 칸에, 하우징은 비어 있다
+                self.next_cell[c["tray"]] = self.turn_of(c["tray"], c["idx"])
+            self.clear_cur()
+            self.resume_step = 1
+        if self.cur or self.resume_step > 1:
+            raise StationError(9, "하던 하우징이 남아 있음 - [재개]로 끝낸 뒤에 바꾸세요")
+        self.cells = n
+        self.plc.set_word(STEP, 1)                  # 6셀을 끝낸 뒤의 6이 남아 있지 않게
+        safe("하우징 종류 저장", self.save_trays)
+        self.show_trays()
+        print(f"  하우징: {n}셀")
+
+    def turn_of(self, tray, idx):
+        """실제 칸 번호 -> 몇 번째로 집는지"""
+        return self.order[tray].index(idx) + 1
+
+    def drop_unread(self, tray):
+        """앞으로 집을 칸은 '되돌린 칸'이 아니다"""
+        self.unread[tray] = [i for i in self.unread[tray] if self.turn_of(tray, i) < self.next_cell[tray]]
+
+    def has_cell(self, tray, idx):
+        return self.turn_of(tray, idx) >= self.next_cell[tray] or idx in self.unread[tray]
+
+    def move_cell(self, tray, a, b):
+        """a번 칸 셀이 빈 b번 칸으로 갔다: b는 a의 차례를 받고 a는 빈 칸이 된다 (번호만. 로봇은 r1_manual.Manual.do_move)"""
+        if not self.has_cell(tray, a) or self.has_cell(tray, b):
+            raise StationError(9, f"{tray} {a}번에 셀이 있고 {b}번이 비어 있어야 함")
+        if a in self.unread[tray]:
+            self.unread[tray] = [b if i == a else i for i in self.unread[tray]]
+            self.trays_changed()
+        else:
+            self.swap_cells(tray, a, b)
+
+    def swap_cells(self, tray, a, b):
+        """집는 차례만 맞바꾼다 (로봇이 셀을 옮기지는 않는다)"""
+        self.unread[tray] = [{a: b, b: a}.get(i, i) for i in self.unread[tray]]
+        o, i, j = self.order[tray], self.turn_of(tray, a) - 1, self.turn_of(tray, b) - 1
+        o[i], o[j] = b, a
+        self.trays_changed()
+        print(f"  {tray} 트레이: {a}번 칸과 {b}번 칸의 집는 차례를 바꿈")
+
+    def start_at(self, tray, idx):
+        """이 칸부터. 이보다 앞 차례는 집은 것으로 친다"""
+        self.next_cell[tray] = self.turn_of(tray, idx)
+        self.drop_unread(tray)
+        self.trays_changed()
+        print(f"  {tray} 트레이: {idx}번 칸부터 집음")
+
+    def trays_changed(self):
+        safe("트레이 칸 저장", self.save_trays)
+        for tray, dev in TRAY_EMPTY.items():
+            if self.next_cell[tray] <= TRAY_CELLS:
+                self.plc.set_bit(dev, False)
+        self.show_trays()
 
     def on_button(self, dev, result, reason=""):
         log_event("operator.result", {"device": dev, "result": result, "reason": reason, "by": "hmi"})
 
     def on_error(self, e):
+        self.after_error = True
         for tray, dev in TRAY_EMPTY.items():
             self.plc.set_bit(dev, e.code == 2 and self.next_cell[tray] > TRAY_CELLS)
         self.plc.set_bit(GRIP_FAIL, e.code == 1)
@@ -195,10 +276,91 @@ class R1QRStation(Station):
 
     def resume(self):
         super().resume()
+        if self.cur:                                # D201보다 정확하다: 슬롯 안에서 어디였는지까지 안다
+            self.resume_step = self.cur["slot"]
+            print(f"  {self.name} 다음 사이클은 슬롯 {SLOT_NAME[self.cur['slot'] - 1]}부터 (멈춘 자리에서)")
         self.clear_alarms()
+
+    # ---- 멈춘 자리에서 다시 (12/21)
+    def set_cur(self, **kw):
+        self.cur = {**(self.cur or {}), **kw}
+        safe("멈춘 자리 저장", save_cur, self.cur)
+
+    def clear_cur(self):
+        self.cur = None
+        safe("멈춘 자리 지움", save_cur, None)
+
+    def gripper_closed(self):
+        """그리퍼가 닫혀 있는지: 로봇 출력(DO)을 읽는다. 다시 켠 뒤에도 맞다. 못 읽으면 프로그램이 기억하는 값"""
+        indy = getattr(self.robot, "indy", None)
+        if indy is not None:
+            try:
+                sig = list(indy.get_do().values())[0]
+                return any(int(x["address"]) == self.robot.do_close and int(x["state"]) == 1 for x in sig)
+            except Exception as e:  # noqa: BLE001
+                print(f"  그리퍼 상태를 못 읽음 ({e}) - 프로그램이 기억하는 값으로")
+        return bool(self.qr.holding_cell)
+
+    def prepare_robot(self):
+        """에러 뒤: 로봇이 대기 상태인지, Conty 복구로 툴 z가 210으로 돌아갔으면 0으로, 충돌 감도도 평소 값으로"""
+        if getattr(self.robot, "indy", None) is None:
+            return
+        try:
+            r1_qr.check_robot(self.robot)
+        except SystemExit as e:                     # 켤 때는 멈추지만, 도는 중에는 에러로 (Conty에서 고친 뒤 다시 재개)
+            raise StationError(9, str(e)) from None
+
+    def pull_out(self):
+        """셀을 문 채 칸에서 빼다 멈췄으면 (12/21 파랑 4번) 처음 뺄 때와 같이 감도를 둔하게, 가속도를 낮춰 똑바로 뺀다.
+        그냥 HOME으로 올라가면 평소 감도라 같은 자리에서 또 알람이 난다. 다시 켠 뒤 첫 HOME 이동에서도 부른다"""
+        at = self.robot.pose()
+        if self.cur and self.cur["stage"] == "pick" and at is not None and at[2] < r1_qr.TRAVEL_Z - 1 and self.gripper_closed():
+            print("  셀을 문 채 칸 안에 멈춰 있음 -> 똑바로 천천히 빼기")
+            self.qr.holding_cell = True
+            self.qr.lift_out((*at[:2], r1_qr.TRAVEL_Z, *at[3:]), at)
+
+    def recover(self, start):
+        """멈춘 슬롯을 마무리하고 몇 번 슬롯부터 할지 돌려준다.
+        든 셀은 원래 칸에 되돌려 놓고 같은 칸을 다시 집는다. 그리퍼가 열린 채 놓는 중이었으면 놓은 것으로 친다."""
+        c = self.cur
+        n, tray, idx, stage = c["slot"], c["tray"], c["idx"], c["stage"]
+        closed = self.gripper_closed()
+        print(f"{self.name} 멈춘 자리에서 다시: 슬롯 {SLOT_NAME[n - 1]}, {tray} {idx}번 칸, "
+              f"{STAGE_NAME.get(stage, stage)}, 그리퍼 {'닫힘' if closed else '열림'}")
+        self.qr.holding_cell = closed
+        self.pull_out()
+        self.qr.safe_home()                         # 멈춘 자리(칸·하우징 안일 수도)에서 위로 똑바로 빠진 뒤 HOME
+        if closed:
+            print(f"  든 셀을 {tray} {idx}번 칸에 되돌려 놓고 다시 집음")
+            self.qr.return_cell(r1_qr.cell_pose(tray, idx))   # put_back()이 아님: QR 실패 칸으로 치지 않는다
+            self.next_cell[tray] = self.turn_of(tray, idx)
+        elif stage == "pick":                       # 잡기 전에 멈춤: 셀은 칸에 그대로
+            self.next_cell[tray] = self.turn_of(tray, idx)
+        elif stage == "placing" and n == start:     # 놓고(그리퍼 열림) 올라오다 멈춤: 이 슬롯은 끝
+            print(f"  슬롯 {SLOT_NAME[n - 1]}: 놓인 것으로 봄 ({c.get('code')}) - 하우징을 눈으로 확인")
+            self.slot_done(n, tray, idx, c.get("code"), c.get("attempt", 1))
+            start = n + 1
+        elif stage == "held":
+            print(f"  셀을 든 단계인데 그리퍼가 열려 있음 - {tray} {idx}번 셀이 떨어졌는지 확인")
+        safe("트레이 칸 저장", self.save_trays)
+        self.show_trays()
+        self.clear_cur()
+        return start
+
+    def slot_done(self, n, tray, idx, code, attempt):
+        place = (n - 1) // 2
+        if n <= len(TRAY_POS):                      # 6셀의 5, 6번째는 .150에 번지가 없다 (번지를 정하기 전에는 쓰지 않는다)
+            self.plc.set_word(TRAY_POS[n - 1], idx)     # PLC 먼저, 기록은 그다음
+        safe("기록", log, tray, idx, code, "placed", place + 1, scan_s=self.qr.scan_s, spin_deg=self.qr.spin_deg)
+        if self.cells != 4:                         # 허브·battery-db는 슬롯 1~4만 안다. 6셀은 r1_qr.jsonl에만 남긴다
+            return
+        log_event("pack.cell_placed", {"slot": n, "orientation": ORIENT[tray], "tray_pos": idx,
+                                       "phys_cell_id": str(code), "scan_attempts": attempt})
 
     def new_tray(self, tray):
         self.next_cell[tray] = 1
+        self.order[tray] = list(range(1, TRAY_CELLS + 1))
+        self.unread[tray] = []
         self.plc.set_bit(TRAY_EMPTY[tray], False)
         safe("트레이 칸 저장", self.save_trays)
         self.show_trays()
@@ -209,38 +371,55 @@ class R1QRStation(Station):
 
     # ---- 한 슬롯: 집기 -> QR -> 놓기
     def one_slot(self, n):
-        tray, place = SLOTS[n - 1]
+        tray, q = self.slots[n - 1]
         for attempt in range(1, QR_RETRY + 1):
             idx = self.take_cell(tray)
             self.plc.set_word(CUR_CELL, idx)
+            self.set_cur(slot=n, tray=tray, idx=idx, stage="pick", code=None, attempt=attempt)
             p = self.qr.pick(tray, idx)                 # 잡기 실패면 StationError(1)
+            self.set_cur(stage="held")
             code = self.qr.scan()
             if code is None:
                 self.qr.put_back(p)
+                self.set_cur(stage="back")
+                self.unread[tray].append(idx)
+                safe("트레이 칸 저장", self.save_trays)
                 safe("기록", log, tray, idx, None, "qr_fail", scan_s=self.qr.scan_s, spin_deg=self.qr.spin_deg)
-                log_event("pack.cell_scan_failed", {"orientation": ORIENT[tray], "tray_pos": idx, "attempts": 1,
-                                                    "slot": n, "action": "put_back"})
+                if self.cells == 4:
+                    log_event("pack.cell_scan_failed", {"orientation": ORIENT[tray], "tray_pos": idx, "attempts": 1,
+                                                        "slot": n, "action": "put_back"})
                 continue
-            q = PLACES[tray][place]
-            print(f"  QR: {code} -> 슬롯 {SLOT_NAME[n - 1]} ({tray} Place{place + 1}) {fmt(q)}")
+            print(f"  QR: {code} -> 슬롯 {SLOT_NAME[n - 1]} ({tray} Place{(n + 1) // 2}) {fmt(q)}")
+            self.set_cur(stage="placing", code=code)
             self.qr.place(q)
-            self.plc.set_word(TRAY_POS[n - 1], idx)     # PLC 먼저, 기록은 그다음
-            safe("기록", log, tray, idx, code, "placed", place + 1, scan_s=self.qr.scan_s, spin_deg=self.qr.spin_deg)
-            log_event("pack.cell_placed", {"slot": n, "orientation": ORIENT[tray], "tray_pos": idx,
-                                           "phys_cell_id": str(code), "scan_attempts": attempt})
+            self.slot_done(n, tray, idx, code, attempt)
+            self.clear_cur()
             return
         raise StationError(1, f"슬롯 {SLOT_NAME[n - 1]}: QR {QR_RETRY}번 연속 실패")
 
     # ---- Station이 부르는 부분
     def cycle(self, start):
+        try:
+            return self._cycle(start)
+        except StationError:
+            raise
+        except Exception as e:  # noqa: BLE001 - 로봇 통신 끊김 등: 프로그램이 꺼지지 않고 ERROR로 멈춰 재개를 기다린다
+            raise StationError(9, f"로봇 통신·동작 오류 {type(e).__name__}: {e} - 확인 후 재개") from e
+
+    def _cycle(self, start):
         # 래더 START 조건에 스토퍼(M202)가 있지만, 출력도 한 번 더 본다
         self.wait(STOPPER_UP, timeout=5)
+        if self.after_error or self.cur:
+            self.prepare_robot()
+            self.after_error = False
+        if self.cur:
+            start = self.recover(start)
         if start == 1:
             for dev in TRAY_POS:
                 self.plc.set_word(dev, 0)
-        for n in range(start, len(SLOTS) + 1):
+        for n in range(start, len(self.slots) + 1):
             self.step(n)
-            self.plc.set_word(STATE, n)
+            self.plc.set_word(STATE, min(n, 4))         # 5는 완료라서 6셀의 5, 6번째도 4 (지금 슬롯은 D201)
             self.one_slot(n)
             self.inserted += 1
             self.plc.set_word(INSERT_CNT, self.inserted)
@@ -251,12 +430,16 @@ class R1QRStation(Station):
     def move_j(self, pose, speed=50):
         # Station.run이 시작할 때 HOME으로 보내는 이동: 바로 가지 않고 먼저 위로 똑바로 올라간다
         if pose == self.home:
+            self.pull_out()
             self.qr.safe_home(speed)
             return
         super().move_j(pose, speed)
 
     def retreat(self):
         # 에러·HMI 홈 버튼: r1_qr.py와 같은 높이 규칙으로 위로 빠진 뒤 HOME (그리퍼 닫은 채)
+        if getattr(self, "halted", lambda: False)():       # r1_manual.Halt: 화면 비상정지면 HOME으로도 가지 않고 그 자리에
+            print("  화면 비상정지: 그 자리에 둡니다")
+            return
         self.qr.retreat()
 
     def buttons(self):
@@ -274,6 +457,33 @@ class R1QRStation(Station):
         self.plc.set_word(STATE, 0)
 
 
+STAGE_NAME = {"pick": "집으러 가는 중 (그리퍼 열림)", "held": "셀을 든 채", "back": "트레이에 되돌린 뒤",
+              "placing": "놓는 중"}
+
+
+def cur_file():
+    return STATE_FILE.with_name("r1_qr_plc_resume.json")     # 가짜 로봇이면 logs/fake/ (main이 STATE_FILE을 바꾼다)
+
+
+def load_cur():
+    try:
+        f = cur_file()
+        c = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+        return c if c and {"slot", "tray", "idx", "stage"} <= set(c) else None
+    except Exception as e:  # noqa: BLE001
+        print(f"  멈춘 자리 파일을 못 읽음, 처음부터: {e}")
+        return None
+
+
+def save_cur(c):
+    f = cur_file()
+    if c is None:
+        f.unlink(missing_ok=True)
+        return
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
+
+
 def load_trays(a):
     """남은 칸: --trays-full -> 1번 칸부터, 아니면 저장 파일, 그것도 없으면 1번 칸부터. --yellow/blue-start가 우선"""
     cells = {"yellow": 1, "blue": 1}
@@ -289,6 +499,46 @@ def load_trays(a):
     if a.blue_start:
         cells["blue"] = a.blue_start
     return cells
+
+
+def load_order(a):
+    """집는 순서 {"yellow": [칸 번호 16개], ...}. 없거나 이상하면 1~16. --trays-full, --yellow/blue-start를 준 트레이도 1~16"""
+    order = {k: list(range(1, TRAY_CELLS + 1)) for k in ("yellow", "blue")}
+    try:
+        saved = json.loads(STATE_FILE.read_text(encoding="utf-8")).get("order") or {}
+        for k, start in (("yellow", a.yellow_start), ("blue", a.blue_start)):
+            if not a.trays_full and not start and sorted(saved.get(k, [])) == order[k]:
+                order[k] = saved[k]
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return order
+
+
+def load_cells(a, plc):
+    """하우징 셀 수. 하던 하우징이 있으면(멈춘 자리, ERROR) 그때의 종류, 없으면 --cells (기본 4)"""
+    c, saved = load_cur(), 4
+    try:
+        saved = int(json.loads(STATE_FILE.read_text(encoding="utf-8")).get("cells", 4))
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    n = saved if saved in HOUSINGS and (c or plc.bit(HS["ERROR"])) else a.cells or 4
+    if a.cells and a.cells != n:
+        print(f"  하던 {n}셀 하우징이 남아 있어 --cells {a.cells}는 쓰지 않음")
+    print(f"하우징: {n}셀")
+    return n
+
+
+def load_unread(a):
+    """QR을 못 읽어 되돌린 칸 {"yellow": [...], "blue": [...]}. 새 트레이나 시작 칸을 준 트레이는 빈 목록"""
+    out = {"yellow": [], "blue": []}
+    try:
+        saved = json.loads(STATE_FILE.read_text(encoding="utf-8")).get("unread") or {}
+        for k, start in (("yellow", a.yellow_start), ("blue", a.blue_start)):
+            if not a.trays_full and not start:
+                out[k] = [int(i) for i in saved.get(k, []) if 1 <= int(i) <= TRAY_CELLS]
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return out
 
 
 def make_fake_plc():
@@ -317,6 +567,7 @@ def main(argv=None, standalone=False):
     ap.add_argument("--fake-qr", action="store_true", help="카메라 없이 가짜 QR ID")
     ap.add_argument("--speed", type=float, default=0.4, help="속도 배율 (12/20: 0.3 -> 0.4)")
     ap.add_argument("--cycles", type=int, default=None, help="하우징 몇 개만 하고 끝 (기본: 계속)")
+    ap.add_argument("--cells", type=int, choices=sorted(HOUSINGS), default=None, help="하우징 셀 수 (기본 4)")
     ap.add_argument("--trays-full", action="store_true", help="노랑·파랑 트레이를 16칸 다 채웠을 때")
     ap.add_argument("--new-housing", action="store_true",
                     help="빈 하우징: 지난 ERROR가 남아 있어도 첫 슬롯부터 (셀이 든 하우징에는 쓰지 않는다)")
@@ -329,6 +580,13 @@ def main(argv=None, standalone=False):
                     help="PC 관제 화면 (읽기만) http://127.0.0.1:8785: R1 펜던트 + QR · V1 판정 (r1_console.py)")
     ap.add_argument("--console-v1", default=None, metavar="URL",
                     help="관제 화면이 V1 판정을 읽을 V1 스테이션 주소 (기본 http://127.0.0.1:8500)")
+    ap.add_argument("--turn-speed", type=int, default=r1_qr.TURN_SPEED, metavar="%",
+                    help=f"이동 높이 위 가로 이동(베이스가 크게 도는 이동)의 실제 속도 상한 %% (기본 {r1_qr.TURN_SPEED}, "
+                         f"충돌 감도 {r1_qr.COLL_SENS_TRAVEL}로 둔하게 한 동안). 충돌 알람이 나면 낮춘다")
+    ap.add_argument("--turn-acc", type=int, default=r1_qr.TURN_ACC, metavar="%",
+                    help=f"그 가로 이동의 가속도 %% (기본 {r1_qr.TURN_ACC}). 가로 이동 중 J1 알람이 나면 이것부터 낮춘다 (전: 15)")
+    ap.add_argument("--blend", action="store_true",
+                    help="위로 -> 가로를 멈추지 않고 이어서 (r1_qr.BLEND. 내려가기는 따로, 평소 감도). 12/21 실물 미확인: 처음엔 지켜보며")
     ap.add_argument("--no-torque-log", action="store_true",
                     help="충돌 여유 기록(logs/r1_torque.csv, 동작마다 바깥 힘 최대값) 끄기. 실제 로봇일 때 기본으로 켜짐")
     ap.add_argument("--pick-down", type=float, default=r1_qr.PICK_DOWN,
@@ -353,6 +611,9 @@ def main(argv=None, standalone=False):
             ap.error(f"--yellow-start / --blue-start는 1~{TRAY_CELLS}")
 
     r1_qr.PICK_DOWN = a.pick_down          # cell_pose()가 r1_qr 쪽 값을 읽는다
+    r1_qr.TURN_SPEED, r1_qr.BLEND = max(1, min(100, a.turn_speed)), a.blend
+    r1_qr.TURN_ACC = max(1, min(100, a.turn_acc))
+    print(f"가로 이동 상한 {r1_qr.TURN_SPEED}%, 가속 {r1_qr.TURN_ACC}% (감도 {r1_qr.COLL_SENS_TRAVEL} 동안), 이어서 이동 {'켬' if a.blend else '끔'}")
     print(f"트레이 픽 높이: 티칭 좌표 - {a.pick_down} mm")
     print_tray_info()
 
@@ -407,7 +668,7 @@ def main(argv=None, standalone=False):
         cam = Camera(a.camera, a.camera_backend)
     torque = None
     try:
-        station = R1QRStation(plc, robot, cam, a.speed, load_trays(a))
+        station = R1QRStation(plc, robot, cam, a.speed, load_trays(a), load_order(a), load_unread(a), load_cells(a, plc))
         for w in watches:
             w.hub = hub
             safe("보는 화면 연결", w.attach, station, cam, r1_qr.QR_ROI)

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>측정 스테이션 — 제가 이해한 장면 (확인용)</title>
+<style>
+:root{--navy:#1c2a4a;--navy2:#2f436e;--yellow:#f2b705;--ink:#1d2330;--sub:#5a6475;--line:#d9dee7;--bg:#f4f6f9;--orange:#e8891c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{background:var(--navy);color:#fff;padding:14px 22px 10px}
+header h1{margin:0 0 2px;font-size:20px}
+header p{margin:0;color:#c9d3e6;font-size:13px}
+main{max-width:1360px;margin:0 auto;padding:12px 14px 40px}
+.top{display:grid;grid-template-columns:1fr 420px;gap:12px;align-items:start}
+@media (max-width:1000px){.top{grid-template-columns:1fr}}
+.view{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;position:relative}
+#gl{display:block;width:100%;height:640px;cursor:grab;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#labels div{position:absolute;transform:translate(-50%,-100%);background:rgba(28,42,74,.88);color:#fff;font-size:12.5px;padding:1px 7px;border-radius:5px;white-space:nowrap}
+#labels div.warn{background:rgba(232,137,28,.95);font-weight:700;font-size:13px}
+#labels div.ok{background:rgba(30,120,70,.92)}
+#status{position:absolute;left:12px;top:10px;background:rgba(28,42,74,.9);color:#fff;font-size:14px;padding:4px 12px;border-radius:7px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;border-top:1px solid var(--line);align-items:center}
+.bar button{font:inherit;font-size:13.5px;border:1px solid var(--line);background:#fff;padding:5px 11px;border-radius:7px;cursor:pointer;color:var(--ink)}
+.bar button.main{background:var(--yellow);border-color:var(--yellow);font-weight:700;color:var(--navy)}
+.bar span{color:var(--sub);font-size:12.5px;margin-left:auto}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;padding:6px 12px 10px;font-size:12.5px;color:#333a47;border-top:1px solid var(--line)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.15)}
+.cards{display:flex;flex-direction:column;gap:8px;max-height:760px;overflow:auto;padding-right:2px}
+.card{background:#fff;border:1px solid var(--line);border-left:5px solid #c9d3e6;border-radius:10px;padding:8px 12px;cursor:pointer}
+.card:hover{border-left-color:var(--navy2)}
+.card.on{border-left-color:var(--yellow);background:#fffbef}
+.card.ask{border-left-color:var(--orange)}
+.card h3{margin:0;font-size:15px;color:var(--navy)}
+.card h3 b{display:inline-block;min-width:22px;color:var(--yellow);background:var(--navy);border-radius:5px;text-align:center;margin-right:6px;font-size:13px}
+.card p{margin:3px 0 0;font-size:13.5px;color:#333a47}
+.card ul,.card ol{margin:3px 0 0;padding-left:20px;font-size:13.5px}
+.card figure{margin:6px 0 0;display:none}
+.card.on figure{display:block}
+.card figure img{width:100%;border-radius:8px;border:1px solid var(--line)}
+.card figcaption{font-size:12px;color:var(--sub)}
+.q{display:inline-block;background:var(--orange);color:#fff;border-radius:5px;padding:0 6px;font-weight:700;font-size:12.5px}
+.hint{font-size:12.5px;color:var(--sub);margin-top:6px}
+</style></head><body>
+<header><h1>측정 스테이션 — 사진에서 제가 이해한 장면</h1>
+<p>12-11 현장 사진을 보고 그린 확인용 시뮬입니다. 초록 ① ②는 사진으로 확인한 것, 주황 ③은 아직 확인 전입니다. 4셀 팩은 v7 모델, 받침틀은 처음 드린 모양 그대로입니다.</p></header>
+<main>
+<div class="top">
+  <div class="view">
+    <canvas id="gl"></canvas><div id="labels"></div><div id="status"></div>
+    <div class="bar">
+      <button id="bPlay" class="main">▶ 처음부터 차례로</button>
+      <button id="bAgain">↻ 이 장면 다시</button>
+      <button data-v="iso">처음 보기</button><button data-v="front">스토퍼 쪽에서</button><button data-v="side">옆</button><button data-v="top">위</button>
+      <span>끌기: 돌리기 · 오른쪽 끌기: 옮기기 · 휠: 확대</span>
+    </div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="cards" id="cards"></div>
+</div>
+<p class="hint">오른쪽 카드를 누르면 그 장면이 움직이며 다시 나오고, 비교할 사진이 카드 안에 열립니다. 출력용 파일은 만들지 않았습니다.</p>
+</main>
+<script>
+const D = __DATA__;
+const cv = document.getElementById("gl");
+const gl = cv.getContext("webgl", { antialias: true });
+const VS = `attribute vec3 p;attribute vec3 n;uniform mat4 PV;uniform mat4 Mo;varying vec3 vn;varying vec3 vp;
+void main(){vec4 w=Mo*vec4(p,1.);vp=w.xyz;vn=mat3(Mo)*n;gl_Position=PV*w;}`;
+const FS = `precision mediump float;varying vec3 vn;varying vec3 vp;uniform vec3 col;uniform float a;uniform float dim;uniform vec3 eye;
+void main(){vec3 N=normalize(vn);vec3 V=normalize(eye-vp);if(dot(N,V)<0.)N=-N;
+vec3 L1=normalize(vec3(.55,-.45,.75));vec3 L2=normalize(vec3(-.6,.7,.35));
+float d=.38+.52*max(dot(N,L1),0.)+.22*max(dot(N,L2),0.);
+vec3 c=col*d+vec3(.10)*pow(max(dot(reflect(-L1,N),V),0.),24.);
+c=mix(c,vec3(.93,.94,.96),dim);gl_FragColor=vec4(c,a);}`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+const U = {}; ["PV", "Mo", "col", "a", "dim", "eye"].forEach(k => U[k] = gl.getUniformLocation(prog, k));
+const AP = gl.getAttribLocation(prog, "p"), AN = gl.getAttribLocation(prog, "n");
+gl.enable(gl.DEPTH_TEST); gl.clearColor(0.965, 0.972, 0.984, 1);
+
+const MESH = {};
+async function decode(b64) {
+  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+async function load() {
+  for (const [k, m] of Object.entries(D.meshes)) {
+    const buf = await decode(m.b64), n = m.n * 9;
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf, 0, n), gl.STATIC_DRAW);
+    const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Int8Array(buf, n * 4, n), gl.STATIC_DRAW);
+    MESH[k] = { vb, nb, cnt: n / 3 };
+  }
+}
+
+// ── 행렬 (열 우선) ──
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
+function persp(f, asp, n, fa) { const t = 1 / Math.tan(f / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0]; }
+function lookAt(e, c, u) { const z = norm(sub(e, c)), x = norm(cross(u, z)), y = cross(z, x);
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]; }
+function mul(a, b) { const r = new Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; r[i * 4 + j] = s; } return r; }
+const T = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+function Ry(deg) { const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180); return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]; }
+function model(it) {   // T · Rz · Rx (cadquery loc 과 같은 순서)
+  const cz = Math.cos(it.rz * Math.PI / 180), sz = Math.sin(it.rz * Math.PI / 180), cx = Math.cos(it.rx * Math.PI / 180), sx = Math.sin(it.rx * Math.PI / 180);
+  return [cz, sz, 0, 0, -sz * cx, cz * cx, sx, 0, sz * sx, -cz * sx, cx, 0, it.p[0], it.p[1], it.p[2], 1];
+}
+const ap = (m, p) => [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
+
+// ── 움직임: px 팔레트 위치 · hz 실린더 끝판 올라간 양 · lu 뚜껑+윗판 들어 올림 · ls 옆으로 옮김 · hg 윗판 펼친 각 ──
+const P = { px: 0, hz: D.stroke, lu: 0, ls: 0, hg: 0 }, GOAL = { ...P };
+const RATE = { px: 0.11, hz: 0.06, lu: 0.0018, ls: 0.0015, hg: 0.12 };   // 1 ms 당
+const HX = D.hinge.x, HZ = D.hinge.z;
+function G(a) {
+  if (a === "pal") return T(P.px, 0, 0);
+  const L = T(P.px, 115 * P.ls, 50 * P.lu);           // 뽑은 방향 그대로 들어 올려 옆으로
+  if (a === "lid") return L;
+  if (a === "tp") return mul(L, mul(T(HX, 0, HZ), mul(Ry(P.hg), T(-HX, 0, -HZ))));   // 측정 구멍 쪽 모서리를 접는 선으로 책처럼 펼침
+  if (a === "head") return T(0, 0, P.hz);
+  return T(0, 0, 0);
+}
+let queue = [], waitUntil = 0, onDone = null;
+function runSeq(seq, done) { queue = seq.map(s => ({ ...s })); waitUntil = 0; onDone = done || null; }
+function stepQueue(now) {
+  while (queue.length) {
+    const s = queue[0];
+    if (s.set) { Object.assign(P, s.set); Object.assign(GOAL, s.set); queue.shift(); continue; }
+    if (s.wait) { if (!waitUntil) waitUntil = now + s.wait; if (now < waitUntil) return; waitUntil = 0; queue.shift(); continue; }
+    if (s.to) { if (!s.started) { Object.assign(GOAL, s.to); s.started = true; }
+      if (Object.keys(s.to).every(k => Math.abs(P[k] - GOAL[k]) < 1e-3)) { queue.shift(); continue; } return; }
+    queue.shift();
+  }
+  if (onDone) { const f = onDone; onDone = null; f(); }
+}
+
+// ── 상태 ──
+const VIEWS = D.views;
+const st = { cam: JSON.parse(JSON.stringify(VIEWS.iso)), goal: null, hl: [], card: -1, last: 0 };
+function eyeOf(c) { const cp = Math.cos(c.pitch); return [c.target[0] + c.dist * cp * Math.cos(c.yaw), c.target[1] + c.dist * cp * Math.sin(c.yaw), c.target[2] + c.dist * Math.sin(c.pitch)]; }
+function go(c) { st.goal = JSON.parse(JSON.stringify(c)); }
+const hit = (it, list) => list.some(h => it.g === h || it.n.startsWith(h));
+const visible = it => true;
+
+const LB = document.getElementById("labels"), STA = document.getElementById("status");
+const labs = D.labels.map(l => { const d = document.createElement("div"); d.textContent = l.t; if (l.cls) d.className = l.cls; LB.appendChild(d); return { ...l, el: d }; });
+
+function frame(now) {
+  const dt = Math.min(250, Math.max(0, now - (st.last || now))); st.last = now;
+  for (const k in P) { const d = GOAL[k] - P[k], m = RATE[k] * dt; P[k] = Math.abs(d) <= m ? GOAL[k] : P[k] + Math.sign(d) * m; }
+  stepQueue(now);
+  const k = 1 - Math.exp(-dt / 160);
+  if (st.goal) { const c = st.cam, g = st.goal; let dy = g.yaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    c.yaw += dy * k; c.pitch += (g.pitch - c.pitch) * k; c.dist += (g.dist - c.dist) * k; c.target = c.target.map((v, i) => v + (g.target[i] - v) * k);
+    if (Math.abs(dy) < 1e-3 && Math.abs(g.pitch - c.pitch) < 1e-3 && Math.abs(g.dist - c.dist) < 0.05) st.goal = null; }
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  gl.viewport(0, 0, cv.width, cv.height); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const eye = eyeOf(st.cam), up = Math.abs(st.cam.pitch) > 1.45 ? [-Math.cos(st.cam.yaw), -Math.sin(st.cam.yaw), 0] : [0, 0, 1];
+  const PV = mul(persp(0.62, w / h, 2, 6000), lookAt(eye, st.cam.target, up));
+  gl.uniformMatrix4fv(U.PV, false, PV); gl.uniform3fv(U.eye, eye);
+  const GM = {}; ["fix", "pal", "lid", "tp", "head"].forEach(a => GM[a] = G(a));
+  for (const it of D.inst) {
+    if (!visible(it)) continue;
+    const m = MESH[it.k]; if (!m) continue;
+    gl.uniformMatrix4fv(U.Mo, false, mul(GM[it.a] || GM.fix, model(it))); gl.uniform3fv(U.col, it.c); gl.uniform1f(U.a, 1);
+    gl.uniform1f(U.dim, st.hl.length && !hit(it, st.hl) ? 0.55 : 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.vertexAttribPointer(AP, 3, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(AP);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.nb); gl.vertexAttribPointer(AN, 3, gl.BYTE, true, 0, 0); gl.enableVertexAttribArray(AN);
+    gl.drawArrays(gl.TRIANGLES, 0, m.cnt);
+  }
+  for (const l of labs) {
+    const p = ap(GM[l.a] || GM.fix, l.p);
+    const x = PV[0] * p[0] + PV[4] * p[1] + PV[8] * p[2] + PV[12], y = PV[1] * p[0] + PV[5] * p[1] + PV[9] * p[2] + PV[13], ww = PV[3] * p[0] + PV[7] * p[1] + PV[11] * p[2] + PV[15];
+    const show = ww > 0 && l.c.includes(st.card + 1);
+    l.el.style.display = show ? "" : "none";
+    if (show) { l.el.style.left = ((x / ww) * 0.5 + 0.5) * w + "px"; l.el.style.top = (1 - ((y / ww) * 0.5 + 0.5)) * h + "px"; }
+  }
+  requestAnimationFrame(frame);
+}
+
+// ── 조작 ──
+let drag = null;
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); st.goal = null; drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }; cv.style.cursor = "grabbing"; });
+cv.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; const c = st.cam;
+  if (drag.pan) { const eye = eyeOf(c), f = norm(sub(c.target, eye)), r = norm(cross(f, [0, 0, 1])), u = cross(r, f), s = c.dist * 0.0016;
+    c.target = c.target.map((v, i) => v - r[i] * dx * s + u[i] * dy * s); }
+  else { c.yaw -= dx * 0.008; c.pitch = Math.max(-0.3, Math.min(1.55, c.pitch + dy * 0.008)); } });
+const endDrag = () => { drag = null; cv.style.cursor = "grab"; };
+cv.addEventListener("pointerup", endDrag); cv.addEventListener("pointercancel", endDrag);
+cv.addEventListener("wheel", e => { e.preventDefault(); st.goal = null; st.cam.dist = Math.max(30, Math.min(1600, st.cam.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
+
+const CE = document.getElementById("cards");
+D.cards.forEach((c, i) => { const d = document.createElement("div"); d.className = "card" + (c.ask ? " ask" : "");
+  d.innerHTML = `<h3><b>${i + 1}</b>${c.t}</h3>${c.h}` + (c.imgs || []).map(([src, cap]) => `<figure><img src="${src}" alt=""><figcaption>${cap}</figcaption></figure>`).join("");
+  d.addEventListener("click", () => { playing = false; selectCard(i); }); CE.appendChild(d); });
+let playing = false;
+function selectCard(i, done) {
+  st.card = i; document.querySelectorAll(".card").forEach((d, k) => d.classList.toggle("on", k === i));
+  if (i < 0) { st.hl = []; STA.textContent = ""; return; }
+  const c = D.cards[i]; st.hl = c.hl || []; STA.textContent = `${i + 1}. ${c.t}`; go(c.cam); runSeq(c.seq || [], done);
+  const el = CE.children[i]; if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function playFrom(i) {
+  playing = true;
+  const next = k => { if (!playing) return; if (k >= 3) { playing = false; return; }
+    selectCard(k, () => setTimeout(() => playing && next(k + 1), 1100)); };
+  next(i);
+}
+document.getElementById("bPlay").addEventListener("click", () => playFrom(0));
+document.getElementById("bAgain").addEventListener("click", () => { playing = false; selectCard(Math.max(0, st.card)); });
+document.querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", () => go(VIEWS[b.dataset.v])));
+document.getElementById("legend").innerHTML = D.legend.map(([t, c]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
+load().then(() => { requestAnimationFrame(frame); playFrom(0); });
+</script>
+</body></html>

@@ -75,6 +75,13 @@ note = "12/3 실물 확인"
 
 [[tag]]
 plc = "r1"
+name = "pack_6p"
+device = "M613"
+label = "6P 선택"
+note = "12/21 6P 래더(6p_150, PLC 쓰기 전): HMI 1 6P 버튼 M611 → M613, 4P는 M612. 라인 정지 중만 바뀜. 둘 다 0이면 라인 시작 안 됨 (M614)"
+
+[[tag]]
+plc = "r1"
 name = "stopper"
 device = "Y20"
 label = "스토퍼"
@@ -590,6 +597,14 @@ kind = "word"
 writer = "meter"
 note = "12/15: ESP32 하트비트"
 
+[[tag]]
+plc = "vt"
+name = "cells"
+device = "D807"
+kind = "word"
+label = "셀 수"
+note = "12/21 래더(cells_120): 4 또는 6. R1 D405 → .150 → .140 → .130 → .120. ESP32가 D800과 같이 읽어 4S/6S 범위로 판정"
+
 
 # .110 메인 · R3 · 배출 (12/15 점검: R3 핸드셰이크 래더에 들어감, 실물 시험 전)
 [[tag]]
@@ -690,7 +705,7 @@ name = "r3_result"
 device = "D441"
 kind = "word"
 writer = "robot"
-note = "r3_gripper.py: 101 GOOD, 102 FINAL-NG, 103 RETRY-NG, 201 재투입 (r3.py: 1 OK, 2 NG)"
+note = "r3_gripper.py: 101 GOOD, 102 FINAL-NG, 103 RETRY-NG, 111 6P GOOD (112·113 6P NG는 자리 없음 → 에러 8), 201 재투입 (r3.py: 1 OK, 2 NG)"
 
 [[tag]]
 plc = "main"
@@ -789,6 +804,14 @@ pack_id_format = "R{run:04d}-PK{no:04d}" # 팩 ID 형식 미정 (pack-collection
 flush_ms = 1000
 zone_labels = { r1 = "R1", v1 = "비전1", r2 = "R2", v2 = "비전2", vt = "전압", r3 = "R3" }   # 알람 글에 쓰는 이름
 
+# RETRY-NG 박스 칸 → 팩 → 비전1이 본 빈 칸 (bridge/retry_box.py). 201 재투입 때 r3.refeed에 "어느 칸에 어떤 셀"을 붙이고
+# GET /retry-box에 보여 준다. 라인 동작은 바꾸지 않는다 (R1·작업자 참고용).
+[collector.retry_box]
+box = "retry_ng"
+# 비전1 칸 이름(카메라 화면 A 왼쪽 위부터 시계 방향) → R1 칸 번호. 현장 확인 전이라 비워 둔다:
+# 비전1 기대 극성은 A~D = - + - +, R1 레시피는 1~4 = + - + - 라서 A = 1이 아닐 수 있다. 확인하면 예:
+# v1_to_r1 = { A = 2, B = 1, C = 4, D = 3 }
+
 [[collector.rule]]
 event = "pack.cell_placed"
 when = "r1.robot_done"
@@ -843,7 +866,7 @@ event = "pack.voltage"
 when = "~vt.esp_count"
 station = "PACK-VT"
 entity = "zone:vt"
-values = { pack_voltage_mv = "vt.esp_mv", result = "vt.esp_judge" }
+values = { pack_voltage_mv = "vt.esp_mv", result = "vt.esp_judge", cells = "vt.cells" }
 map = { result = { "1" = "OK", "2" = "NG" } }
 enabled = true
 note = "12/15: ESP32가 .120에 직접 씀 → PC 보고 대신 PLC 규칙. D801이 바뀔 때 D802 mV · D803 판정. 12/19 켬 (허브로 실물 확인 전)"
@@ -859,8 +882,8 @@ attach = "R3"             # r3_dashboard.py --hub: 박스(box)·칸(slot)·작�
 enabled = true
 note = "12/19 켬 (허브로 실물 확인 전). DB는 result OK/NG만 받아서 작업 코드를 바꿔 보낸다. D441 원래 값은 job_code"
 [collector.rule.map]
-result = { "1" = "OK", "101" = "OK", "2" = "NG", "102" = "NG", "103" = "NG" }
-destination = { "1" = "good", "101" = "good", "2" = "ng", "102" = "ng", "103" = "rework" }
+result = { "1" = "OK", "101" = "OK", "2" = "NG", "102" = "NG", "103" = "NG", "111" = "OK", "112" = "NG", "113" = "NG" }
+destination = { "1" = "good", "101" = "good", "2" = "ng", "102" = "ng", "103" = "rework", "111" = "good", "112" = "ng", "113" = "rework" }
 
 # 스테이션 사이클 시간 (MES 계획 대비 실적, battery-db 14_mes_plan.sql). 시작 ↑ → 완료 ↑ = cycle_ms,
 # 완료 ↑ 간격 = interval_ms. station.cycle 이벤트로 같은 아웃박스에 간다. 14가 없으면 DB는 event_log에만 둔다.
@@ -911,13 +934,13 @@ zone = "r3"
 [[collector.alarms]]
 plc = "r1"
 station = "PACK-R1"
-bits = { M404 = { code = "A-R1-ERR", what = "R1 로봇 에러", priority = "HIGH", detail = "r1.error_code", detail_map = { "1" = "잡기 실패 또는 QR 3번 실패", "2" = "트레이 빔", "3" = "시간 초과", "4" = "QR 연속 실패 (r1.py)", "9" = "로봇 정지·에러 (Conty 확인)" } }, M304 = { code = "A-R1-03", what = "R1 스토퍼에서 90초 넘게 DONE 없음 (T3)", priority = "HIGH" }, M301 = { code = "A-SYS-02", what = "R1 START 뒤 5초 안에 BUSY 없음 (로봇 프로그램 확인, T4)", priority = "HIGH" } }
+bits = { M404 = { code = "A-R1-ERR", what = "R1 로봇 에러", priority = "HIGH", detail = "r1.error_code", detail_map = { "1" = "잡기 실패 또는 QR 3번 실패", "2" = "트레이 빔", "3" = "시간 초과", "4" = "QR 연속 실패 (r1.py)", "9" = "로봇 정지·에러 (Conty 확인)" } }, M304 = { code = "A-R1-03", what = "R1 스토퍼에서 90초 넘게 DONE 없음 (T3)", priority = "HIGH" }, M301 = { code = "A-SYS-02", what = "R1 START 뒤 5초 안에 BUSY 없음 (로봇 프로그램 확인, T4)", priority = "HIGH" }, M614 = { code = "A-R1-614", what = "팩 종류 미선택 (HMI 1에서 4P/6P 고른 뒤 시작)", priority = "MEDIUM" } }
 # 12/16 .150 래더: M304·M301은 래더가 래치, 해제 X104
 
 [[collector.alarms]]
 plc = "main"
 station = "PACK-R3"
-bits = { M444 = { code = "A-R3-ERR", what = "R3 로봇 에러", priority = "HIGH", detail = "main.error_code", detail_map = { "1" = "잡은 팩 없음", "2" = "박스 가득 또는 수량 모름", "3" = "로봇 이동 시간 초과", "4" = "경로가 측정기 금지 구역에 들어감", "5" = "빈 팔레트 없음", "6" = "재투입인데 RETRY-NG 박스가 빔", "7" = "판정 코드가 101·102·103·201이 아님", "8" = "티칭 안 된 좌표", "9" = "그리퍼 출력 이상·로봇 에러" } }, M315 = { code = "A-R3-01", what = "R3 스토퍼 올린 뒤 60초 안에 로봇이 끝내지 않음 (T4)", priority = "HIGH" }, M301 = { code = "A-SYS-02", what = "R3 START 뒤 5초 안에 BUSY 없음 (로봇 프로그램 확인, T5)", priority = "HIGH" }, M450 = { code = "A-R3-450", what = "판정 없는 팩이 R3에서 5초 대기 (D312 = 0, 로봇은 집지 않음, T6)", priority = "HIGH" } }
+bits = { M444 = { code = "A-R3-ERR", what = "R3 로봇 에러", priority = "HIGH", detail = "main.error_code", detail_map = { "1" = "잡은 팩 없음", "2" = "박스 가득 또는 수량 모름", "3" = "로봇 이동 시간 초과", "4" = "경로가 측정기 금지 구역에 들어감", "5" = "빈 팔레트 없음", "6" = "재투입인데 RETRY-NG 박스가 빔", "7" = "판정 코드가 101·102·103·111~113·201이 아님", "8" = "티칭 안 된 좌표 (6P NG 112·113 포함)", "9" = "그리퍼 출력 이상·로봇 에러" } }, M315 = { code = "A-R3-01", what = "R3 스토퍼 올린 뒤 60초 안에 로봇이 끝내지 않음 (T4)", priority = "HIGH" }, M301 = { code = "A-SYS-02", what = "R3 START 뒤 5초 안에 BUSY 없음 (로봇 프로그램 확인, T5)", priority = "HIGH" }, M450 = { code = "A-R3-450", what = "판정 없는 팩이 R3에서 5초 대기 (D312 = 0, 로봇은 집지 않음, T6)", priority = "HIGH" } }
 # 12/16 .110 래더: M315·M301·M450은 래더가 래치, 해제 X103 | M141. M444는 래더가 따로 래치하지 않는다 (두 번 세지 않음)
 
 [[collector.alarms]]
@@ -1104,7 +1127,7 @@ hmi = "R3"
 sensors = [{ tag = "main.front", at = 0.35 }, { tag = "main.exit", at = 0.9 }]
 zones = [{ name = "r3", at = 0.35 }, { name = "out", at = 0.9 }]
 stoppers = [{ tag = "main.front_stopper", at = 0.45 }]
-station = { kind = "robot", label = "R3", at = 0.35, busy = "main.robot_busy", done = "main.robot_done", error = "main.robot_error", result = "main.r3_result", result_map = { 1 = "OK", 2 = "NG", 101 = "GOOD", 102 = "FINAL-NG", 103 = "RETRY-NG", 201 = "재투입" } }   # r3_gripper.py (12/17): D441 = 작업 코드
+station = { kind = "robot", label = "R3", at = 0.35, busy = "main.robot_busy", done = "main.robot_done", error = "main.robot_error", result = "main.r3_result", result_map = { 1 = "OK", 2 = "NG", 101 = "GOOD", 102 = "FINAL-NG", 103 = "RETRY-NG", 111 = "6P GOOD", 112 = "6P FINAL-NG", 113 = "6P RETRY-NG", 201 = "재투입" } }   # r3_gripper.py (12/17): D441 = 작업 코드
 counters = [{ tag = "main.rack_count", label = "랙", at = 0.9 }]
 
 # ---- 라인 화면 · API ------------------------------------------------------------------------

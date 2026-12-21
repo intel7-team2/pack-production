@@ -1,7 +1,7 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#14213A"><title>전압 검사</title><link rel="stylesheet" href="/ui/watch.css">
+<meta name="theme-color" content="#14213A"><title>전압 검사</title><link rel="stylesheet" href="/hub/hub.css">
 <style>
-main{flex:1;min-height:0;display:grid;gap:.75rem;padding:.75rem;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1.18fr) minmax(0,1fr)}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);grid-template-rows:23rem 21rem}
 #big{justify-content:space-between}
 .rd{display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .rd .v{font-size:6rem;line-height:1.05;font-weight:700;letter-spacing:-.03em;white-space:nowrap}.rd .v small{font-size:2.2rem;font-weight:600;color:var(--ink3);letter-spacing:0;margin-left:.5rem}
@@ -24,7 +24,7 @@ main{flex:1;min-height:0;display:grid;gap:.75rem;padding:.75rem;grid-template-co
  <section class="c" id="tr"><div class="ch" id="h4"></div><canvas class="tr" id="tc"></canvas></section>
  <section class="c" id="hi"><div class="ch" id="h5"></div><div id="pl"></div></section>
 </main><div id="tip"></div>
-<script src="/ui/watch.js"></script>
+<script src="/hub/hub.js"></script>
 <script>
 'use strict';
 const { $, icon, put, esc } = Watch, volt = mv => (mv / 1000).toFixed(2);

@@ -43,6 +43,7 @@ QR 판독은 zxing-cpp + OpenCV (qr/README.md: cv2 기본 리더는 이 라벨 �
 """
 import argparse
 import json
+import contextlib
 import time
 from datetime import datetime
 from pathlib import Path
@@ -101,7 +102,8 @@ PICK_DOWN = 15.0
 #   카메라 앞 높이와 놓는 높이를 같이 올린다. 잡는 깊이를 바꿔 다시 티칭하면 이 값도 바꾼다
 HOLD_UP = dict(yellow=20.0 - PICK_DOWN, blue=12.5 - PICK_DOWN)
 PLACE_EXTRA = 3.0   # 새 잡는 깊이로 처음 놓을 때의 여유 mm. 셀이 튀면 1씩 내리고, 바닥에 눌리면 올린다
-QR_POSE = (322.02, 468.31, 570.00, -0.01, -179.82, 97.45)     # 카메라 앞에서 QR을 보이는 위치 (그리퍼 끝 360. 12/15: 440 -> 360, 그리퍼로 잡으면 라벨이 약 80 mm 높게 보임)
+# 12/21: 툴 축 방향으로 70 mm 내림 (z 570 -> 500, 이동 높이 490과 거의 같게 해서 올라갔다 내려오지 않는다). QR 카메라도 70 mm 내려야 읽힌다
+QR_POSE = (322.05, 468.09, 500.00, -0.01, -179.82, 97.45)     # 전: (322.02, 468.31, 570.00). 카메라 앞에서 QR을 보이는 위치 (그리퍼 끝 360. 12/15: 440 -> 360, 그리퍼로 잡으면 라벨이 약 80 mm 높게 보임)
 # 셀을 놓는 위치: 색마다 2자리, 4자리가 2 x 2 (12/15 그리퍼로 셀을 잡은 채 티칭, 툴 0으로 환산)
 #   홀수 칸(1, 3, 5 ...) 셀 -> Place1, 짝수 칸 셀 -> Place2
 #   한 벌 = 노랑 Place1 -> 파랑 Place1 -> 노랑 Place2 -> 파랑 Place2
@@ -123,6 +125,22 @@ PLACES = {
                (562.58, -79.00, PLACE2_Z + HOLD_UP["blue"] + PLACE_EXTRA, 180.0, 0.0, PLACE_W["blue"])),     # Place2
 }
 
+# 6셀 하우징 (12/21 티칭, X·Y·Z는 사람이 준 값). 놓는 순서 = 적힌 순서
+# 12/21 현장 사진대로 노랑2·파랑2 자리를 맞바꿈 (색이 엇갈린다), 노랑1·노랑3은 +Y로 3 mm
+#             Y -121      Y -95       Y -69
+#   X 561     B 파랑1     C 노랑2     F 파랑3
+#   X 534     A 노랑1     D 파랑2     E 노랑3
+# W: 4셀과 같이 손가락이 대각선으로 벌어진다. 모서리 4자리는 4셀에서 같은 모서리에 쓰던 각도 그대로 (손가락이 하우징 바깥 쪽).
+#   가운데 C, D는 한쪽 손가락이 대각선 옆 칸을 향하므로 아직 비어 있는 칸(C -> E, D -> F) 쪽으로 벌어지게 했다. 순서를 바꾸면 W도 다시 본다
+PLACES6 = (
+    ("yellow", (534.19, -118.29, 337.5, 180.0, 0.0, 135.0)),     # A
+    ("blue", (560.57, -121.08, 337.5, 180.0, 0.0, -135.0)),      # B
+    ("yellow", (560.72, -93.87, 337.5, 180.0, 0.0, 135.0)),      # C
+    ("blue", (533.97, -94.77, 337.5, 180.0, 0.0, -135.0)),       # D
+    ("yellow", (533.76, -66.30, 337.5, 180.0, 0.0, -135.0)),     # E
+    ("blue", (560.83, -68.35, 337.5, 180.0, 0.0, 135.0)),        # F
+)
+
 ROWS, COLS = 4, 4         # 색마다 4줄 x 4칸 = 16개 (칸 번호: 1~4 첫 줄, 5~8 둘째 줄 ...)
 PITCH_COL = 40.0          # 4번/13번 티칭이 하나도 없을 때만: 같은 줄 다음 칸 간격 mm (1 -> 2, 로봇 +Y)
 PITCH_ROW = 40.0          # 4번/13번 티칭이 하나도 없을 때만: 다음 줄 간격 mm (1 -> 5, 로봇 -X)
@@ -131,6 +149,13 @@ LIFT = 90           # 트레이 칸에서 똑바로 들어 올리는 높이 mm (
 PLACE_LIFT = 90     # 플레이스 위에서 내려가기 시작하는 높이 mm (옆자리에 놓인 셀 위로 지나가도록 셀 길이 65 mm보다 크게)
 PUT_BACK_UP = 8     # 못 읽은 셀을 칸에 되돌릴 때 잡았던 높이보다 이만큼 위에서 놓는다 mm (12/17 파랑 3번: 끝까지 내리다 5.8 mm 위에서 충돌 감지)
 SLOW_MARGIN = 10    # 놓는 위치 몇 mm 위부터 천천히
+# 12/21 속도: 위아래 이동은 대부분 칸·하우징 위 빈 공간이라 빠르게, 셀이 닿는 마지막 구간만 천천히 (전: 90 mm 전부 2~12%)
+PICK_APPROACH = 30  # 집기: 이동 속도로 칸의 잡는 높이 이만큼 위까지 내려간 뒤, 남은 거리만 SPEED_PICK_DOWN (티칭 높이보다 PICK_DOWN 15 mm 위)
+SENS_AHEAD = 15     # 되돌리기 시작하는 높이 여유 mm (통신 시간 동안 내려가는 만큼)
+SENS_IN_MOTION = True   # 칸으로 내려가는 중 멈추지 않고 clear_z에서 충돌 감도를 되돌린다. 로봇이 안 받으면 멈춘 뒤 되돌리고 그 뒤로는 나눠서 내려간다
+LIFT_SLOW = 70      # 셀을 칸에서 빼는 처음 이만큼만 SPEED_PICK (셀 길이 65 mm), 나머지는 SPEED_CARRY로 이동 높이까지
+PLACE_CLEAR = 50    # 셀을 칸에 되돌린 뒤 이만큼만 천천히 올라오고, 그 위는 다음 이동이 (놓은 뒤에는 이동 높이까지 한 번에)
+GRIP_OPEN_TIME = 0.5  # 그리퍼 열기를 기다리는 시간 s (놓기·되돌리기·집기 전). 닫기는 GRIP_TIME 그대로
 GRIP_TIME = 1.0     # 그리퍼가 닫히거나 열리기를 기다리는 시간 s (12/17: 0.4 -> 1.0, 닫힐 때 충돌 감지가 떠서 밸브로 천천히 닫히게 함. 실제 시간을 보고 줄인다)
 RETREAT_LIFT = 90   # HOME으로 가기 전에 위로 똑바로 빠지는 높이 mm (최소. 트레이·플레이스의 셀 위로 지나가게)
 # HOME으로 갈 때: HOME 높이보다 낮으면 그 자리에서 HOME 높이까지 똑바로 올라간 뒤 HOME으로
@@ -139,21 +164,34 @@ TRAVEL_Z = 490      # 트레이·카메라·플레이스 사이를 옮겨 갈 �
                     # 이보다 낮으면 똑바로 올라감 -> 이 높이로 이동 -> 목표 위에서 똑바로 내려감
                     # 더 높이 올라가지는 않는다 (HOME 510·카메라 570에서는 이 높이까지 비스듬히 내려오며 이동)
                     # 셀을 든 채 셀 아랫면 = 이 높이 - 그리퍼 210 - 셀 길이 65 - HOLD_UP 5 = 210 (트레이 칸 위 셀 윗면 약 165)
-# HOME에서 떠날 때 (12/15: HOME -> 노랑 1번 직선 이동 중 계속 COLLISION. 그리퍼 끝 400·500으로 올려도 같음)
-#   1) 앞(+X)으로 HOME_EXIT_DX mm 똑바로 빼기  2) HOME_TRAVEL_Z까지 똑바로 올리기
-#   3) 목표 위까지 관절 이동 (직선이 아니라 팔이 베이스를 돌아서 감)  4) 목표 위에서 똑바로 내려가기
-HOME_EXIT_DX = 100   # 앞으로 빼는 거리 mm (0 = 안 뺌. 앞이 -X면 음수)
-HOME_TRAVEL_Z = 610  # 빼고 나서 올리는 높이 mm (그리퍼 끝 400)
-PICK_ACC = 15        # 셀 잡으러 트레이 칸 위까지 가는 동안의 가속도 % (다른 이동은 common.py ACC 30)
+# HOME에서 떠날 때: 목표 칸 위(TRAVEL_Z)까지 관절 이동 한 번 (직선이 아니라 팔이 베이스를 돌아서 감) -> 똑바로 내려가기
+#   12/15에는 HOME -> 노랑 1번 직선 이동이 계속 COLLISION이라, 앞으로 100 mm 빼고 610까지 올린 뒤 관절 이동을 했다.
+#   12/21: 관절 이동 + 감도 3이라 두 동작을 뺐다. 컨트롤러 계산으로 가는 길 높이는 490~525 (칸 32개 중 26개는 바로, 6개는 노랑 1번 위 경유)
+HOME_EXIT_DX = 0     # 앞으로 빼는 거리 mm (0 = 안 뺌, 전: 100)
+HOME_TRAVEL_Z = TRAVEL_Z  # 떠날 때 높이 mm (전: 610)
+# 베이스(J1)를 크게 돌리는 이동 (트레이 <-> QR <-> 놓는 자리 <-> HOME 사이 가로 이동, 관절 이동)은 실제 속도를 이 값 이하로.
+#   12/21: --speed 0.4에서 셀을 든 채 24%로 돌다 J1 바깥 힘 약 47.5에서 충돌 알람 (6번 모두 J1). 16%에서 약 43, 12%에서 약 36
+#   12/21 오후: 이동 높이 위의 가로 이동(travel 전체, HOME 오가기)은 충돌 감도를 COLL_SENS_TRAVEL로 둔하게 하고 TURN_SPEED까지.
+#   감도를 못 바꾸면 TURN_SPEED_SENS1(16%)로. 내려가서 셀이 닿는 구간(집기·놓기 마지막)은 COLL_SENS 그대로
+TURN_SPEED = 40      # % (배율을 곱한 뒤의 값). r1_qr_plc.py --turn-speed로 바꿈. 다른 이동(올리기·내리기·짧은 이동)은 --speed 그대로
+TURN_SPEED_SENS1 = 16  # 감도를 둔하게 못 했을 때 (평소 감도 1에서 24%는 J1 알람, 16%는 약 43)
+TURN_ACC = 46        # 그 이동의 가속도 %. r1_qr_plc.py --turn-acc로 바꿈
+#   12/21 실측: 15%로는 큰 이동 하나가 8~12초, 그중 대부분이 가속·감속 (24%·가속 30이 30%·가속 15보다 빨랐다). 셀당 60초의 절반
+TURN_ACC_SENS1 = 15  # 감도를 둔하게 못 했을 때의 가속도 %
+AIR_ACC = 58         # 셀·칸·하우징에 닿지 않는 위아래 이동의 가속도 % (닿는 구간은 common.py ACC 30 그대로)
+BLEND = False        # True면 travel의 위로 -> 가로 -> 아래로를 멈추지 않고 이어서 (r1_qr_plc.py --blend). 12/21 실물 미확인
+BLEND_MM = 20        # 이어 갈 때 다음 구간으로 넘어가는 남은 거리 mm (모서리를 이만큼까지 깎는다. 이동 높이에서 셀 아래 여유 약 45 mm)
+PICK_ACC = 15        # 셀을 칸에서 빼는 동안(LIFT_SLOW)의 가속도 % (12/21: 30으로 했더니 파랑 4번을 빼다 J4 5.8에서 알람. 15에서는 J4 최대 2.4)
 #   12/17: HOME -> 트레이, Y1 -> 파랑 1번 공중에서 충돌 감지로 멈춤. Y1 -> 파랑이 1번·6번 관절이 가장 빨리 도는 이동이다
 IK_STEPS = 30        # 관절 이동 목표를 구할 때 나누는 조각 수
 
 # 12/16: 구간 이동이 너무 느려서 올림 (전: 50 / 30 / 15 / 5). 실제 속도 = 이 값 x --speed
-SPEED_FAST = 80     # 빈 손 이동
+# 12/21: 단순 이동만 약 15% 올림 (전: FAST 80, TO_PICK 40, CARRY 60). 칸에서 빼기·집기 직전·놓기 직전·QR 회전은 그대로
+SPEED_FAST = 92     # 빈 손 이동
 # 셀 잡으러 갈 때만 (12/17: 절반으로 낮춤. 전에는 SPEED_FAST 80 / SPEED_PICK 30을 같이 썼다)
-SPEED_TO_PICK = 40  # HOME·플레이스 -> 트레이 칸 위
-SPEED_PICK_DOWN = 15  # 칸 위에서 셀로 내려가기
-SPEED_CARRY = 60    # 셀 들고 이동
+SPEED_TO_PICK = 69  # HOME·플레이스 -> 트레이 칸 위
+SPEED_PICK_DOWN = 25  # 칸 위에서 셀로 내려가기 (마지막 PICK_APPROACH만. 12/21: 15 -> 25)
+SPEED_CARRY = 69    # 셀 들고 이동
 SPEED_PICK = 30     # 집기 / 들어 올리기 / 플레이스·트레이 칸으로 내려가기
 SPEED_PLACE = 8     # 놓기 직전 SLOW_MARGIN 구간
 
@@ -166,6 +204,7 @@ TOOL_Z = 0.0         # 위 좌표의 기준인 Conty 툴(TCP) z mm. 로봇 설�
 # 충돌 감도 (Conty 단계, 1 = 가장 민감). 12/18: 노랑은 그리퍼가 닫힐 때 4번 관절 힘이 3~4.5 Nm 쌓이고
 #   알람 기준은 4.6이라, 들어 올리기 시작할 때 자주 걸렸다 (노랑 12번). 셀을 물고 칸에서 빠지는 동안만 둔감하게.
 COLL_SENS = 1        # 평소 (Conty 설정). 시작할 때 이 값이 아니면 맞춘다 (들다가 프로그램이 죽어 둔감한 채로 남은 경우)
+COLL_SENS_TRAVEL = 3  # 이동 높이 위 가로 이동 동안 (travel, HOME 오가기). 끝나면 COLL_SENS. 0이면 안 바꿈
 COLL_SENS_LIFT = 3   # 셀을 물고 트레이 칸에서 LIFT mm 빠지는 동안만. 빠지면 바로 COLL_SENS로
 
 
@@ -442,6 +481,8 @@ class R1QR:
         self.scale = speed_scale
         self.wait_after_place = wait_after_place
         self.holding_cell = False
+        self.sens_in_motion = SENS_IN_MOTION
+        self.clear_z = None     # 집으러 내려갈 때 이 높이(칸의 셀들보다 위)까지는 충돌 감도 COLL_SENS_TRAVEL (pick이 정한다)
         self.scan_s = None      # 마지막 QR 판독에 걸린 시간 s (QR_WAIT 대기는 빼고. QR_TIMEOUT을 정할 때 쓴다)
         self.hold_up = 0.0      # 지금 잡은 셀의 HOLD_UP mm
         self.spin_deg = 0.0     # 마지막 판독에서 6번 축을 돌린 각도 deg
@@ -449,15 +490,128 @@ class R1QR:
     def sp(self, s):
         return max(1, min(100, round(s * self.scale)))
 
-    def move_j(self, pose, speed):
-        self.robot.move_j(pose, self.sp(speed))
+    def turn_sp(self, speed):
+        """가로 이동 속도: 감도를 둔하게 한 동안은 (셀을 들었든 아니든) --speed(x 100%)를 TURN_SPEED까지, 아니면 TURN_SPEED_SENS1까지"""
+        if getattr(self, "_travel_n", 0) and self._travel_ok:
+            return min(self.sp(100), TURN_SPEED)
+        return min(self.sp(speed), TURN_SPEED_SENS1)
 
-    def move_l(self, pose, speed):
-        self.robot.move_l(pose, self.sp(speed))
+    def turn_acc(self):
+        return TURN_ACC if getattr(self, "_travel_n", 0) and self._travel_ok else TURN_ACC_SENS1
+
+    @contextlib.contextmanager
+    def travel_sens(self):
+        """이동 높이 위의 가로 이동 동안만 충돌 감도 COLL_SENS_TRAVEL (겹쳐 불러도 한 번만 바꾸고 한 번만 되돌린다).
+        바꾸지 못하면 평소 감도로 TURN_SPEED_SENS1까지만. 되돌리지 못하면 멈춘다 (둔감한 채로 셀을 내려놓지 않게)"""
+        self._travel_n = getattr(self, "_travel_n", 0) + 1
+        first = self._travel_n == 1
+        if first:
+            self._travel_ok = False
+            if COLL_SENS_TRAVEL and getattr(self.robot, "indy", None) is not None:
+                try:
+                    set_coll_sens(self.robot, COLL_SENS_TRAVEL)
+                    self._travel_ok = True
+                except Exception as e:  # noqa: BLE001
+                    print(f"  충돌 감도를 바꾸지 못함, 가로 이동은 {TURN_SPEED_SENS1}%까지: {e}")
+            elif getattr(self.robot, "indy", None) is None:
+                self._travel_ok = True                # 가짜 로봇: 속도만 흉내
+        failed = False
+        try:
+            yield
+        except BaseException:
+            failed = True
+            raise
+        finally:
+            self._travel_n -= 1
+            if first and COLL_SENS_TRAVEL and getattr(self.robot, "indy", None) is not None and self._travel_ok:
+                try:
+                    set_coll_sens(self.robot, COLL_SENS)  # 실패하면 StationError(9): 멈춘다
+                except Exception as e:  # noqa: BLE001
+                    if not failed:
+                        raise
+                    print(f"  충돌 감도를 {COLL_SENS}로 되돌리지 못함 (다시 시작할 때 맞춘다): {e}")  # 원래 에러를 가리지 않게
+            if first:
+                self._travel_ok = False
+
+    def descend(self, pose, speed):
+        """이동 높이에서 목표 위로 똑바로 내려가기: 그 전에 충돌 감도를 평소(COLL_SENS)로 되돌린다 (내려가는 구간은 가장 민감하게).
+        집으러 갈 때만(clear_z) 셀들 위 빈 공간은 감도 COLL_SENS_TRAVEL인 채로 clear_z까지 내려가고, 거기서 멈추지 않고 되돌린다"""
+        if getattr(self, "_travel_n", 0) and self._travel_ok:
+            cur = self.robot.pose()
+            if (self.clear_z is not None and cur is not None and cur[2] - 1 > self.clear_z > pose[2] + 1
+                    and COLL_SENS_TRAVEL and getattr(self.robot, "indy", None) is not None):
+                if self.sens_in_motion:
+                    self.move_l(pose, speed, sens_z=self.clear_z)    # 한 번에. 감도는 가는 중에 되돌린다 (못 되돌리면 안에서 멈춘다)
+                    self._travel_ok = False
+                    return
+                self.move_l((pose[0], pose[1], self.clear_z, *pose[3:]), speed)
+            if COLL_SENS_TRAVEL and getattr(self.robot, "indy", None) is not None:
+                set_coll_sens(self.robot, COLL_SENS)  # 실패하면 StationError(9): 둔감한 채로 내려가지 않는다
+            self._travel_ok = False
+        self.move_l(pose, speed)                      # 가속도는 ACC 그대로 (12/21: 칸으로 내려가다 J5 알람 1번)
+
+    def move_j(self, pose, speed):
+        """가로로 크게 움직이는 이동 (travel의 이동 높이 구간, HOME): 베이스가 크게 돌아서 turn_sp·TURN_ACC로 묶는다"""
+        acc = getattr(self.robot, "ACC", None)        # 가짜 로봇에는 없음
+        if acc is not None:
+            self.robot.ACC = self.turn_acc()
+        try:
+            self.robot.move_j(pose, self.turn_sp(speed))
+        finally:
+            if acc is not None:
+                self.robot.ACC = acc
+
+    def move_l(self, pose, speed, air=False, acc_to=None, sens_z=None):
+        """air=True: 아무것에도 닿지 않는 위아래 이동 (가속도 AIR_ACC). acc_to: 이 이동만의 가속도 %.
+        sens_z: 내려가다 이 높이에 오면 멈추지 않고 충돌 감도를 COLL_SENS로 되돌린다"""
+        acc = getattr(self.robot, "ACC", None)        # 가짜 로봇에는 없음
+        if acc is not None:
+            self.robot.ACC = acc_to or (max(acc, AIR_ACC) if air else acc)
+        try:
+            if sens_z is not None:
+                self._down_with_sens(pose, self.sp(speed), sens_z)
+            else:
+                self.robot.move_l(pose, self.sp(speed))
+        finally:
+            if acc is not None:
+                self.robot.ACC = acc
+
+    def _down_with_sens(self, pose, v, sens_z):
+        """pose까지 한 번에 내려가며, sens_z보다 SENS_AHEAD mm 위에서 충돌 감도를 COLL_SENS로. sens_z를 지나도록 못 되돌리면 멈춘다"""
+        indy = self.robot.indy
+        indy.movel(ttarget=list(pose), vel_ratio=v, acc_ratio=self.robot.ACC)
+        t0, done = time.monotonic(), False
+        while time.monotonic() - t0 < 30:
+            if indy.get_control_data()["p"][2] <= sens_z + SENS_AHEAD:
+                try:
+                    set_coll_sens(self.robot, COLL_SENS)
+                    done = True
+                except Exception as e:  # noqa: BLE001 - 움직이는 중에는 안 받는 경우
+                    print(f"  가는 중에 충돌 감도를 못 바꿈 -> 멈춘 뒤 되돌림, 다음부터 나눠서 내려감: {e}")
+                    self.sens_in_motion = False
+                break
+            if not self.robot.ok():
+                break                                 # 아래 _wait가 상태를 붙여 StationError로 올린다
+            m = indy.get_motion_data()
+            if time.monotonic() - t0 > 1.0 and not m["is_in_motion"]:
+                break
+            time.sleep(0.01)
+        if not done and self.robot.ok():
+            self.robot.stop()
+            end = time.monotonic() + 3
+            while indy.get_motion_data()["is_in_motion"] and time.monotonic() < end:
+                time.sleep(0.02)
+            set_coll_sens(self.robot, COLL_SENS)      # 멈춘 채로도 안 되면 StationError(9)
+            indy.movel(ttarget=list(pose), vel_ratio=v, acc_ratio=self.robot.ACC)
+        self.robot._wait()
 
     def travel(self, pose, speed):
         """pose로 가되 TRAVEL_Z 아래에서는 비스듬히 움직이지 않는다: (낮으면) 똑바로 올라감 -> TRAVEL_Z로 이동 -> 똑바로 내려감
-        (IndyDCP3 move_j도 실제로는 직선 이동이라, 바로 가면 트레이·셀·지그에 부딪힌다)"""
+        (IndyDCP3 move_j도 실제로는 직선 이동이라, 바로 가면 트레이·셀·지그에 부딪힌다). 전체를 travel_sens() 안에서"""
+        with self.travel_sens():
+            self._travel(pose, speed)
+
+    def _travel(self, pose, speed):
         cur = self.robot.pose()
         if cur is None:
             self.move_j(pose, speed)
@@ -467,16 +621,50 @@ class R1QR:
             self.leave_home(pose, speed)
             return
         h = TRAVEL_Z
+        if BLEND and getattr(self.robot, "indy", None) is not None and pose[2] < h:
+            moves = []
+            if cur[2] < h - 1:
+                moves.append(((cur[0], cur[1], h, *cur[3:]), self.sp(SPEED_FAST), max(self.robot.ACC, AIR_ACC)))
+            moves.append(((pose[0], pose[1], h, *pose[3:]), self.turn_sp(speed), self.turn_acc()))
+            if len(moves) > 1:
+                self.blend(moves)                                       # 위로 -> 가로를 멈추지 않고 (감도 COLL_SENS_TRAVEL)
+            else:
+                self.move_j(moves[0][0], speed)
+            self.descend(pose, speed)                                   # 내려가기는 따로, 평소 감도로
+            return
         if cur[2] < h - 1:
-            self.move_l((cur[0], cur[1], h, *cur[3:]), speed)          # 지금 자리에서 똑바로 위로
+            self.move_l((cur[0], cur[1], h, *cur[3:]), SPEED_FAST, air=True)   # 지금 자리에서 똑바로 위로 (놓고 PLACE_CLEAR만큼 빠진 뒤)
         if pose[2] >= h:
             self.move_j(pose, speed)                                    # 목표가 이동 높이보다 위(카메라 등): 바로
             return
         self.move_j((pose[0], pose[1], h, *pose[3:]), speed)           # 이동 높이로 목표 위까지
-        self.move_l(pose, speed)                                        # 목표 위에서 똑바로 아래로
+        self.descend(pose, speed)                                       # 목표 위에서 똑바로 아래로 (평소 감도)
+
+    def blend(self, moves):
+        """위로 -> 가로처럼 빈 공간의 이동 [(pose, 속도 %, 가속 %)]을 멈추지 않고 이어서: 앞 구간 목표까지 BLEND_MM 남으면 다음 구간으로 덮어쓴다 (OVERRIDE)"""
+        from neuromeka.enums import BlendingType
+        indy = self.robot.indy
+        for k, (pose, v, a) in enumerate(moves):
+            print(f"    [로봇] 이어서 이동 -> {fmt(pose)}  속도 {v}%")
+            indy.movel(ttarget=list(pose), vel_ratio=v, acc_ratio=a,
+                       blending_type=BlendingType.OVERRIDE if k else BlendingType.NONE)
+            if k == len(moves) - 1:
+                break
+            t0 = time.time()
+            while time.time() - t0 < 60:
+                if not self.robot.ok():
+                    st = int(indy.get_robot_data()["op_state"])
+                    raise StationError(9, f"로봇 상태 {st} {self.robot.OP_NAMES.get(st, '')} - Conty에서 확인 후 복구")
+                p = indy.get_control_data()["p"]
+                if sum((p[j] - pose[j]) ** 2 for j in range(3)) ** 0.5 < BLEND_MM:
+                    break
+                if time.time() - t0 > 0.5 and not indy.get_motion_data()["is_in_motion"]:
+                    break
+                time.sleep(0.01)
+        self.robot._wait()
 
     def leave_home(self, pose, speed):
-        """HOME에서 출발: 앞으로 빼기 -> 똑바로 올리기 -> 목표 위까지 관절 이동 -> 똑바로 내려가기"""
+        """HOME에서 출발: 목표 위 이동 높이까지 관절 이동 한 번 -> 똑바로 내려가기 (HOME_EXIT_DX·HOME_TRAVEL_Z를 키우면 전처럼 빼고 올린 뒤)"""
         cur = self.robot.pose()
         x, y, z = cur[0] + HOME_EXIT_DX, cur[1], cur[2]
         if HOME_EXIT_DX:
@@ -498,7 +686,7 @@ class R1QR:
             self.travel(pose, speed)
             return
         if h - pose[2] > 1:
-            self.move_l(pose, speed)
+            self.descend(pose, speed)
 
     def joint_move(self, pose, speed):
         """작업 좌표 목표로 관절 보간 이동 (로봇 컨트롤러 역기구학 -> movej).
@@ -518,13 +706,13 @@ class R1QR:
             if not r.get("jpos"):
                 raise StationError(9, f"역기구학 실패 {fmt(pose)} ({k}/{IK_STEPS} 조각): {r.get('response')}")
             q = list(r["jpos"])
-        print(f"    [로봇] 관절 이동 -> {fmt(pose)}  관절 {[round(a, 1) for a in q]}  속도 {self.sp(speed)}%")
-        indy.movej(jtarget=list(q), vel_ratio=self.sp(speed), acc_ratio=self.robot.ACC)
+        print(f"    [로봇] 관절 이동 -> {fmt(pose)}  관절 {[round(a, 1) for a in q]}  속도 {self.turn_sp(speed)}%")
+        indy.movej(jtarget=list(q), vel_ratio=self.turn_sp(speed), acc_ratio=self.turn_acc())
         self.robot._wait()
 
     def grip(self, on):
         self.robot.grip(on)
-        time.sleep(GRIP_TIME)
+        time.sleep(GRIP_TIME if on else GRIP_OPEN_TIME)
         self.holding_cell = on
 
     def check_tool(self):
@@ -543,12 +731,15 @@ class R1QR:
         self.hold_up = HOLD_UP[tray]
         print(f"  {tray} {idx}번 칸 집기 {fmt(p)}")
         self.grip(False)
-        acc = getattr(self.robot, "ACC", None)        # 가짜 로봇에는 없음
-        if acc is not None:
-            self.robot.ACC = min(acc, PICK_ACC)
         at = "to_pick"
         try:
-            self.travel(up(p, LIFT), SPEED_TO_PICK)
+            # 12/21: 파랑 4번으로 내려가다 공중에서 J5 알람 -> 잡는 높이 + LIFT(옆 셀에 안 닿는 높이)까지는 감도 3 (사용자 결정)
+            self.clear_z = p[2] + LIFT
+            try:
+                self.travel(up(p, PICK_APPROACH), SPEED_TO_PICK)
+            finally:
+                self.clear_z = None
+            # 12/21: 전에는 up(p, LIFT)까지만, 남은 90 mm를 SPEED_PICK_DOWN
             self.move_l(p, SPEED_PICK_DOWN)
             at = "down"
             self.grip_log(tray, idx, at)
@@ -557,21 +748,18 @@ class R1QR:
             self.grip_log(tray, idx, at)
             # 칸에서 똑바로 빼면서 이동 높이(TRAVEL_Z)까지 한 번에 (이 동안만 충돌 감도 둔감).
             #   12/20: LIFT만큼 올린 뒤 멈췄다가 travel()이 다시 TRAVEL_Z까지 올려 중간에 한 번 섰다
-            self.lift_out(up(p, max(LIFT, TRAVEL_Z - p[2])))
+            self.lift_out(up(p, max(LIFT, TRAVEL_Z - p[2])), p)
             at = "lifted"
             self.grip_log(tray, idx, at)
         except StationError as e:
             self.grip_log(tray, idx, f"error after {at}", str(e))
             raise
-        finally:
-            if acc is not None:
-                self.robot.ACC = acc                  # 칸에서 다 뺀 뒤부터 원래 가속도
         if self.robot.holding() is False:
             self.grip(False)
             raise StationError(1, f"{tray} {idx}번 셀 잡기 실패")
         return p
 
-    def lift_out(self, target):
+    def lift_out(self, target, start=None):
         """셀을 문 채 트레이 칸에서 빠지기: 이 이동 동안만 충돌 감도 COLL_SENS_LIFT, 끝나면(에러여도) COLL_SENS.
         둔감하게 못 바꾸면 그대로(평소 감도로) 올린다. 되돌리지 못하면 멈춘다 (둔감한 채로 계속 돌지 않게)"""
         lowered = False
@@ -582,7 +770,11 @@ class R1QR:
             print(f"  충돌 감도를 낮추지 못함, 평소 감도로 올림: {e}")
         moved = False
         try:
-            self.move_l(target, SPEED_PICK)           # 중간에 멈췄다 다시 출발하지 않게 한 번에
+            if start is not None and target[2] - start[2] > LIFT_SLOW + 1:
+                self.move_l(up(start, LIFT_SLOW), SPEED_PICK, acc_to=PICK_ACC)   # 셀이 칸에서 다 빠질 때까지만 천천히
+                self.move_l(target, SPEED_FAST, air=True)       # 그 위는 빈 공간: 빠르게 이동 높이까지
+            else:
+                self.move_l(target, SPEED_PICK, acc_to=PICK_ACC)
             moved = True
         finally:
             if lowered:
@@ -617,11 +809,14 @@ class R1QR:
 
     def put_back(self, p):
         print("  QR 못 읽음 -> 원래 칸에 되돌려 놓기")
-        self.travel(up(p, LIFT), SPEED_CARRY)
-        self.move_l(up(p, PUT_BACK_UP + SLOW_MARGIN), SPEED_PICK)     # 12/16: 90 mm 전부를 SPEED_PLACE로 내려가 가장 느린 동작이었다
+        self.return_cell(p)
+
+    def return_cell(self, p):
+        """든 셀을 칸 p에 되돌려 놓기 (QR 실패, r1_qr_plc.py의 에러 뒤 재개)"""
+        self.travel(up(p, PUT_BACK_UP + SLOW_MARGIN), SPEED_CARRY)    # 12/21: 전에는 up(p, LIFT)에서 SPEED_PICK으로 내려감
         self.move_l(up(p, PUT_BACK_UP), SPEED_PLACE)    # 끝까지 누르지 않고 칸 안에서 놓아 떨어뜨린다
         self.grip(False)
-        self.move_l(up(p, LIFT), SPEED_PICK)
+        self.move_l(up(p, PUT_BACK_UP + PLACE_CLEAR), SPEED_PICK)
 
     def scan(self):
         self.travel(up(QR_POSE, self.hold_up), SPEED_CARRY)
@@ -691,11 +886,10 @@ class R1QR:
         return code
 
     def place(self, q):
-        self.travel(up(q, PLACE_LIFT), SPEED_CARRY)
-        self.move_l(up(q, SLOW_MARGIN), SPEED_PICK)
+        self.travel(up(q, SLOW_MARGIN), SPEED_CARRY)    # 12/21: 전에는 up(q, PLACE_LIFT)까지, 남은 80 mm를 SPEED_PICK
         self.move_l(q, SPEED_PLACE)
         self.grip(False)
-        self.move_l(up(q, PLACE_LIFT), SPEED_PICK)
+        self.move_l((*q[:2], max(TRAVEL_Z, q[2] + PLACE_LIFT), *q[3:]), SPEED_CARRY)     # 이동 높이까지 한 번에 (12/21: 50 mm에서 한 번 섰다)
 
     def one_cell(self, tray, idx):
         p = self.pick(tray, idx)
@@ -715,12 +909,13 @@ class R1QR:
         """지금 위치에서 먼저 위로 똑바로 올라간 뒤 HOME으로 (바로 가면 트레이·플레이스·셀에 부딪힐 수 있다)"""
         self.check_tool()
         p = self.robot.pose()
-        if p is not None and p[2] < HOME[2] - 1:
+        if p is not None and p[2] < TRAVEL_Z - 1:     # 이동 높이면 바로 HOME (12/21: 전에는 HOME 높이까지 20 mm를 따로 올랐다)
             z = HOME[2]
             print(f"  위로 똑바로 올라감 (z {p[2]:.0f} -> {z:.0f})")
             self.move_l((p[0], p[1], z, *p[3:]), SPEED_PICK)
         print("  HOME으로 이동")
-        self.move_j(HOME, speed)
+        with self.travel_sens():
+            self.move_j(HOME, speed)
 
     def retreat(self):
         """멈춘 자리에서 위로 똑바로 빠진 뒤 HOME으로. 그리퍼는 그대로 둔다 (셀을 떨어뜨리지 않게)"""

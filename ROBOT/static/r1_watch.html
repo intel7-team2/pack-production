@@ -36,7 +36,7 @@ body.only #hd,body.only main>:not(#tw){display:none}body.only main{display:block
 'use strict';
 const { $, icon, put, esc } = Watch, V = Twin.V;
 const TRAY = { yellow: ['노랑 (+)', '#F2C230', '#3A2C00', 0xf2c230], blue: ['파랑 (−)', '#2F6FD0', '#fff', 0x4f8fe8] };
-const SLOT = [['yellow', 0], ['blue', 0], ['yellow', 1], ['blue', 1]], AZ = 'ABCD';      // same order as SLOTS in r1_qr_plc.py
+const SLOT = [['yellow', 0], ['blue', 0], ['yellow', 1], ['blue', 1]], AZ = 'ABCDEF';      // same order as SLOTS in r1_qr_plc.py
 const PH = { pick: '집는 중', scan: 'QR 읽는 중', place: '놓는 중', back: '트레이에 되돌리는 중', home: '대기 자리로' };
 const OP = { '-1': '응답 없음', 0: '꺼짐', 2: '위반 (VIOLATE)', 3: '복구 중', 4: '복구 중', 7: '직접교시', 8: '충돌 감지', 9: '정지 후 꺼짐' };
 const sec = s => s == null || s < 0 ? '–' : s.toFixed(1) + '초';
@@ -141,11 +141,11 @@ function draw() {
 
   const out = {};
   put($('#trs'), Object.keys(TRAY).map(t => {
-    const nx = S.next[t] || 1, bad = S.failed[t] || [], take = busy && !cur.done && cur.tray === t ? cur.idx : 0;
-    const has = i => i >= nx || (bad.includes(i) && !(take === i)) || (take === i && S.phase === 'pick' && !S.grip);
+    const nx = S.next[t] || 1, od = (S.order || {})[t], turn = i => od ? od.indexOf(i) + 1 : i, bad = S.failed[t] || [], take = busy && !cur.done && cur.tray === t ? cur.idx : 0;
+    const has = i => turn(i) >= nx || (bad.includes(i) && !(take === i)) || (take === i && S.phase === 'pick' && !S.grip);
     out[t] = { left: Math.max(0, 17 - nx), take, has };
     const [n, k, ink] = TRAY[t], ord = [13, 14, 15, 16, 9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4];
-    return `<div style="--k:${k};--t:${ink}"><p>${n}<span class="num">${out[t].left}/16</span></p><section class="gr num">${ord.map(i => `<i class="${i === take ? 'cu' : bad.includes(i) ? 'f' : i < nx ? 'u' : ''}">${i}</i>`).join('')}</section></div>`;
+    return `<div style="--k:${k};--t:${ink}"><p>${n}<span class="num">${out[t].left}/16</span></p><section class="gr num">${ord.map(i => `<i class="${i === take ? 'cu' : bad.includes(i) ? 'f' : turn(i) < nx ? 'u' : ''}">${i}</i>`).join('')}</section></div>`;
   }).join(''));
   $('#conr').textContent = `속도 ${Math.round(L.conn.speed * 100)}%`;
   if (!T || !held) return;

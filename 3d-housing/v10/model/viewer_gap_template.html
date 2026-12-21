@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>받침틀 v7 목업</title>
+<style>
+:root{--bg:#f3f5f8;--panel:#ffffff;--ink:#1b2430;--muted:#5d6b7e;--line:#d6dce6;--accent:#1f5fbf;--accent-ink:#ffffff;--view:#e6ebf2;--chip:#eef2f7;--tag:#0f3d7a;--warn:#b8650c}
+@media (prefers-color-scheme:dark){:root{--bg:#10141a;--panel:#181e27;--ink:#e6ecf4;--muted:#98a6b8;--line:#2a3443;--accent:#6ea8ff;--accent-ink:#0b1220;--view:#0c1016;--chip:#222b38;--tag:#9cc3ff;--warn:#f0a85a}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.55}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 430px;height:100vh}
+#view{position:relative;background:var(--view);min-height:380px;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+#tagc{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#bar{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+#bar>*{pointer-events:auto}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 9px;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.box label{color:var(--muted);font-size:12.5px}
+button{font:inherit;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:6px;padding:3px 10px;cursor:pointer}
+button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.big{font-weight:600;padding:4px 14px}
+#sv{min-width:52px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+#cap{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(780px,calc(100% - 32px));background:var(--panel);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+#cap[hidden]{display:none}
+#cap .hd{display:flex;align-items:baseline;gap:8px;margin-bottom:3px}
+#cap .no{background:var(--accent);color:var(--accent-ink);border-radius:11px;padding:0 8px;font-weight:700;font-size:13px;white-space:nowrap}
+#cap b{font-size:15px}
+#cap ul{margin:2px 0 0;padding-left:18px}
+#cap li{margin:1px 0;font-size:13.5px}
+#prog{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);width:0}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:24px}
+#side{background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:16px 16px 28px}
+h1{font-size:18px;margin:0 0 4px;font-weight:700}
+h2{font-size:15px;margin:22px 0 8px;font-weight:700}
+.sub{color:var(--muted);margin:0 0 6px;font-size:13px}
+ol#steps{list-style:none;margin:0;padding:0}
+#steps li{border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin-bottom:6px;cursor:pointer}
+#steps li:hover{border-color:var(--accent)}
+#steps li.sel{border-color:var(--accent);background:var(--chip);outline:1px solid var(--accent)}
+#steps li .t{font-weight:700}
+#steps li .t span{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-size:12px;margin-right:6px}
+#steps li ul{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+#steps li ul li{border:0;padding:0;margin:1px 0;cursor:inherit;list-style:disc}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-top:1px solid var(--line);padding:4px 3px;vertical-align:top;text-align:left}
+th{font-weight:600;color:var(--muted);font-size:12.5px;border-top:0}
+td:nth-child(3){white-space:nowrap}
+ul.chk{list-style:none;padding:0;margin:0}
+ul.chk li{padding-left:24px;position:relative;margin-bottom:6px}
+ul.chk li::before{content:"";position:absolute;left:2px;top:4px;width:13px;height:13px;border:1.5px solid var(--muted);border-radius:3px}
+ul.cau{padding-left:18px;margin:0}
+ul.cau li{margin-bottom:6px}
+.note{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;color:var(--ink);font-size:13px;margin-top:14px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--muted)}
+.leg span{display:inline-flex;align-items:center;gap:5px}
+.leg i{width:11px;height:11px;border-radius:3px;display:inline-block;border:1px solid var(--line)}
+@media (max-width:900px){#app{grid-template-columns:1fr;grid-template-rows:68vh auto;height:auto}#side{border-left:0;border-top:1px solid var(--line)}}
+@media print{#app{display:block;height:auto}#view{display:none}#side{border:0}}
+
+#vcard{border:1px solid var(--accent);border-radius:10px;padding:10px 12px;margin:10px 0 12px;background:var(--panel)}
+#vcard h3{margin:0 0 4px;font-size:15px}
+#vcard ul{margin:4px 0 6px;padding-left:18px}
+#vcard table{width:100%;border-collapse:collapse;font-size:12.5px}
+#vcard td{border-top:1px solid var(--line);padding:3px 4px;vertical-align:top}
+#vcard td:first-child{color:var(--muted);white-space:nowrap;width:38%}
+#vcard .chg{color:var(--warn);font-weight:600}
+#sim{position:absolute;inset:0;background:var(--bg);overflow:auto;padding:12px 14px;z-index:5}
+#sim[hidden]{display:none}
+#sim .hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+#sim .hd b{font-size:16px}
+#sim .hd span{color:var(--muted);font-size:12.5px;flex:1}
+#sim .ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#sim .ctl label{display:block;font-size:12.5px;color:var(--muted)}
+#sim .ctl label b{color:var(--ink);font-variant-numeric:tabular-nums}
+#sim .ctl input{width:100%}
+#sim .pre{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted)}
+#sim .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+#sim .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer}
+#sim .card.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#sim .card h4{margin:0 0 2px;font-size:14px}
+#sim .card svg{width:100%;height:auto;display:block}
+#sim .res{font-weight:700;font-size:14px}
+#sim .res.bad{color:#c0392b}
+#sim .res.ok{color:#1e8a4c}
+#sim .sm{font-size:12.5px;color:var(--muted)}
+#sim .note{font-size:12.5px;color:var(--muted);margin:10px 2px 4px}
+@media (max-width:1100px){#sim .ctl{grid-template-columns:1fr}#sim .grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="view">
+    <canvas id="gl"></canvas>
+    <canvas id="tagc"></canvas>
+    <div id="bar">
+      <div class="box" id="vbox"><label>보기</label></div>
+      <div class="box"><button id="simb" class="big">납 두께 넣어 보기</button></div>
+      <div class="box"><button id="play" class="big">▶ 처음부터 재생</button></div>
+      <div class="box"><button id="prev" title="이전 단계 (←)">◀</button><span id="sv">완성</span><button id="next" title="다음 단계 (→)">▶</button><button id="again" title="이 단계 다시 (스페이스)">↻ 다시</button></div>
+      <div class="box"><button id="xray" title="출력 부품을 반투명으로">투시</button><button id="done" title="다 조립한 모습">완성 모습</button></div>
+    </div>
+    <div id="cap" hidden><div class="hd"><span class="no" id="capn"></span><b id="capt"></b></div><ul id="capd"></ul></div>
+    <div id="prog"></div>
+    <div id="msg">3D 모델을 불러오는 중…</div>
+    <div id="sim" hidden></div>
+  </div>
+  <div id="side">
+    <h1 id="title"></h1>
+    <p class="sub" id="subtitle"></p>
+    <p class="sub">'▶ 처음부터 재생'을 누르면 단계를 차례로 보여 줍니다. 단계를 누르면 그 단계만 움직입니다. ← → 키로 한 단계씩, 스페이스로 다시 봅니다. 화면은 끌어서 돌리고, 휠로 확대합니다.</p>
+    <div id="vcard"></div>
+    <div class="leg" id="leg"></div>
+    <h2 id="h_steps">단계</h2>
+    <ol id="steps"></ol>
+    <h2 id="h_tools">표</h2>
+    <table id="tools"></table>
+    <h2 id="h_checks">확인</h2>
+    <ul class="chk" id="checks"></ul>
+    <h2 id="h_cautions">주의</h2>
+    <ul class="cau" id="cautions"></ul>
+    <div class="note" id="unv"></div>
+  </div>
+</div>
+<script>
+const D = __DATA__;
+const $ = s => document.querySelector(s);
+const NSTEP = D.steps.length, DROP_MS = 900;
+const st = { v: D.v0, step: 0, t0: 0, now: 0, xray: false, cam: { yaw: -64, pitch: 24, dist: 380, target: [0, 0, 40] }, anim: null, auto: null, autoT: 0 };
+const GROUP = {}; D.groups.forEach(g => { GROUP[g.id] = g; });
+
+// ───────── 행렬 ─────────
+function m4Mul(a, b) { const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) { const b0 = b[c*4], b1 = b[c*4+1], b2 = b[c*4+2], b3 = b[c*4+3];
+    o[c*4] = a[0]*b0 + a[4]*b1 + a[8]*b2 + a[12]*b3; o[c*4+1] = a[1]*b0 + a[5]*b1 + a[9]*b2 + a[13]*b3;
+    o[c*4+2] = a[2]*b0 + a[6]*b1 + a[10]*b2 + a[14]*b3; o[c*4+3] = a[3]*b0 + a[7]*b1 + a[11]*b2 + a[15]*b3; }
+  return o; }
+function m4Persp(fovy, aspect, near, far) { const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far), m = new Float32Array(16);
+  m[0] = f / aspect; m[5] = f; m[10] = (far + near) * nf; m[11] = -1; m[14] = 2 * far * near * nf; return m; }
+function m4Look(eye, tg, up) {
+  let zx = eye[0]-tg[0], zy = eye[1]-tg[1], zz = eye[2]-tg[2]; const zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+  let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx; const xl = Math.hypot(xx, xy, xz);
+  if (xl < 1e-6) { xx = 1; xy = 0; xz = 0; } else { xx /= xl; xy /= xl; xz /= xl; }
+  const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx, m = new Float32Array(16);
+  m[0]=xx; m[1]=yx; m[2]=zx; m[4]=xy; m[5]=yy; m[6]=zy; m[8]=xz; m[9]=yz; m[10]=zz;
+  m[12]=-(xx*eye[0]+xy*eye[1]+xz*eye[2]); m[13]=-(yx*eye[0]+yy*eye[1]+yz*eye[2]); m[14]=-(zx*eye[0]+zy*eye[1]+zz*eye[2]); m[15]=1; return m; }
+function m4Model(tx, ty, tz, rxDeg, rzDeg) { const ax = rxDeg*Math.PI/180, az = rzDeg*Math.PI/180, cx = Math.cos(ax), sx = Math.sin(ax), cz = Math.cos(az), sz = Math.sin(az), m = new Float32Array(16);
+  m[0]=cz; m[1]=sz; m[4]=-sz*cx; m[5]=cz*cx; m[6]=sx; m[8]=sz*sx; m[9]=-cz*sx; m[10]=cx; m[12]=tx; m[13]=ty; m[14]=tz; m[15]=1; return m; }
+// 묶음 뒤집기: 앞뒤(x) 축으로 ang 만큼 돌리고(중심 c) dz 만큼 올림
+function flipM(ang, c, dz, dx) { const a = ang * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), m = new Float32Array(16);
+  m[0] = 1; m[5] = ca; m[6] = sa; m[9] = -sa; m[10] = ca; m[15] = 1;
+  m[12] = dx || 0; m[13] = c[1] - (ca * c[1] - sa * c[2]); m[14] = c[2] - (sa * c[1] + ca * c[2]) + dz; return m; }
+const xf = (m, p) => [m[0]*p[0] + m[4]*p[1] + m[8]*p[2] + m[12], m[1]*p[0] + m[5]*p[1] + m[9]*p[2] + m[13], m[2]*p[0] + m[6]*p[1] + m[10]*p[2] + m[14]];
+function project(p, vp, w, h) { const x = p[0], y = p[1], z = p[2];
+  const cx = vp[0]*x + vp[4]*y + vp[8]*z + vp[12], cy = vp[1]*x + vp[5]*y + vp[9]*z + vp[13], cw = vp[3]*x + vp[7]*y + vp[11]*z + vp[15];
+  if (cw <= 0.001) return null; return [(cx/cw*0.5 + 0.5)*w, (0.5 - cy/cw*0.5)*h]; }
+
+// ───────── GL ─────────
+const canvas = $("#gl"), gl = canvas.getContext("webgl", { antialias: true, alpha: true });
+function fail(text) { $("#msg").style.display = "flex"; $("#msg").textContent = text; }
+if (!gl) fail("이 브라우저에서는 3D 화면(WebGL)을 쓸 수 없습니다. Chrome이나 Edge에서 열어 주세요.");
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+function program(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; }
+let prog, lineProg, U = {}, meshes = {}, grid = null;
+function initGL() {
+  prog = program(
+    "attribute vec3 aPos; attribute vec3 aNrm; uniform mat4 uVP; uniform mat4 uModel; varying vec3 vPos; varying vec3 vNrm;" +
+    "void main(){ vec4 wp = uModel * vec4(aPos,1.0); vPos = wp.xyz; vNrm = mat3(uModel[0].xyz,uModel[1].xyz,uModel[2].xyz) * aNrm; gl_Position = uVP * wp; }",
+    "precision mediump float; varying vec3 vPos; varying vec3 vNrm; uniform vec3 uColor; uniform float uAlpha; uniform vec3 uEye; uniform float uHi; uniform float uFz;" +
+    "void main(){ vec3 N = normalize(vNrm); if(!gl_FrontFacing) N = -N; vec3 V = normalize(uEye - vPos);" +
+    "vec3 L1 = normalize(vec3(0.55,-0.6,0.85*uFz)); vec3 L2 = normalize(vec3(-0.7,0.6,0.3*uFz)); float d1 = max(dot(N,L1),0.0); float d2 = max(dot(N,L2),0.0); float hemi = 0.5 + 0.5*N.z*uFz;" +
+    "vec3 H = normalize(L1 + V); float sp = pow(max(dot(N,H),0.0),32.0)*0.22; vec3 base = uColor;" +
+    "vec3 lit = base*(0.30 + 0.22*hemi + 0.55*d1 + 0.22*d2) + vec3(sp); if(uHi > 0.01) lit = mix(lit, vec3(0.30,0.62,1.0), uHi*0.45); gl_FragColor = vec4(lit, uAlpha); }");
+  lineProg = program("attribute vec3 aPos; uniform mat4 uVP; void main(){ gl_Position = uVP * vec4(aPos,1.0); }",
+    "precision mediump float; uniform vec4 uColor; void main(){ gl_FragColor = uColor; }");
+  for (const n of ["uVP","uModel","uColor","uAlpha","uEye","uHi","uFz"]) U[n] = gl.getUniformLocation(prog, n);
+  U.aPos = gl.getAttribLocation(prog, "aPos"); U.aNrm = gl.getAttribLocation(prog, "aNrm");
+  U.lVP = gl.getUniformLocation(lineProg, "uVP"); U.lColor = gl.getUniformLocation(lineProg, "uColor"); U.lPos = gl.getAttribLocation(lineProg, "aPos");
+  const v = []; for (let p = -140; p <= 140.01; p += 20) { v.push(-140, p, 0, 140, p, 0, p, -140, 0, p, 140, 0); }
+  grid = { buf: gl.createBuffer(), n: v.length / 3 }; gl.bindBuffer(gl.ARRAY_BUFFER, grid.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+}
+async function gunzip(b64) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }
+async function loadMeshes() {
+  await Promise.all(Object.entries(D.meshes).map(async ([k, m]) => {
+    const buf = await gunzip(m.b64), n = m.n;
+    const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf, 0, n * 9), gl.STATIC_DRAW);
+    const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Int8Array(buf, n * 36, n * 9), gl.STATIC_DRAW);
+    meshes[k] = { pb, nb, count: n * 3 };
+  }));
+}
+
+// ───────── 단계의 움직임 ─────────
+const ease3 = t => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+const easeIO = t => { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const T = () => st.t0 === null ? 0 : st.now - st.t0;                                      // 이 단계가 시작된 뒤 지난 ms
+const cur = () => st.step ? D.steps[st.step - 1] : null;
+function kfAt(list, t) { const v = r => [r[1] || 0, r[2] || 0, r[3] || 0]; if (t <= list[0][0]) return v(list[0]);   // [시각, 각도, dz, dx]
+  for (let j = 1; j < list.length; j++) { const a = v(list[j - 1]), b = v(list[j]), ta = list[j - 1][0], tb = list[j][0];
+    if (t <= tb) { const u = easeIO((t - ta) / Math.max(1, tb - ta)); return a.map((q, k) => q + (b[k] - q) * u); } }
+  return v(list[list.length - 1]); }
+const fgM = g => { const s = cur(); const [ang, dz, dx] = s && s.kf[g] ? kfAt(s.kf[g], T()) : [0, 0, 0]; return flipM(ang, D.fg[g], dz, dx); };
+const dropOf = i => (!st.step || i.st !== st.step || !i.dr) ? 0 : i.dr * (1 - ease3((T() - (i.dl || 0)) / DROP_MS));
+const shown = i => { if (i.v && i.v !== st.v) return false; const k = st.step || D.final || NSTEP; if (i.st > k || (i.u && k > i.u)) return false;   // u = 이 단계까지만 보임
+  if (!st.step) return true; const s = cur(); if (s.only && i.fg !== s.only) return false;
+  if (i.st === st.step && i.dl && T() < i.dl - 40) return false; return true; };
+function instM(i, F) { const dr = dropOf(i), M = m4Model(i.p[0], i.p[1], i.p[2] + dr, i.rx, i.rz + (i.sp ? dr * 24 : 0)); return i.fg ? m4Mul(F[i.fg], M) : M; }
+
+// ───────── 카메라 ─────────
+function eyeOf(c) { const y = c.yaw*Math.PI/180, p = c.pitch*Math.PI/180, cp = Math.cos(p);
+  return [c.target[0] + c.dist*cp*Math.sin(y), c.target[1] - c.dist*cp*Math.cos(y), c.target[2] + c.dist*Math.sin(p)]; }
+function camTo(c, ms) { const f = st.cam; if (ms !== undefined && ms <= 1) { st.anim = null; Object.assign(f, { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: c.target.slice() }); return; }
+  st.anim = { t0: null, dur: ms || 600, from: { yaw: f.yaw, pitch: f.pitch, dist: f.dist, target: f.target.slice() }, to: { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: c.target.slice() } }; }
+function aspK() { const rc = $("#view").getBoundingClientRect(); return Math.min(1, rc.width / Math.max(1, rc.height)); }
+function stepCam(c) { return { yaw: c.yaw, pitch: c.pitch, dist: c.dist / aspK(), target: c.target }; }
+const DONE_CAM = D.done_cam || { yaw: -64, pitch: 24, dist: 330, target: [0, 0, 44] };
+
+// ───────── 그리기 ─────────
+function drawInst(i, M, alpha, hi) { const m = meshes[i.m]; if (!m) return;
+  gl.uniformMatrix4fv(U.uModel, false, M); gl.uniform3fv(U.uColor, i.c); gl.uniform1f(U.uAlpha, alpha); gl.uniform1f(U.uHi, hi);
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.pb); gl.vertexAttribPointer(U.aPos, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.nb); gl.vertexAttribPointer(U.aNrm, 3, gl.BYTE, true, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, m.count); }
+function lowZ(F) { let lo = 1e9;
+  for (const i of D.instances) { if (!shown(i)) continue; const b = i.bb;
+    if (!i.fg) { lo = Math.min(lo, b[2]); continue; }
+    for (const x of [b[0], b[3]]) for (const y of [b[1], b[4]]) for (const z of [b[2], b[5]]) lo = Math.min(lo, xf(F[i.fg], [x, y, z])[2]); }
+  return lo > 1e8 ? 0 : lo; }
+function frame(now) {
+  st.now = now; if (st.t0 === null) st.t0 = now;              // 단계 시작 시각은 그림 시계로 잡음
+  if (st.anim) { const a = st.anim, t0 = a.t0 === null ? (a.t0 = now) : a.t0, t = Math.max(0, Math.min(1, (now - t0) / a.dur)), e = 1 - Math.pow(1 - t, 3), c = st.cam;
+    c.yaw = a.from.yaw + (a.to.yaw - a.from.yaw)*e; c.pitch = a.from.pitch + (a.to.pitch - a.from.pitch)*e; c.dist = a.from.dist + (a.to.dist - a.from.dist)*e;
+    c.target = [0, 1, 2].map(k => a.from.target[k] + (a.to.target[k] - a.from.target[k])*e); if (t >= 1) st.anim = null; }
+  if (st.step && cur().cam2 && !st.c2 && T() >= cur().cam2.at) { st.c2 = true; camTo(stepCam(cur().cam2), 900); }   // 단계 중간에 보는 방향 바꿈
+  if (st.auto && st.step && T() > cur().ms) { if (st.step < NSTEP) setStep(st.step + 1, true); else stopAuto(); }
+  $("#prog").style.width = st.step ? (Math.min(1, T() / cur().ms) * 100).toFixed(1) + "%" : "0";
+  const rect = $("#view").getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.max(1, Math.floor(rect.width * dpr)), H = Math.max(1, Math.floor(rect.height * dpr));
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  const eye = eyeOf(st.cam), vp = m4Mul(m4Persp(34 * Math.PI / 180, W / H, 2, 4000), m4Look(eye, st.cam.target, [0, 0, 1]));
+  const F = Object.fromEntries(Object.keys(D.fg).map(g => [g, fgM(g)]));
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+
+  gl.useProgram(lineProg); gl.enableVertexAttribArray(U.lPos); gl.uniformMatrix4fv(U.lVP, false, m4Mul(vp, m4Model(0, 0, lowZ(F) - 0.3, 0, 0)));
+  gl.bindBuffer(gl.ARRAY_BUFFER, grid.buf); gl.vertexAttribPointer(U.lPos, 3, gl.FLOAT, false, 0, 0);
+  gl.uniform4f(U.lColor, dark ? 0.6 : 0.3, dark ? 0.68 : 0.38, dark ? 0.8 : 0.5, 0.3 * Math.max(0, Math.min(1, st.cam.pitch / 10)));   // 밑에서 볼 때는 바닥 격자를 숨김
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArrays(gl.LINES, 0, grid.n); gl.depthMask(true); gl.disable(gl.BLEND); gl.disableVertexAttribArray(U.lPos);
+
+  gl.useProgram(prog); gl.enableVertexAttribArray(U.aPos); gl.enableVertexAttribArray(U.aNrm); gl.uniformMatrix4fv(U.uVP, false, vp); gl.uniform3fv(U.uEye, eye);
+  gl.uniform1f(U.uFz, Math.max(-1, Math.min(1, Math.sin(st.cam.pitch * Math.PI / 180) * 4)));   // 밑에서 볼 때는 빛도 밑에서
+  const pulse = 0.3 + 0.25 * Math.sin(now * 0.006), t = T();
+  const hi = () => 0;                                                 // 색은 실물 색 그대로 (강조색을 섞지 않음)
+  const list = D.instances.filter(shown).map(i => [i, instM(i, F)]);
+  for (const [i, M] of list) { if (st.xray && GROUP[i.g].shell) continue; drawInst(i, M, 1, hi(i)); }
+  if (st.xray) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.CULL_FACE);
+    for (const face of [gl.FRONT, gl.BACK]) { gl.cullFace(face); for (const [i, M] of list) { if (!GROUP[i.g].shell) continue; drawInst(i, M, dark ? 0.25 : 0.45, hi(i)); } }
+    gl.disable(gl.CULL_FACE); gl.depthMask(true); gl.disable(gl.BLEND); }
+  drawTags(vp, rect.width, rect.height, dpr, F);
+  requestAnimationFrame(frame);
+}
+const tagc = $("#tagc"), tctx = tagc.getContext("2d");
+function drawTags(vp, w, h, dpr, F) {
+  const W = Math.floor(w * dpr), H = Math.floor(h * dpr); if (tagc.width !== W || tagc.height !== H) { tagc.width = W; tagc.height = H; }
+  tctx.setTransform(dpr, 0, 0, dpr, 0, 0); tctx.clearRect(0, 0, w, h); if (!st.step) return;
+  const cs = getComputedStyle(document.documentElement), col = cs.getPropertyValue("--tag").trim() || "#0f3d7a", bg = cs.getPropertyValue("--panel").trim() || "#fff", t = T();
+  tctx.font = '600 13px "Pretendard","Malgun Gothic",system-ui,sans-serif'; tctx.textAlign = "center"; tctx.textBaseline = "middle";
+  for (const g of D.tags) { if (g.k !== st.step || (g.v && g.v !== st.v) || t < g.t0 || (g.t1 && t > g.t1)) continue;
+    const P = project(g.fg ? xf(F[g.fg], g.p) : g.p, vp, w, h); if (!P) continue;
+    const tw = tctx.measureText(g.t).width + 14, a = Math.min(1, (t - g.t0) / 300);
+    tctx.globalAlpha = 0.93 * a; tctx.fillStyle = bg; tctx.beginPath();
+    if (tctx.roundRect) tctx.roundRect(P[0] - tw / 2, P[1] - 11, tw, 22, 5); else tctx.rect(P[0] - tw / 2, P[1] - 11, tw, 22); tctx.fill();
+    tctx.globalAlpha = a; tctx.strokeStyle = col; tctx.lineWidth = 1.2; tctx.stroke(); tctx.fillStyle = col; tctx.fillText(g.t, P[0], P[1] + 0.5); }
+  tctx.globalAlpha = 1; }
+
+// ───────── 단계 · 화면 ─────────
+function syncUI() { if (window.syncV) syncV(); const s = cur();
+  $("#sv").textContent = st.step ? st.step + " / " + NSTEP : "완성"; $("#xray").classList.toggle("on", st.xray); $("#done").classList.toggle("on", !st.step);
+  $("#play").textContent = st.auto ? "■ 멈춤" : "▶ 처음부터 재생"; $("#play").classList.toggle("on", !!st.auto);
+  document.querySelectorAll("#steps>li").forEach((li, k) => li.classList.toggle("sel", st.step === k + 1));
+  const cap = $("#cap"); if (!s) { cap.hidden = true; return; }
+  $("#capn").textContent = st.step + " / " + NSTEP; $("#capt").textContent = s.t; const ul = $("#capd"); ul.textContent = "";
+  s.d.concat((s.dv || {})[st.v] || []).forEach(x => { const li = document.createElement("li"); li.textContent = x; ul.appendChild(li); }); cap.hidden = false; }
+function setStep(k, keepAuto) { if (!keepAuto) stopAuto(true); const was = st.step; st.step = Math.max(0, Math.min(NSTEP, k)); st.t0 = null;
+  st.c2 = false; const s = cur(); st.xray = s ? !!s.xray : false;
+  const c = s ? stepCam(s.cam) : stepCam(DONE_CAM), p = was ? D.steps[was - 1].cam : null;
+  if (!s || !p || p.cam2 || JSON.stringify(p) !== JSON.stringify(s.cam)) camTo(c, 700);
+  syncUI(); const li = document.querySelectorAll("#steps>li")[st.step - 1]; if (li) li.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+function restart() { if (!st.step) { setStep(1); return; } st.t0 = null; if (cur().cam2) { st.c2 = false; camTo(stepCam(cur().cam), 500); } }
+function stopAuto(quiet) { st.auto = null; if (!quiet) syncUI(); }
+function buildUI() {
+  document.title = D.title; for (const [k, t] of Object.entries(D.h || {})) { const e = $("#h_" + k); if (e) e.textContent = t; }
+  $("#title").textContent = D.title; $("#subtitle").textContent = D.subtitle; $("#unv").textContent = D.unverified;
+  const leg = $("#leg"); for (const g of D.groups) { const sp = document.createElement("span"), i = document.createElement("i");
+    i.style.background = "rgb(" + g.color.map(v => Math.round(v * 255)).join(",") + ")"; sp.appendChild(i); sp.appendChild(document.createTextNode(g.label)); leg.appendChild(sp); }
+  D.steps.forEach((s, k) => { const li = document.createElement("li"), t = document.createElement("div"); t.className = "t";
+    const n = document.createElement("span"); n.textContent = k + 1; t.appendChild(n); t.appendChild(document.createTextNode(s.t)); li.appendChild(t);
+    const ul = document.createElement("ul"); s.d.forEach(x => { const l = document.createElement("li"); l.textContent = x; ul.appendChild(l); }); li.appendChild(ul);
+    li.addEventListener("click", () => setStep(k + 1)); $("#steps").appendChild(li); });
+  D.tools.forEach((r, k) => { const tr = document.createElement("tr"); r.forEach(c => { const td = document.createElement(k ? "td" : "th"); td.textContent = c; tr.appendChild(td); }); $("#tools").appendChild(tr); });
+  D.checks.forEach(x => { const li = document.createElement("li"); li.textContent = x; $("#checks").appendChild(li); });
+  D.cautions.forEach(([a, b]) => { const li = document.createElement("li"), s = document.createElement("b"); s.textContent = a + " "; li.appendChild(s); li.appendChild(document.createTextNode(b)); $("#cautions").appendChild(li); });
+  $("#play").addEventListener("click", () => { if (st.auto) { stopAuto(); return; } st.auto = true; setStep(1, true); });
+  $("#prev").addEventListener("click", () => setStep(st.step ? st.step - 1 : NSTEP));
+  $("#next").addEventListener("click", () => setStep(st.step < NSTEP ? st.step + 1 : 0));
+  $("#again").addEventListener("click", restart);
+  $("#xray").addEventListener("click", () => { st.xray = !st.xray; syncUI(); });
+  $("#done").addEventListener("click", () => setStep(0));
+  document.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight") setStep(st.step < NSTEP ? st.step + 1 : 0); else if (e.key === "ArrowLeft") setStep(st.step ? st.step - 1 : NSTEP);
+    else if (e.key === " ") { e.preventDefault(); restart(); } });
+  let drag = null;
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); st.anim = null; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey }; });
+  canvas.addEventListener("pointermove", e => { if (!drag || drag.id !== e.pointerId) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; const c = st.cam;
+    if (!drag.pan) { c.yaw -= dx * 0.4; c.pitch = Math.max(-89, Math.min(89, c.pitch + dy * 0.4)); }
+    else { const y = c.yaw*Math.PI/180, p = c.pitch*Math.PI/180, k = c.dist * 0.0013;
+      c.target[0] += (-dx*Math.cos(y) - dy*Math.sin(p)*Math.sin(y)) * k; c.target[1] += (-dx*Math.sin(y) + dy*Math.sin(p)*Math.cos(y)) * k; c.target[2] += dy*Math.cos(p) * k; } });
+  canvas.addEventListener("pointerup", () => { drag = null; });
+  canvas.addEventListener("pointercancel", () => { drag = null; });
+  canvas.addEventListener("wheel", e => { e.preventDefault(); st.anim = null; st.cam.dist = Math.max(15, Math.min(2500, st.cam.dist * (1 + e.deltaY * 0.001))); }, { passive: false });
+}
+(async function () {
+  buildUI(); syncUI(); if (!gl) return;
+  try { initGL(); await loadMeshes(); $("#msg").style.display = "none"; camTo(stepCam(DONE_CAM), 1); requestAnimationFrame(frame); }
+  catch (err) { fail("3D 모델을 불러오지 못했습니다: " + err.message + " (Chrome이나 Edge 최신 버전에서 열어 주세요)"); }
+})();
+</script>
+
+<script>
+// ───────── 시안 고르기 ─────────
+function syncV() { document.querySelectorAll("#vbox button").forEach(b => b.classList.toggle("on", b.dataset.v === st.v));
+  document.querySelectorAll("#sim .card").forEach(c => c.classList.toggle("sel", c.dataset.v === st.v));
+  const info = D.vinfo[st.v], box = $("#vcard"); if (box.dataset.v === st.v) return; box.dataset.v = st.v; box.textContent = "";
+  const h = document.createElement("h3"); h.textContent = info.t; box.appendChild(h);
+  const ul = document.createElement("ul"); info.d.forEach(x => { const li = document.createElement("li"); li.textContent = x; ul.appendChild(li); }); box.appendChild(ul);
+  const tb = document.createElement("table"); info.rows.forEach(([a, b, c]) => { const tr = document.createElement("tr"), x = document.createElement("td"), y = document.createElement("td");
+    x.textContent = a; y.textContent = b; if (c) y.className = "chg"; tr.appendChild(x); tr.appendChild(y); tb.appendChild(tr); }); box.appendChild(tb); }
+function setV(k) { st.v = k; st.t0 = null; syncUI(); }
+D.variants.forEach(([k, label]) => { const b = document.createElement("button"); b.textContent = label; b.dataset.v = k; b.addEventListener("click", () => setV(k)); $("#vbox").appendChild(b); });
+
+// ───────── 납 두께를 넣어 보는 단면 계산 ─────────
+const SIM = D.sim, CTT = SIM.ct;                       // ct = 접점 판 두께
+const simEl = $("#sim"), NS = "http://www.w3.org/2000/svg";
+const E = (tag, at, txt) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt !== undefined) e.textContent = txt; return e; };
+function calc(p, sb, sf, sc) { const off = Math.max(Math.max(0, sb - p.well), sc);                 // 접점이 칸 바닥에서 떨어진 양
+  const front = Math.max(0, sf - p.relief), gap = Math.max(0, off + CTT + front - p.depth);
+  return { off, front, gap, press: p.press + 2 * (off - gap), back: p.depth + p.well - CTT - sb, slack: p.depth - CTT - off - front }; }
+function drawCard(card, p, sb, sf, sc) { const r = calc(p, sb, sf, sc), svg = card.querySelector("svg"); svg.textContent = "";
+  const X = x => 190 + x * 8.6, Y = z => 118 - z * 30, dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const cPlate = dark ? "#3f8b90" : "#59a3a8", cMate = dark ? "#8d8572" : "#ded4bf", cCt = dark ? "#c9ccd2" : "#9aa0a8", cSol = dark ? "#f0d37a" : "#c99a1f", ink = dark ? "#e6ecf4" : "#1b2430";
+  const g = r.gap, fl = g + p.depth, wl = p.wl / 2, rl = p.rl / 2, sx = 18.6 + (p.ribs ? 0 : 0.3);
+  // 맞은편 부품 (뚜껑 · 본체): 윗면 z = 0, 홈 깊이 relief
+  let d = `M${X(-21)},${Y(-1.7)} L${X(-21)},${Y(0)}`; if (p.relief) d += ` L${X(-rl)},${Y(0)} L${X(-rl)},${Y(-p.relief)} L${X(rl)},${Y(-p.relief)} L${X(rl)},${Y(0)}`;
+  d += ` L${X(21)},${Y(0)} L${X(21)},${Y(-1.7)} Z`; svg.appendChild(E("path", { d, fill: cMate, stroke: ink, "stroke-width": 0.6 }));
+  // 접점판: 밑면 z = g, 칸 바닥 z = g + depth, 납땜 자리 바닥 z = g + depth + well
+  d = `M${X(-21)},${Y(g + 3.1)} L${X(-21)},${Y(g)} L${X(-sx)},${Y(g)} L${X(-sx)},${Y(fl)} L${X(-wl)},${Y(fl)} L${X(-wl)},${Y(fl + p.well)} L${X(wl)},${Y(fl + p.well)} L${X(wl)},${Y(fl)} L${X(sx)},${Y(fl)} L${X(sx)},${Y(g)} L${X(21)},${Y(g)} L${X(21)},${Y(g + 3.1)} Z`;
+  svg.appendChild(E("path", { d, fill: cPlate, stroke: ink, "stroke-width": 0.6 }));
+  if (g > 0.005) { svg.appendChild(E("rect", { x: X(-21), y: Y(g), width: X(-sx) - X(-21), height: Y(0) - Y(g), fill: "#e74c3c", opacity: 0.55 }));
+    svg.appendChild(E("rect", { x: X(sx), y: Y(g), width: X(21) - X(sx), height: Y(0) - Y(g), fill: "#e74c3c", opacity: 0.55 })); }
+  // 접점 두 개 + 탭 (칸 바닥에서 off 만큼 떨어져 있음)
+  const zt = fl - r.off, zb = zt - CTT;
+  svg.appendChild(E("rect", { x: X(-18.3), y: Y(zt), width: X(18.3) - X(-18.3), height: Y(zb) - Y(zt), fill: cCt, stroke: ink, "stroke-width": 0.5 }));
+  for (const s of [-1, 1]) svg.appendChild(E("rect", { x: X(s * 12.3 + 1 - 3.2), y: Y(zb), width: 6.4 * 8.6, height: 5, fill: cCt, stroke: ink, "stroke-width": 0.4, rx: 2 }));   // 버튼 · 스프링 쪽 (모양만)
+  // 납: 판 쪽 sb, 반대쪽 sf
+  if (sb > 0.01) svg.appendChild(E("path", { d: `M${X(-1.6)},${Y(zt)} Q${X(0)},${Y(zt + sb * 2)} ${X(1.6)},${Y(zt)} Z`, fill: cSol, stroke: ink, "stroke-width": 0.4 }));
+  if (sf > 0.01) svg.appendChild(E("path", { d: `M${X(-1.4)},${Y(zb)} Q${X(0)},${Y(zb - sf * 2)} ${X(1.4)},${Y(zb)} Z`, fill: cSol, stroke: ink, "stroke-width": 0.4 }));
+  const tx = (x, y, t, o) => svg.appendChild(E("text", Object.assign({ x, y, "font-size": 11, fill: ink, "text-anchor": "middle" }, o || {}), t));
+  tx(X(-14), Y(g + 2.2), "접점판"); tx(X(-14), Y(-1.0), "뚜껑 · 본체"); tx(X(12.3), Y(zb) + 17, "접점", { "font-size": 10 });
+  if (g > 0.005) tx(X(18.6), Y(g / 2) + 4, "틈 " + g.toFixed(2), { fill: "#c0392b", "font-weight": 700, "text-anchor": "start", x: X(21) + 3 });
+  const res = card.querySelector(".res"), sm = card.querySelector(".sm");
+  if (g > 0.005) { res.className = "res bad"; res.textContent = "판이 " + g.toFixed(2) + " mm 뜸"; }
+  else { res.className = "res ok"; res.textContent = "딱 붙음 (남는 자리 " + Math.max(0, r.slack).toFixed(2) + ")"; }
+  sm.textContent = "스프링 눌림 " + r.press.toFixed(1) + " mm" + (Math.abs(r.press - SIM.press0) > 0.05 ? " (지금 설계 " + SIM.press0.toFixed(1) + ")" : "") + (g > 0.005 ? " · 나사 4곳으로 조이면 이만큼을 억지로 누르게 됩니다" : ""); }
+function buildSim() { simEl.textContent = "";
+  const hd = document.createElement("div"); hd.className = "hd"; hd.innerHTML = "<b>납 두께를 넣어 보기</b><span>짝 접점 두 개와 납땜 자리를 옆에서 자른 그림입니다(높이 방향을 약 3.5배 크게 그림). 막대를 끌면 네 가지가 같이 바뀝니다.</span>";
+  const x = document.createElement("button"); x.textContent = "3D로 돌아가기 ✕"; x.addEventListener("click", () => { simEl.hidden = true; $("#simb").classList.remove("on"); }); hd.appendChild(x); simEl.appendChild(hd);
+  const ctl = document.createElement("div"); ctl.className = "ctl"; simEl.appendChild(ctl);
+  const mk = (id, label, max, val) => { const l = document.createElement("label"); l.innerHTML = label + " <b id='" + id + "o'></b>"; const i = document.createElement("input"); i.type = "range"; i.id = id; i.min = 0; i.max = max; i.step = 0.05; i.value = val; l.appendChild(i); ctl.appendChild(l); i.addEventListener("input", upd); return i; };
+  const a = mk("sb", "① 납이 판 쪽으로 불룩한 높이", 3, SIM.preset[0][1]), b = mk("sf", "② 납이 반대쪽(뚜껑 · 본체 쪽)으로 불룩한 높이", 1.2, SIM.preset[0][2]), c = mk("sc", "③ 접점이 칸 바닥에서 뜬 양 (휨 · 걸림)", 0.6, SIM.preset[0][3]);
+  const pre = document.createElement("div"); pre.className = "pre"; pre.appendChild(document.createTextNode("미리 넣기:")); ctl.appendChild(pre);
+  SIM.preset.forEach(([t, v1, v2, v3]) => { const bt = document.createElement("button"); bt.textContent = t; bt.addEventListener("click", () => { a.value = v1; b.value = v2; c.value = v3; upd(); }); pre.appendChild(bt); });
+  const grid = document.createElement("div"); grid.className = "grid"; simEl.appendChild(grid);
+  const cards = D.variants.map(([k]) => { const cd = document.createElement("div"); cd.className = "card"; cd.dataset.v = k; cd.innerHTML = "<h4></h4><svg viewBox='0 0 380 185'></svg><div class='res'></div><div class='sm'></div>";
+    cd.querySelector("h4").textContent = D.vinfo[k].t; cd.addEventListener("click", () => setV(k)); grid.appendChild(cd); return [cd, SIM.v[k]]; });
+  const note = document.createElement("p"); note.className = "note"; note.textContent = SIM.note; simEl.appendChild(note);
+  function upd() { const sb = +a.value, sf = +b.value, sc = +c.value; $("#sbo").textContent = sb.toFixed(2) + " mm"; $("#sfo").textContent = sf.toFixed(2) + " mm"; $("#sco").textContent = sc.toFixed(2) + " mm";
+    cards.forEach(([cd, p]) => drawCard(cd, p, sb, sf, sc)); }
+  upd(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", upd); }
+buildSim();
+$("#simb").addEventListener("click", () => { simEl.hidden = !simEl.hidden; $("#simb").classList.toggle("on", !simEl.hidden); });
+syncV();
+</script>
+</body>
+</html>

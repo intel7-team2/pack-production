@@ -20,6 +20,21 @@
 .jog{display:grid;grid-template-columns:repeat(6,1fr);gap:.3rem}
 .jog button,.acts button,.proc button{height:2.3rem;border:1px solid var(--line);border-radius:.4rem;background:#fff;color:var(--ink2);font:inherit;font-weight:700}
 button:disabled{opacity:.55;cursor:not-allowed}
+.jog button:not(:disabled),.acts button:not(:disabled),.proc button:not(:disabled){cursor:pointer}.jog button:not(:disabled):hover,.acts button:not(:disabled):hover,.proc button:not(:disabled):hover{border-color:var(--ins);color:var(--in)}
+.estop{flex:none;height:3.4rem;border:0;border-radius:.5rem;background:#C4122B;color:#fff;font:inherit;font-weight:800;font-size:1.25rem;cursor:pointer;box-shadow:inset 0 -.25rem 0 rgba(0,0,0,.22)}.estop:active{transform:translateY(1px)}
+#estopv{position:fixed;right:1.2rem;bottom:1.2rem;z-index:9;padding:0 1.4rem}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:.3rem}.seg button{height:2.1rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink3);cursor:pointer}.seg button.on{background:var(--ins);border-color:var(--ins);color:#fff}
+.slots.six{grid-template-columns:repeat(3,1fr)!important}.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:.3rem}.slots button.on{background:var(--inb);border-color:var(--ins);color:var(--in)}
+.trb{display:flex;gap:.4rem;margin-top:.4rem}.trb button{flex:1;height:2rem;border:1px solid var(--line);border-radius:.4rem;background:#fff;color:var(--ink2);font:inherit;font-weight:700;cursor:pointer}
+#mans .rmsg{display:block}#mans button{width:100%;height:2.3rem;margin-top:.3rem;border:0;border-radius:.4rem;background:var(--wns);color:#1B2430;font:inherit;font-weight:700;cursor:pointer}
+.auto button.unh{grid-column:1/3;background:#fff;color:var(--al);border:2px solid var(--als)}
+.gr i{position:relative;touch-action:none;user-select:none;cursor:grab}.gr i:has(small){flex-direction:column;line-height:1}.gr i small{font-size:.62rem;font-weight:700;white-space:nowrap}.gr i.nx{box-shadow:0 0 0 .13rem var(--ink)}.pickst .gr i{cursor:pointer}
+#ghost{position:fixed;z-index:20;pointer-events:none;transform:translate(-50%,-130%);padding:.35rem .7rem;border-radius:.4rem;background:#1B2430;color:#fff;font-weight:700;display:none}
+#mvd{position:fixed;inset:0;margin:auto;height:fit-content;z-index:8;box-shadow:0 0 0 .1rem var(--ins),0 1rem 3rem rgba(20,30,45,.45);border:0;border-radius:.7rem;padding:1.2rem;width:25rem;font:inherit;color:var(--ink)}#mvd h3{margin:0 0 .4rem;font-size:1.3rem}#mvd p{margin:0 0 .8rem;white-space:pre-line;color:var(--ink2)}#mvd small{display:block;color:var(--al)}
+#mvd button{display:block;width:100%;height:2.8rem;margin-top:.5rem;border:1px solid var(--line);border-radius:.45rem;background:#fff;font:inherit;font-weight:700;cursor:pointer}#mvd button[value=robot]{background:var(--ins);color:#fff}#mvd button:disabled{opacity:.45;cursor:not-allowed}
+.trb button.dim{opacity:.55}.pickst .gr{outline:.15rem dashed var(--ins);outline-offset:.15rem;border-radius:.3rem}
+#startb.on{background:var(--ins);border-color:var(--ins);color:#fff}
+#ctl{overflow:auto}#ctl>*{flex:none}#ctl>.estop{position:sticky;top:-.4rem;z-index:3}.trb button{font-size:.9rem;white-space:nowrap;padding:0}
 .opt{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;color:var(--ink3);font-size:.95rem}
 .opt label{display:flex;align-items:center;gap:.2rem}
 .acts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.3rem}
@@ -27,15 +42,22 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .auto .ast i{width:.75rem;height:.75rem;border-radius:50%;background:#9AA6B6}.auto .ast.on{background:var(--okb);color:var(--ok)}.auto .ast.on i{background:var(--oks)}
 .auto .ast.st{background:var(--wnb);color:var(--wn)}.auto .ast.st i{background:var(--wns)}.auto .ast small{margin-left:auto;font-weight:400}
 .auto button{height:2.8rem;border-radius:.45rem;font:inherit;font-weight:700;font-size:1.05rem;border:0;color:#fff;background:var(--oks);cursor:pointer}
-.auto button.stop{background:var(--als)}.auto button:disabled{background:#C9D1DB;color:#fff}
+.auto button.stop{background:var(--als)}
+.err{grid-column:1/3;padding:.55rem .7rem;border-radius:.45rem;background:var(--alb);color:var(--al);border:1px solid var(--als)}
+.err b{display:block;font-size:1.05rem}.err small{display:block;color:var(--ink2);margin-top:.15rem}
+.auto button.rec{grid-column:1/3;background:var(--wns);color:#1B2430}.rmsg{grid-column:1/3;padding:.35rem .7rem;border-radius:.45rem;background:var(--sunk);color:var(--ink2)}.rmsg.ok{background:var(--okb);color:var(--ok)}.rmsg.ng{background:var(--alb);color:var(--al)}
+.auto button.res{grid-column:1/3;background:var(--ins)}.auto button:disabled{background:#C9D1DB;color:#fff}
 .sub{font-weight:700;color:var(--ink2);margin-top:.15rem}
 .proc{display:grid;grid-template-columns:1fr;gap:.3rem}.proc .sl{display:flex;gap:.6rem;color:var(--ink3);font-size:.95rem}
-#ctl .con{flex:1;min-height:6rem;margin:0 -.9rem -.75rem;border-radius:0 0 .65rem .65rem;padding:.6rem .9rem}
+#ctl .con .out{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#5B6B82 transparent}
+#ctl .con{display:flex;flex-direction:column;overflow:hidden;flex:1 0 8.5rem;min-height:8.5rem;position:sticky;bottom:-.75rem;z-index:2;margin:0 -.9rem -.75rem;border-radius:0 0 .65rem .65rem;padding:.6rem .9rem}
 
 /* 지금 하우징 2x2: A B / D C (V1과 같은 시계 방향) */
 .hx{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:.5rem;min-height:0}
 .hx div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;border-radius:.5rem;background:var(--sunk);min-height:0}
 .hx i{width:3.1rem;height:3.1rem;border-radius:50%;border:.28rem dashed #B9C4D2;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;color:#8492A4}
+.hx.six{grid-template-rows:1fr 1fr 1fr;gap:.35rem}.hx.six div{flex-direction:row;gap:.5rem;padding:0 .4rem}.hx.six i{width:2.2rem;height:2.2rem;flex:none}.hx.six small{min-width:0}
+.cel{display:flex;gap:.3rem;margin-bottom:.4rem}.cel button{flex:1;height:1.9rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink3);cursor:pointer}.cel button.on{background:var(--ins);border-color:var(--ins);color:#fff}
 .hx .done i{border-style:solid;border-color:var(--k);background:var(--k);color:var(--t)}
 .hx .cur i{border-style:solid;border-color:var(--ins);color:var(--in);animation:pu 1s ease-in-out infinite}
 .hx .bad i{border-style:solid;border-color:var(--als);color:var(--al)}
@@ -84,31 +106,38 @@ td .chip{font-size:.85rem}
  <section class="twin" id="tw"><div class="twt" id="twt"></div></section>
  <section class="c" id="ctl">
   <div class="ch" id="ctlh"></div>
-  <div class="sub">자동 운전</div>
+  <button class="estop" data-estop>■ 비상정지 (로봇 즉시 정지)</button>
   <div class="auto" id="auto"></div>
-  <div class="ro">⚠ 아래 조깅·그리퍼·공정 수동 시작 버튼은 아직 자리만 있습니다 (눌러도 로봇에 보내지 않음). 수동 조작은 Conty에서.</div>
-  <div class="sub">현재 위치 (툴 z 0, mm · °)</div>
+  <div class="sub">수동 조작 <span id="manw" style="font-weight:400;color:var(--ink3)"></span></div>
+  <div id="mans"></div>
+  <div class="seg" id="seg"><button data-m="jog">조깅</button><button data-m="step">단계별 동작</button></div>
   <div class="pose num" id="pose"></div>
-  <div class="pose num" id="joints"></div>
-  <div class="sub">조깅 (XYZ · UVW)</div>
-  <div class="jog" id="jog"></div>
-  <div class="opt">간격 <label><input type="radio" name="st" disabled checked>1</label><label><input type="radio" name="st" disabled>5</label><label><input type="radio" name="st" disabled>10 mm·°</label>
-   <span style="margin-left:auto">속도 <span class="num" id="spd"></span></span></div>
-  <div class="acts"><button disabled>그리퍼 열기</button><button disabled>그리퍼 닫기</button><button disabled>툴 회전</button>
-   <button disabled>HOME</button><button disabled>위로 올리기</button><button disabled>QR 위치로</button></div>
-  <div class="sub">공정 수동 시작</div>
-  <div class="proc">
-   <button disabled>기본 4셀 삽입 (슬롯 A → D)</button>
-   <button disabled>재투입 하우징: 빈 슬롯만 채우기</button>
-   <div class="sl">빈 슬롯: <label><input type="checkbox" disabled>A</label><label><input type="checkbox" disabled>B</label><label><input type="checkbox" disabled>C</label><label><input type="checkbox" disabled>D</label></div>
+  <div id="mjog" style="display:grid;gap:.45rem">
+   <div class="pose num" id="joints"></div>
+   <div class="jog" id="jog"></div>
+   <div class="opt">간격 <label><input type="radio" name="st" value="1" checked>1</label><label><input type="radio" name="st" value="5">5</label><label><input type="radio" name="st" value="10">10 mm·°</label>
+    <span style="margin-left:auto">조깅 속도 <span class="num">10%</span></span></div>
+   <div class="acts"><button data-do="open">그리퍼 열기</button><button data-do="close">그리퍼 닫기</button><button data-do="up">위로 올리기</button>
+    <button data-do="home">HOME</button><button data-do="qr">QR 위치로</button></div>
+  </div>
+  <div id="mstep" style="display:grid;gap:.45rem">
+   <div class="proc"><div class="slots" id="slots"></div></div>
+   <div class="acts"><button data-do="pick" data-slot>① 집기</button><button data-do="scan">② QR 읽기</button><button data-do="place" data-slot>③ 놓기</button>
+    <button data-do="back">셀 되돌리기</button><button data-do="home">HOME</button><button data-do="cell" data-slot>한 셀 전체</button></div>
+   <div class="proc"><button data-do="four" id="fourb"></button><button disabled>재투입: 빈 슬롯만 채우기 (방식 미정)</button></div>
+   <div class="opt">자동 운전과 같은 시퀀스 · 속도 <span class="num" id="spd"></span></div>
   </div>
   <section class="con"><div class="ch" id="conh"></div><div class="out" id="out"></div></section>
  </section>
- <section class="c" id="hs"><div class="ch" id="hsh"></div><div class="hx" id="hx"></div></section>
- <section class="c" id="tray"><div class="ch" id="trh"></div><div class="trs" id="trs"></div></section>
+ <section class="c" id="hs"><div class="ch" id="hsh"></div><div class="cel" id="cel"><button data-n="4">4셀 하우징</button><button data-n="6">6셀 하우징</button></div><div class="hx" id="hx"></div></section>
+ <section class="c" id="tray"><div class="ch" id="trh"></div><div class="trs" id="trs"></div>
+  <div class="trb"><button data-tray="yellow">노랑 ↺</button><button data-tray="blue">파랑 ↺</button><button data-tray="both">모두 ↺</button><button id="startb" style="flex:1.7" title="켜고 칸을 누르면 그 칸부터 집습니다"></button></div></section>
+ <div id="ghost"></div>
+ <dialog id="mvd"><h3></h3><p></p><button value="robot">로봇이 옮기기</button><small id="mvw"></small><button value="map">화면만 바꾸기 (손으로 이미 옮겼음)</button><button value="no">취소</button></dialog>
  <section class="c" id="sig"><div class="ch" id="sigh"></div><canvas class="tr" id="trace"></canvas></section>
 </main>
 <main class="pg" id="pg-v">
+ <button class="estop" id="estopv" data-estop>■ 비상정지</button>
  <section class="c" id="camc"><canvas id="cam"></canvas><div class="ch" id="camh"></div><span class="chip" id="cst"></span><div id="cid"></div></section>
  <section class="c" id="qrr">
   <div class="ch" id="qrh"></div>
@@ -127,9 +156,9 @@ td .chip{font-size:.85rem}
 'use strict';
 const { $, icon, put, esc } = Watch, V = Twin.V;
 const TRAY = { yellow: ['노랑 (+)', '#F2C230', '#3A2C00', 0xf2c230], blue: ['파랑 (−)', '#2F6FD0', '#fff', 0x4f8fe8] };
-const SLOT = [['yellow', 0], ['blue', 0], ['yellow', 1], ['blue', 1]], AZ = 'ABCD';      // same order as SLOTS in r1_qr_plc.py
+let SLOT = [['yellow', 0], ['blue', 0], ['yellow', 1], ['blue', 1]], cellsOf = 4; const AZ = 'ABCDEF';      // same order as SLOTS in r1_qr_plc.py
 const PH = { pick: '집는 중', scan: 'QR 읽는 중', place: '놓는 중', back: '트레이에 되돌리는 중', home: '대기 자리로' };
-const OP = { '-1': '응답 없음', 0: '꺼짐', 2: '위반 (VIOLATE)', 3: '복구 중', 4: '복구 중', 7: '직접교시', 8: '충돌 감지', 9: '정지 후 꺼짐' };
+const OP = { '-1': '응답 없음', 0: '꺼짐', 1: '켜짐 (서보 꺼짐)', 2: '위반 (VIOLATE)', 3: '복구 중', 4: '복구 중', 7: '직접교시', 8: '충돌 감지', 9: '정지 후 꺼짐' };
 const sec = s => s == null || s < 0 ? '–' : s.toFixed(1) + '초';
 const hhmmss = t => new Date(t * 1000).toTimeString().slice(0, 8);
 let L = null, S = null, T = null, live = false, skew = 0, since = 0, seen = 0, boot = 0, held, cells = {}, put4 = [];
@@ -144,13 +173,98 @@ const trace = new Watch.Trace($('#trace'), [
   { dev: 'D152', name: '상태', word: true, tone: v => v === 5 ? '#188049' : '#1F4C8F', text: v => v === 5 ? '완료' : AZ[v - 1] || String(v) },
   { dev: 'M401', name: 'START', color: '#2563D8' }, { dev: 'M400', name: 'READY', color: '#188049' }, { dev: 'M402', name: 'BUSY', color: '#2563D8' },
   { dev: 'M403', name: 'DONE', color: '#188049' }, { dev: 'M404', name: 'ERROR', color: '#D72339' }]);
-const con = new Watch.Console($('#out'));
+const con = new Watch.Console($('#out'), 300);
+{ // 위로 올려 보는 중이면 새 줄이 와도 그 자리에 둔다. 맨 아래면 따라 내려간다
+  const add = con.add, el = con.el; let follow = true;
+  const end = () => { if (follow) el.scrollTop = el.scrollHeight; };
+  el.addEventListener('scroll', () => { if (el.clientHeight) follow = el.scrollHeight - el.scrollTop - el.clientHeight < 30; });
+  con.add = (...a) => { const at = el.scrollTop, f = follow; add.apply(con, a); if (!f) el.scrollTop = at; };
+  new ResizeObserver(end).observe(el); setInterval(end, 1000);
+}
 put($('#sigh'), `${icon('plug')}PLC 신호<span class="r">.150 ↔ R1</span>`);
 put($('#trh'), `${icon('pack')}트레이`);
 put($('#ctlh'), `${icon('robot')}로봇 조작부<span class="r">R1 관제</span>`);
 put($('#camh'), `${icon('cam')}QR 판독 실시간`);
 put($('#qrh'), `${icon('eye')}QR 판독 결과`);
-put($('#jog'), ['X', 'Y', 'Z', 'U', 'V', 'W'].map(a => `<button disabled>${a} −</button>`).join('') + ['X', 'Y', 'Z', 'U', 'V', 'W'].map(a => `<button disabled>${a} +</button>`).join(''));
+put($('#jog'), [-1, 1].map(d => ['X', 'Y', 'Z', 'U', 'V', 'W'].map(a => `<button data-ax="${a.toLowerCase()}" data-dir="${d}">${a} ${d < 0 ? '−' : '+'}</button>`).join('')).join(''));
+
+/* ---- 버튼: 요청만 보내고, 결과는 /api/state로 본다 ---- */
+async function api(path, body) {
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { 'X-R1': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    if (r.ok) return true;
+    alert('안 됨: ' + ((await r.json().catch(() => ({}))).error || r.status));
+  } catch (err) { alert(path === '/api/stop' ? 'R1 관제 프로그램이 응답하지 않습니다. 실제 비상정지 버튼을 누르세요!' : 'R1 관제 프로그램이 응답하지 않습니다'); }
+  return false;
+}
+document.addEventListener('pointerdown', e => { if (e.target.closest('[data-estop]')) api('/api/stop'); });   // 떼기를 기다리지 않고 누르는 순간, 확인 창 없이
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-estop]')) { e.preventDefault(); api('/api/stop'); } });
+let mode = 'jog', slot = 1;
+$('#seg').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { mode = b.dataset.m; draw(); } });
+$('#slots').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { slot = +b.dataset.s; draw(); } });
+const ASK = {
+  open: '그리퍼를 엽니다.\n\n셀을 들고 있으면 떨어집니다.', home: '로봇이 위로 빠진 뒤 HOME으로 갑니다.', qr: '로봇이 위로 빠진 뒤 QR 위치로 갑니다.',
+  pick: '셀을 집습니다.', place: '든 셀을 하우징에 놓습니다.\n\n그 슬롯이 비어 있는지 확인하세요.', back: '든 셀을 원래 칸에 되돌립니다.',
+  cell: '집기 → QR → 놓기 → HOME을 이어서 합니다.\n\n그 슬롯이 비어 있는지 확인하세요.', get four() { return `${cellsOf}셀 하우징에 A → ${AZ[cellsOf - 1]} 순서로 놓습니다 (PLC START 없이).\n\n${cellsOf}셀 하우징이 맞는지, 비어 있는지 확인하세요.`; } };
+$('#ctl').addEventListener('click', async e => {
+  const j = e.target.closest('[data-ax]'), b = e.target.closest('[data-do]'), u = e.target.closest('[data-unh]'), c = e.target.closest('[data-clr]');
+  if (j && !j.disabled) return api('/api/manual', { do: 'jog', axis: j.dataset.ax, dir: +j.dataset.dir, step: +$('input[name=st]:checked').value });
+  if (u) return confirm('비상정지를 풉니다. 로봇은 움직이지 않습니다.\n\n주변이 안전한지 확인하세요.') && api('/api/unhalt');
+  if (c) return confirm('하우징에서 수동으로 놓은 셀을 모두 뺐습니까?\n\n남아 있으면 자동 운전 때 셀끼리 부딪힙니다.') && api('/api/cleared');
+  if (!b || b.disabled) return;
+  const d = b.dataset.do, n = 'slot' in b.dataset ? slot : null;
+  if (ASK[d] && !confirm(`${n ? '슬롯 ' + AZ[n - 1] + ': ' : ''}${ASK[d]}\n로봇 주변을 확인하세요.`)) return;
+  api('/api/manual', { do: d, ...(n ? { slot: n } : {}) });
+});
+/* 칸을 끌어 다른 칸에 놓으면 집는 차례를 바꾸고, [시작 칸 선택]이 켜져 있으면 누른 칸부터 집는다 */
+let pickStart = false, drag = null;
+$('#startb').addEventListener('click', () => { const w = trayBlock(); if (w) return alert(w); pickStart = !pickStart; draw(); });
+const cellAt = e => { const c = document.elementFromPoint(e.clientX, e.clientY), i = c && c.closest('.gr i'); return i ? { t: i.closest('[data-t]').dataset.t, i: +i.dataset.i } : null; };
+const trayBlock = () => !S ? '프로그램 응답이 없습니다' : !S.man || !S.order ? '화면은 새 버전인데 켜져 있는 관제 프로그램이 예전 버전입니다.\n\n관제 창을 닫고 바탕화면 [R1 관제]로 다시 켜세요.' : !S.auto.can ? '관제 프로그램이 운전 준비 중입니다' : '';
+const hasCell = (t, i) => !isUsed(t, i) || (S.failed[t] || []).includes(i);
+let manWhy = '';
+function askMove(t, a, b) {
+  const d = $('#mvd'), n = TRAY[t][0];
+  d.querySelector('h3').textContent = `${n} ${a}번 셀 → ${b}번 칸`;
+  d.querySelector('p').textContent = `${a}번 칸은 비게 됩니다.\n⚠ ${b}번 칸이 실제로 비어 있는지 눈으로 확인하세요. 셀이 있으면 부딪힙니다.`;
+  d.querySelector('[value=robot]').disabled = !!manWhy; $('#mvw').textContent = manWhy ? '로봇으로 옮기기: ' + manWhy : '';
+  d.onclick = e => { const v = e.target.value; if (!v) return; d.close();
+    if (v === 'robot') api('/api/manual', { do: 'move', tray: t, from: a, to: b });
+    if (v === 'map') api('/api/tray', { tray: t, move: [a, b] }); };
+  d.show();
+}
+const isUsed = (t, i) => ((S.order || {})[t] || []).indexOf(i) + 1 < S.next[t];
+$('#trs').addEventListener('pointerdown', e => { const c = cellAt(e); if (!c || e.button !== 0) return; const w = trayBlock(); if (w) return alert(w); drag = c; e.preventDefault(); });
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const c = cellAt(e), g = $('#ghost'), same = c && c.t === drag.t && c.i === drag.i;
+  g.style.cssText = same ? '' : `display:block;left:${e.clientX}px;top:${e.clientY}px`;
+  g.textContent = `${TRAY[drag.t][0]} ${drag.i}` + (c && !same ? c.t === drag.t ? ` ${hasCell(c.t, c.i) ? '↔' : '→'} ${c.i}` : ' (같은 색끼리만)' : '');
+});
+document.addEventListener('pointercancel', () => { drag = null; $('#ghost').style.cssText = ''; });
+document.addEventListener('pointerup', e => {
+  if (!drag) return;
+  const a = drag, c = cellAt(e), n = TRAY[a.t][0]; drag = null; $('#ghost').style.cssText = '';
+  if (!c || c.t !== a.t) return;
+  if (c.i !== a.i) {
+    if (!hasCell(a.t, a.i)) return alert(`${n} ${a.i}번은 빈 칸입니다. 셀이 있는 칸을 끌어 주세요.`);
+    if (!hasCell(a.t, c.i)) return askMove(a.t, a.i, c.i);
+    if (confirm(`${n} ${a.i}번과 ${c.i}번은 둘 다 셀이 있어 집는 차례만 맞바꿉니다.\n\n셀은 그대로 있습니다.`)) api('/api/tray', { tray: a.t, swap: [a.i, c.i] });
+  } else if (pickStart) {
+    if (confirm(`${n} ${a.i}번 칸부터 집습니다. 앞 차례 칸은 건너뜁니다.` + (isUsed(a.t, a.i) ? '\n\n⚠ 이미 집은 칸입니다. 이 칸부터 뒤로 셀이 모두 채워져 있어야 합니다.' : ''))) api('/api/tray', { tray: a.t, start: a.i });
+  }
+});
+$('#cel').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || +b.dataset.n === cellsOf) return;
+  if (!S || !S.cells) return alert('켜져 있는 관제 프로그램이 예전 버전입니다.\n\n관제 창을 닫고 바탕화면 [R1 관제]로 다시 켜세요.');
+  if (confirm(`${b.dataset.n}셀 하우징으로 바꿉니다.\n\n놓는 좌표가 바뀝니다. 하우징이 비어 있고 ${b.dataset.n}셀이 맞는지 확인하세요.`)) api('/api/cells', { n: +b.dataset.n });
+});
+$('#tray').addEventListener('click', e => {
+  const b = e.target.closest('[data-tray]'); if (!b) return;
+  const w = trayBlock(); if (w) return alert(w);
+  const n = { yellow: '노랑', blue: '파랑', both: '노랑·파랑' }[b.dataset.tray];
+  if (confirm(`${n} 트레이를 1번 칸부터로 초기화합니다.\n\n16칸이 모두 채워져 있어야 합니다. 빈 칸이 있으면 그 칸을 집으러 갑니다.`)) api('/api/tray', { tray: b.dataset.tray });
+});
 
 /* ---- camera: the program's own frames, with the code it found (r1_watch.html과 같음) ---- */
 const pic = new Image(); let picN = 0, asked = 0, loading = false;
@@ -197,6 +311,18 @@ function qrStand([x, y, z]) {
 }
 let qrEye, reading;
 const eye = () => { if (qrEye) qrEye.visible = reading && T.arm.flange.getWorldPosition(V()).distanceTo(qrEye.cell.getWorldPosition(V())) < 25; };
+/* 하우징 받침과 셀: 종류(S.layout)가 바뀌면 다시 만든다 */
+let jig = [];
+function drawJig() {
+  jig.forEach(m => m.parent && m.parent.remove(m)); jig = [];
+  const all = S && S.layout || SLOT.map(([t, i]) => [t, L.places[t][i]]), xs = all.map(a => a[1][0]), ys = all.map(a => a[1][1]);
+  const mid = v => (Math.min(...v) + Math.max(...v)) / 2, cx = mid(xs), cy = mid(ys), w = Math.max(...ys) - Math.min(...ys) + 33, z = Math.min(...all.map(a => a[1][2])) - FOOT - 4;
+  const add = (...a) => { const m = T.add(...a); jig.push(m); return m; };
+  add(T.block(100, w + 40, 10, 0xc9b48a), cx, cy, z - 7); add(T.block(150, w + 90, z - 12, 0x5c6b7f), cx, cy, (z - 12) / 2);
+  add(T.block(60, w, 56, 0xdfe5ec, { a: .28, e: 0xffffff, eo: 1 }), cx, cy, z + 26);
+  put4 = all.map(([t, p]) => { const m = add(cell(TRAY[t][3]), p[0], p[1], p[2] - FOOT); m.visible = false; return m; });
+  put4.at = V(cx, cy, z + 70);
+}
 async function init3d() {
   T = await Twin.create({ box: $('#tw'), home: { pos: [2220, 1110, 1390], target: [225, 285, 320] }, jaw: { open: 27, closed: 15.5, end: 182, tip: 'finger' }, frame: () => { eye(); trace.draw(Date.now() / 1000 + skew); } });
   for (const t in L.trays) {
@@ -204,11 +330,7 @@ async function init3d() {
     crate(x0, x1, y0, y1, z, xs, ys);
     cells[t] = { at: V((x0 + x1) / 2, y0 + 12, z + 50), m: P.map(p => T.add(cell(TRAY[t][3]), p[0], p[1], p[2] - FOOT)) };
   }
-  const all = SLOT.map(([t, i]) => L.places[t][i]), cx = all.reduce((a, p) => a + p[0], 0) / 4, cy = all.reduce((a, p) => a + p[1], 0) / 4, z = Math.min(...all.map(p => p[2])) - FOOT - 4;
-  T.add(T.block(100, 100, 10, 0xc9b48a), cx, cy, z - 7); T.add(T.block(150, 150, z - 12, 0x5c6b7f), cx, cy, (z - 12) / 2);
-  T.add(T.block(60, 60, 56, 0xdfe5ec, { a: .28, e: 0xffffff, eo: 1 }), cx, cy, z + 26);
-  put4 = SLOT.map(([t, i]) => { const p = L.places[t][i], m = T.add(cell(TRAY[t][3]), p[0], p[1], p[2] - FOOT); m.visible = false; return m; });
-  put4.at = V(cx, cy, z + 70);
+  drawJig();
   qrStand(L.qr);
   held = {}; for (const t in TRAY) { const m = cell(TRAY[t][3]); m.rotation.x = Math.PI; m.position.z = FOOT; m.visible = false; T.arm.flange.add(m); held[t] = m; }
 }
@@ -236,18 +358,42 @@ function drawV1() {
   $('#v1img').style.display = src ? '' : 'none'; $('#v1none').style.display = src ? 'none' : '';
 }
 $('#auto').addEventListener('click', async e => {
+  const kb = e.target.closest('button[data-rec]');
+  if (kb && !kb.disabled) {
+    if (!confirm('로봇의 충돌·위반 상태를 풉니다.\n\n풀리는 순간 팔이 움찔할 수 있습니다. 팔과 셀에서 손을 떼고, 부딪힌 것이 없는지 눈으로 확인하세요.\n복구만 하고 이동은 하지 않습니다. 그다음 [재개]를 누르면 움직입니다.')) return;
+    kb.disabled = true;
+    try {
+      const r = await fetch('/api/recover', { method: 'POST', headers: { 'X-R1': '1', 'Content-Type': 'application/json' }, body: '{}' });
+      if (!r.ok) alert('실패: ' + ((await r.json()).error || r.status));
+    } catch (err) { alert('R1 관제 프로그램이 응답하지 않습니다'); }
+    return;
+  }
+  const rb = e.target.closest('button[data-res]');
+  if (rb && !rb.disabled) {
+    if (!confirm('재개합니다.\n\n로봇이 복구(대기 상태)됐는지, 로봇 주변을 확인하세요.\n로봇이 위로 빠진 뒤 든 셀을 원래 칸에 되돌리고 멈춘 슬롯부터 다시 합니다.')) return;
+    rb.disabled = true;
+    try {
+      const r = await fetch('/api/resume', { method: 'POST', headers: { 'X-R1': '1', 'Content-Type': 'application/json' }, body: '{}' });
+      if (!r.ok) alert('실패: ' + ((await r.json()).error || r.status));
+    } catch (err) { alert('R1 관제 프로그램이 응답하지 않습니다'); }
+    return;
+  }
   const b = e.target.closest('button[data-on]'); if (!b || b.disabled) return;
   const on = b.dataset.on === '1';
-  if (on && !confirm('자동 운전을 시작합니다.\n\n로봇이 대기 위치(HOME)로 움직인 뒤 READY를 켜고 PLC START를 받습니다.\n로봇 주변을 확인하세요.')) return;
+  if (on && !confirm(`자동 운전을 시작합니다.  ★ ${cellsOf}셀 하우징 ★\n라인에 있는 하우징이 ${cellsOf}셀이 맞는지 확인하세요.\n\n로봇이 대기 위치(HOME)로 움직인 뒤 READY를 켜고 PLC START를 받습니다.\n로봇 주변을 확인하세요.`)) return;
   b.disabled = true;
   try {
-    const r = await fetch('/api/auto', { method: 'POST', headers: { 'X-R1': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) });
+    const r = await fetch('/api/auto', { method: 'POST', headers: { 'X-R1': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ on, cells: cellsOf }) });
     if (!r.ok) alert('실패: ' + ((await r.json()).error || r.status));
   } catch (err) { alert('R1 관제 프로그램이 응답하지 않습니다'); }
 });
 $('#v1rows').addEventListener('click', e => { const tr = e.target.closest('tr[data-t]'); if (!tr) return; v1sel = v1sel === tr.dataset.t ? null : tr.dataset.t; drawV1(); });
 
 function draw() {
+  if (S.cells && S.cells !== cellsOf) {
+    cellsOf = S.cells; SLOT = Array.from({ length: cellsOf }, (_, i) => [i % 2 ? 'blue' : 'yellow', i >> 1]); slot = Math.min(slot, cellsOf);
+    if (T && held) drawJig();
+  }
   const g = S.sig, r = S.robot || {}, now = Date.now() / 1000 + skew, c = S.cam, cur = S.slots[S.slot] || {};
   const arms = live && !!r.q && r.op >= 0, opBad = arms && ![1, 5, 6].includes(r.op), busy = !!g.M402 && S.t0 && !S.t1, err = !!g.M404;
   const fault = !live ? ['연결 끊김', 'R1 프로그램의 응답이 없음'] : err ? ['에러', `${g.D400 ? `코드 ${g.D400} · ` : ''}${S.error}`] : opBad || r.op < 0 ? ['로봇 이상', OP[r.op] || String(r.op)] : null;
@@ -261,9 +407,36 @@ function draw() {
   document.querySelectorAll('#hd .tabs a').forEach(a => a.classList.toggle('cur', a.getAttribute('href') === '#' + tab()));
 
   /* 자동 운전 */
+  const STG = { pick: '집으러 가는 중', held: '셀을 든 채', back: '트레이에 되돌린 뒤', placing: '놓는 중' }, K = S.cur;
+  const needRec = arms && (A.recover_ops || []).includes(r.op), RM = A.recover_msg, down = arms && [0, 1, 9].includes(r.op);
+  const recBox = needRec || down || RM ? `${needRec || down ? `<div class="err"><b>로봇 ${esc(OP[r.op] || '상태 ' + r.op)}</b><small>${needRec ? '1) 부딪힌 것을 치우고  2) [로봇 복구]  3) [재개]' : '비상정지·전원을 확인하고 Conty에서 복구하세요 (화면에서는 풀지 않음)'}</small></div>` : ''}
+      ${needRec ? `<button class="rec" data-rec="1" ${!A.can || A.recover ? 'disabled' : ''}>⚠ 로봇 복구 (충돌 해제)</button>` : ''}
+      ${RM ? `<div class="rmsg ${RM.ok === false ? 'ng' : RM.ok ? 'ok' : ''}">${esc(RM.text)}</div>` : ''}` : '';
+  const errBox = err ? `<div class="err"><b>에러로 멈춤${g.D400 ? ' · 코드 ' + g.D400 : ''}</b>${esc(S.error || '')}
+      ${K ? `<small>멈춘 자리: 슬롯 ${AZ[K.slot - 1]} · ${TRAY[K.tray] ? TRAY[K.tray][0] : K.tray} ${K.idx}번 칸 · ${STG[K.stage] || K.stage}</small>` : ''}
+      <small>로봇이 대기 상태면 [재개]: 위로 빠지고, 든 셀은 원래 칸에 되돌린 뒤 그 슬롯부터 다시 합니다</small></div>
+      <button class="res" data-res="1" ${!A.can || A.resume || (S.halt && S.halt.on) || needRec || down || A.recover ? 'disabled' : ''}>⟳ 재개 (멈춘 자리에서)</button>` : '';
   const ak = A.on ? (A.want ? 'on' : 'st') : '', at = A.on ? (A.want ? '자동 운전 중' : '정지 요청: 하던 하우징을 끝내고 멈춤') : A.can ? '자동 운전 꺼짐 · READY OFF' : '준비 중';
   put($('#auto'), `<div class="ast ${ak}"><i></i>${at}<small>${A.idle_err ? '읽기 실패: ' + esc(A.idle_err) : A.on ? 'PLC START를 받음' : ''}</small></div>
-    <button data-on="1" ${!A.can || A.want ? 'disabled' : ''}>▶ 자동 운전 시작</button><button data-on="0" class="stop" ${!A.can || !A.want ? 'disabled' : ''}>■ 정지</button>`);
+    ${S.halt && S.halt.on ? `<div class="err"><b>비상정지됨</b><small>${esc(S.halt.text)} · 이동·그리퍼 명령을 모두 막음</small></div><button class="unh" data-unh>비상정지 해제 (로봇은 가만히)</button>` : ''}${recBox}${errBox}<button data-on="1" ${!A.can || A.want || (S.halt && S.halt.on) ? 'disabled' : ''}>▶ 자동 운전 시작</button><button data-on="0" class="stop" ${!A.can || !A.want ? 'disabled' : ''}>■ 정지</button>`);
+
+  /* 수동 */
+  const M = S.man, HT = S.halt || {}, HE = M && M.held, manOff = !A.can || A.on || A.want || HT.on || needRec || down || !M || !!M.busy || M.wait;
+  const why = !M ? '이 프로그램 버전에는 없음 (관제를 껐다 켜세요)' : A.on || A.want ? '자동 운전을 끄면 쓸 수 있음' : HT.on ? '비상정지 중' : needRec || down ? '로봇 복구 먼저' : M.busy ? '' : '사용 가능';
+  put($('#manw'), esc(why));
+  put($('#mans'), !M ? '' : (M.busy ? `<div class="rmsg">⏳ ${esc(M.busy)} 중</div>` : M.msg ? `<div class="rmsg ${M.msg.ok ? 'ok' : 'ng'}">${esc(M.msg.text)}</div>` : '')
+    + (HE ? `<div class="rmsg">든 셀: ${TRAY[HE.tray][0]} ${HE.idx}번 칸${HE.code ? ' · ' + esc(HE.code) : ''}</div>` : '')
+    + (M.placed.length ? `<button data-clr>하우징 비움 (놓은 셀 ${M.placed.map(n => AZ[n - 1]).join('·')} 뺌)</button>` : ''));
+  document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+  $('#mjog').style.display = mode === 'jog' ? 'grid' : 'none'; $('#mstep').style.display = mode === 'step' ? 'grid' : 'none';
+  put($('#slots'), SLOT.map((_, i) => i + 1).map(n => `<button data-s="${n}" class="${slot === n ? 'on' : ''}">${AZ[n - 1]} ${n % 2 ? '노랑' : '파랑'}</button>`).join(''));
+  document.querySelectorAll('[data-ax],[data-do]').forEach(b => { const d = b.dataset.do; b.disabled = manOff || (['scan', 'place', 'back'].includes(d) && !HE) || (['pick', 'cell', 'four'].includes(d) && !!HE) || (['pick', 'place', 'cell', 'four'].includes(d) && !!K); });
+  manWhy = manOff || HE || K ? (why && why !== '사용 가능' ? why : HE ? '들고 있는 셀을 먼저 놓으세요' : K ? '[재개]로 멈춘 작업을 먼저 끝내세요' : '앞 동작이 끝난 뒤에') : '';
+  document.querySelectorAll('.trb button').forEach(b => b.classList.toggle('dim', !A.can || !M || !S.order));
+  const TM = S.tray_msg;
+  put($('#trh'), `${icon('pack')}트레이${!M || !S.order ? '<span class="r" style="color:var(--al);font-weight:700">예전 프로그램: 관제를 껐다 켜세요</span>' : (S.tray_req || []).length ? '<span class="r">초기화 대기: 하우징이 끝나면 적용</span>' : S.order_req ? '<span class="r">다음 셀부터 적용</span>' : pickStart ? '<span class="r">시작할 칸을 누르세요</span>' : TM ? `<span class="r" style="color:var(${TM.ok ? '--ok' : '--al'})">${esc(TM.text)}</span>` : ''}`);
+  $('#startb').classList.toggle('on', pickStart); $('#tray').classList.toggle('pickst', pickStart);
+  put($('#startb'), pickStart ? '시작 칸 ON' : '시작 칸 OFF');
 
   /* 조작부: 지금 위치 (읽기만) */
   const p = r.p || [], q = r.q || [];
@@ -283,16 +456,19 @@ function draw() {
   put($('#qbig'), `<span class="chip ${st[0]}">${st[1]}</span><b class="num">${esc(c.code || (st[0] === 'ng' ? 'QR 없음' : '–'))}</b>
     <span class="num">${cur.tray ? `${TRAY[cur.tray][0]} ${cur.idx}번 칸 → 슬롯 ${AZ[S.slot - 1] || '–'}` : rd0 && rd0.tray ? `${TRAY[rd0.tray][0]} ${rd0.idx}번 → 슬롯 ${AZ[rd0.slot - 1]}` : ''}<br>${c.scan_s != null ? `${c.scan_s.toFixed(2)}초${c.spin ? ` · ${c.spin}° 돌림` : ''}${cur.tries > 1 ? ` · ${cur.tries}번째 셀` : ''}` : ''}</span>`);
 
-  /* 지금 하우징: A B / D C */
+  /* 지금 하우징: A B / D C (6셀은 B A / C D / F E, 위에서 본 같은 방향) */
+  $('#hx').classList.toggle('six', cellsOf === 6); $('#slots').classList.toggle('six', cellsOf === 6);
+  document.querySelectorAll('#cel button').forEach(b => b.classList.toggle('on', +b.dataset.n === cellsOf));
+  put($('#fourb'), `${cellsOf}셀 전체 (A → ${AZ[cellsOf - 1]}, PLC START 없이)`);
   const placed = SLOT.filter((_, i) => { const s = S.slots[i + 1]; return s && (s.done || s.old); }).length;
-  const hdr = `하우징<span class="r num">${S.housing ? `${S.housing}번째 · 셀 ${placed}/4 · ${sec((S.t1 || now) - S.t0)}` : ''}</span>`;
-  put($('#hsh'), `${icon('box')}셀 삽입 현황<span class="r num">${S.housing ? `${S.housing}번째 · ${placed}/4 · ${sec((S.t1 || now) - S.t0)}` : ''}</span>`);
+  const hdr = `하우징<span class="r num">${S.housing ? `${S.housing}번째 · 셀 ${placed}/${cellsOf} · ${sec((S.t1 || now) - S.t0)}` : ''}</span>`;
+  put($('#hsh'), `${icon('box')}셀 삽입 현황<span class="r num">${S.housing ? `${S.housing}번째 · ${placed}/${cellsOf} · ${sec((S.t1 || now) - S.t0)}` : ''}</span>`);
   put($('#packh'), `지금 ${hdr}`);
   const slotInfo = i => {
     const s = S.slots[i + 1], now_ = busy && S.slot === i + 1 && s && !s.done, bad = err && S.slot === i + 1 && !(s && s.done);
     return { s, cls: s && (s.done || s.old) ? 'done' : bad ? 'bad' : now_ ? 'cur' : '', txt: !s ? '' : s.done ? s.code || '' : s.old ? '이미 놓음' : bad ? '멈춤' : now_ ? PH[S.phase] || '' : '' };
   };
-  put($('#hx'), [0, 1, 3, 2].map(i => { const [t] = SLOT[i], x = slotInfo(i); return `<div class="${x.cls}" style="--k:${TRAY[t][1]};--t:${TRAY[t][2]}"><i>${AZ[i]}</i><small class="num">${esc(x.txt || TRAY[t][0])}</small></div>`; }).join(''));
+  put($('#hx'), (cellsOf === 6 ? [1, 0, 2, 3, 5, 4] : [0, 1, 3, 2]).map(i => { const [t] = SLOT[i], x = slotInfo(i); return `<div class="${x.cls}" style="--k:${TRAY[t][1]};--t:${TRAY[t][2]}"><i>${AZ[i]}</i><small class="num">${esc(x.txt || TRAY[t][0])}</small></div>`; }).join(''));
   put($('#pack'), SLOT.map(([t], i) => { const x = slotInfo(i), s = x.s;
     return `<li style="--k:${x.cls === 'done' ? TRAY[t][1] : '#E6EBF1'};--t:${x.cls === 'done' ? TRAY[t][2] : 'var(--ink2)'}"><span class="n">${AZ[i]}</span><b class="num">${esc(s && s.done ? s.code : x.txt || '–')}</b>
       <span class="r num">${TRAY[t][0]}${s && s.idx ? ` ${s.idx}번` : ''}${s && s.scan_s != null ? ` · ${s.scan_s.toFixed(2)}초` : ''}${s && s.tries > 1 ? ` · ${s.tries}번째` : ''}</span></li>`; }).join(''));
@@ -303,11 +479,11 @@ function draw() {
   /* 트레이 (r1_watch와 같음) */
   const out = {};
   put($('#trs'), Object.keys(TRAY).map(t => {
-    const nx = S.next[t] || 1, bad = S.failed[t] || [], take = busy && !cur.done && cur.tray === t ? cur.idx : 0;
-    const has = i => i >= nx || (bad.includes(i) && !(take === i)) || (take === i && S.phase === 'pick' && !S.grip);
+    const nx = S.next[t] || 1, od = (S.order || {})[t], turn = i => od ? od.indexOf(i) + 1 : i, bad = S.failed[t] || [], take = busy && !cur.done && cur.tray === t ? cur.idx : 0;
+    const has = i => turn(i) >= nx || (bad.includes(i) && !(take === i)) || (take === i && S.phase === 'pick' && !S.grip);
     out[t] = { left: Math.max(0, 17 - nx), take, has };
     const [n, k, ink] = TRAY[t], ord = [13, 14, 15, 16, 9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4];
-    return `<div style="--k:${k};--t:${ink}"><p>${n}<span class="num">${out[t].left}/16</span></p><section class="gr num">${ord.map(i => `<i class="${i === take ? 'cu' : bad.includes(i) ? 'f' : i < nx ? 'u' : ''}">${i}</i>`).join('')}</section></div>`;
+    return `<div data-t="${t}" style="--k:${k};--t:${ink}"><p>${n}<span class="num">${out[t].left}/16</span></p><section class="gr num">${ord.map(i => `<i data-i="${i}" class="${i === take ? 'cu' : bad.includes(i) ? 'f' : turn(i) < nx ? 'u' : ''}${turn(i) === nx ? ' nx' : ''}">${i}${turn(i) !== i && turn(i) >= nx ? `<small>${turn(i)}번째</small>` : ''}</i>`).join('')}</section></div>`;
   }).join(''));
   put($('#conh'), `${icon('list')}r1_qr_plc.py<span class="r num">속도 ${Math.round(L.conn.speed * 100)}%</span>`);
   if (!T || !held) return;
@@ -322,7 +498,7 @@ function draw() {
   T.arm.outline({ r: 0xff5a5a, g: 0x8be04a }[tone] || 0xf4f7fb, tone ? 2.2 : 1.4);
   T.marks = [
     { id: 'r1', name: 'R1 로봇', text: fault ? fault[0] : busy ? doing || '작업 중' : state[1], kind: tone, pos: [.04, .2], at: T.arm.joints[3].getWorldPosition(V()) },
-    { id: 'ho', name: '하우징', text: `셀 ${placed} / 4`, kind: ph === 'place' ? 'g' : '', pos: [.04, .84], at: put4.at },
+    { id: 'ho', name: '하우징', text: `셀 ${placed} / ${cellsOf}`, kind: ph === 'place' ? 'g' : '', pos: [.04, .84], at: put4.at },
     { id: 'qr', name: 'QR 카메라', text: c.code || (ph === 'scan' ? '읽는 중' : '대기'), kind: ph === 'scan' ? 'g' : '', pos: [.8, .86], at: qrEye.at },
     { id: 'ye', name: '노랑 (+)', text: `${left('yellow')} / 16`, kind: tk('yellow'), pos: [.42, .84], at: cells.yellow.at },
     { id: 'bl', name: '파랑 (−)', text: `${left('blue')} / 16`, kind: tk('blue'), pos: [.78, .14], at: cells.blue.at }];

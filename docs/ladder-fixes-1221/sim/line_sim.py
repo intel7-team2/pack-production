@@ -33,7 +33,7 @@ class Plant:
         if wait:
             for _ in range(s.gap): yield          # sensor off between two queued packs, in 0.1 s; 0 = they touch
     held={}; gap=5
-    def pack(s,name,v1=1,miss=0,volt=1,remove=None,travel=4,reach=0.5,r3=5,legs=None,end=3):
+    def pack(s,name,v1=1,miss=0,volt=1,remove=None,travel=4,reach=0.5,r3=5,legs=None,end=3,lid=1):
         """v1 = 0 NG, miss = 1 NG only because a cell is missing; reach = s from .110 X100 to the R3 stopper (X101), r3 = s of one R3 cycle"""
         m={k:q.m for k,q in s.ps.items()}; g=lambda k,d:m[k].get(d,0)
         def w(sec):
@@ -70,14 +70,14 @@ class Plant:
         if v1:
             m["130"]["M422"]=1; yield from w(4); m["130"]["M422"]=0; m["130"]["M423"]=1; yield from until("130","M421",0); m["130"]["M423"]=0
             yield from until("130","M503"); yield from w(.5); m["130"]["X100"]=0; yield from w(2); m["130"]["X101"]=1; s.where[name]="V2"
-            yield from until("130","M462"); m["130"]["M122"]=1; yield from w(1); m["130"]["M463"]=1; yield from w(.5); m["130"]["M463"]=0
+            yield from until("130","M462"); m["130"]["M122"]=lid; yield from w(1); m["130"]["M463"]=1; yield from w(.5); m["130"]["M463"]=0
             yield from until("130","M501"); yield from w(.6); m["130"]["X101"]=0
         else:
             yield from until("130","M501"); yield from w(.6); m["130"]["X100"]=0
         s.held["R2"]=None; s.where[name]="R2>VT"
         if remove==3: return
         yield from w(t3); yield from s.free("VT",name); m["120"]["X101"]=1; s.where[name]="VT"
-        if v1:
+        if v1 and lid:
             yield from until("120","D800"); yield from w(1); m["120"].update(D803=volt,D802=15000); m["120"]["D801"]=g("120","D801")+1
             yield from until("120","M134"); yield from until("120","M132",0)
         else: yield from w(2)                     # sensor X101 to the end stopper

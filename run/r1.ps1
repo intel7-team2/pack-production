@@ -10,6 +10,9 @@ param(
     [switch]$NoWatch,            # 보는 화면(http://127.0.0.1:8781) 끄기
     [switch]$Console,            # r1_qr_plc.py 대신 R1 관제 프로그램(r1_console.py): 같은 운전 + 화면 http://127.0.0.1:8785
                                  #   (QR 카메라 실시간, V1 판정, 자동 운전은 화면의 [자동 운전 시작]으로)
+    [int]$TurnSpeed = 0,         # 높은 곳 가로 이동 상한 % (0 = r1_qr.py 기본 40, 충돌 감도 3 동안). 알람 나면 낮춘다
+    [int]$TurnAcc = 0,           # 그 이동의 가속도 % (0 = 기본 46). J1 알람이 나면 이것부터 낮춘다 (전: 15)
+    [switch]$Blend,              # 위로 -> 가로를 멈추지 않고 이어서 (12/21 실물 미확인)
     [string]$Extra = ''          # 파이썬 스크립트에 그대로 넘길 인자, 예: -Extra "--cycles 1"
 )
 . "$PSScriptRoot\common.ps1"
@@ -39,6 +42,9 @@ if ($Mode -ne 'dry') { $null = Test-Device 'R1 로봇' $robot 20002 }
 if ($Mode -eq 'run') { $null = Test-Device 'PLC .150 (R1 MC 포트)' $plc $port }
 
 $a = @($(if ($Console) { 'r1_console.py' } else { 'r1_qr_plc.py' }), '--speed', "$Speed")
+if ($TurnSpeed -gt 0) { $a += @('--turn-speed', "$TurnSpeed") }
+if ($TurnAcc -gt 0) { $a += @('--turn-acc', "$TurnAcc") }
+if ($Blend) { $a += @('--blend') }
 switch ($Mode) {
     'run'   { $a += @('--robot') }
     'robot' { $a += @('--robot', '--fake-plc', '--cycles', '1') }
