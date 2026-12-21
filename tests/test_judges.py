@@ -90,3 +90,52 @@ def test_v1_count_low_conf_empty_and_exception() -> None:
     res, ng, dbg = Vision1Judge(BrokenModel()).judge(np.zeros((480, 640, 3), dtype=np.uint8))
     assert (res, ng) == (RES_NG, NG_SYSTEM_ERR)
     assert "GPU boom" in dbg["error"]
+
+
+def _six_cells():
+    return [_det(x, y, cls) for x, y, cls in (
+        (460, 180, "neg"), (640, 180, "pos"), (820, 180, "neg"),
+        (820, 360, "pos"), (640, 360, "neg"), (460, 360, "pos"),
+    )]
+
+
+def test_six_cells_clockwise_and_each_fault():
+    judge = Vision1Judge(None)
+    dets = _six_cells()
+    res, ng, dbg = judge.evaluate(dets[::-1])
+    assert (res, ng) == (RES_PASS, NG_OK)
+    assert list(dbg["slots"].values()) == dets
+    for i, slot in enumerate("ABCDEF"):
+        changed = dets.copy()
+        changed[i] = dict(dets[i], cls="pos" if i % 2 == 0 else "neg")
+        res, ng, dbg = judge.evaluate(changed)
+        assert (res, ng) == (RES_NG, NG_V1_POLARITY_MISMATCH)
+        assert slot + "(" in dbg["reason"]
+        changed[i] = dict(dets[i], cls="empty")
+        res, ng, dbg = judge.evaluate(changed)
+        assert (res, ng, dbg["retry"]) == (RES_NG, NG_V1_CELL_COUNT, True)
+        changed[i] = dict(dets[i], conf=.84)
+        assert judge.evaluate(changed)[:2] == (RES_NG, NG_V1_LOW_CONF)
+        changed.pop(i)
+        assert judge.evaluate(changed)[:2] == (RES_NG, NG_V1_CELL_COUNT)
+    dets[2] = dict(dets[0])
+    assert judge.evaluate(dets)[:2] == (RES_NG, NG_V1_CELL_COUNT)
+
+
+def test_housing_prevents_partial_six_passing_as_four():
+    from itertools import combinations
+
+    judge = Vision1Judge(None, expected_cw=("neg", "pos", "neg", "pos"))
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    frame[60:470, 350:930] = 190
+    six = _six_cells()
+    assert judge.evaluate(six, frame)[:2] == (RES_PASS, NG_OK)
+    for remaining in combinations(six, 4):
+        assert judge.evaluate(list(remaining), frame)[:2] == (RES_NG, NG_V1_CELL_COUNT)
+
+    four = [dict(six[i], cx=six[i]["cx"] + 90) for i in (0, 1, 4, 5)]
+    frame[:] = 0
+    assert judge.evaluate(four, frame)[:2] == (RES_NG, NG_V1_CELL_COUNT)
+    frame[60:470, 420:860] = 190
+    assert judge.evaluate(four, frame)[:2] == (RES_PASS, NG_OK)
+    assert judge.evaluate(six, frame)[:2] == (RES_NG, NG_V1_CELL_COUNT)

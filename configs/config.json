@@ -68,6 +68,7 @@
   "v1": {
     "model_path": "models/v1_cell_polarity_best.pt",
     "conf_thresh": 0.85,
+    "expected_cw_6": ["neg", "pos", "neg", "pos", "neg", "pos"],
     "expected_cw": [
       "neg",
       "pos",

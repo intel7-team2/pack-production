@@ -1,4 +1,4 @@
-"""Vision1Judge (YOLOv8n clockwise [A,B,C,D]) and shared image helpers.
+"""Vision1Judge (YOLOv8n clockwise 4/6-cell layouts) and shared image helpers.
 
 V2 (side lid) lives in the separate pack-production-vision-v2 project on the V2 PC.
 """
@@ -24,7 +24,7 @@ NG_SYSTEM_ERR = 999
 
 NG_LABELS: dict[int, str] = {
     NG_OK: "OK (PASS)",
-    NG_V1_CELL_COUNT: "CELL_MISSING (not 4 cells)",
+    NG_V1_CELL_COUNT: "CELL_COUNT_OR_LAYOUT",
     NG_V1_POLARITY_MISMATCH: "POLARITY_REVERSED",
     NG_V1_LOW_CONF: "LOW_CONFIDENCE (< thresh)",
     NG_SYSTEM_ERR: "SYSTEM_ERROR",
@@ -87,32 +87,81 @@ def flush_and_capture(cap: Any, flush_count: int = 5) -> np.ndarray:
     return frame
 
 
-class Vision1Judge:
-    """Vision 1 judge: 4-cell count + confidence + clockwise [A, B, C, D] check."""
+SLOT_NAMES_6 = {
+    "A": "A(왼쪽 위)", "B": "B(가운데 위)", "C": "C(오른쪽 위)",
+    "D": "D(오른쪽 아래)", "E": "E(가운데 아래)", "F": "F(왼쪽 아래)",
+}
 
-    def __init__(self, model: Any, conf_thresh: float = 0.85, expected_cw=("pos", "neg", "pos", "neg")):
+
+def _housing(frame: np.ndarray) -> tuple[int, float]:
+    """Estimate capacity and horizontal centre from the white housing on the fixed V1 camera."""
+    height = frame.shape[0]
+    # Between the rails, the outer white edges run vertically past both rows.
+    strip = frame[int(height * .16):int(height * .56)]
+    gray = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY) if cv2 is not None else strip.mean(axis=2)
+    bright = gray > np.percentile(gray, 90) * .68
+    edges = np.flatnonzero(bright.mean(axis=0) > .62)
+    if not edges.size:
+        return 0, 0.0
+    width = (edges[-1] - edges[0] + 1) / height
+    centre = float(edges[0] + edges[-1]) / 2
+    # At 720p: roughly 440 px for four cells, 575 px for six. Reject ambiguous widths.
+    if .50 <= width <= .67:
+        return 4, centre
+    if .73 <= width <= .88:
+        return 6, centre
+    return 0, centre
+
+
+def _valid_grid(top, bottom, frame: np.ndarray | None) -> bool:
+    """Require distinct, aligned slots. A missing outer column can still look like a 2x2 grid."""
+    xs = np.array([[d["cx"] for d in row] for row in (top, bottom)], dtype=float)
+    ys = np.array([[d["cy"] for d in row] for row in (top, bottom)], dtype=float)
+    pitch = ys[1].mean() - ys[0].mean()
+    if not pitch > 0 or np.ptp(ys, axis=1).max() > .35 * pitch:
+        return False
+    if np.abs(xs[1] - xs[0]).max() > .35 * pitch:
+        return False
+    if not np.all(np.abs(np.diff(xs, axis=1) / pitch - 1) <= .40):
+        return False
+    if frame is None:
+        return True
+    capacity, centre = _housing(frame)
+    return capacity == xs.size and abs(xs.mean() - centre) <= .35 * pitch
+
+
+class Vision1Judge:
+    """Check two rows clockwise from the upper left, including explicit empty slots."""
+
+    def __init__(self, model: Any, conf_thresh: float = 0.85, expected_cw=("pos", "neg", "pos", "neg"),
+                 expected_cw_6=("neg", "pos", "neg", "pos", "neg", "pos")):
         self.model = model
         self.conf_thresh = float(conf_thresh)
         self.expected_cw = tuple(expected_cw)
+        self.expected_cw_6 = tuple(expected_cw_6)
 
-    def evaluate(self, dets: list[dict[str, Any]]) -> tuple[int, int, dict[str, Any]]:
-        """Evaluate detection dicts [{cx, cy, cls, conf, ...}] deterministically.
+    @classmethod
+    def from_config(cls, model: Any, v1: dict[str, Any], conf_thresh: float | None = None):
+        return cls(model, v1["conf_thresh"] if conf_thresh is None else conf_thresh,
+                   v1["expected_cw"], v1.get("expected_cw_6", ("neg", "pos") * 3))
 
-        An NG also carries dbg["reason"]: which slots are wrong and how, in Korean for the station's log.
-        """
-        if len(dets) != 4:
-            reason = f"셀 자리 4곳이 다 안 보임 ({len(dets)}곳만 보임) · 팩 위치 확인" if len(dets) < 4 \
-                else f"셀 자리가 4곳보다 많이 잡힘 ({len(dets)}곳)"
-            return RES_NG, NG_V1_CELL_COUNT, {"count": len(dets), "dets": dets, "reason": reason}
-        min_conf = min(float(d["conf"]) for d in dets)
+    def evaluate(self, dets: list[dict[str, Any]], frame: np.ndarray | None = None) -> tuple[int, int, dict[str, Any]]:
+        """Evaluate detections. Live inference also verifies the physical housing in the frame."""
+        count = len(dets)
+        cols = count // 2
         by_y = sorted(dets, key=lambda d: float(d["cy"]))
-        top_row = sorted(by_y[:2], key=lambda d: float(d["cx"]))
-        bot_row = sorted(by_y[2:], key=lambda d: float(d["cx"]))
-        # Clockwise order: A (top-left) -> B (top-right) -> C (bottom-right) -> D (bottom-left)
-        slot_a, slot_b, slot_c, slot_d = top_row[0], top_row[1], bot_row[1], bot_row[0]
-        cw = (slot_a["cls"], slot_b["cls"], slot_c["cls"], slot_d["cls"])
-        slots = {"A": slot_a, "B": slot_b, "C": slot_c, "D": slot_d}
+        top = sorted(by_y[:cols], key=lambda d: float(d["cx"]))
+        bottom = sorted(by_y[cols:], key=lambda d: float(d["cx"]))
+        if count not in (4, 6) or not _valid_grid(top, bottom, frame):
+            reason = f"셀 빠짐 또는 4셀/6셀 팩 배열 불일치 ({count}곳 검출) · 팩 위치 확인"
+            return RES_NG, NG_V1_CELL_COUNT, {"count": count, "dets": dets, "reason": reason}
+        names = SLOT_NAMES if count == 4 else SLOT_NAMES_6
+        expected = self.expected_cw if count == 4 else self.expected_cw_6
+        min_conf = min(float(d["conf"]) for d in dets)
+        slots = dict(zip(names, top + bottom[::-1]))
+        cw = tuple(d["cls"] for d in slots.values())
         dbg = {
+            "count": count,
             "cw": list(cw),
             "min_conf": round(min_conf, 4),
             "slots": slots,
@@ -120,11 +169,11 @@ class Vision1Judge:
         }
         missing = [s for s, d in slots.items() if d["cls"] == "empty"]
         unsure = [s for s, d in slots.items() if s not in missing and float(d["conf"]) < self.conf_thresh]
-        flipped = [s for s, want in zip("ABCD", self.expected_cw)
+        flipped = [s for s, want in zip(names, expected)
                    if slots[s]["cls"] != want and s not in missing and s not in unsure]
-        parts = [f"{what}: {', '.join(SLOT_NAMES[s] for s in found)}"
+        parts = [f"{what}: {', '.join(names[s] for s in found)}"
                  for what, found in (("셀 빠짐", missing), ("극성 반대", flipped), ("인식 불확실", unsure)) if found]
-        if len(flipped) == 4:
+        if count == 4 and len(flipped) == 4:
             parts = ["극성 4곳 모두 반대 · 팩 방향(90° 회전) 확인"]
         if parts:
             dbg["reason"] = " / ".join(parts)
@@ -134,7 +183,7 @@ class Vision1Judge:
             return RES_NG, NG_V1_CELL_COUNT, dbg
         if min_conf < self.conf_thresh:
             return RES_NG, NG_V1_LOW_CONF, dbg
-        if cw != self.expected_cw:
+        if cw != expected:
             return RES_NG, NG_V1_POLARITY_MISMATCH, dbg
         return RES_PASS, NG_OK, dbg
 
@@ -156,7 +205,7 @@ class Vision1Judge:
                             "conf": float(b.conf[0]),
                         }
                     )
-            return self.evaluate(dets)
+            return self.evaluate(dets, frame)
         except Exception as exc:
             return RES_NG, NG_SYSTEM_ERR, {"error": str(exc)}
 

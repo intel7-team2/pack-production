@@ -186,7 +186,7 @@ def main() -> None:
 
         v1_m = YOLO(str(model_path))
 
-    v1_j = Vision1Judge(v1_m, cfg["v1"]["conf_thresh"], tuple(cfg["v1"]["expected_cw"]))
+    v1_j = Vision1Judge.from_config(v1_m, cfg["v1"])
     if v1_m is not None:
         # The first inference takes seconds (GPU setup); do it now, not inside .140's 8 s limit (T12).
         v1_j.judge(np.zeros((720, 1280, 3), dtype=np.uint8))

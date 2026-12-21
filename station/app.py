@@ -618,7 +618,7 @@ def api_v1_test(req: V1TestReq) -> dict[str, Any]:
 
     frame = _resolve_sample_or_b64(req.image_b64, req.sample_path)
     model = YOLO(str(best_pt))
-    judge = Vision1Judge(model, conf_thresh=req.conf_thresh, expected_cw=tuple(_load_config()["v1"]["expected_cw"]))
+    judge = Vision1Judge.from_config(model, _load_config()["v1"], req.conf_thresh)
     res, ng, dbg = judge.judge(frame)
     dets = dbg.get("dets", [])
     overlay_png = render_v1_overlay(frame, dets, res, ng, dbg)

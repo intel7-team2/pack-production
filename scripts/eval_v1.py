@@ -34,7 +34,8 @@ def main() -> None:
         raise FileNotFoundError(f"가중치 파일이 없습니다: {w_path}")
 
     model = YOLO(str(w_path))
-    judge = Vision1Judge(model, conf_thresh=args.conf)
+    config = json.loads((ROOT_DIR / "configs/config.json").read_text(encoding="utf-8"))
+    judge = Vision1Judge.from_config(model, config["v1"], args.conf)
 
     summary: dict[str, Any] = {"weights": w_path.as_posix(), "conf_thresh": args.conf}
 
