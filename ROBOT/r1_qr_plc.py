@@ -17,6 +17,7 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
   핸드셰이크  M400 READY  M401 START  M402 BUSY  M403 DONE  M404 ERROR
              D400 에러 코드 (1 잡기 실패, 2 트레이 빔, 3 타임아웃, 9 로봇)
              D401 결과 (1 셀 4개 투입 완료)
+             D405 이 팩에 넣은 셀 수 4 / 6 (DONE 전에 쓴다. 래더가 DONE↑에서 보고 .120 D807까지 넘긴다)
              D410~D413 슬롯 A~D에 넣은 셀의 트레이 칸 번호 (DB가 DONE 뒤에 읽는다)
   .150 래더 (12/14):  START = M101 · M202 · T1 · M400 · M403(b) · M404(b)
                       DONE↑ · ERROR(b) -> 스토퍼 내림 (RST M202, RST T1)
@@ -90,6 +91,7 @@ PLC_PORT = 5010
 HS = dict(READY="M400", START="M401", BUSY="M402", DONE="M403", ERROR="M404",
           CODE="D400", RESULT="D401")
 TRAY_POS = ("D410", "D411", "D412", "D413")    # 슬롯 A~D에 넣은 셀의 트레이 칸
+CELL_COUNT = "D405"      # 이 팩의 셀 수 4 / 6. .150 래더가 DONE↑에서 6이면 M410을 켠다 (docs/ladder-fixes-1221/cells)
 RESULT_OK = 1
 
 RUN = "M101"             # .150 운전 중
@@ -424,6 +426,7 @@ class R1QRStation(Station):
             self.inserted += 1
             self.plc.set_word(INSERT_CNT, self.inserted)
         self.qr.safe_home()                             # 위로 빠진 뒤 HOME (하우징 위에서 빠져야 PLC가 보내도 안전)
+        self.plc.set_word(CELL_COUNT, self.cells)       # DONE보다 먼저: 전압 판정(4S/6S)과 6P 분류가 이 값을 쓴다
         self.plc.set_word(STATE, 5)
         return RESULT_OK
 
