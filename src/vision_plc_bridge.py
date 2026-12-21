@@ -30,6 +30,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from src.camera_guard import CameraGuard
 from src.camera_utils import open_camera, warm_up
 from src.plc_monitor import Monitor, TrackedPLC
 from src.verdict_photos import save_in_background
@@ -39,7 +40,6 @@ from src.judges import (
     RES_NG,
     RES_PASS,
     Vision1Judge,
-    flush_and_capture,
     imread_unicode,
     imwrite_unicode,
 )
@@ -116,6 +116,17 @@ class MockPLC:
 def open_cam(c: dict[str, Any]) -> Any:
     cap = open_camera(c)
     warm_up(cap)  # let auto white balance settle so the first trigger is not blue-tinted
+    return cap
+
+
+def reopen_cam(c: dict[str, Any], opening: Any) -> Any:
+    """open_cam for CameraGuard: say when the device answered, and do not settle a camera that sends no picture."""
+    cap = open_camera(c)
+    opening()
+    if not cap.read()[0]:
+        cap.release()
+        raise RuntimeError("카메라는 열렸지만 영상이 없습니다")
+    warm_up(cap)
     return cap
 
 
@@ -212,6 +223,12 @@ def main() -> None:
 
     c1 = MockCamera("samples/v1") if args.mock_cam else open_cam(cfg["cameras"]["v1"])
 
+    ccfg = cfg["cameras"]["v1"]
+    cam = CameraGuard(c1, (lambda opening: MockCamera("samples/v1")) if args.mock_cam else
+                      (lambda opening: reopen_cam(ccfg, opening)), ccfg["flush_grabs"])
+    if not args.mock_cam:
+        cam.start()
+
     pq: queue.Queue[tuple[str, np.ndarray]] = queue.Queue(maxsize=2)
     if args.preview and cv2 is not None:
         def _pv() -> None:
@@ -245,6 +262,7 @@ def main() -> None:
     try:
         while not stop_event.is_set():
             try:
+                mon.info["camera"] = cam.info()
                 if plc is None:
                     if retry == 0:  # on a retry keep showing why the last attempt failed
                         mon.state("connecting")
@@ -275,10 +293,10 @@ def main() -> None:
                     fr = None
                     dbg: dict[str, Any] = {}
                     try:
-                        fr = flush_and_capture(c1, cfg["cameras"]["v1"]["flush_grabs"])
+                        fr = cam.capture()
                         r, ng, dbg = (RES_PASS, 0, {"mock": True}) if v1_m is None else v1_j.judge(fr)
                     except Exception as exc:
-                        r, ng, dbg = RES_NG, NG_SYSTEM_ERR, {"error": str(exc)}
+                        r, ng, dbg = RES_NG, NG_SYSTEM_ERR, {"error": str(exc), "reason": str(exc)}
                         print(f"[V1-ERR] {exc}", flush=True)
 
                     write_result_then_done(plc, devs, r, ng, bool(dbg.get("retry")))
@@ -326,6 +344,7 @@ def main() -> None:
                 p1 = 0
                 time.sleep(w)
     finally:
+        cam.stop()
         if hub:
             try:
                 hub.stop()

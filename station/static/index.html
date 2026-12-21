@@ -612,6 +612,7 @@
             <div style="display:flex;gap:6px;">
               <button class="keycap keycap-accent keycap-xs" onclick="startBridge()">시작</button>
               <button class="keycap keycap-oled keycap-xs" onclick="stopBridge()">중지</button>
+              <button class="keycap keycap-oled keycap-xs" onclick="restartBridge()" title="V1 판독을 껐다 켭니다 (카메라와 PLC를 다시 연결)">V1 복구</button>
             </div>
           </div>
           <div class="oled-inner">
@@ -1545,6 +1546,17 @@ async function stopBridge() {
   pollBridgeStatus();
 }
 
+async function restartBridge() {
+  if (!confirm('V1 판독을 껐다 켭니다. 10~20초 동안 판정이 멈춥니다.\n\n복구할까요?')) return;
+  try {
+    await api('/api/bridge/restart', { method: 'POST' });
+    showToast('V1 다시 시작');
+  } catch (e) {
+    showToast(e.message);
+  }
+  pollBridgeStatus();
+}
+
 async function triggerBridge() {
   try {
     await api('/api/bridge/trigger', { method: 'POST' });
@@ -1567,7 +1579,11 @@ function renderPlc(st) {
   document.getElementById('brLed').className = 'led ' + (live ? 'led-ok' : died || (p.link === 'reconnecting' && st.running) ? 'led-ng' : 'led-warn');
   document.getElementById('brTrigBtn').disabled = !(live && p.mock_plc);
   const err = document.getElementById('plcError');
-  const why = st.running ? p.error : died;
+  const cam = (st.running && p.camera) || {};
+  const camLost = cam.state === 'lost' ? `V1 카메라 끊김 · 다시 연결하는 중. 그동안 팩은 NG입니다. ${cam.error || ''}`
+    : cam.state === 'opening' ? 'V1 카메라를 다시 여는 중 (약 5초)' : '';
+  if (camLost) document.getElementById('brLed').className = 'led led-ng';
+  const why = st.running ? [p.error, camLost].filter(Boolean).join(' / ') : died;
   err.style.display = why ? '' : 'none';
   err.textContent = why || '';
 
