@@ -255,7 +255,7 @@ class R1QRStation(Station):
             here = self.plc.bit(HOUSING_HELD) or self.plc.bit(HOUSING_SEN)
             self.look_err = ""
         except Exception as e:  # noqa: BLE001 - 나가 있는 하우징이 있으면 넣기 전에 묻는다
-            self.blind = self.blind or bool(self.rework["out"])
+            self.blind = self.blind or (bool(self.rework["out"]) and not (self.cur or self.resume_step > 1))
             if not self.look_err:
                 print(f"  재투입 신호 {REFEED}를 못 읽음: {type(e).__name__}: {e}")
             self.look_err = str(e) or type(e).__name__
@@ -263,7 +263,7 @@ class R1QRStation(Station):
         if coming and not self.rework["back"]:
             print("  재투입: 하우징이 돌아오는 중 (역회전)")
             self.set_rework(back=True)
-        if here and gap and not self.was_here and self.rework["out"] and not self.rework["back"]:
+        if here and gap and not self.was_here and self.rework["out"] and not self.rework["back"] and not (self.cur or self.resume_step > 1):
             self.blind = True
         if self.rework["back"] and not coming and not here:   # 오다 멈췄거나 손으로 뺌: 다음에 오는 것이 무엇인지 모른다
             self.blind = True
@@ -495,11 +495,13 @@ class R1QRStation(Station):
             raise StationError(9, f"로봇 통신·동작 오류 {type(e).__name__}: {e} - 확인 후 재개") from e
 
     def _cycle(self, start):
-        fresh = self.answer or self.blind or (start == 1 and not self.cur and not self.rework["fill"])
+        busy = bool(self.cur or start > 1 or self.rework["fill"])   # 셀을 넣던 하우징: 묻지 않고 이어서 (12-21 검토)
+        fresh = not busy and (start == 1 or self.answer or self.blind)
+        kind = ""
         if fresh:
             self.step(1)                                # 여기서 묻고 멈추면 [재개]가 지난 하우징의 단계에서 시작하지 않게
             self.follow_hmi_pack()                      # 셀 수가 정해진 뒤에 넣을 칸을 정한다
-            _, fill = self.plan()
+            kind, fill = self.plan()
         else:
             fill = self.rework["fill"] or list(range(1, len(self.slots) + 1))
         # 래더 START 조건에 스토퍼(M202)가 있지만, 출력도 한 번 더 본다
@@ -511,7 +513,7 @@ class R1QRStation(Station):
             start = self.recover(start)
         if fresh:
             start = 1
-        if start == 1:
+        if start == 1 and kind != "refeed":
             for dev in TRAY_POS:
                 self.plc.set_word(dev, 0)
         for n in (n for n in fill if n >= start):
@@ -542,6 +544,8 @@ class R1QRStation(Station):
     def follow_hmi_pack(self):
         """새 하우징 START 때 HMI 1 선택(.150 M612 4P / M613 6P)을 한 번 읽어 이 팩의 셀 수로 쓴다.
         둘 다 0(선택 줄이 없는 래더)이면 관제 화면·--cells 값 그대로. 사이클 도중에는 다시 읽지 않는다"""
+        if self.rework["back"]:                    # 재투입으로 돌아온 하우징: 나갈 때의 셀 수 그대로
+            return
         want = self.read_hmi_pack()
         if want and want != self.cells:
             print(f"  HMI 1 팩 종류 {want}P -> {want}셀 하우징으로 바꿈 (전: {self.cells}셀)")
