@@ -33,9 +33,21 @@ class PLC:
     def __init__(self, ip, port):
         import pymcprotocol
 
+        self.ip, self.port = ip, port
         self.mc = pymcprotocol.Type3E(plctype="Q")
         self.mc.setaccessopt(commtype="binary")
         self.mc.connect(ip, port)
+
+    def reconnect(self):
+        """끊긴 연결을 버리고 새로 맺는다. PLC 쓰기·STOP/RUN 뒤에는 PLC가 옛 연결을 닫는다."""
+        try:
+            self.mc.close()
+        except OSError:
+            pass
+        self.mc.connect(self.ip, self.port)
+
+    def connected(self):
+        return bool(getattr(self.mc, "_is_connected", True))
 
     def bit(self, dev):
         return self.mc.batchread_bitunits(headdevice=dev, readsize=1)[0] == 1
