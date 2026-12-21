@@ -1,0 +1,83 @@
+[
+ {
+  "name": "최예현",
+  "role": "로봇 · 데이터 파이프라인",
+  "area": [
+   "robot",
+   "data",
+   "hub"
+  ],
+  "lead": true
+ },
+ {
+  "name": "박해준",
+  "role": "PLC · HMI",
+  "area": [
+   "plc"
+  ]
+ },
+ {
+  "name": "정연우",
+  "area": [
+   "data",
+   "model",
+   "robot",
+   "vision"
+  ],
+  "role": "배터리 팩 설계 (3D) · 로봇 · 비전"
+ },
+ {
+  "name": "김동혁",
+  "role": "PLC · HMI",
+  "area": [
+   "plc"
+  ]
+ },
+ {
+  "name": "이순필",
+  "role": "PLC · HMI",
+  "area": [
+   "plc"
+  ]
+ },
+ {
+  "name": "김관영",
+  "role": "PLC · HMI",
+  "area": [
+   "plc"
+  ]
+ },
+ {
+  "name": "박현규",
+  "role": "전압 모듈 · 비전 · R2 로봇",
+  "area": [
+   "volt",
+   "vision",
+   "robot"
+  ]
+ },
+ {
+  "name": "서정범",
+  "role": "HMI · PLC · 3D · 비전 · 로봇",
+  "area": [
+   "data",
+   "model",
+   "vision",
+   "robot",
+   "plc"
+  ]
+ },
+ {
+  "name": "윤명수",
+  "role": "로봇 · 비전",
+  "area": [
+   "robot",
+   "vision"
+  ]
+ },
+ {
+  "name": "우지원",
+  "role": "초기 기획",
+  "area": []
+ }
+]
