@@ -18,6 +18,7 @@ r1_qr.py(단독 시험)의 동작을 그대로 쓰고, '한 벌 끝 -> Enter' �
              D400 에러 코드 (1 잡기 실패, 2 트레이 빔, 3 타임아웃, 9 로봇)
              D401 결과 (1 셀 4개 투입 완료)
              D405 이 팩에 넣은 셀 수 4 / 6 (DONE 전에 쓴다. 래더가 DONE↑에서 보고 .120 D807까지 넘긴다)
+             M612 / M613 HMI 1에서 고른 4P / 6P (12/21 6P 래더). 새 하우징 START 때 읽어 셀 수로 쓴다
              D410~D413 슬롯 A~D에 넣은 셀의 트레이 칸 번호 (DB가 DONE 뒤에 읽는다)
   .150 래더 (12/14):  START = M101 · M202 · T1 · M400 · M403(b) · M404(b)
                       DONE↑ · ERROR(b) -> 스토퍼 내림 (RST M202, RST T1)
@@ -93,6 +94,8 @@ HS = dict(READY="M400", START="M401", BUSY="M402", DONE="M403", ERROR="M404",
 TRAY_POS = ("D410", "D411", "D412", "D413")    # 슬롯 A~D에 넣은 셀의 트레이 칸
 CELL_COUNT = "D405"      # 이 팩의 셀 수 4 / 6. .150 래더가 DONE↑에서 6이면 M410을 켠다 (docs/ladder-fixes-1221/cells)
 RESULT_OK = 1
+PACK_4P = "M612"         # HMI 1에서 고른 팩 종류 (.150 6P 래더, 정지 중에만 바뀜). 새 하우징 START 때 읽는다
+PACK_6P = "M613"
 
 RUN = "M101"             # .150 운전 중
 HOUSING_SEN = "X101"     # .150 하우징 감지
@@ -112,7 +115,8 @@ GRIP_FAIL = "M305"
 # 슬롯 A~D: (트레이 색, PLACES 안의 자리 0 = Place1, 1 = Place2)
 SLOTS = (("yellow", 0), ("blue", 0), ("yellow", 1), ("blue", 1))
 SLOT_NAME = "ABCDEF"
-# 하우징 종류: 셀 수 -> 슬롯마다 (트레이 색, 놓는 자세). 6셀은 관제 화면이나 --cells 6으로 고른다
+# 하우징 종류: 셀 수 -> 슬롯마다 (트레이 색, 놓는 자세). HMI 1 4P/6P(M612/M613)가 있으면 그것을 따르고,
+# 없으면 관제 화면이나 --cells 6으로 고른다
 HOUSINGS = {4: tuple((t, PLACES[t][i]) for t, i in SLOTS), 6: r1_qr.PLACES6}
 QR_RETRY = 3             # QR을 못 읽어 되돌렸을 때 같은 색 다음 칸으로 몇 번까지 다시 집을지
 
@@ -414,8 +418,11 @@ class R1QRStation(Station):
         if self.after_error or self.cur:
             self.prepare_robot()
             self.after_error = False
+        resumed = bool(self.cur)
         if self.cur:
             start = self.recover(start)
+        if start == 1 and not resumed:
+            self.follow_hmi_pack()
         if start == 1:
             for dev in TRAY_POS:
                 self.plc.set_word(dev, 0)
@@ -429,6 +436,14 @@ class R1QRStation(Station):
         self.plc.set_word(CELL_COUNT, self.cells)       # DONE보다 먼저: 전압 판정(4S/6S)과 6P 분류가 이 값을 쓴다
         self.plc.set_word(STATE, 5)
         return RESULT_OK
+
+    def follow_hmi_pack(self):
+        """새 하우징 START 때 HMI 1 선택(.150 M612 4P / M613 6P)을 한 번 읽어 이 팩의 셀 수로 쓴다.
+        둘 다 0(선택 줄이 없는 래더)이면 관제 화면·--cells 값 그대로. 사이클 도중에는 다시 읽지 않는다"""
+        want = 6 if self.plc.bit(PACK_6P) else 4 if self.plc.bit(PACK_4P) else None
+        if want and want != self.cells:
+            print(f"  HMI 1 팩 종류 {want}P -> {want}셀 하우징으로 바꿈 (전: {self.cells}셀)")
+            self.set_cells(want)
 
     def move_j(self, pose, speed=50):
         # Station.run이 시작할 때 HOME으로 보내는 이동: 바로 가지 않고 먼저 위로 똑바로 올라간다
