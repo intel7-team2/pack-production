@@ -3,7 +3,8 @@
 이 브랜치(`vision-ai`)는 실물 팩 조립 라인의 한 스테이션 프로그램이다. 라인 전체 저장소: [pack-production `main`](https://github.com/intel7-team2/pack-production/blob/main/AGENTS.md).
 이 파일의 원본은 pack-production `docs/station-agents/vision-ai/AGENTS.md` (고칠 때 같이).
 
-허브 설정에서 V1은 **attach**: 판정 원본은 PLC(`.140`)의 V1 결과이고, 이 보고는 그 이벤트에 값(`ng_code`, `confidence`, `evidence`)만 붙인다.
+허브 설정에서 V1은 **attach**: 판정 원본은 PLC(`.140`)의 V1 결과이고, 이 보고는 그 이벤트에 값(`ng_code`, `confidence`, `evidence`, 칸별 `cells`, RETRY-NG 팩의 `fill`)만 붙인다.
+`fill`(빈 칸과 들어가야 할 셀)은 허브가 RETRY-NG 박스 칸과 묶어 두었다가 201 재투입 때 꺼낸다 (pack-production `bridge/retry_box.py`).
 
 ## 라인 독립 원칙 (가장 먼저, 모든 변경에 적용)
 

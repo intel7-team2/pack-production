@@ -141,6 +141,25 @@ def log_ng(lcfg: dict[str, Any], st: str, frame: np.ndarray, res: int, ng: int, 
     return str(img_path)
 
 
+def hub_payload(res: int, ng: int, dbg: dict[str, Any], evidence_path: str | None = None) -> dict[str, Any]:
+    """What V1 tells the hub about one verdict (attached to the PLC's pack.inspected).
+
+    cells  what each slot holds as this camera sees it ({"A": "neg", "B": "empty", ...}), when all four were found
+    fill   only for a RETRY-NG pack (M467): the cell each empty slot still needs ([{"slot": "B", "want": "pos"}]).
+           The hub keeps it with the RETRY-NG box slot, so the 201 refeed can say what to put back where."""
+    payload: dict[str, Any] = {"result": "OK" if res == RES_PASS else "NG", "ng_code": int(ng)}
+    if "min_conf" in dbg:
+        payload["confidence"] = float(dbg["min_conf"])
+    if evidence_path:
+        payload["evidence"] = evidence_path
+    if dbg.get("cells"):
+        payload["cells"] = dict(dbg["cells"])
+    if dbg.get("retry"):
+        payload["retry"] = True
+        payload["fill"] = list(dbg.get("fill") or [])
+    return payload
+
+
 def write_result_then_done(plc: Any, devs: dict[str, str], res: int, ng: int, retry: bool = False) -> None:
     """Result first, DONE last (race-free). .140 reads the PASS bit (M121, 1 = PASS) when DONE (M461) rises.
     v1_retry (M467) = NG only because a cell is missing: the ladders carry it to R3 as D312 = 103 (RETRY-NG).
@@ -281,15 +300,7 @@ def main() -> None:
 
                     if hub:
                         try:
-                            payload: dict[str, Any] = {
-                                "result": "OK" if r == RES_PASS else "NG",
-                                "ng_code": int(ng),
-                            }
-                            if "min_conf" in dbg:
-                                payload["confidence"] = float(dbg["min_conf"])
-                            if evidence_path:
-                                payload["evidence"] = evidence_path
-                            hub.report("pack.inspected", payload)
+                            hub.report("pack.inspected", hub_payload(r, ng, dbg, evidence_path))
                         except Exception as e:
                             print(f"[HUB] {e}", flush=True)
                 elif t1 == 0 and p1 == 1:
