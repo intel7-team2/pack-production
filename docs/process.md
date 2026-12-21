@@ -120,7 +120,7 @@ R1 픽 (+/− 트레이) → 웹캠 스테이션 앞에서 최대 90° 회전하
 
 ## 정해야 할 것
 
-- [ ] 6셀 레시피 (지금 코드·래더는 4S만)
+- [ ] 6셀 레시피 (지금 코드·래더는 4S만) → 12/21 설계안 [6p-sequence.md](6p-sequence.md): HMI 1에서 4P/6P 선택, 슬롯 A~F(+−+−+−), R3 `111`. R3 코드만 들어감
 - [ ] DB 트레이 배정을 라벨 세트와 맞추기 → **제안 (12/14, battery-db `11_phys_cell.sql`, PR 리뷰 전)**: 라벨 셀 트레이는 `tray.loaded`에 `"bind": "scan"`을 넣어 자동 배정·박스 소비를 끈다.
   슬롯의 셀은 스캔한 라벨로 정한다 (`pack_slot.phys_cell_id`, `bind_method = 'read'`). `pack_slot.cell_id`는 비운다: 한 2A 셀은 한 팩에만(UNIQUE)이라 같은 실물 셀을 다시 쓰면 실패하기 때문. 2A 이력은 `phys_cell.cell_id`로 따라간다.
   라벨 32개는 `phys_cell.registered` 이벤트로 등록 (`python ROBOT/cell_scan.py register`).
