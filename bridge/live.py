@@ -286,7 +286,8 @@ class LiveApi:
                                    "value": s.value(t) if s.link is Link.ONLINE else None} for t in show]})
         return {"line": b.line.name, "fake": b.fake, "now": time.time(), "plcs": plcs, "values": values, "units": units, "stations": self.watch.status(),
                 "diagram": self.diagram,
-                "tracker": self.tracker(), "collector": self.collector(), "hub": self.stations()}
+                "tracker": self.tracker(), "collector": self.collector(), "hub": self.stations(),
+                "retry_box": self.retry_box()}
 
     # ---- plumbing -------------------------------------------------------------
     def send(self, h, status: int, body) -> None:

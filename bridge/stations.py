@@ -10,6 +10,7 @@ and sends it through the same outbox as the PLC events.
                               entity_id, payload, occurred_at}, ...]}       -> accepted / duplicates / rejected
     POST /station/heartbeat  {"station": "V1", "info": {...}}
     GET  /stations           who is online, counts, clock offset
+    GET  /retry-box          RETRY-NG box: which slots of each pack are empty, and the last 201 (R1 reads it)
 
 Per station (config [[stations.station]]), one of three things happens to a report:
 
@@ -311,7 +312,12 @@ class StationHub:
 
             def do_GET(self):
                 try:
-                    if self.path.split("?", 1)[0].rstrip("/") != "/stations":
+                    path = self.path.split("?", 1)[0].rstrip("/")
+                    if path == "/retry-box":
+                        if not self._authorized():
+                            return self._send(401, {"error": "Authorization: Bearer <PACK_HUB_TOKEN>"})
+                        return self._send(200, hub.collector.retry_box.status())
+                    if path != "/stations":
                         return self._send(404, {"error": "not found"})
                     self._send(200, hub.status())
                 except (BrokenPipeError, ConnectionResetError):

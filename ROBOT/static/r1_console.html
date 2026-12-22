@@ -287,8 +287,8 @@ $('#cel').addEventListener('click', e => {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-rw],[data-fill]'); if (!b || b.disabled) return;
   if (b.dataset.fill) {
-    const f = b.dataset.fill;
-    if (confirm((f === 'same' ? '넣다 멈춘 그 하우징으로 보고 이어서 넣습니다.\n\n⚠ 아까 그 하우징이 같은 방향으로 놓였는지 눈으로 확인하세요.' : f === 'new' ? '새 하우징으로 보고 처음부터 모두 넣습니다.\n\n⚠ 하우징이 완전히 비어 있는지 눈으로 확인하세요.' : `재투입 하우징으로 보고 ${AZ[f - 1]}칸에만 넣습니다.\n\n⚠ ${AZ[f - 1]}칸이 비어 있고 나머지는 차 있는지 눈으로 확인하세요.`) + '\n확인을 누르면 로봇이 바로 움직입니다.')) api('/api/rework', { fill: f === 'new' || f === 'same' ? f : +f });
+    const f = b.dataset.fill, many = f.split(',').map(Number), az = many.map(n => AZ[n - 1]).join('·');
+    if (confirm((f === 'same' ? '넣다 멈춘 그 하우징으로 보고 이어서 넣습니다.\n\n⚠ 아까 그 하우징이 같은 방향으로 놓였는지 눈으로 확인하세요.' : f === 'new' ? '새 하우징으로 보고 처음부터 모두 넣습니다.\n\n⚠ 하우징이 완전히 비어 있는지 눈으로 확인하세요.' : `재투입 하우징으로 보고 ${az}칸에만 넣습니다.\n\n⚠ ${az}칸이 비어 있고 나머지는 차 있는지 눈으로 확인하세요.`) + '\n확인을 누르면 로봇이 바로 움직입니다.')) api('/api/rework', { fill: f === 'new' || f === 'same' ? f : many });
     return;
   }
   if (b.dataset.rw === 'forget') { if (confirm('비운 채 나간 하우징을 잊습니다.\n\n그 하우징을 라인과 RETRY-NG 박스에서 뺐을 때만 누르세요.')) api('/api/rework', { forget: true }); return; }
@@ -464,8 +464,8 @@ function draw() {
   const recBox = needRec || down || RM ? `${needRec || down ? `<div class="err"><b>로봇 ${esc(OP[r.op] || '상태 ' + r.op)}</b><small>${needRec ? '1) 부딪힌 것을 치우고  2) [로봇 복구]  3) [재개]' : '비상정지·전원을 확인하고 Conty에서 복구하세요 (화면에서는 풀지 않음)'}</small></div>` : ''}
       ${needRec ? `<button class="rec" data-rec="1" ${!A.can || A.recover ? 'disabled' : ''}>⚠ 로봇 복구 (충돌 해제)</button>` : ''}
       ${RM ? `<div class="rmsg ${RM.ok === false ? 'ng' : RM.ok ? 'ok' : ''}">${esc(RM.text)}</div>` : ''}` : '';
-  const RW = S.rework, askBox = err && RW && RW.ask ? `<div class="err"><b>${esc(RW.ask)}</b><small>하우징을 눈으로 보고 고르세요. 고르면 바로 넣기 시작합니다</small></div>
-      <div class="rw"><b>빈 칸</b>${SLOT.map((_, i) => `<button data-fill="${i + 1}">${AZ[i]}</button>`).join('')}${RW.same ? '<button data-fill="same">넣다 멈춘 그 하우징 (이어서)</button>' : ''}<button data-fill="new">새 하우징 (다 비어 있음)</button></div>` : '';
+  const RW = S.rework, askBox = err && RW && RW.ask ? `<div class="err"><b>${esc(RW.ask)}</b><small>하우징을 눈으로 보고 고르세요. 고르면 바로 넣기 시작합니다</small>${RW.hint ? `<small>허브 기록: ${esc(RW.hint.text)}</small>` : ''}</div>
+      ${RW.hint && RW.hint.slots ? `<div class="rw"><button data-fill="${RW.hint.slots}">기록대로 ${RW.hint.slots.map(n => AZ[n - 1]).join('·')}칸</button></div>` : ''}<div class="rw"><b>빈 칸</b>${SLOT.map((_, i) => `<button data-fill="${i + 1}">${AZ[i]}</button>`).join('')}${RW.same ? '<button data-fill="same">넣다 멈춘 그 하우징 (이어서)</button>' : ''}<button data-fill="new">새 하우징 (다 비어 있음)</button></div>` : '';
   const errBox = askBox || err ? askBox || `<div class="err"><b>에러로 멈춤${g.D400 ? ' · 코드 ' + g.D400 : ''}</b>${esc(S.error || '')}
       ${K ? `<small>멈춘 자리: 슬롯 ${AZ[K.slot - 1]} · ${TRAY[K.tray] ? TRAY[K.tray][0] : K.tray} ${K.idx}번 칸 · ${STG[K.stage] || K.stage}</small>` : ''}
       <small>로봇이 대기 상태면 [재개]: 위로 빠지고, 든 셀은 원래 칸에 되돌린 뒤 그 슬롯부터 다시 합니다</small></div>
