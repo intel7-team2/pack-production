@@ -14,6 +14,7 @@ import r1_qr
 import r1_qr_plc
 from common import StationError
 
+DRY_READ = 0.3                # 더미 런에서 QR을 읽는 대신 서 있는 시간 s (실제 판독과 비슷하게)
 JOG_STEPS = (1, 5, 10)        # mm 또는 deg
 JOG_SPEED, JOG_ACC = 10, 15   # % (--speed 배율을 곱하지 않는다)
 JOG_Z = (290.0, 700.0)        # 조깅으로 갈 수 있는 높이 mm (툴 z 0. 가장 낮은 집는 높이가 약 303)
@@ -79,15 +80,22 @@ class Manual:
         self.held = None                                         # 수동으로 집은 셀 {"slot","tray","idx","p","code"}
         self.placed = set()                                      # 수동으로 하우징에 놓은 슬롯: 자동 운전 전에 빼야 한다
         self.ready = False
+        self.dry = self.dry_stop = False                         # 더미 런 중 / 이 셀까지만 하고 끝내기
 
     def view(self):
         h = self.held
         return {"busy": self.busy, "wait": self.req is not None, "msg": self.msg, "placed": sorted(self.placed),
+                "dry": self.dry, "dry_stop": self.dry_stop,
                 "held": h and {k: h[k] for k in ("slot", "tray", "idx", "code")}}
 
     # ---- 화면 스레드: 형식만 보고 남긴다
     def ask(self, x):
         do = x.get("do")
+        if do == "dry_stop":
+            if not self.dry:
+                return "더미 런 중이 아닙니다"
+            self.dry_stop = True
+            return ""
         if self.busy or self.req:
             return "앞 동작이 아직 끝나지 않았습니다"
         if do == "jog":
@@ -102,6 +110,9 @@ class Manual:
                 return "칸 번호가 잘못됨"
             if not self.st.has_cell(t, a) or self.st.has_cell(t, b):
                 return f"{a}번에 셀이 있고 {b}번이 비어 있어야 합니다"
+        elif do == "dry":
+            if type(x.get("loop")) is not bool:
+                return "더미 런 값이 잘못됨"
         elif do not in ("open", "close", "home", "up", "qr", "scan", "back", "four"):
             return "모르는 동작"
         self.req = dict(x)
@@ -135,7 +146,7 @@ class Manual:
             return f"{'노랑' if x['tray'] == 'yellow' else '파랑'} {x['from']}번 셀을 {x['to']}번 칸으로 옮기기"
         return {"open": "그리퍼 열기", "close": "그리퍼 닫기", "home": "HOME으로", "up": "위로 올리기", "qr": "QR 위치로",
                 "pick": f"슬롯 {s} 셀 집기", "scan": "QR 읽기", "place": f"슬롯 {s}에 놓기", "back": "셀 되돌리기",
-                "cell": f"슬롯 {s} 한 셀 (집기→QR→놓기)", "four": "하우징 전체"}[x["do"]]
+                "cell": f"슬롯 {s} 한 셀 (집기→QR→놓기)", "four": "하우징 전체", "dry": "더미 런"}[x["do"]]
 
     def prepare(self):
         robot = self.st.robot
@@ -313,3 +324,56 @@ class Manual:
             self.do_cell({"slot": n}, home=False)
         self.qr.safe_home()
         return f"{len(self.st.slots)}셀 끝: {time.monotonic() - t0:.0f}초"
+
+    # ---- 더미 런: 셀 없이 (그리퍼를 연 채) 하우징 하나를 넣는 길을 그대로
+    def dry_check(self):
+        """내려가도 되는지. 라인이 돌면 하우징이 그리퍼 밑으로 들어올 수 있다"""
+        if self.st.plc.bit(self.st.run_dev):
+            raise StationError(9, f"라인이 운전 중 ({self.st.run_dev}) - 라인을 정지한 뒤에 하세요")
+        if self.st.plc.bit(r1_qr_plc.HOUSING_SEN) and not self.st.plc.bit(r1_qr_plc.STOPPER_UP):
+            raise StationError(9, f"하우징이 있는데 스토퍼가 올라와 있지 않음 ({r1_qr_plc.STOPPER_UP})")
+
+    def do_dry(self, x):
+        """속도·움직임 확인용. 자동 운전과 같은 이동 함수를 쓰되 그리퍼는 닫지 않는다: 트레이에 셀이 있어도 그대로 남는다.
+        트레이 칸 번호·QR 기록·하우징 기록은 바꾸지 않고, PLC는 읽기만 한다"""
+        st, qr, w = self.st, self.qr, self.w
+        if self.held or self.closed():
+            raise StationError(9, "그리퍼가 닫혀 있음 (셀을 들고 있을 수 있음) - 셀을 빼고 그리퍼를 연 뒤에")
+        if st.busy or self.placed:
+            raise StationError(9, "넣던 하우징이 있음 - 끝내거나 비운 뒤에")
+        self.dry_check()
+        slots, w_slot = dict(w.slots), w.slot
+        at = dict(st.next_cell)              # 다음에 집을 칸부터 차례로, 끝까지 가면 처음부터 (여기서만 세고 st는 그대로)
+        n_cells, loops, secs = 0, 0, []
+        self.dry, self.dry_stop, qr.dry = True, False, True
+        try:
+            while True:
+                w.slots, t0, begun = {}, time.monotonic(), n_cells
+                for n, (tray, q) in enumerate(st.slots, 1):
+                    if self.dry_stop:
+                        break
+                    order = st.order[tray]
+                    idx = order[(at[tray] - 1) % len(order)]
+                    at[tray] += 1
+                    self.busy = f"더미 런 {loops + 1}번째 {SLOT_NAME[n - 1]}칸"
+                    w.slot = n
+                    self.dry_check()
+                    qr.check_tool()
+                    qr.pick(tray, idx)
+                    qr.travel(r1_qr.up(r1_qr.QR_POSE, qr.hold_up), r1_qr.SPEED_CARRY)
+                    time.sleep(r1_qr.QR_WAIT + DRY_READ)
+                    self.dry_check()
+                    qr.place(q)
+                    n_cells += 1
+                qr.safe_home()
+                if n_cells - begun == len(st.slots):
+                    loops += 1
+                    secs.append(time.monotonic() - t0)
+                    print(f"  더미 런 {loops}번째: {secs[-1]:.0f}초 (속도 {round(qr.scale * 100)}%)")
+                if self.dry_stop or not x["loop"]:
+                    break
+            return f"더미 런 끝: 하우징 {loops}개" + (f", 마지막 {secs[-1]:.0f}초" if secs else f" ({n_cells}칸까지)")
+        finally:
+            self.dry = self.dry_stop = qr.dry = False
+            w.slots, w.slot = slots, w_slot
+            w.set_phase("")
