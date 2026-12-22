@@ -343,15 +343,23 @@ def classify_lid_pack_type(
     span_mm: float = 144.0,
 ) -> dict[str, Any]:
     """Classify a detected lid as '4cell' or '6cell' via H-rectified top-face ray-cast spans."""
+    empty = {
+        "lid_type": "4cell",
+        "sx_mm": 0.0,
+        "sy_mm": 0.0,
+        "yx_ratio": 1.0,
+        "center_shift_robot_mm": [0.0, 0.0],
+        "center_shift_valid": False,
+    }
     if img_bgr is None or getattr(img_bgr, "ndim", 0) < 3 or H is None:
-        return {"lid_type": "4cell", "sx_mm": 0.0, "sy_mm": 0.0, "yx_ratio": 1.0}
+        return dict(empty)
     H_f = np.asarray(H, dtype=np.float64)
     if H_f.shape != (3, 3) or abs(float(np.linalg.det(H_f))) <= 1e-9:
-        return {"lid_type": "4cell", "sx_mm": 0.0, "sy_mm": 0.0, "yx_ratio": 1.0}
+        return dict(empty)
     try:
         H_inv = np.linalg.inv(H_f)
     except np.linalg.LinAlgError:
-        return {"lid_type": "4cell", "sx_mm": 0.0, "sy_mm": 0.0, "yx_ratio": 1.0}
+        return dict(empty)
 
     rx, ry = float(raw_robot_xy[0]), float(raw_robot_xy[1])
     sz = max(96, int(round(float(span_mm))))
@@ -415,14 +423,148 @@ def classify_lid_pack_type(
     sx = float(x_hi - x_lo) / s
     sy = float(y_hi - y_lo) / s
     if sx < 25.0 or sy < 25.0:
-        return {"lid_type": "4cell", "sx_mm": round(sx, 1), "sy_mm": round(sy, 1), "yx_ratio": 1.0}
+        return {
+            "lid_type": "4cell",
+            "sx_mm": round(sx, 1),
+            "sy_mm": round(sy, 1),
+            "yx_ratio": 1.0,
+            "center_shift_robot_mm": [0.0, 0.0],
+            "center_shift_valid": False,
+        }
     yx = sy / max(sx, 1.0)
     is_6cell = (sy >= 86.0 and yx >= 1.18) or (sy >= 96.0 and yx >= 1.05)
+    edges_inside = (x_lo > 4) and (x_hi < sz - 5) and (y_lo > 4) and (y_hi < sz - 5)
+    spans_ok = (50.0 <= sx <= 82.0) and (82.0 <= sy <= 118.0)
+    center_shift_valid = bool(is_6cell and edges_inside and spans_ok)
+    dx_rb = 0.0
+    dy_rb = 0.0
+    if center_shift_valid:
+        cx_al = (x_lo + x_hi) / 2.0
+        cy_al = (y_lo + y_hi) / 2.0
+        rot_inv = cv2.invertAffineTransform(rot)
+        pt_patch = rot_inv @ np.array([cx_al, cy_al, 1.0], dtype=np.float64)
+        pt_robot = M_p2r @ np.array([pt_patch[0], pt_patch[1], 1.0], dtype=np.float64)
+        dx_rb = float(pt_robot[0]) - rx
+        dy_rb = float(pt_robot[1]) - ry
+        norm = math.hypot(dx_rb, dy_rb)
+        if norm > 18.0:
+            scale_c = 18.0 / norm
+            dx_rb *= scale_c
+            dy_rb *= scale_c
     return {
         "lid_type": "6cell" if is_6cell else "4cell",
         "sx_mm": round(sx, 1),
         "sy_mm": round(sy, 1),
         "yx_ratio": round(yx, 3),
+        "center_shift_robot_mm": [round(dx_rb, 2), round(dy_rb, 2)],
+        "center_shift_valid": center_shift_valid,
+    }
+
+
+def match_lid_template_robust(
+    roi_gray: np.ndarray,
+    tpl_gray: np.ndarray,
+    angles_deg: tuple[int, ...] = (-4, 4, -8, 8, -12, 12, -16, 16),
+    fast_accept_corr: float = 0.62,
+    min_patch_mean: float = 120.0,
+) -> tuple[float, float, float, int]:
+    """Match lid template with bright-white patch gating, 0-deg fast path, and multi-angle fallback."""
+    h, w = tpl_gray.shape[:2]
+    dark_mask: np.ndarray | None = None
+    if float(min_patch_mean) > 0.0:
+        ii = cv2.integral(roi_gray.astype(np.float64))
+        sums = ii[h:, w:] - ii[:-h, w:] - ii[h:, :-w] + ii[:-h, :-w]
+        dark_mask = (sums / float(h * w)) < float(min_patch_mean)
+        if bool(dark_mask.all()):
+            return -1.0, w / 2.0, h / 2.0, 0
+
+    r0 = cv2.matchTemplate(roi_gray, tpl_gray, cv2.TM_CCOEFF_NORMED)
+    if dark_mask is not None:
+        r0[dark_mask] = -1.0
+    _, c0, _, ml0 = cv2.minMaxLoc(r0)
+    mx0, my0 = subpixel_peak(r0, ml0[0], ml0[1])
+    best_corr = float(c0)
+    best_cx = float(mx0) + w / 2.0
+    best_cy = float(my0) + h / 2.0
+    best_deg = 0
+    if best_corr >= float(fast_accept_corr):
+        return best_corr, best_cx, best_cy, best_deg
+
+    center = (w / 2.0, h / 2.0)
+    for deg in angles_deg:
+        if int(deg) == 0:
+            continue
+        M = cv2.getRotationMatrix2D(center, float(deg), 1.0)
+        rot_tpl = cv2.warpAffine(tpl_gray, M, (w, h), borderMode=cv2.BORDER_REPLICATE)
+        rr = cv2.matchTemplate(roi_gray, rot_tpl, cv2.TM_CCOEFF_NORMED)
+        if dark_mask is not None:
+            rr[dark_mask] = -1.0
+        _, cr, _, mlr = cv2.minMaxLoc(rr)
+        if float(cr) > best_corr:
+            mxr, myr = subpixel_peak(rr, mlr[0], mlr[1])
+            best_corr = float(cr)
+            best_cx = float(mxr) + w / 2.0
+            best_cy = float(myr) + h / 2.0
+            best_deg = int(deg)
+    return best_corr, best_cx, best_cy, best_deg
+
+
+def locate_held_lid_foreground(
+    img_bgr_or_gray: np.ndarray,
+    bg_gray: np.ndarray | None,
+    roi_box: tuple[int, int, int, int],
+    skirt_v_offset_px: float = 6.5,
+) -> dict[str, Any] | None:
+    """Locate a held white plastic lid via same-cycle background subtraction when hole templates are occluded."""
+    if img_bgr_or_gray is None or bg_gray is None:
+        return None
+    if img_bgr_or_gray.shape[:2] != bg_gray.shape[:2]:
+        return None
+    ih, iw = bg_gray.shape[:2]
+    x1 = max(0, min(iw, int(roi_box[0])))
+    y1 = max(0, min(ih, int(roi_box[1])))
+    x2 = max(0, min(iw, int(roi_box[2])))
+    y2 = max(0, min(ih, int(roi_box[3])))
+    if (x2 - x1) < 60 or (y2 - y1) < 60:
+        return None
+
+    is_bgr = img_bgr_or_gray.ndim == 3 and img_bgr_or_gray.shape[2] >= 3
+    fg_roi_src = img_bgr_or_gray[y1:y2, x1:x2]
+    fg_gray = cv2.cvtColor(fg_roi_src, cv2.COLOR_BGR2GRAY) if is_bgr else fg_roi_src
+    diff = cv2.absdiff(fg_gray, bg_gray[y1:y2, x1:x2])
+
+    if is_bgr:
+        hsv = cv2.cvtColor(fg_roi_src, cv2.COLOR_BGR2HSV)
+        mask = ((diff >= 28) & (hsv[:, :, 1] <= 45) & (hsv[:, :, 2] >= 145)).astype(np.uint8) * 255
+    else:
+        mask = ((diff >= 28) & (fg_gray >= 145)).astype(np.uint8) * 255
+
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    best: tuple[float, float, float, float, float] | None = None
+    for c in cnts:
+        area = float(cv2.contourArea(c))
+        if area < 2200.0 or area > 16000.0:
+            continue
+        (rcx, rcy), (rw, rh), _ang = cv2.minAreaRect(c)
+        if min(float(rw), float(rh)) < 40.0 or max(float(rw), float(rh)) > 160.0:
+            continue
+        if best is None or area > best[0]:
+            best = (area, float(rcx), float(rcy), float(rw), float(rh))
+
+    if best is None:
+        return None
+    area, rcx, rcy, rw, rh = best
+    lid_u = float(x1) + rcx
+    lid_v = float(y1) + rcy - float(skirt_v_offset_px)
+    return {
+        "lid_u": round(lid_u, 2),
+        "lid_v": round(lid_v, 2),
+        "raw_center": [round(float(x1) + rcx, 2), round(float(y1) + rcy, 2)],
+        "area": round(area, 1),
+        "wh": [round(rw, 1), round(rh, 1)],
     }
 
 

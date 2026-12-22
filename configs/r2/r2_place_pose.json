@@ -55,7 +55,7 @@
   "crop_image": "place_lid_crop2.jpg",
   "notes": "Updated PLACE pose (+1.45mm Z vs previous sample). Target lid pogo-pin pockets face conveyor far side (+Y in robot frame), while gripper jaws clamp on left/right sides (+-X in robot frame) with TCP rz ~ 177.67 deg.",
   "seat_z_mm": 272.98,
-  "release_z_mm": 280.0,
+  "release_z_mm": 292.0,
   "j_inv_place": [
     [
       0.7,

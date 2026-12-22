@@ -51,6 +51,8 @@ from station.r2_logic import (
     decide_plc_error_outcome,
     evaluate_place_recovery_action,
     is_lid_inside_pick_zone,
+    locate_held_lid_foreground,
+    match_lid_template_robust,
     order_quad_cw,
     resolve_pick_offset,
     resolve_pick_target,
@@ -73,6 +75,7 @@ ROBOT_IP = "192.168.3.6"
 PLC_DEFAULT_IP = "192.168.3.130"
 PLC_DEFAULT_PORT = 5020
 PLC_GATEWAY_DEFAULT_URL = "http://127.0.0.1:8512"
+PLACE_SERVO_Z_MM = 330.0
 
 
 class ProxyMCClient:
@@ -175,7 +178,7 @@ STAGES = [
     (0, "IDLE", "대기 (HOME)"),
     (1, "CAM_SCAN", "비전 인식 (4스테이션 + 중앙)"),
     (2, "PICK_MOVE", "픽업 이동 · 파지"),
-    (3, "TRANSIT_PLACE", "컨베이어 상단 이동 (Z380→Z310)"),
+    (3, "TRANSIT_PLACE", "컨베이어 상단 이동 (Z380→Z330)"),
     (4, "PLACE_SERVO", "실시간 XY 서보 보정 (6축 고정)"),
     (5, "SEAT_PRESS", "스프링 저속 안착 (그리퍼 개방 Z)"),
     (6, "RELEASE_HOME", "그리퍼 개방 · HOME 복귀"),
@@ -312,10 +315,51 @@ class R2Assets:
         def _annotate_lid_types(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for d in items:
                 raw_xy = d.get("raw_robot_xy") or d.get("robot_xy") or (0.0, 0.0)
-                info = classify_lid_pack_type(img_bgr, H, raw_xy, float(d.get("bearing_deg", 0.0)))
+                bearing_deg = float(d.get("bearing_deg", 0.0))
+                info = classify_lid_pack_type(img_bgr, H, raw_xy, bearing_deg)
                 d["lid_type"] = info["lid_type"]
                 d["lid_size_mm"] = [info["sx_mm"], info["sy_mm"]]
                 d["lid_yx_ratio"] = info["yx_ratio"]
+                if info["lid_type"] == "6cell" and info.get("center_shift_valid"):
+                    dx_rb, dy_rb = info["center_shift_robot_mm"]
+                    if math.hypot(dx_rb, dy_rb) >= 0.5:
+                        new_rx = float(raw_xy[0]) + dx_rb
+                        new_ry = float(raw_xy[1]) + dy_rb
+                        sin_a = math.sin(math.radians(bearing_deg))
+                        cos_a = math.cos(math.radians(bearing_deg))
+                        pts_rb = np.array(
+                            [[[new_rx, new_ry]], [[new_rx + 26.0 * sin_a, new_ry + 26.0 * cos_a]]],
+                            dtype=np.float32,
+                        )
+                        px = cv2.perspectiveTransform(pts_rb, H_inv).reshape(2, 2)
+                        new_cx, new_cy = float(px[0][0]), float(px[0][1])
+                        new_ex, new_ey = float(px[1][0]), float(px[1][1])
+                        old_c = d.get("center_px") or [new_cx, new_cy]
+                        shift_u = new_cx - float(old_c[0])
+                        shift_v = new_cy - float(old_c[1])
+                        d["center_px"] = [round(new_cx, 1), round(new_cy, 1)]
+                        d["edge_mid"] = np.array([new_ex, new_ey], dtype=np.float32)
+                        if isinstance(d.get("box"), np.ndarray):
+                            d["box"] = d["box"] + np.array([shift_u, shift_v], dtype=np.float32)
+                        d["raw_robot_xy"] = [round(new_rx, 2), round(new_ry, 2)]
+                        target_rz_raw = wrap_deg(self.place_rz - bearing_deg)
+                        best_st = classify_lid_station((new_cx, new_cy), (new_rx, new_ry), stations, self.hdata)
+                        base_x, base_y = compute_base_pick_xy(best_st, (new_rx, new_ry), self.hdata, tuning_snap)
+                        pick_x, pick_y, pick_z, eff_rz = resolve_pick_target(
+                            best_st,
+                            (new_rx, new_ry),
+                            target_rz_raw,
+                            self.place_rz,
+                            self.hdata,
+                            tuning_snap,
+                            pick_residual_fn=self.calib.predict_pick_residual,
+                        )
+                        d["station"] = best_st
+                        d["base_robot_xy"] = [base_x, base_y]
+                        d["robot_xy"] = [pick_x, pick_y]
+                        d["pick_z_mm"] = pick_z
+                        d["target_rz"] = eff_rz
+                        d["center_shift_mm"] = [dx_rb, dy_rb]
             return items
 
         if self.onnx_det.available:
@@ -619,6 +663,8 @@ class R2Assets:
         curr_z_mm: float,
         wide: bool = False,
         profile: str = "4cell",
+        img_bgr: np.ndarray | None = None,
+        bg_gray: np.ndarray | None = None,
     ) -> dict[str, Any]:
         """Pure-XY magnet-to-hole alignment measurement (6th axis locked at PLACE)."""
         b = self.get_place_bundle(profile)
@@ -646,8 +692,8 @@ class R2Assets:
         target_u = hx + du_dz * dz_total
         target_v = hy + dv_dz * dz_total
 
-        x1, x2 = max(820, int(target_u - 130)), min(1270, int(target_u + 130))
-        y1, y2 = max(240, int(target_v - 105)), min(620, int(target_v + 105))
+        x1, x2 = max(920, int(target_u - 130)), min(1270, int(target_u + 130))
+        y1, y2 = max(240, int(target_v - 95)), min(620, int(target_v + 105), int(hy - 12))
         if float(curr_z_mm) > 350.0 or x2 - x1 <= tpl_l.shape[1] or y2 - y1 <= tpl_l.shape[0]:
             return {
                 "ok": False,
@@ -658,31 +704,83 @@ class R2Assets:
             }
 
         h, w = tpl_l.shape
-        r0 = cv2.matchTemplate(img_gray[y1:y2, x1:x2], tpl_l, cv2.TM_CCOEFF_NORMED)
-        _, cl0, _, ml0 = cv2.minMaxLoc(r0)
-        lm_x, lm_y = subpixel_peak(r0, ml0[0], ml0[1])
-        lid_u = x1 + lm_x + w / 2.0
-        lid_v = y1 + lm_y + h / 2.0
+        cl0, cx0, cy0, best_deg = match_lid_template_robust(
+            img_gray[y1:y2, x1:x2], tpl_l, angles_deg=(), fast_accept_corr=0.0, min_patch_mean=120.0
+        )
+        lid_u = x1 + cx0
+        lid_v = y1 + cy0
 
-        # Wide fallback search if eccentric pick pushed the lid near the outer ROI edge
+        # Step 1: multi-angle search inside standard ROI first (avoids white gripper/arm above target)
         if cl0 < 0.62 and (wide or float(curr_z_mm) >= 300.0):
-            wx1, wx2 = max(780, int(target_u - 180)), min(1280, int(target_u + 180))
-            wy1, wy2 = max(210, int(target_v - 135)), min(660, int(target_v + 135))
+            cl_s, cx_s, cy_s, deg_s = match_lid_template_robust(
+                img_gray[y1:y2, x1:x2], tpl_l, fast_accept_corr=0.62, min_patch_mean=120.0
+            )
+            if cl_s > cl0:
+                cl0 = cl_s
+                lid_u = x1 + cx_s
+                lid_v = y1 + cy_s
+                best_deg = deg_s
+
+        # Step 2: wide + multi-angle fallback only if standard ROI still misses
+        if cl0 < 0.62 and (wide or float(curr_z_mm) >= 300.0):
+            wx1, wx2 = max(920, int(target_u - 180)), min(1280, int(target_u + 180))
+            wy1, wy2 = max(240, int(target_v - 95)), min(660, int(target_v + 135), int(hy - 12))
             if wx2 - wx1 > w and wy2 - wy1 > h:
-                rw = cv2.matchTemplate(img_gray[wy1:wy2, wx1:wx2], tpl_l, cv2.TM_CCOEFF_NORMED)
-                _, cl_w, _, ml_w = cv2.minMaxLoc(rw)
+                cl_w, cx_w, cy_w, deg_w = match_lid_template_robust(
+                    img_gray[wy1:wy2, wx1:wx2], tpl_l, fast_accept_corr=0.62, min_patch_mean=120.0
+                )
                 if cl_w > cl0:
                     cl0 = cl_w
-                    lw_x, lw_y = subpixel_peak(rw, ml_w[0], ml_w[1])
-                    lid_u = wx1 + lw_x + w / 2.0
-                    lid_v = wy1 + lw_y + h / 2.0
+                    lid_u = wx1 + cx_w
+                    lid_v = wy1 + cy_w
+                    best_deg = deg_w
 
-        if cl0 < 0.60:
+        min_lid_corr = 0.56 if (wide or best_deg != 0) else 0.60
+        lid_source = "template"
+
+        # Step 3: Tier 2 foreground white-lid fallback for extreme edge grips or occluded holes
+        if cl0 < min_lid_corr and (wide or float(curr_z_mm) >= 300.0):
+            eff_bg = bg_gray if bg_gray is not None else self.ref_bg
+            fx1 = max(720, int(target_u - 220))
+            fx2 = min(1275, int(target_u + 220))
+            fy1 = max(240, int(target_v - 105))
+            fy2 = min(640, int(target_v + 135), int(hy - 10))
+            fg = locate_held_lid_foreground(
+                img_bgr if img_bgr is not None else img_gray,
+                eff_bg,
+                (fx1, fy1, fx2, fy2),
+            )
+            if fg is not None:
+                used_fg_tpl = False
+                lx1 = max(fx1, int(fg["lid_u"] - 65))
+                lx2 = min(fx2, int(fg["lid_u"] + 65))
+                ly1 = max(fy1, int(fg["lid_v"] - 55))
+                ly2 = min(fy2, int(fg["lid_v"] + 55))
+                if (lx2 - lx1) > w and (ly2 - ly1) > h:
+                    cl_l, cx_l, cy_l, deg_l = match_lid_template_robust(
+                        img_gray[ly1:ly2, lx1:lx2], tpl_l, fast_accept_corr=0.60
+                    )
+                    if cl_l >= 0.48:
+                        cl0 = cl_l
+                        lid_u = lx1 + cx_l
+                        lid_v = ly1 + cy_l
+                        best_deg = deg_l
+                        lid_source = "fg_tpl"
+                        used_fg_tpl = True
+                if not used_fg_tpl:
+                    lid_u = float(fg["lid_u"])
+                    lid_v = float(fg["lid_v"])
+                    cl0 = max(cl0, 0.56)
+                    lid_source = "fg_blob"
+
+        if lid_source == "template" and cl0 < min_lid_corr:
             return {
                 "ok": False,
                 "reason": f"No lid above housing (corr={cl0:.2f})",
                 "housing_corr": round(float(ch), 3),
                 "lid_corr": round(float(cl0), 3),
+                "lid_match_deg": int(best_deg),
+                "lid_source": lid_source,
                 "housing_4mag_px": [round(hx, 2), round(hy, 2)],
                 "target_px": [round(target_u, 2), round(target_v, 2)],
                 "profile": b["profile"],
@@ -695,6 +793,8 @@ class R2Assets:
             "ok": True,
             "housing_corr": round(float(ch), 3),
             "lid_corr": round(float(cl0), 3),
+            "lid_match_deg": int(best_deg),
+            "lid_source": lid_source,
             "housing_tpl_origin": [round(origin_u, 2), round(origin_v, 2)],
             "housing_4mag_px": [round(hx, 2), round(hy, 2)],
             "target_px": [round(target_u, 2), round(target_v, 2)],
@@ -704,19 +804,37 @@ class R2Assets:
             "profile": b["profile"],
         }
 
-    def check_lid_visible_at_hover(self, img_gray: np.ndarray, profile: str = "4cell") -> tuple[bool, float]:
+    def check_lid_visible_at_hover(
+        self,
+        img_gray: np.ndarray,
+        profile: str = "4cell",
+        img_bgr: np.ndarray | None = None,
+        bg_gray: np.ndarray | None = None,
+    ) -> tuple[bool, float]:
         """Check whether a lid is held in the hover zone independent of housing detection."""
+        if bg_gray is not None and bg_gray.shape[:2] == img_gray.shape[:2]:
+            fg = locate_held_lid_foreground(
+                img_bgr if img_bgr is not None else img_gray,
+                bg_gray,
+                (760, 240, 1270, 520),
+            )
+            if fg is not None:
+                return True, 0.90
         b = self.get_place_bundle(profile)
         tpl_l = b["tpl_lid"]
         if tpl_l is None:
             return True, 0.0
         h, w = tpl_l.shape
-        roi = img_gray[210:560, 820:1270]
+        # Exclude x < 940 where static background fixture matches rotated lid templates at ~0.72
+        roi = img_gray[240:520, 940:1270]
         if roi.shape[0] <= h or roi.shape[1] <= w:
             return True, 0.0
-        res = cv2.matchTemplate(roi, tpl_l, cv2.TM_CCOEFF_NORMED)
-        _, cl, _, _ = cv2.minMaxLoc(res)
-        return float(cl) >= 0.55, round(float(cl), 3)
+        cl, _, _, _ = match_lid_template_robust(
+            roi, tpl_l, angles_deg=(-6, 6, -12, 12, -18, 18), fast_accept_corr=0.58
+        )
+        if bg_gray is not None:
+            return float(cl) >= 0.62, round(float(cl), 3)
+        return float(cl) >= 0.52, round(float(cl), 3)
 
 
 class R2Supervisor:
@@ -754,6 +872,7 @@ class R2Supervisor:
         self.sift_inliers = 0
         self.last_lids: list[dict[str, Any]] = []
         self.last_place_servo: dict[str, Any] = {}
+        self._place_bg_gray: np.ndarray | None = None
 
         self.error_policy = "pass_through"
         self.max_retries = 2
@@ -1120,6 +1239,9 @@ class R2Supervisor:
 
                     roi_mask, stations, lids = self.assets.detect_pick_lids(img, H_use, depth_mm=depth_mm)
                     if curr_z > 350.0:
+                        if (not self.cycle_running) and float(self.robot_data.get("p", [0])[0]) < 400.0:
+                            if self._place_bg_gray is None or frame_idx % 30 == 0:
+                                self._place_bg_gray = gray.copy()
                         dp = self.assets.detect_pack_type(img)
                         if dp.get("ok"):
                             with self._lock:
@@ -1129,9 +1251,13 @@ class R2Supervisor:
                                 self.detected_pack_info = dp
                     eff_prof = self.active_cycle_profile or self.resolve_effective_profile()
                     if (curr_z < 360.0 and self.robot_data.get("p", [0])[0] > 420.0) or stage_lbl in ("PLACE_SERVO", "SEAT_PRESS"):
-                        place_eval = self.assets.measure_place_xy(gray, curr_z, wide=True, profile=eff_prof)
+                        place_eval = self.assets.measure_place_xy(
+                            gray, curr_z, wide=True, profile=eff_prof, img_bgr=img, bg_gray=self._place_bg_gray
+                        )
                     else:
-                        place_eval = self.assets.measure_place_xy(gray, curr_z, wide=False, profile=eff_prof)
+                        place_eval = self.assets.measure_place_xy(
+                            gray, curr_z, wide=False, profile=eff_prof, img_bgr=img, bg_gray=self._place_bg_gray
+                        )
 
                     vis = self._render_hud(img, roi_mask, stations, lids, place_eval, curr_z)
                     ok, buf = cv2.imencode(".jpg", vis, [cv2.IMWRITE_JPEG_QUALITY, 78])
@@ -2293,7 +2419,7 @@ class R2Supervisor:
                     rx, ry, rz_place = self.assets.place_rx, self.assets.place_ry, self.assets.place_rz
                     px_h, py_h = pb["tuning"].effective_place_xy()
                     place_above = [px_h, py_h, Z_SAFE, rx, ry, rz_place]
-                    place_hover = [px_h, py_h, 310.0, rx, ry, rz_place]
+                    place_hover = [px_h, py_h, PLACE_SERVO_Z_MM, rx, ry, rz_place]
                     iks = {}
                     for lbl, pose in [("PLACE_ABOVE", place_above), ("PLACE_HOVER", place_hover)]:
                         ik = indy.inverse_kin(pose, self.assets.place_q)
@@ -2329,6 +2455,7 @@ class R2Supervisor:
                         self._set_stage(1, "CAM_SCAN", "비전 인식 (드라이런)")
 
                     dets, img_pick, _ = self.grab_stable_lids(4)
+                    self._place_bg_gray = cv2.cvtColor(img_pick, cv2.COLOR_BGR2GRAY)
                     det_pack = self.assets.detect_pack_type(img_pick)
                     det_type = str(det_pack["pack_type"]) if det_pack.get("ok") else None
                     desired_lid_type = self.resolve_desired_lid_type(det_type)
@@ -2381,7 +2508,7 @@ class R2Supervisor:
                     pick_above = [pick_x, pick_y, Z_SAFE, rx, ry, target_rz]
                     pick_at = [pick_x, pick_y, pick_z, rx, ry, target_rz]
                     place_above = [px_h, py_h, Z_SAFE, rx, ry, rz_place]
-                    place_hover = [px_h, py_h, 310.0, rx, ry, rz_place]
+                    place_hover = [px_h, py_h, PLACE_SERVO_Z_MM, rx, ry, rz_place]
 
                     iks = {}
                     for lbl, pose, seed_key in [
@@ -2457,12 +2584,13 @@ class R2Supervisor:
 
                     try:
                         p_word("D251", 4)
-                        self._set_stage(4, "PLACE_SERVO", f"실시간 XY 서보 보정 Z=310 (시도 {attempt + 1}/{max_retries + 1}, 6축 고정)")
+                        self._set_stage(4, "PLACE_SERVO", f"실시간 XY 서보 보정 Z={int(PLACE_SERVO_Z_MM)} (시도 {attempt + 1}/{max_retries + 1}, 6축 고정)")
                         last_err_mag = 999.0
 
                         for z_lvl, max_it, tol, spd in [
-                            (310.0, 5, tol_310, servo_speed),
+                            (PLACE_SERVO_Z_MM, 8, tol_310, servo_speed),
                         ]:
+                            last_lid_source = "template"
                             p_cur = list(indy.get_robot_data()["p"])
                             if abs(p_cur[2] - z_lvl) > 2.0:
                                 indy.movel(ttarget=[p_cur[0], p_cur[1], z_lvl, rx, ry, rz_place], vel_ratio=max(15, servo_speed), acc_ratio=ACC_RATIO)
@@ -2476,7 +2604,14 @@ class R2Supervisor:
                                 last_res: dict[str, Any] | None = None
                                 for _ in range(n_samples):
                                     fs, _ = self.grab_fresh()
-                                    rs = self.assets.measure_place_xy(cv2.cvtColor(fs, cv2.COLOR_BGR2GRAY), p_now[2], wide=True, profile=cycle_profile)
+                                    rs = self.assets.measure_place_xy(
+                                        cv2.cvtColor(fs, cv2.COLOR_BGR2GRAY),
+                                        p_now[2],
+                                        wide=True,
+                                        profile=cycle_profile,
+                                        img_bgr=fs,
+                                        bg_gray=self._place_bg_gray,
+                                    )
                                     last_frame = fs
                                     last_res = rs
                                     if rs.get("ok"):
@@ -2511,30 +2646,36 @@ class R2Supervisor:
                                 dx_mm, dy_mm = res["corr_xy_mm"]
                                 err_mag = math.hypot(dx_mm, dy_mm)
                                 last_err_mag = err_mag
-                                if init_err_xy is None and abs(z_lvl - 310.0) < 2.0 and it == 1:
+                                if init_err_xy is None and abs(z_lvl - PLACE_SERVO_Z_MM) < 2.0 and it == 1:
                                     init_err_xy = (dx_mm, dy_mm)
                                 if z_drift_px is None and abs(z_lvl - 288.0) < 2.0 and it == 1 and res.get("err_px"):
                                     z_drift_px = (float(res["err_px"][0]), float(res["err_px"][1]))
 
-                                cdx = max(-22.0, min(22.0, dx_mm))
-                                cdy = max(-22.0, min(22.0, dy_mm))
+                                cdx = max(-30.0, min(30.0, dx_mm))
+                                cdy = max(-30.0, min(30.0, dy_mm))
                                 next_x = p_now[0] + cdx
                                 next_y = p_now[1] + cdy
                                 cum_mag = math.hypot(next_x - px_h, next_y - py_h)
-                                clamp_hit = cum_mag > 42.0 or abs(dx_mm) > 22.0 or abs(dy_mm) > 22.0
-                                if cum_mag > 42.0:
-                                    scale_c = 42.0 / cum_mag
+                                clamp_hit = cum_mag > 85.0 or abs(dx_mm) > 30.0 or abs(dy_mm) > 30.0
+                                if cum_mag > 85.0:
+                                    scale_c = 85.0 / cum_mag
                                     next_x = px_h + (next_x - px_h) * scale_c
                                     next_y = py_h + (next_y - py_h) * scale_c
 
+                                last_lid_source = str(res.get("lid_source", "template"))
                                 self.incidents.add_event("PLACE_SERVO", {
                                     "attempt": attempt, "z_lvl": z_lvl, "it": it, "p": p_now,
                                     "housing_corr": res.get("housing_corr"), "lid_corr": res.get("lid_corr"),
+                                    "lid_match_deg": res.get("lid_match_deg", 0),
+                                    "lid_source": last_lid_source,
                                     "err_px": res.get("err_px"), "corr_xy_mm": [dx_mm, dy_mm],
                                     "move_mm": [round(next_x - p_now[0], 2), round(next_y - p_now[1], 2)],
                                     "clamp_hit": clamp_hit,
                                 })
-                                self.log(f"[XY서보 Z={int(z_lvl)} #{it}] err=({dx_mm:+.2f}, {dy_mm:+.2f})mm corr=({res.get('lid_corr')})")
+                                match_deg = int(res.get("lid_match_deg", 0) or 0)
+                                deg_txt = f" deg={match_deg:+d}°" if match_deg != 0 else ""
+                                src_txt = f" src={last_lid_source}" if last_lid_source != "template" else ""
+                                self.log(f"[XY서보 Z={int(z_lvl)} #{it}] err=({dx_mm:+.2f}, {dy_mm:+.2f})mm corr=({res.get('lid_corr')}){deg_txt}{src_txt}")
                                 if err_mag <= tol:
                                     break
                                 next_p = [next_x, next_y, p_now[2], rx, ry, rz_place]
@@ -2544,9 +2685,10 @@ class R2Supervisor:
                                 indy.movel(ttarget=next_p, vel_ratio=step_spd, acc_ratio=ACC_RATIO)
                                 self._wait_motion(indy)
 
-                        if last_err_mag > 1.5:
+                        conv_limit = 2.5 if last_lid_source == "fg_blob" else 1.5
+                        if last_err_mag > conv_limit:
                             err_code = 1
-                            raise RuntimeError(f"PLACE 서보 미수렴 (잔여 오차 {last_err_mag:.2f}mm > 1.5mm)")
+                            raise RuntimeError(f"PLACE 서보 미수렴 (잔여 오차 {last_err_mag:.2f}mm > {conv_limit:.1f}mm)")
 
                         cur_stage = "SEAT_PRESS"
                         p_word("D251", 5)
@@ -2624,13 +2766,23 @@ class R2Supervisor:
                                 self._wait_motion(indy)
                                 f_chk, _ = self.grab_fresh(timeout=1.5)
                                 gray_chk = cv2.cvtColor(f_chk, cv2.COLOR_BGR2GRAY)
-                                chk_res = self.assets.measure_place_xy(gray_chk, 310.0, wide=True, profile=cycle_profile)
+                                chk_res = self.assets.measure_place_xy(
+                                    gray_chk,
+                                    PLACE_SERVO_Z_MM,
+                                    wide=True,
+                                    profile=cycle_profile,
+                                    img_bgr=f_chk,
+                                    bg_gray=self._place_bg_gray,
+                                )
                                 if chk_res.get("ok"):
                                     lid_visible = True
-                                elif chk_res.get("lid_corr") is not None:
-                                    lid_visible = float(chk_res["lid_corr"]) >= 0.55
                                 else:
-                                    lid_visible, _ = self.assets.check_lid_visible_at_hover(gray_chk, cycle_profile)
+                                    lid_visible, _ = self.assets.check_lid_visible_at_hover(
+                                        gray_chk,
+                                        cycle_profile,
+                                        img_bgr=f_chk,
+                                        bg_gray=self._place_bg_gray,
+                                    )
                             except Exception:
                                 lid_visible = False
 
@@ -3080,6 +3232,7 @@ class R2Supervisor:
                 time.sleep(0.25)
 
             dets, img_probe, _ = self.grab_stable_lids(4)
+            self._place_bg_gray = cv2.cvtColor(img_probe, cv2.COLOR_BGR2GRAY)
             if not dets:
                 raise RuntimeError("카메라에서 픽업할 뚜껑을 찾지 못했습니다. 박스에 뚜껑을 올려 주세요.")
             det_type = None
@@ -3136,7 +3289,7 @@ class R2Supervisor:
         self.log(f"[학습센터] PICK 상공 이동 완료: {sess['station']}[{lt_tag}] XY=({px:.2f}, {py:.2f}) Z={hz:.0f} rz={rz:.1f}° — 맞는지 확인해 주세요")
         return {"ok": True, "session": sess}
 
-    def learn_place_probe(self, hover_z: float = 330.0, speed: int = 25, servo_speed: int = 18) -> dict[str, Any]:
+    def learn_place_probe(self, hover_z: float = PLACE_SERVO_Z_MM, speed: int = 25, servo_speed: int = 18) -> dict[str, Any]:
         with self._lock:
             if self.cycle_running:
                 raise RuntimeError("사이클 실행 중에는 학습 센터를 시작할 수 없습니다.")
@@ -3176,7 +3329,7 @@ class R2Supervisor:
             res_last: dict[str, Any] | None = None
             vision_pending = False
             last_rs_err: dict[str, Any] | None = None
-            for z_lvl, max_it, tol, mv_spd in [(hz, 4, 1.0, s_spd)]:
+            for z_lvl, max_it, tol, mv_spd in [(hz, 7, 0.6, s_spd)]:
                 pc = list(indy.get_robot_data()["p"])
                 if abs(pc[2] - z_lvl) > 2.0:
                     indy.movel(ttarget=[pc[0], pc[1], z_lvl, rx, ry, rz_place], vel_ratio=max(12, s_spd), acc_ratio=ACC_RATIO)
@@ -3188,7 +3341,14 @@ class R2Supervisor:
                     last_rs: dict[str, Any] | None = None
                     for _s in range(n_samples):
                         fs, _ = self.grab_fresh()
-                        rs = self.assets.measure_place_xy(cv2.cvtColor(fs, cv2.COLOR_BGR2GRAY), p_now[2], wide=True, profile=active_prof)
+                        rs = self.assets.measure_place_xy(
+                            cv2.cvtColor(fs, cv2.COLOR_BGR2GRAY),
+                            p_now[2],
+                            wide=True,
+                            profile=active_prof,
+                            img_bgr=fs,
+                            bg_gray=self._place_bg_gray,
+                        )
                         last_rs = rs
                         if rs.get("ok"):
                             valids.append(rs)
@@ -3220,8 +3380,8 @@ class R2Supervisor:
                     dx_mm, dy_mm = res["corr_xy_mm"]
                     if math.hypot(dx_mm, dy_mm) <= tol:
                         break
-                    cdx = max(-22.0, min(22.0, dx_mm))
-                    cdy = max(-22.0, min(22.0, dy_mm))
+                    cdx = max(-30.0, min(30.0, dx_mm))
+                    cdy = max(-30.0, min(30.0, dy_mm))
                     next_p = [p_now[0] + cdx, p_now[1] + cdy, p_now[2], rx, ry, rz_place]
                     ik_s = indy.inverse_kin(next_p, indy.get_robot_data()["q"])
                     if ik_s.get("response", {}).get("code") != "0":
@@ -3539,7 +3699,7 @@ class R2Supervisor:
                     encoding="utf-8",
                 )
             if release_z_mm is not None:
-                rel_z = round(max(270.0, min(290.0, float(release_z_mm))), 2)
+                rel_z = round(max(270.0, min(305.0, float(release_z_mm))), 2)
                 active_prof = self.resolve_effective_profile()
                 if active_prof == "6cell":
                     self.assets.p6["release_z_mm"] = rel_z

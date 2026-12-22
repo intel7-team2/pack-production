@@ -933,3 +933,212 @@ def test_hmi_resume_dropped_when_not_valid(bits: dict[str, int], first_read: boo
     sup._plc_handle_resume_locked(mc, snap, first_read=first_read, running=running)
     assert mc.writes == [("M255", 0)]
     assert snap["M424"] == bits["M424"]
+
+
+def test_match_lid_template_robust_handles_rotated_lid() -> None:
+    import cv2
+    import numpy as np
+    from station.r2_logic import match_lid_template_robust
+
+    tpl_path = Path("configs/r2/tpl_lid_4hole.png")
+    if tpl_path.is_file():
+        tpl = cv2.imread(str(tpl_path), cv2.IMREAD_GRAYSCALE)
+    else:
+        tpl = np.full((46, 74), 200, dtype=np.uint8)
+        cv2.ellipse(tpl, (20, 15), (7, 3), 0, 0, 360, 40, -1)
+        cv2.ellipse(tpl, (54, 15), (7, 3), 0, 0, 360, 40, -1)
+        cv2.ellipse(tpl, (37, 25), (4, 3), 0, 0, 360, 40, -1)
+    h, w = tpl.shape
+
+    # Unrotated fast path returns deg == 0
+    roi0 = np.full((160, 220), 90, dtype=np.uint8)
+    roi0[57:57 + h, 73:73 + w] = tpl
+    c0, cx0, cy0, deg0 = match_lid_template_robust(roi0, tpl)
+    assert c0 > 0.99 and deg0 == 0
+    assert abs(cx0 - (73 + w / 2.0)) <= 1.0 and abs(cy0 - (57 + h / 2.0)) <= 1.0
+
+    # Rotated -14 deg fails 0-deg threshold and is recovered accurately
+    M = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), -14.0, 1.0)
+    rot_tpl = cv2.warpAffine(tpl, M, (w, h), borderValue=90)
+    roi_r = np.full((160, 220), 90, dtype=np.uint8)
+    roi_r[57:57 + h, 73:73 + w] = rot_tpl
+    r0_only = cv2.matchTemplate(roi_r, tpl, cv2.TM_CCOEFF_NORMED)
+    _, c_plain, _, _ = cv2.minMaxLoc(r0_only)
+    assert c_plain < 0.62
+
+    cr, cxr, cyr, degr = match_lid_template_robust(roi_r, tpl)
+    assert cr >= 0.65
+    assert abs(degr - (-14)) <= 4
+    assert abs(cxr - (73 + w / 2.0)) <= 2.0
+    assert abs(cyr - (57 + h / 2.0)) <= 2.0
+
+
+def test_classify_lid_pack_type_returns_6cell_center_shift() -> None:
+    import cv2
+    import numpy as np
+    from station.r2_logic import classify_lid_pack_type
+
+    # Identity-like top-down H: pixel (u, v) -> robot (u, -v)
+    H = np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    img6 = np.full((400, 400, 3), 40, dtype=np.uint8)
+    # Place a 68x98 white 6-cell lid centered at robot (210, -194) aligned to bearing=30 deg
+    true_cx, true_cy = 210.0, 194.0
+    rect6 = ((true_cx, true_cy), (68.0, 98.0), 30.0)
+    box6 = cv2.boxPoints(rect6).astype(np.int32)
+    cv2.fillConvexPoly(img6, box6, (235, 235, 235))
+    # Query at deliberately biased initial point shifted by (-10, +6) in robot frame
+    info6 = classify_lid_pack_type(img6, H, (200.0, -200.0), 30.0)
+    assert info6["lid_type"] == "6cell"
+    assert info6["center_shift_valid"] is True
+    dx6, dy6 = info6["center_shift_robot_mm"]
+    assert abs(dx6 - 10.0) <= 2.5 and abs(dy6 - 6.0) <= 2.5
+
+    # 4-cell square lid returns center_shift_valid == False and zero shift
+    img4 = np.full((400, 400, 3), 40, dtype=np.uint8)
+    cv2.rectangle(img4, (168, 168), (232, 232), (235, 235, 235), -1)
+    info4 = classify_lid_pack_type(img4, H, (200.0, -200.0), 0.0)
+    assert info4["lid_type"] == "4cell"
+    assert info4["center_shift_valid"] is False
+    assert info4["center_shift_robot_mm"] == [0.0, 0.0]
+
+
+def test_measure_place_xy_recovers_eccentric_6cell_incident() -> None:
+    import cv2
+    from station.r2_worker import R2Assets
+
+    p_6c_fail = Path("logs/r2_incidents/20261222_120253_PLACE_SERVO_5/frames/02_servo_a0_z310_1.jpg")
+    p_4c_ok = Path("logs/r2_incidents/20261220_155207_PLACE_SERVO_5/frames/02_servo_a0_z310_1.jpg")
+    if not p_6c_fail.is_file() or not p_4c_ok.is_file():
+        pytest.skip("Incident frames not present on disk")
+
+    assets = R2Assets()
+    gray6 = cv2.imread(str(p_6c_fail), cv2.IMREAD_GRAYSCALE)
+    res6 = assets.measure_place_xy(gray6, 310.0, wide=True, profile="6cell")
+    assert res6["ok"] is True, f"Expected 6cell recovery, got {res6}"
+    assert res6["lid_corr"] >= 0.62
+    assert res6["lid_match_deg"] != 0
+    assert abs(res6["lid_px"][0] - 1054.0) <= 6.0
+    assert abs(res6["lid_px"][1] - 412.0) <= 6.0
+
+    gray4 = cv2.imread(str(p_4c_ok), cv2.IMREAD_GRAYSCALE)
+    res4 = assets.measure_place_xy(gray4, 310.0, wide=True, profile="4cell")
+    assert res4["ok"] is True, f"Expected 4cell pass, got {res4}"
+    assert res4["lid_match_deg"] == 0
+
+
+def test_place_servo_z330_and_release_z292_unified() -> None:
+    from station.r2_worker import PLACE_SERVO_Z_MM, R2Assets
+
+    assert PLACE_SERVO_Z_MM == 330.0
+    p4 = json.loads(Path("configs/r2/r2_place_pose.json").read_text(encoding="utf-8"))
+    p6 = json.loads(Path("configs/r2/profiles/6cell/r2_place_pose.json").read_text(encoding="utf-8"))
+    assert p4["release_z_mm"] == 292.0 and p4["seat_z_mm"] == 272.98
+    assert p6["release_z_mm"] == 292.0 and p6["seat_z_mm"] == 272.98
+
+    assets = R2Assets()
+    assert assets.get_place_bundle("4cell")["release_z_mm"] == 292.0
+    assert assets.get_place_bundle("6cell")["release_z_mm"] == 292.0
+
+
+def test_locate_held_lid_foreground_finds_occluded_edge_grip_and_rejects_empty() -> None:
+    import cv2
+    import numpy as np
+    from station.r2_logic import locate_held_lid_foreground
+
+    # Synthetic background with a bright static distractor box
+    bg = np.full((600, 1280), 60, dtype=np.uint8)
+    cv2.rectangle(bg, (840, 260), (960, 340), 220, -1)
+
+    # Identical empty frame must return None
+    assert locate_held_lid_foreground(bg, bg, (760, 220, 1240, 520)) is None
+
+    # Thin gripper finger alone (< 40px wide / < 2200 area) must return None
+    thin = bg.copy()
+    cv2.rectangle(thin, (1030, 280), (1048, 390), 230, -1)
+    assert locate_held_lid_foreground(thin, bg, (760, 220, 1240, 520)) is None
+
+    # New held white lid (110x70) with dark gripper bar occluding its center holes
+    fg = bg.copy()
+    cv2.rectangle(fg, (1000, 340), (1110, 410), 230, -1)
+    cv2.rectangle(fg, (1010, 368), (1100, 382), 35, -1)
+    res = locate_held_lid_foreground(fg, bg, (760, 220, 1240, 520), skirt_v_offset_px=0.0)
+    assert res is not None
+    assert abs(res["lid_u"] - 1055.0) <= 3.0
+    assert abs(res["lid_v"] - 375.0) <= 3.0
+
+
+def test_measure_place_xy_fg_fallback_on_occluded_real_lid() -> None:
+    import cv2
+    from station.r2_worker import R2Assets
+
+    p_bg = Path("logs/r2_incidents/20261222_120253_PLACE_SERVO_5/frames/01_pick_target.jpg")
+    p_fg = Path("logs/r2_incidents/20261222_120253_PLACE_SERVO_5/frames/02_servo_a0_z310_1.jpg")
+    if not p_bg.is_file() or not p_fg.is_file():
+        pytest.skip("Incident frames not present on disk")
+
+    bg_gray = cv2.imread(str(p_bg), cv2.IMREAD_GRAYSCALE)
+    bgr_occ = cv2.imread(str(p_fg), cv2.IMREAD_COLOR)
+    # Paint a dark gripper bar right over the 3 holes of the held lid so template matching completely fails
+    cv2.rectangle(bgr_occ, (1018, 396), (1092, 424), (25, 25, 25), -1)
+    gray_occ = cv2.cvtColor(bgr_occ, cv2.COLOR_BGR2GRAY)
+
+    assets = R2Assets()
+    res = assets.measure_place_xy(
+        gray_occ,
+        310.0,
+        wide=True,
+        profile="6cell",
+        img_bgr=bgr_occ,
+        bg_gray=bg_gray,
+    )
+    assert res["ok"] is True, f"Expected fg fallback rescue, got {res}"
+    assert res["lid_source"] in ("fg_blob", "fg_tpl")
+    assert abs(res["lid_px"][0] - 1054.0) <= 12.0
+    assert abs(res["lid_px"][1] - 412.0) <= 12.0
+
+    # Presence check must succeed on occluded held lid and reject empty frame
+    vis_occ, _ = assets.check_lid_visible_at_hover(gray_occ, "6cell", img_bgr=bgr_occ, bg_gray=bg_gray)
+    assert vis_occ is True
+    bg_bgr = cv2.imread(str(p_bg), cv2.IMREAD_COLOR)
+    vis_empty, _ = assets.check_lid_visible_at_hover(bg_gray, "6cell", img_bgr=bg_bgr, bg_gray=bg_gray)
+    assert vis_empty is False
+
+
+def test_match_lid_template_robust_rejects_dark_background_box() -> None:
+    import cv2
+    import numpy as np
+    from station.r2_logic import match_lid_template_robust
+    from station.r2_worker import R2Assets
+
+    tpl_path = Path("configs/r2/tpl_lid_4hole.png")
+    if tpl_path.is_file():
+        tpl = cv2.imread(str(tpl_path), cv2.IMREAD_GRAYSCALE)
+    else:
+        tpl = np.full((46, 74), 195, dtype=np.uint8)
+        cv2.ellipse(tpl, (20, 15), (7, 3), 0, 0, 360, 40, -1)
+        cv2.ellipse(tpl, (54, 15), (7, 3), 0, 0, 360, 40, -1)
+    h, w = tpl.shape
+
+    # Contrast-matched dark copy (mean ~75) would score 1.000 in raw TM_CCOEFF_NORMED!
+    dark_trap = np.clip((tpl.astype(np.float32) - tpl.mean()) * 0.8 + 75.0, 0, 255).astype(np.uint8)
+    M = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), -8.0, 1.0)
+    bright_lid = cv2.warpAffine(tpl, M, (w, h), borderValue=155)
+
+    roi = np.full((180, 320), 60, dtype=np.uint8)
+    roi[60:60 + h, 25:25 + w] = dark_trap
+    roi[70:70 + h, 195:195 + w] = bright_lid
+
+    corr, cx, cy, _deg = match_lid_template_robust(roi, tpl, min_patch_mean=120.0)
+    assert corr >= 0.65
+    assert abs(cx - (195 + w / 2.0)) <= 2.0
+    assert abs(cy - (70 + h / 2.0)) <= 2.0
+
+    # Real empty conveyor frame must never lock onto the dark fixture on the left
+    p_bg = Path("logs/r2_incidents/20261222_120253_PLACE_SERVO_5/frames/01_pick_target.jpg")
+    if p_bg.is_file():
+        bg_bgr = cv2.imread(str(p_bg), cv2.IMREAD_COLOR)
+        bg_gray = cv2.cvtColor(bg_bgr, cv2.COLOR_BGR2GRAY)
+        res_empty = R2Assets().measure_place_xy(
+            bg_gray, 330.0, wide=True, profile="6cell", img_bgr=bg_bgr, bg_gray=bg_gray
+        )
+        assert res_empty["ok"] is False

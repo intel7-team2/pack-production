@@ -1,16 +1,16 @@
 {
   "profile": "6cell",
-  "timestamp": "2026-12-21T18:15:49",
+  "timestamp": "2026-12-22T12:22:07",
   "housing_tpl_to_4mag": [
     93.02,
-    -16.92
+    -16.73
   ],
   "place_xy": [
     548.62,
     -231.53
   ],
   "seat_z_mm": 272.98,
-  "release_z_mm": 280.0,
+  "release_z_mm": 292.0,
   "j_inv_place": [
     [
       0.7,
