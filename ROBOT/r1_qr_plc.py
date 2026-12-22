@@ -168,6 +168,7 @@ class R1QRStation(Station):
     def __init__(self, plc, robot, camera, speed_scale, next_cell, order=None, unread=None, cells=4):
         super().__init__(plc, robot, HS, HOME, speed_scale)
         self.qr = R1QR(robot, camera, speed_scale=speed_scale, wait_after_place=False)
+        self.speed_max = round(speed_scale * 100)      # 화면에서 올릴 수 있는 끝 = 켤 때의 --speed (실물에서 확인한 값)
         self.next_cell = next_cell          # {"yellow": 다음이 몇 번째인지, "blue": ...}. order가 기본이면 칸 번호와 같다
         self.order = order or {k: list(range(1, TRAY_CELLS + 1)) for k in next_cell}   # 집는 순서대로 실제 칸 번호 (관제 화면에서 바꾼다)
         self.unread = unread or {k: [] for k in next_cell}    # QR을 못 읽어 되돌린 칸: 차례는 지났지만 셀이 있다
@@ -598,6 +599,10 @@ class R1QRStation(Station):
         if want and want != self.cells:
             print(f"  HMI 1 팩 종류 {want}P -> {want}셀 하우징으로 바꿈 (전: {self.cells}셀)")
             self.set_cells(want)
+
+    def set_speed(self, pct):
+        """속도 배율 % (화면). 지금 하는 이동은 그대로 끝나고 다음 이동부터. 셀이 닿는 구간도 같은 비율로 바뀐다"""
+        self.speed_scale = self.qr.scale = pct / 100
 
     def move_j(self, pose, speed=50):
         # Station.run이 시작할 때 HOME으로 보내는 이동: 바로 가지 않고 먼저 위로 똑바로 올라간다

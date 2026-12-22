@@ -51,6 +51,7 @@ HOLD_S = 1.5                         # QR을 읽은 화면(초록 테두리)을 
 RECOVER_OPS = (2, 8, 15)             # [로봇 복구]가 푸는 상태: 위반, 충돌, 위반(HARD). 꺼짐·비상정지(0, 1, 9)는 현장에서
 RECOVER_S = 15                       # 복구 명령 뒤 대기 상태가 되기를 기다리는 시간 s
 IDLE_S = 0.25                        # 운전하지 않을 때 로봇·PLC를 읽는 간격
+SPEED_MIN = 10                       # 화면에서 내릴 수 있는 로봇 속도 % (위 끝은 켤 때의 --speed)
 
 
 # ---------------------------------------------------------------- 카메라: 켜 둔 채 계속 받기
@@ -356,6 +357,22 @@ class Console(r1_watch.Watch):
                 print(f"관제: 로봇·PLC 읽기 실패 ({msg})")
             self.idle_err = msg
 
+    # ---- 로봇 속도 (화면 [−] [+])
+    def speed_view(self):
+        s = self.station
+        return {"now": round(s.speed_scale * 100), "min": min(SPEED_MIN, s.speed_max), "max": s.speed_max} if s else None
+
+    def ask_speed(self, x):
+        v, pct = self.speed_view(), x.get("pct")
+        if not v:
+            return self.reply("운전 준비 중")
+        if type(pct) is not int or not v["min"] <= pct <= v["max"]:
+            return self.reply(f"속도는 {v['min']}~{v['max']}%", 400)
+        if pct != v["now"]:
+            self.station.set_speed(pct)
+            print(f"화면: 로봇 속도 {v['now']}% -> {pct}% (다음 이동부터)")
+        return self.reply()
+
     # ---- for the page
     def snapshot(self, since):
         return {**super().snapshot(since), **({"failed": {k: list(v) for k, v in self.station.unread.items()}} if self.station else {}),
@@ -369,7 +386,7 @@ class Console(r1_watch.Watch):
                 "hmi_pack": getattr(self.station, "hmi_pack", None), "rework": self.rework_view(),
                 "cells": getattr(self.station, "cells", 4),
                 "layout": [[t, list(p[:3])] for t, p in self.station.slots] if self.station else None,
-                "live": self.live}
+                "live": self.live, "speed": self.speed_view()}
 
     def rework_view(self):
         s = self.station
@@ -451,6 +468,8 @@ class Console(r1_watch.Watch):
             return self.v1_recover()
         if path == "/api/stop":
             return self.stop_now() if self.halt else self.reply("운전 준비 중")
+        if path == "/api/speed":
+            return self.ask_speed(x)
         if path in ("/api/auto", "/api/resume", "/api/recover", "/api/tray", "/api/manual", "/api/unhalt", "/api/cleared", "/api/cells", "/api/rework"):
             if not self.can_auto:
                 return self.reply("운전 준비 중")

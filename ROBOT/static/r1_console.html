@@ -21,6 +21,7 @@
 .jog button,.acts button,.proc button{height:2.3rem;border:1px solid var(--line);border-radius:.4rem;background:#fff;color:var(--ink2);font:inherit;font-weight:700}
 button:disabled{opacity:.55;cursor:not-allowed}
 .jog button:not(:disabled),.acts button:not(:disabled),.proc button:not(:disabled){cursor:pointer}.jog button:not(:disabled):hover,.acts button:not(:disabled):hover,.proc button:not(:disabled):hover{border-color:var(--ins);color:var(--in)}
+.spd{display:flex;align-items:center;gap:.4rem;padding:.35rem .6rem;border-radius:.45rem;background:var(--sunk);color:var(--ink2)}.spd small{margin-right:auto;color:var(--ink3)}.spd button{width:3.2rem;height:2.3rem;border:1px solid var(--line);border-radius:.4rem;background:#fff;color:var(--ink);font:inherit;font-size:1.3rem;font-weight:700;cursor:pointer}.spd button:disabled{cursor:not-allowed}.spd .num{min-width:3.4rem;text-align:center;font-size:1.3rem}
 .estop{flex:none;height:3.4rem;border:0;border-radius:.5rem;background:#C4122B;color:#fff;font:inherit;font-weight:800;font-size:1.25rem;cursor:pointer;box-shadow:inset 0 -.25rem 0 rgba(0,0,0,.22)}.estop:active{transform:translateY(1px)}
 #estopv{position:fixed;right:1.2rem;bottom:1.2rem;z-index:9;padding:0 1.4rem}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:.3rem}.seg button{height:2.1rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink3);cursor:pointer}.seg button.on{background:var(--ins);border-color:var(--ins);color:#fff}
@@ -113,6 +114,7 @@ td .chip{font-size:.85rem}
   <div class="ch" id="ctlh"></div>
   <button class="estop" data-estop>■ 비상정지 (로봇 즉시 정지)</button>
   <div class="auto" id="auto"></div>
+  <div class="spd" id="spdr" title="하던 이동은 그대로, 다음 이동부터 바뀝니다"><b style="white-space:nowrap">로봇 속도</b><small id="spn"></small><button data-sp="-5" aria-label="속도 내리기">−</button><b class="num" id="spv"></b><button data-sp="5" aria-label="속도 올리기">+</button></div>
   <div class="sub">수동 조작 <span id="manw" style="font-weight:400;color:var(--ink3)"></span></div>
   <div id="mans"></div>
   <div class="seg" id="seg"><button data-m="jog">조깅</button><button data-m="step">단계별 동작</button></div>
@@ -204,6 +206,17 @@ async function api(path, body) {
 }
 document.addEventListener('pointerdown', e => { if (e.target.closest('[data-estop]')) api('/api/stop'); });   // 떼기를 기다리지 않고 누르는 순간, 확인 창 없이
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-estop]')) { e.preventDefault(); api('/api/stop'); } });
+/* 로봇 속도: 5%씩. 다음 이동부터 바뀐다. 연달아 눌러도 이어서 세도록 보내는 중인 값에서 더한다 */
+let spWant = null;
+const spdNow = () => spWant != null ? spWant : S && S.speed ? S.speed.now : Math.round(L.conn.speed * 100);
+$('#spdr').addEventListener('click', async e => {
+  const b = e.target.closest('[data-sp]'); if (!b || b.disabled || !S.speed) return;
+  const v = spWant = Math.max(S.speed.min, Math.min(S.speed.max, (Math.floor(spdNow() / 5 + (+b.dataset.sp < 0 ? .99 : 0)) * 5) + +b.dataset.sp));
+  draw();
+  const ok = await api('/api/speed', { pct: v });
+  if (ok && S.speed) S.speed.now = v;
+  if (spWant === v) { spWant = null; draw(); }
+});
 let mode = 'jog', slot = 1;
 $('#seg').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { mode = b.dataset.m; draw(); } });
 $('#slots').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { slot = +b.dataset.s; draw(); } });
@@ -477,7 +490,10 @@ function draw() {
   const p = r.p || [], q = r.q || [];
   put($('#pose'), ['X', 'Y', 'Z', 'U', 'V', 'W'].map((n, i) => `<div><small>${n}</small><b>${p[i] != null ? p[i].toFixed(1) : '–'}</b></div>`).join(''));
   put($('#joints'), [1, 2, 3, 4, 5, 6].map((n, i) => `<div><small>J${n}</small><b>${q[i] != null ? q[i].toFixed(1) : '–'}</b></div>`).join(''));
-  $('#spd').textContent = `${Math.round(L.conn.speed * 100)}%`;
+  $('#spd').textContent = $('#spv').textContent = `${spdNow()}%`;
+  const SP = S.speed;
+  $('#spn').textContent = SP ? `${SP.min}~${SP.max}%` : '관제를 껐다 켜세요';
+  document.querySelectorAll('[data-sp]').forEach(b => b.disabled = !live || !SP || (+b.dataset.sp < 0 ? spdNow() <= SP.min : spdNow() >= SP.max));
 
   /* QR */
   const st = c.reading || (S.phase === 'scan' && !c.code && c.scan_s == null) ? ['rd', '읽는 중'] : c.code ? ['ok', '읽음'] : c.scan_s != null ? ['ng', '못 읽음'] : ['', '대기'];
@@ -528,7 +544,7 @@ function draw() {
     const [n, k, ink] = TRAY[t], ord = [13, 14, 15, 16, 9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4];
     return `<div data-t="${t}" style="--k:${k};--t:${ink}"><p>${n}<span class="num">${out[t].left}/16</span></p><section class="gr num">${ord.map(i => `<i data-i="${i}" class="${i === take ? 'cu' : bad.includes(i) ? 'f' : turn(i) < nx ? 'u' : ''}${turn(i) === nx ? ' nx' : ''}">${i}${turn(i) !== i && turn(i) >= nx ? `<small>${turn(i)}번째</small>` : ''}</i>`).join('')}</section></div>`;
   }).join(''));
-  put($('#conh'), `${icon('list')}r1_qr_plc.py<span class="r num">속도 ${Math.round(L.conn.speed * 100)}%</span>`);
+  put($('#conh'), `${icon('list')}r1_qr_plc.py<span class="r num">속도 ${spdNow()}%</span>`);
   if (!T || !held) return;
 
   if (r.q && r.q.length === 6) T.q = r.q;
