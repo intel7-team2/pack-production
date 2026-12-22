@@ -18,7 +18,8 @@ log = logging.getLogger("bridge.stats")
 
 STATIONS = (("PACK-R1", "R1 셀 삽입"), ("PACK-VIS1", "비전 1"), ("PACK-R2", "R2 뚜껑"),
             ("PACK-VIS2", "비전 2"), ("PACK-VT", "전압 측정"), ("PACK-R3", "R3 분류"))
-SORTED = {1: "GOOD", 101: "GOOD", 2: "FINAL-NG", 102: "FINAL-NG", 103: "RETRY-NG"}   # D441. 201 = re-feed, not a verdict
+SORTED = {1: "GOOD", 101: "GOOD", 2: "FINAL-NG", 102: "FINAL-NG", 103: "RETRY-NG",
+          111: "GOOD", 112: "FINAL-NG", 113: "RETRY-NG"}   # D441. 11x = 6P. 201 = re-feed, not a verdict
 
 
 def _at(body: dict) -> float:

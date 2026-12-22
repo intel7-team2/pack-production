@@ -24,6 +24,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -258,6 +259,9 @@ class Rule:
     attach  = "V1"                           # merge that station's nearest report (stations.py) into the event
     attach_window_ms = 5000                  #   how far apart the report and the PLC edge may be
     attach_wait_ms = 3000                    #   how long to wait for the report after the edge
+    report_alone = { job_code = "job_code", result = "job_code" }
+                                             # the scan can miss a short DONE. With attach: a report no edge took
+                                             #   becomes this event, values read from these report keys (then map/skip)
     skip_zero = "tray_pos"                   # with each: skip items whose value is 0 or missing
     skip = { job_code = [201] }              # no event when the value is one of these
     enabled = true                           # false: kept in the config, shown as disabled
@@ -285,6 +289,11 @@ class Rule:
         self.attach_window_s = float(cfg.get("attach_window_ms", 5000)) / 1000
         self.attach_wait_s = float(cfg.get("attach_wait_ms", 3000)) / 1000
         self.attached = self.attach_missing = 0
+        self.report_alone = {str(k): str(v) for k, v in cfg.get("report_alone", {}).items()}
+        if self.report_alone and (not self.attach or self.each or self.entity.split(":", 1)[0] != "zone"):
+            raise ValueError(f"rule {self.name}: report_alone needs attach and entity = zone:, and no each")
+        self.edges: deque[float] = deque(maxlen=50)   # when the PLC edge was seen: those events exist already
+        self.from_report = 0
         self.pending = None  # (edge snapshot, all snapshots) waiting one scan for fresh values
         self.prev = None   # bool for edges, the last value for "~"
         self.fired = 0
@@ -679,7 +688,39 @@ class Collector:
             return f"%{arg}:{n}"
         return None
 
+    def event_from_report(self, name: str, event_type: str, report: dict, no: int | None, at: float):
+        """(rule, entity, payload) when a station report stands in for a PLC edge the scan missed, else None.
+        None when the edge was seen (its event is out: a second one would count the pack twice), when the hub
+        was not running yet at that time (it cannot know), or when the report lacks a value the rule maps."""
+        for r in self.rules:
+            if not (r.enabled and r.report_alone and r.attach == name and r.event_type == event_type):
+                continue
+            if at - r.attach_window_s < self.started_at or any(abs(at - e) <= r.attach_window_s for e in tuple(r.edges)):
+                return None
+            p = dict(r.extra)
+            for k, src in r.report_alone.items():
+                v = report.get(src)
+                if v is None or _norm(v) in r.skip.get(k, ()):
+                    return None
+                if k in r.maps and (v := r.maps[k].get(_norm(v))) is None:
+                    return None
+                p[k] = v
+            for k, v in report.items():
+                if k not in p:
+                    p[k] = v
+                elif _norm(p[k]) != _norm(v):
+                    p[f"station_{k}"] = v
+            if no is None:
+                p["pack_missing"] = f"no pallet in zone {r.entity.partition(':')[2]}"
+            else:
+                p["pallet_no"] = no
+            p["plc_edge"] = "missed"
+            r.from_report += 1
+            return r, None if no is None else f"#{no}", p
+        return None
+
     def _fire(self, r, snaps, at) -> None:
+        r.edges.append(at)
         bodies = []
         for item in r.each or [None]:
             payload = self._payload(r, snaps, item)

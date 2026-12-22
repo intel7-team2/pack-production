@@ -19,7 +19,8 @@ Per station (config [[stations.station]]), one of three things happens to a repo
              Event types in `keep_entity` keep their entity (a cell id); a payload pack_id is replaced instead.
     attach   a [[collector.rule]] with attach = "<station>": the PLC edge is the event, and the station's
              nearest report (within attach_window_ms) adds its payload keys (ng_code, confidence, evidence).
-             Held until a rule takes it; after hold_s it is sent alone as station.report (unmatched = true).
+             Held until a rule takes it; after hold_s it is sent alone as station.report (unmatched = true),
+             or as the rule's own event when the rule has report_alone and its edge was never seen.
     other    anything else is sent as station.report. battery-db keeps it in event_log and projects nothing.
 
 One source per event: an event type a station sends `direct` must not also come from an enabled rule
@@ -251,8 +252,16 @@ class StationHub:
                 spec = self.stations.get(name)
                 if spec is None:
                     continue
-                ev = self._other(spec, rid, rep.get("event_type"), rep.get("entity_id"), rep.get("payload", {}),
-                                 at, unmatched=True)
+                et, payload = rep.get("event_type"), rep.get("payload", {})
+                made = self.collector.event_from_report(name, et, payload, self._pallet(spec, at), at)
+                if made is not None:            # the PLC edge was too short for the scan: the report is the event
+                    rule, ent, p = made
+                    p.update(via=f"station:{name}", report_id=rid)
+                    self.outbox.settle_report(rid, "direct", self.collector.event_body(et, rule.station, ent, p, at))
+                    spec.counts["direct"] += 1
+                    log.info("station %s report %s sent as %s: its PLC edge was not seen", name, rid, et)
+                    continue
+                ev = self._other(spec, rid, et, rep.get("entity_id"), payload, at, unmatched=True)
                 self.outbox.settle_report(rid, "unmatched", ev)
                 spec.counts["unmatched"] += 1
                 log.warning("station %s report %s not taken by any rule within %.0f s, sent as %s",

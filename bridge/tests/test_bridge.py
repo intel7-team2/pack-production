@@ -291,7 +291,8 @@ class CollectorTest(unittest.TestCase):
         with open(CONFIG, "rb") as f:                     # the real rule, pointed at the small line's tags
             rule = next(r for r in tomllib.load(f)["collector"]["rule"] if r["event"] == "pack.sorted")
         self.assertTrue(rule["enabled"])
-        rule = {**rule, "when": "b.vdone", "entity": "none", "attach": None, "values": {k: "b.volt" for k in rule["values"]}}
+        rule = {**rule, "when": "b.vdone", "entity": "none", "attach": None, "report_alone": {},
+                "values": {k: "b.volt" for k in rule["values"]}}
         self.make([rule])
         for code in (101, 102, 103, 201):
             self.ml.poke("b.D158", code)
