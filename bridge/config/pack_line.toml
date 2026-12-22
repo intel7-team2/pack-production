@@ -705,7 +705,7 @@ name = "r3_result"
 device = "D441"
 kind = "word"
 writer = "robot"
-note = "r3_gripper.py: 101 GOOD, 102 FINAL-NG, 103 RETRY-NG, 111 6P GOOD (112·113 6P NG는 자리 없음 → 에러 8), 201 재투입 (r3.py: 1 OK, 2 NG)"
+note = "r3_gripper.py: 101 GOOD, 102 FINAL-NG, 103 RETRY-NG, 111 6P GOOD, 112 6P FINAL-NG (102와 같은 박스), 113은 자리 없음 → 에러 8, 201 재투입 (r3.py: 1 OK, 2 NG)"
 
 [[tag]]
 plc = "main"
