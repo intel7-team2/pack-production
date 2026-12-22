@@ -705,7 +705,7 @@ name = "r3_result"
 device = "D441"
 kind = "word"
 writer = "robot"
-note = "r3_gripper.py: 101 GOOD, 102 FINAL-NG, 103 RETRY-NG, 111 6P GOOD (112·113 6P NG는 자리 없음 → 에러 8), 201 재투입 (r3.py: 1 OK, 2 NG)"
+note = "r3_gripper.py: 101 GOOD, 102 FINAL-NG, 103 RETRY-NG, 111 6P GOOD, 112 6P FINAL-NG (102와 같은 박스), 113은 자리 없음 → 에러 8, 201 재투입 (r3.py: 1 OK, 2 NG)"
 
 [[tag]]
 plc = "main"
@@ -762,7 +762,7 @@ name = "r2"
 enter = "r2.front"
 leave = "r2.step==4|8"         # 8: 비전1 NG는 뚜껑 없이 바로 지나간다
 moving = "r2.conveyor"
-max_transit_s = 9.5           # .130 T11 10초보다 짧게
+max_transit_s = 19.5          # .130 T11 20초보다 짧게 (12/21에 10초 → 20초). 실제 이동은 8초쯤
 lift = true
 
 [[tracker.zone]]
@@ -805,12 +805,15 @@ flush_ms = 1000
 zone_labels = { r1 = "R1", v1 = "비전1", r2 = "R2", v2 = "비전2", vt = "전압", r3 = "R3" }   # 알람 글에 쓰는 이름
 
 # RETRY-NG 박스 칸 → 팩 → 비전1이 본 빈 칸 (bridge/retry_box.py). 201 재투입 때 r3.refeed에 "어느 칸에 어떤 셀"을 붙이고
-# GET /retry-box에 보여 준다. 라인 동작은 바꾸지 않는다 (R1·작업자 참고용).
+# GET /retry-box에 보여 준다. PLC는 건드리지 않는다.
+# R1이 :8771/retry-box로 읽어 빈 칸만 채운다 (docs/pack-tracking.md). v1_to_r1이 없으면 R1이 자동으로 채우지 않고 사람에게 묻는다.
 [collector.retry_box]
 box = "retry_ng"
-# 비전1 칸 이름(카메라 화면 A 왼쪽 위부터 시계 방향) → R1 칸 번호. 현장 확인 전이라 비워 둔다:
-# 비전1 기대 극성은 A~D = - + - +, R1 레시피는 1~4 = + - + - 라서 A = 1이 아닐 수 있다. 확인하면 예:
-# v1_to_r1 = { A = 2, B = 1, C = 4, D = 3 }
+# 비전1 칸 이름(카메라 화면 A 왼쪽 위부터 시계 방향) → R1 칸 번호. 이름이 서로 다르다 (docs/pack-tracking.md "칸 대조"):
+# 비전1 기대 극성은 A~D = - + - +, R1 레시피는 1~4 = + - + - 다. 가능한 것은 둘뿐:
+v1_to_r1 = { A = 4, B = 1, C = 2, D = 3 }       # 12/22 켬: R1 좌표로 계산, 네 칸 모두 현장에서 눈으로 확인
+# v1_to_r1 = { A = 2, B = 3, C = 4, D = 1 }     # 카메라가 180° 돌아 있다면
+# 재투입 실물 시험은 아직. 비전1 기록과 R1이 비운 칸이 다르면 R1이 넣지 않고 묻는다. 둘이 아닌 값은 허브가 쓰지 않는다.
 
 [[collector.rule]]
 event = "pack.cell_placed"

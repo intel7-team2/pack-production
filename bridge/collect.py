@@ -552,14 +552,17 @@ class Collector:
         inner = (p.get("payload") or {}) if event_type == STATION_REPORT_TYPE else {}
         if event_type == STATION_REPORT_TYPE:
             pallet = f"#{p['pallet_no']}" if p.get("pallet_no") is not None else None
-            if p.get("station") == "V1" and p.get("event_type") == "pack.inspected" and "cells" in inner and pallet:
-                with self._book_lock:
-                    self.book.setdefault(pallet, {})["v1_slots"] = {
-                        "result": _verdict(inner.get("result")), "cells": inner.get("cells"), "fill": inner.get("fill")}
-                return
+            if p.get("station") == "V1" and p.get("event_type") == "pack.inspected" and "cells" in inner:
+                if pallet:
+                    with self._book_lock:
+                        self.book.setdefault(pallet, {})["v1_slots"] = {
+                            "result": _verdict(inner.get("result")), "cells": inner.get("cells"), "fill": inner.get("fill")}
+                rb.saw(pallet, inner.get("cells"), inner.get("fill"), at)
             if p.get("station") == "R3" and p.get("event_type") == "pack.sorted":
                 event_type, entity, p = "pack.sorted", pallet, inner
-        if event_type == "pack.sorted" and p.get("box") == rb.box:
+        if event_type == "pack.inspected" and "cells" in p:
+            rb.saw(entity, p.get("cells"), p.get("fill"), at)
+        elif event_type == "pack.sorted" and p.get("box") == rb.box:
             with self._book_lock:
                 v1 = dict((self.book.get(entity or "") or {}).get("v1_slots") or {})
             rb.sorted_in(p.get("slot"), entity, v1, at, self.run_id)
@@ -568,8 +571,6 @@ class Collector:
                 p.update(rb.refeed(inner.get("slot"), at, self.run_id))
             elif p.get("event_type") == "r3.box_count" and inner.get("box") == rb.box:
                 rb.counted(inner.get("count"), inner.get("by"), at)
-        else:
-            return
         if rb.changed:
             rb.changed = False
             self.outbox.set_meta("retry_box", rb.state())

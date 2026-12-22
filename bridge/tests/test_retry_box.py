@@ -82,14 +82,19 @@ class RetryBoxTest(unittest.TestCase):
         self.assertEqual(st["last_refeed"]["refeed_of"], "#4")
 
     def test_r1_slot_number_only_once_the_mapping_is_set(self):
-        self.make({"v1_to_r1": {"A": 2, "B": 1, "C": 4, "D": 3}})
-        self.v1("#7", [{"slot": "B", "want": "pos"}, {"slot": "D", "want": "neg"}])
+        self.make({"v1_to_r1": {"A": 4, "B": 1, "C": 2, "D": 3}})
+        self.v1("#7", [{"slot": "B", "want": "pos"}, {"slot": "C", "want": "neg"}])
         self.sorted_in("#7", 1)
         self.r3("r3.refeed", {"box": "retry_ng", "slot": 1})
         [p] = self.refeeds()
         self.assertEqual(p["fill"], [{"slot": "B", "want": "pos", "orientation": 1, "r1_slot": 1},
-                                     {"slot": "D", "want": "neg", "orientation": 2, "r1_slot": 3}])
+                                     {"slot": "C", "want": "neg", "orientation": 2, "r1_slot": 2}])
         self.assertIn("(R1 1번)", p["refeed_what"])
+
+    def test_a_mirrored_map_is_refused(self):
+        with self.assertLogs("bridge.retry_box", "ERROR"):
+            self.make({"v1_to_r1": {"A": 2, "B": 1, "C": 4, "D": 3}})
+        self.assertIsNone(self.c.retry_box.status()["v1_to_r1"])
 
     def test_box_count_by_hand_drops_the_slots_above_and_flags_the_rest(self):
         self.make()
@@ -117,6 +122,29 @@ class RetryBoxTest(unittest.TestCase):
         self.assertEqual((a["refeed_of"], a["refeed_check"]), ("#9", "no_v1_slots"))
         self.assertNotIn("fill", a)
         self.assertEqual(b["refeed_check"], "no_record")
+
+    def test_pack_number_lost_on_the_way_is_matched_by_order_and_marked(self):
+        """12/22 on the line: R3 boxed a pack the hub had no number for, so its empty slots were unknown."""
+        self.make()
+        self.v1(None, [{"slot": "B", "want": "pos"}])
+        self.sorted_in(None, 1)
+        self.sorted_in(None, 2)                          # the one sighting is used up
+        self.v1("#5", [{"slot": "A", "want": "neg"}])
+        self.v1(None, [{"slot": "D", "want": "pos"}])
+        self.sorted_in(None, 3)                          # two candidates: say nothing
+        self.assertEqual([s["fill"] and s["fill"][0]["slot"] for s in self.c.retry_box.status()["slots"]], ["B", None, None])
+        for slot in (3, 2, 1):
+            self.r3("r3.refeed", {"box": "retry_ng", "slot": slot})
+        self.assertEqual([p["refeed_check"] for p in self.refeeds()], ["no_v1_slots", "no_v1_slots", "by_order"])
+
+    def test_a_sighting_survives_a_restart_before_the_box(self):
+        self.make()
+        self.r3("pack.inspected", {"result": "NG", "fill": [{"slot": "B", "want": "pos"}], "cells": {"B": "empty"}}, station="V1")
+        self.hub.expire(time.time() + 60)                # no pallet in V1's zone: sent alone, without a number
+        self.c.outbox.db.close()
+        self.make(path=self.path)
+        self.sorted_in(None, 1)
+        self.assertEqual(self.c.retry_box.status()["next"]["fill"][0]["slot"], "B")
 
     def test_box_map_survives_a_hub_restart(self):
         self.make()

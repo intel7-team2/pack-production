@@ -252,7 +252,7 @@ async function teach(k){
  const j=await post('teach',{point:k});if(j&&j.ok){await loadLayout();toast('저장됨: '+nice(k));msg.t='✓ '+nice(k)+' 저장'}
 }
 // ---------------------------------------------------------------- jobs / signals / log
-const JOBS={101:['g','GOOD','컨베이어 → GOOD'],102:['f','FINAL-NG','컨베이어 → FINAL-NG'],103:['r','RETRY-NG','컨베이어 → RETRY-NG'],111:['g','6P GOOD','6P 컨베이어 → 6P GOOD (1칸)'],201:['x','재투입','팔레트→컨베이어, 하우징→팔레트']};
+const JOBS={101:['g','GOOD','컨베이어 → GOOD'],102:['f','FINAL-NG','컨베이어 → FINAL-NG'],103:['r','RETRY-NG','컨베이어 → RETRY-NG'],111:['g','6P GOOD','6P 컨베이어 → 6P GOOD (1칸)'],112:['f','6P FINAL-NG','6P 컨베이어 → FINAL-NG (4P와 같은 박스)'],201:['x','재투입','팔레트→컨베이어, 하우징→팔레트']};
 const FLOW=[['M441','START',1],['D312','작업 코드',1],['M440','READY',0],['M442','BUSY',0],['M443','DONE',0],['M444','ERROR',0],['D441','결과',0],['D442','놓은 칸',0],['D440','에러 코드',0]];
 function drawStatic(){
  $('jobs').innerHTML=Object.entries(JOBS).map(([c,[cl,t,d]])=>`<div class="job ${cl}"><b>${c} ${t}</b><small>${d}</small><div class="row" style="margin-top:6px"><button class="pvb" onclick="job(${c})">실행</button><button class="pvb" onclick="pv(${c})">경로 보기</button></div></div>`).join('');

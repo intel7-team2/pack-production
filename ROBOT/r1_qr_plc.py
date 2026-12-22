@@ -117,6 +117,7 @@ GRIP_FAIL = "M305"
 # 슬롯 A~D: (트레이 색, PLACES 안의 자리 0 = Place1, 1 = Place2)
 SLOTS = (("yellow", 0), ("blue", 0), ("yellow", 1), ("blue", 1))
 SLOT_NAME = "ABCDEF"
+V1_NAME = "ABCD"         # 비전 1의 4셀 칸 이름. R1과 같은 시계 방향이지만 시작 칸이 다르다 (docs/pack-tracking.md)
 # 하우징 종류: 셀 수 -> 슬롯마다 (트레이 색, 놓는 자세). HMI 1 4P/6P(M612/M613)가 있으면 그것을 따르고,
 # 없으면 관제 화면이나 --cells 6으로 고른다
 HOUSINGS = {4: tuple((t, PLACES[t][i]) for t, i in SLOTS), 6: r1_qr.PLACES6}
@@ -126,6 +127,8 @@ TRAY_CELLS = ROWS * COLS
 STATE_FILE = r1_qr.HERE / "logs" / "r1_qr_plc_tray.json"
 GONE_S = 0.5             # s: 넣던 하우징이 이만큼 안 보이면 빠진 것으로 본다
 SAME = "same"            # 화면의 답: 넣다 멈춘 그 하우징이다 (이어서)
+REFEED_MAX_S = 300.0     # 허브의 201 기록이 이보다 오래됐으면 지금 하우징 것으로 보지 않는다 (역회전은 90초 안에 끝난다)
+REFEED_EARLY_S = 60.0    # 201 기록은 역회전 시작 무렵에 생긴다. 그보다 이만큼 넘게 앞선 기록은 지난 재투입 것
 LOOK_GAP_S = 2.0         # REFEED를 이보다 오래 못 봤으면 그 사이에 온 하우징은 재투입인지 모른다 (역회전은 네 대를 지나오므로 훨씬 길다)
 
 # ======================================================== 기록 (덧붙임: 실패해도 사이클은 계속)
@@ -191,6 +194,8 @@ class R1QRStation(Station):
         self.rework = load_rework()
         self.answer = None                  # 화면에서 사람이 고른 답: 넣을 슬롯 목록
         self.ask = ""                       # 사람에게 물을 것 (화면)
+        self.refeeds = None                 # --hub: refeed_lookup.RefeedLookup (비전1이 본 빈 칸 조회). 없으면 전과 같다
+        self.back_at = None                 # 재투입 역회전을 처음 본 때: 그보다 한참 전의 201 기록은 이 하우징 것이 아니다
         self.finished = False
         self.hmi_pack = None                # HMI 1에서 고른 셀 수 4 / 6, 안 골랐으면 None
         self.looked_at, self.was_here, self.blind, self.look_err = 0.0, False, False, ""
@@ -276,6 +281,7 @@ class R1QRStation(Station):
             return
         if coming and not self.rework["back"]:
             print("  재투입: 하우징이 돌아오는 중 (역회전)")
+            self.back_at = now
             self.set_rework(back=True)
         if here and gap and not self.was_here and self.rework["out"] and not self.rework["back"] and not self.busy:
             self.blind = True
@@ -297,16 +303,50 @@ class R1QRStation(Station):
         self.show_hmi_pack()
         super().manual()
 
+    def refeed_hint(self):
+        """허브가 아는 이 재투입 하우징의 빈 칸 (비전1 판정 -> R-NG 박스 칸 -> 201). 없거나 지난 것이면 None.
+        slots: R1 슬롯 번호 (칸 대응 v1_to_r1이 아직 없으면 None)  sure: 묻지 않고 넣어도 되는 기록"""
+        r = self.refeeds.last() if self.refeeds and self.cells == 4 else None
+        if not r or str(r.get("at")) == self.rework["used"] or not -5 <= r["age_s"] <= REFEED_MAX_S:
+            return None
+        if self.back_at is not None and r["age_s"] > time.monotonic() - self.back_at + REFEED_EARLY_S:
+            return None
+        fill = r.get("fill")
+        known = isinstance(fill, list) and r.get("refeed_check") == "ok"    # by_hand: 박스를 손으로 고친 뒤라 추천만
+        colors = [{"pos": "yellow", "neg": "blue"}.get(f.get("want")) for f in fill or []]
+        slots = [f.get("r1_slot") for f in fill or []]
+        if not slots or any(type(n) is not int or not 1 <= n <= len(self.slots) for n in slots) or len(set(slots)) < len(slots):
+            slots = None
+        elif any(self.slots[n - 1][0] != c for n, c in zip(slots, colors)):    # 그 칸에 들어갈 극성이 아님: 칸 대응 설정이 틀렸다
+            slots = None
+        return {"at": str(r.get("at")), "slots": sorted(slots) if slots else None, "colors": colors, "known": known,
+                "v1": str(fill[0].get("slot")) if known and len(fill) == 1 else "",
+                "sure": known and bool(slots), "text": str(r.get("refeed_what") or "")}
+
     def plan(self):
         """새로 온 하우징에 넣을 슬롯을 정한다. 이미 셀이 있는 칸에 넣으면 부딪히므로, 모르면 넣지 않고 묻는다"""
         rw, every = self.rework, list(range(1, len(self.slots) + 1))
+        hint = self.refeed_hint() if rw["back"] else None
+        # 허브 기록과 R1이 비워 보낸 칸이 어긋난다: 박스에서 다른 팩이 먼저 나왔을 수 있다 (칸을 몰라도 개수·극성으로 안다)
+        clash = bool(hint and hint["known"] and rw["out"] in every and
+                     (hint["slots"] != [rw["out"]] if hint["slots"] else hint["colors"] != [self.slots[rw["out"] - 1][0]]))
         if self.answer:
             fill = [n for n in self.answer if n in every]
             kind = "full" if fill == every else "refeed"
-        elif rw["back"] and not self.blind and rw["out"] in every:
+        elif rw["back"] and not self.blind and not clash and hint and hint["sure"]:
+            kind, fill = "refeed", hint["slots"]
+            print(f"  재투입: 허브 기록으로 빈 칸을 앎 ({hint['text']})")
+        elif rw["back"] and not self.blind and not clash and rw["out"] in every:
             kind, fill = "refeed", [rw["out"]]
+            if hint and hint["known"]:              # 칸 대응(v1_to_r1)을 정할 때 쓰는 기록
+                print(f"  재투입: R1이 비운 칸 {SLOT_NAME[rw['out'] - 1]} = {hint['text']}")
+                if not hint["slots"] and hint["v1"] in V1_NAME:     # 둘 다 시계 방향이라 한 칸을 알면 넷을 안다
+                    d = rw["out"] - 1 - V1_NAME.index(hint["v1"])
+                    print("  칸 대응 (박스에 이 팩만 있었다면 확인됨), pack_line.toml에: v1_to_r1 = { "
+                          + ", ".join(f"{k} = {(i + d) % 4 + 1}" for i, k in enumerate(V1_NAME)) + " }")
         elif rw["back"] or self.blind:
-            self.ask = ("재투입으로 돌아온 하우징인데 어느 칸이 비었는지 모름" if rw["back"] and not self.blind
+            self.ask = (f"R1이 비워 보낸 칸({SLOT_NAME[rw['out'] - 1]})과 허브 기록이 다름, 다른 팩일 수 있음" if clash and not self.blind
+                        else "재투입으로 돌아온 하우징인데 어느 칸이 비었는지 모름" if rw["back"] and not self.blind
                         else "새 하우징인지 재투입으로 돌아온 하우징인지 모름")
             raise StationError(9, self.ask + " - 하우징을 보고 관제 화면에서 고르세요")
         elif rw["leave"] in every:
@@ -314,7 +354,8 @@ class R1QRStation(Station):
         else:
             kind, fill = "full", every
         self.answer, self.ask, self.blind = None, "", False
-        self.set_rework(kind=kind, fill=fill, back=kind == "refeed", **({"leave": 0} if kind == "leave" else {}))
+        self.set_rework(kind=kind, fill=fill, back=kind == "refeed", **({"leave": 0} if kind == "leave" else {}),
+                        **({"used": hint["at"]} if hint and kind == "refeed" else {}))   # 같은 201 기록을 다음 하우징에 쓰지 않게
         if kind != "full":
             print(f"  {'한 칸 비움: ' if kind == 'leave' else '재투입: '}{', '.join(SLOT_NAME[n - 1] for n in fill)}에 넣음")
         return kind, fill
@@ -327,6 +368,7 @@ class R1QRStation(Station):
             new["out"] = next(n for n in range(1, len(self.slots) + 1) if n not in fill)
             new["trays"] = self.read_tray_pos()
         elif kind == "refeed":
+            self.back_at = None
             new.update(out=0, back=False, trays=[])           # 사람이 새 하우징이라고 고른 full이면 out은 그대로: 아직 밖에 있다
         self.set_rework(**new)
 
@@ -341,7 +383,7 @@ class R1QRStation(Station):
     def start_tray_pos(self, fill):
         """D410~D413을 이 하우징 것으로 시작한다: 새 하우징은 0, 돌아온 하우징은 나갈 때 값 (사이에 다른 하우징이 지나갔을 수 있다)"""
         rw, old = self.rework, [0] * len(TRAY_POS)
-        if rw["kind"] == "refeed" and rw["out"] in fill and len(rw["trays"]) == len(old):
+        if rw["kind"] == "refeed" and fill == [rw["out"]] and len(rw["trays"]) == len(old):
             old = rw["trays"]
         for n, dev in enumerate(TRAY_POS, 1):
             self.plc.set_word(dev, 0 if n in fill else old[n - 1])
@@ -678,7 +720,7 @@ def rework_file():
 
 
 def load_rework():
-    rw = {"leave": 0, "out": 0, "back": False, "kind": "", "fill": [], "trays": []}
+    rw = {"leave": 0, "out": 0, "back": False, "kind": "", "fill": [], "trays": [], "used": ""}
     try:
         f = rework_file()
         if f.exists():
@@ -880,6 +922,12 @@ def main(argv=None, standalone=False):
     torque = None
     try:
         station = R1QRStation(plc, robot, cam, a.speed, load_trays(a), load_order(a), load_unread(a), load_cells(a, plc))
+        if a.hub:   # 덧붙임: 재투입 하우징의 빈 칸 조회 (읽기만). 안 되면 전처럼 사람에게 묻는다
+            try:
+                from refeed_lookup import RefeedLookup
+                station.refeeds = RefeedLookup(a.hub).start()
+            except Exception as e:  # noqa: BLE001
+                print(f"재투입 빈 칸 조회 준비 실패, 조회 없이 진행: {type(e).__name__}: {e}")
         for w in watches:
             w.hub = hub
             safe("보는 화면 연결", w.attach, station, cam, r1_qr.QR_ROI)

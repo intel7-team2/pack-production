@@ -112,6 +112,13 @@ class MissingPackTest(LineCase):
                 self.assertEqual(self.t.status()["zones"][5]["pallets"], [2])
                 self.assertEqual((self.t.stats["lost"], self.t.stats["phantom"]), (0, 0))
 
+    def test_a_slow_move_from_r2_to_vision_2_keeps_the_number(self):
+        self.go("r1", "v1")
+        self.go("r2", travel=15)                        # .130 T11 allows 20 s since 12/21; the hub gave up at 9.5
+        self.go("v2", "vt", "r3")
+        self.assertEqual(self.events("pack.missing"), [])
+        self.assertEqual(self.t.status()["zones"][5]["pallets"], [1])
+
     def test_emergency_stop_is_not_a_missing_pack_until_the_line_runs_again(self):
         self.go("r1", "v1", travel=1.0)
         self.poke("r2", "M300", 1)
