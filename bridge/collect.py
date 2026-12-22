@@ -32,6 +32,7 @@ from .core import Link
 from .devices import Device
 from .line import Line
 from .retry_box import RetryBox
+from .trace import save_run
 
 log = logging.getLogger("bridge.collect")
 
@@ -181,7 +182,12 @@ class Outbox:
             return self.db.execute("UPDATE event SET sent = 0, error = NULL WHERE sent = -1").rowcount
 
     def reset(self, run_id: int | None = None) -> None:
-        """New run: seq starts again at 1 (event ids are per run). Refused events are kept in a file first."""
+        """New run: seq starts again at 1 (event ids are per run). Refused events are kept in a file first,
+        and the whole run in runs/ for the lookup screen (trace.py): a failed copy never stops the new run."""
+        try:
+            save_run(self.path)
+        except Exception as e:  # noqa: BLE001
+            log.warning("run %s not kept for lookup: %s", run_id, e)
         with self.lock:
             # one transaction: a `bridge.outbox retry` from another process can't slip in between check and delete
             self.db.execute("BEGIN IMMEDIATE")

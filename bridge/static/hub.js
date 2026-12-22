@@ -24,6 +24,7 @@ window.Watch = (() => {
     eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
     list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6"/>',
     sort: '<path d="M4 6h10M4 12h7M4 18h4"/><path d="M17.5 4v16m-3.2-3.2 3.2 3.2 3.2-3.2"/>',
+    find: '<circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.6 15.6 5 5"/>',
     track: '<circle cx="5.5" cy="5.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/><path d="M7.5 5.5H15a3.3 3.3 0 0 1 0 6.6H9a3.3 3.3 0 0 0 0 6.6h7.5"/>',
     cam: '<path d="M3 8.6A1.6 1.6 0 0 1 4.6 7h2.2l1.7-2.5h7l1.7 2.5h2.2A1.6 1.6 0 0 1 21 8.6v9a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 17.6z"/><circle cx="12" cy="13" r="3.6"/>',
     lid: '<rect x="4" y="10.5" width="16" height="9" rx="1.6"/><path d="M2.8 7.5h18.4M9 7.5V5h6v2.5"/>',
@@ -52,7 +53,7 @@ window.Watch = (() => {
     return `<li class="${c}"><span class="n num">${i < cur ? icon('check') : i + 1}</span><b>${esc(x.t)}</b><span class="r num">${esc(x.s || '')}</span></li>`;
   }).join('')}</ol>`;
 
-  const HUB = [['라인', '/'], ['데이터', '/data'], ['전압', '/voltage'], ['MES', '/mes']];
+  const HUB = [['라인', '/'], ['데이터', '/data'], ['이력', '/trace'], ['전압', '/voltage'], ['MES', '/mes']];
 
   const lamp = (n, on, yes, no, kind = 'ok') => `<div class="lp ${on ? 'on ' + kind : ''}"><i></i><span>${esc(n)}</span><b>${esc(on ? yes : no)}</b></div>`;
 

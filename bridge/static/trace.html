@@ -1,0 +1,135 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14213A"><title>이력 조회</title><link rel="stylesheet" href="/hub/hub.css">
+<style>
+main{display:flex;flex-direction:column}
+#f{display:flex;align-items:center;gap:.8rem;height:4.4rem;padding:0 .7rem 0 1.2rem;background:var(--card);border:2px solid var(--acc);border-radius:.8rem}
+#f:focus-within{box-shadow:0 0 0 .25rem var(--inb)}
+#f>.i{width:1.9rem;height:1.9rem;color:var(--acc)}
+#q{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;color:var(--ink);font:700 1.7rem "Malgun Gothic",sans-serif}#q::placeholder{color:#8A97A8;font-weight:400}
+#q::-webkit-search-cancel-button{display:none}
+button{font:inherit;color:inherit;cursor:pointer}
+#f button{height:3rem;padding:0 1.6rem;border:0;border-radius:.55rem;background:var(--acc);color:#fff;font-size:1.2rem;font-weight:700}
+#f button.x{display:grid;place-items:center;width:3rem;padding:0;background:none;color:var(--ink3)}#f button.x:hover{background:var(--sunk)}
+#o{display:flex;flex-direction:column;gap:1rem}
+.top{flex-direction:row;align-items:center;gap:1.2rem;padding:1.1rem 1.4rem;flex-wrap:wrap}
+.top>.i{width:3rem;height:3rem;color:var(--acc);stroke-width:1.5}
+.top h2{margin:0;font-size:2.3rem;line-height:1.15;letter-spacing:-.02em}
+.fs{display:flex;gap:2.4rem;margin-left:auto;flex-wrap:wrap}.fs div{display:flex;flex-direction:column}.fs span{color:var(--ink3)}.fs b{font-size:1.6rem;line-height:1.25;white-space:nowrap}
+.v{display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .9rem;border-radius:2rem;font-size:1.3rem;font-weight:700;white-space:nowrap}.v .i{width:1.3rem;height:1.3rem;stroke-width:2.6}
+.v.s{padding:.05rem .6rem;font-size:1rem}.v.s .i{width:1rem;height:1rem}
+.ok{background:var(--okb);color:var(--ok)}.al{background:var(--alb);color:var(--al)}.wn{background:var(--wnb);color:var(--wn)}.no{background:var(--sunk);color:var(--ink3)}.in{background:var(--inb);color:var(--in)}
+.st{display:grid;grid-template-columns:repeat(7,1fr)}
+.st>div{position:relative;display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.4rem 0;text-align:center}
+.st>div+div::before{content:"";position:absolute;top:1.75rem;right:calc(50% + 1.5rem);width:calc(100% - 3rem);height:3px;background:var(--line)}.st>.d+.d::before{background:#9DB3CF}
+.st i.n{display:grid;place-items:center;width:2.7rem;height:2.7rem;border-radius:50%;background:#E6EBF1;color:var(--ink3)}
+.st .d i.n{background:var(--acc);color:#fff}.st .g i.n{background:var(--oks);color:#fff}.st .b i.n{background:var(--als);color:#fff}
+.st b{font-size:1.15rem;margin-top:.3rem}.st span{color:var(--ink3)}.st .r{font-weight:700;font-size:1.1rem;color:var(--ink)}.st .g .r{color:var(--ok)}.st .b .r{color:var(--al)}
+.cs{display:grid;grid-template-columns:repeat(4,1fr);gap:.8rem}.cs.six{grid-template-columns:repeat(6,1fr)}
+.cl{display:grid;grid-template-columns:auto 1fr;gap:.1rem .8rem;align-content:start;align-items:center;padding:.8rem 1rem;border:1px solid var(--line);border-radius:.6rem;background:var(--card);text-align:left}
+button.cl:hover{border-color:var(--acc);background:var(--sunk)}.cl.me{border:2px solid var(--als);background:#FFF7F8}
+.cl .n{grid-row:span 2;display:grid;place-items:center;width:2.6rem;height:2.6rem;border-radius:.5rem;background:#E6EBF1;font-size:1.3rem;font-weight:700}
+.cl.me .n{background:var(--als);color:#fff}
+.cl b{font-size:1.2rem;white-space:nowrap}.cl span{color:var(--ink3);white-space:nowrap}.cl em{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem;font-style:normal}
+[hidden]{display:none!important}html{scrollbar-gutter:stable}
+.lk{border:0;background:none;padding:0;color:var(--in);font-weight:700}.lk:hover{text-decoration:underline}
+.chip{display:inline-flex;align-items:center;gap:.4rem;height:2.1rem;padding:0 .7rem;border:1px solid var(--line);border-radius:.5rem;background:var(--sunk);font-weight:700}.chip:hover{border-color:var(--acc)}
+.chip i{width:.7rem;height:.7rem;border-radius:50%;background:#9AA8B8}.chip .cg{background:var(--oks)}.chip .cb{background:var(--als)}.chip .cw{background:var(--wns)}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse}
+th{height:2rem;padding:0 .6rem;text-align:left;font-weight:600;color:var(--ink3);border-bottom:1px solid var(--line);white-space:nowrap}
+td{height:2.7rem;padding:0 .6rem;border-bottom:1px solid var(--app);white-space:nowrap}tr[data-q]{cursor:pointer}tr[data-q]:hover td{background:var(--sunk)}td b{font-size:1.1rem}
+.em{padding:3.5rem;align-items:center;gap:.6rem;color:var(--ink3);font-size:1.2rem}.em .i{width:3rem;height:3rem}
+.note{color:var(--ink3);font-weight:400;font-size:.95rem}
+@media (max-width:1100px){.cs,.cs.six{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:800px){#f{height:3.6rem;gap:.4rem;padding:0 .4rem 0 .8rem}#q{font-size:1.15rem}#f button{height:2.6rem;padding:0 .9rem}.top h2{font-size:1.6rem}.fs{margin-left:0;gap:1.2rem}.cs,.cs.six{grid-template-columns:1fr}
+ .st{grid-template-columns:1fr}.st>div{display:grid;grid-template-columns:2.7rem 5rem 1fr auto;text-align:left;gap:.7rem}.st>div::before{display:none}.st b{margin:0}}
+</style></head><body>
+<header id="hd"></header>
+<main>
+ <form id="f"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.6 15.6 5 5"/></svg>
+  <input id="q" type="search" maxlength="64" autocomplete="off" spellcheck="false" autofocus aria-label="팩 번호나 셀 ID" placeholder="팩 번호 또는 셀 ID"><button type="button" class="x" id="clr" aria-label="지우기" hidden></button><button>조회</button></form>
+ <div id="o" aria-live="polite"></div>
+</main>
+<script src="/hub/hub.js"></script>
+<script>
+'use strict';
+const { $, icon, put, esc } = Watch;
+const two = n => String(n).padStart(2, '0');
+const hms = t => t ? new Date(t * 1000).toTimeString().slice(0, 8) : '–';
+const day = t => { const d = new Date(t * 1000); return `${two(d.getMonth() + 1)}/${two(d.getDate())} ${d.toTimeString().slice(0, 5)}`; };
+const span = s => s >= 60 ? `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초` : `${Math.round(s)}초`;
+const V = mv => (mv / 1000).toFixed(2) + ' V', slot = s => 'ABCDEF'[s - 1] || s;
+const ST = [['in', '투입', 'pack'], ['cells', 'R1 셀', 'robot'], ['v1', '비전 1', 'cam'], ['lid', 'R2 뚜껑', 'lid'], ['v2', '비전 2', 'cam'], ['volt', '전압', 'bolt'], ['sort', '분류', 'box']];
+const NAME = Object.fromEntries(ST.map(([k, n]) => [k, n])), KIND = { GOOD: ['ok', 'check'], 'FINAL-NG': ['al', 'x'], 'RETRY-NG': ['wn', 'x'] };
+const verdict = (p, s = '') => { const [c, i] = KIND[p.result] || (p.going ? ['in', 'play'] : p.missing ? ['al', 'alert'] : ['no', 'idle']); return `<span class="v ${c} ${s}">${icon(i)}${p.result || (p.going ? '진행 중' : p.missing ? '사라짐' : '분류 기록 없음')}</span>`; };
+const cause = p => p.cause ? `${NAME[p.cause.key]} NG${p.cause.why ? ' · ' + esc(p.cause.why) : ''}` : '';
+const chip = p => `<button class="chip num" data-q="${esc(p.id)}"><i class="${{ GOOD: 'cg', 'FINAL-NG': 'cb', 'RETRY-NG': 'cw' }[p.result] || ''}"></i>${esc(p.id)}</button>`;
+const card = (i, t, body, r = '') => `<section class="c"><div class="ch">${icon(i)}${t}<span class="r num">${r}</span></div>${body}</section>`;
+const elec = c => c.ocv_mv ? `${c.ocv_mv.toLocaleString()} mV · ${c.ir_mohm} mΩ` : '앞 공정 기록 없음';
+
+const table = (ps, extra) => `<div class="tw"><table><thead><tr><th>팩</th><th>시각</th>${extra ? '<th>칸</th>' : ''}<th>판정</th><th>걸린 곳</th><th>전압</th><th>셀</th></tr></thead><tbody>${ps.map(p => `<tr data-q="${esc(p.id)}"><td class="num"><button class="lk"><b>${esc(p.id)}</b></button></td><td class="num">${day(p.start)}</td>${extra ? `<td><b>${slot(p.slot)}</b></td>` : ''}<td>${verdict(p, 's')}</td><td>${cause(p) || '–'}</td><td class="num">${p.mv ? V(p.mv) : '–'}</td><td class="num">${Object.values(p.cells).filter(Boolean).map(esc).join(' &nbsp; ') || '–'}</td></tr>`).join('')}</tbody></table></div>`;
+
+function pack(p) {
+  const S = Object.fromEntries(p.steps.map(s => [s.key, s])), cells = Object.entries(p.cells), at = cells.map(([, c]) => c.at);
+  if (cells.length) S.cells = { at: Math.max(...at), text: `${cells.length}개` };
+  const text = s => s.text || (s.mv ? V(s.mv) : s.result || (s.ok === 'NG' ? s.why || 'NG' : s.key === 'lid' && s.ok ? '체결' : s.ok || ''));
+  const steps = ST.map(([k, n, i]) => { const s = S[k]; return `<div class="${s ? 'd ' + (s.ok === 'OK' ? 'g' : s.ok === 'NG' ? 'b' : '') : ''}"><i class="n">${icon(i)}</i><b>${n}</b><span class="r num">${s ? esc(text(s)) : '–'}</span><span class="num">${s ? hms(s.at) : ''}</span></div>`; }).join('');
+  const n = Math.max(4, ...cells.map(([k]) => +k), Object.keys(p.seen || {}).length), slots = [...Array(n)].map((_, i) => {
+    const c = p.cells[i + 1], gone = p.seen && p.seen[slot(i + 1)] === 'empty' ? '<em><span class="v al s">비전 1: 빈칸</span></em>' : '';
+    return c && c.id ? `<button class="cl" data-q="${esc(c.id)}"><i class="n" style="font-style:normal">${slot(i + 1)}</i><b class="num">${esc(c.id)}</b><span class="num">${elec(c)}</span>${gone}</button>`
+      : `<div class="cl"><i class="n" style="font-style:normal">${slot(i + 1)}</i><b>셀 ID 기록 없음</b><span></span>${gone}</div>`;
+  }).join('');
+  return `<section class="c top">${icon('pack')}<h2 class="num">${esc(p.id)}</h2>${verdict(p)}<div class="fs">${p.cause ? `<div><span>걸린 곳</span><b>${cause(p)}</b></div>` : ''}<div><span>투입</span><b class="num">${day(p.start)}</b></div>${p.end ? `<div><span>걸린 시간</span><b class="num">${span(p.end - p.start)}</b></div>` : ''}</div></section>`
+    + card('track', '공정', `<div class="st">${steps}</div>`, p.why ? esc(p.why) : '')
+    + card('bolt', '든 셀', `<div class="cs ${n > 4 ? 'six' : ''}">${slots}</div>`, '전압 · 저항: 셀 검사 디지털 트윈');
+}
+
+const mates = (b, me) => card('box', `같은 박스 <span class="note num">${esc(b.id)}</span>`, `<div class="cs">${b.cells.map(c => `<${c.id === me ? 'div' : 'button'} class="cl ${c.id === me ? 'me' : ''}" ${c.id === me ? '' : `data-q="${esc(c.id)}"`}><i class="n num" style="font-style:normal">${c.box_slot}</i><b class="num">${esc(c.id)}</b><span class="num">${elec(c)}</span></${c.id === me ? 'div' : 'button'}>`).join('')}</div>`,
+  `확인할 셀 ${b.cells.length}개 · 들어간 팩 ${new Set(b.cells.flatMap(c => c.packs.map(p => p.id))).size}개`)
+  + card('pack', '이 박스의 셀이 들어간 팩', `<div class="tw"><table><thead><tr><th>셀</th><th>팩</th></tr></thead><tbody>${b.cells.map(c => `<tr><td class="num"><b>${esc(c.id)}</b></td><td><div style="display:flex;gap:.5rem;flex-wrap:wrap;padding:.3rem 0">${c.packs.map(chip).join('') || '–'}</div></td></tr>`).join('')}</tbody></table></div>`);
+
+function cell(c, box) {
+  return `<section class="c top">${icon('bolt')}<h2 class="num">${esc(c.id)}</h2><div class="fs">${c.ocv_mv ? `<div><span>셀 전압 · 디지털 트윈</span><b class="num">${c.ocv_mv.toLocaleString()} mV</b></div><div><span>저항</span><b class="num">${c.ir_mohm} mΩ</b></div>` : ''}${c.box ? `<div><span>박스</span><b class="num"><button class="lk" data-q="${esc(c.box)}">${esc(c.box)}</button></b></div>` : ''}</div></section>`
+    + card('pack', '들어간 팩', c.packs.length ? table(c.packs, 1) : '<div class="em">아직 들어간 팩이 없음</div>', `${c.packs.length}번`) + (box ? mates(box, c.id) : '');
+}
+
+const VIEW = {
+  recent: d => d.packs.length ? card('list', '최근 팩', table(d.packs), `팩 ${d.total}개 · 셀 ${d.cells}개`) : none('아직 기록된 팩이 없음'),
+  pack: d => pack(d.pack), cell: d => cell(d.cell, d.box),
+  box: d => `<section class="c top">${icon('box')}<h2 class="num">${esc(d.box.id)}</h2></section>` + mates(d.box),
+  list: d => (d.packs.length ? card('pack', '팩', table(d.packs), `${d.packs.length}개`) : '') + (d.cells.length ? card('bolt', '셀', `<div style="display:flex;gap:.5rem;flex-wrap:wrap">${d.cells.map(c => `<button class="chip num" data-q="${esc(c.id)}">${esc(c.id)}<span class="note">팩 ${c.times}번</span></button>`).join('')}</div>`, `${d.cells.length}개`) : ''),
+  none: d => none(`'${esc(d.q)}' 기록이 없음`), error: d => none('기록을 읽지 못함: ' + esc(d.error)),
+};
+const none = t => `<section class="c em">${icon('find')}${t}</section>`;
+
+let D = null, live = true, turn = 0;
+function head() {
+  const bad = !live || D && (D.kind === 'error' || D.errors.length);
+  Watch.header({ id: 'PACK', title: '이력 조회', icon: 'track', tabs: D && D.alone ? null : Watch.HUB, state: live ? ['run', '읽기 전용'] : ['bad', '연결 끊김'], links: [],
+    msg: !live ? '허브의 응답이 없음' : D && D.errors.length ? D.errors.join(' · ') : D && D.fake ? '시뮬레이션' : '', msgKind: bad ? 'bad' : '' });
+}
+const asked = () => new URLSearchParams(location.search).get('q') || '';
+async function load(fresh) {
+  const q = asked(), me = ++turn;
+  if (fresh) { $('#q').value = q; $('#clr').hidden = !q; }
+  try {
+    const d = await fetch('/trace.json?q=' + encodeURIComponent(q), { signal: AbortSignal.timeout(5000) }).then(r => r.json());
+    if (me !== turn) return;                       // a newer question is on its way
+    D = d; live = true; put($('#o'), VIEW[d.kind](d));
+  } catch (e) { if (me === turn) live = false; }
+  if (me === turn) head();
+}
+function go(q) {
+  q = q.trim();
+  if (q !== asked()) history.pushState(null, '', q ? '?q=' + encodeURIComponent(q) : location.pathname);
+  load(true); scrollTo(0, 0);
+}
+put($('#clr'), icon('x'));
+$('#f').onsubmit = e => { e.preventDefault(); go($('#q').value); $('#q').select(); };   // select: the next scan or ID replaces it
+$('#q').oninput = () => { $('#clr').hidden = !$('#q').value; };
+$('#clr').onclick = () => { go(''); $('#q').focus(); };
+$('#o').onclick = e => { const b = e.target.closest('[data-q]'); if (b) go(b.dataset.q); };
+onpopstate = () => load(true);
+head(); load(true);
+setInterval(() => { if (!document.hidden) load(); }, 3000);       // the pack on the line fills in by itself
+setInterval(head, 1000);
+</script></body></html>

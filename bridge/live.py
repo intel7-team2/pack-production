@@ -10,6 +10,7 @@
     GET /stations      robot / vision / voltage programs that report to the hub (stations.py)
     GET /data          line data screen: yield, cycle times, voltage, pack history (bridge/static/data.html)
     GET /data.json     its numbers, from the events this hub collected (bridge/stats.py)
+    GET /trace         lookup by pack, cell or box ID (bridge/static/trace.html, data /trace.json?q=, bridge/trace.py)
     GET /voltage       voltage test screen, from the .120 values this hub reads (bridge/static/voltage.html)
     GET /mes           MES screen: plan vs actual (bridge/static/mes.html, data from bridge/mes.py)
     GET /mes.json      what the MES screen shows: battery-db /mes API, or a recorded day replayed
@@ -29,11 +30,13 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from .core import Link
 from .httpbody import TIMEOUT_S, content_length, drain
 from .mes import Mes
 from .stats import Stats
+from .trace import Trace
 
 log = logging.getLogger("bridge.live")
 JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -146,6 +149,7 @@ class LiveApi:
         self.bridge, self.cfg = bridge, cfg
         self.mes = Mes(bridge, bridge.cfg.get("mes", {}))
         self.stats = Stats(bridge, bridge.cfg.get("stats", {}))
+        self.trace = Trace(bridge.collector.outbox.path if bridge.collector else None, bridge.fake)
         api = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -166,6 +170,10 @@ class LiveApi:
                         return api.send_file(self, STATIC / "voltage.html", "text/html; charset=utf-8")
                     if path == "/data":
                         return api.send_file(self, STATIC / "data.html", "text/html; charset=utf-8")
+                    if path == "/trace":
+                        return api.send_file(self, STATIC / "trace.html", "text/html; charset=utf-8")
+                    if path == "/trace.json":
+                        return api.send(self, 200, api.trace.find((parse_qs(urlsplit(self.path).query).get("q") or [""])[0]))
                     if path in UI_FILES:
                         return api.send_file(self, STATIC / path.rsplit("/", 1)[1], UI_FILES[path])
                     routes = {"/data.json": api.stats.body, "/overview.json": api.overview, "/health": api.health, "/snapshot": api.snapshot,

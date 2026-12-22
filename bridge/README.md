@@ -78,6 +78,7 @@ $env:BATTERY_API_KEY = '<write:pack 키>'
 | `check_tags.py` | 설정 번지를 최신 래더 스냅숏(`PLC(R1~R3)/`)과 비교: `py -3 -m bridge.check_tags`. 래더를 바꾸면 실행 |
 | `sim/fake_line.py` | 가짜 라인: PLC마다 MC 서버 + 팔레트 흐름 + 가짜 스테이션 보고 |
 | `static/overview.html` | 라인 화면 |
+| `static/trace.html` · `trace.py` | 이력 조회 `/trace`: 팩 번호, 셀 ID, 박스 ID로 찾기. 지금 실행의 아웃박스와 `logs/runs/`에 남긴 지난 실행을 읽기만 한다. 허브가 이미 돌고 있으면 `START_TRACE.bat`(`python -m bridge.trace`, `:8772`)으로 따로 연다. 실행이 끝나 아웃박스를 비우기 전에 그 실행을 `logs/runs/`에 복사한다 (실패해도 다음 실행은 시작) |
 | `static/data.html` · `stats.py` | 데이터 화면 `/data`: 생산량, 양품률, 공정별 작업 시간, 전압, 팩 이력. 아웃박스를 읽기만 한다. 생산량·양품률·판정은 `pack.sorted`, 전압은 `pack.voltage` 규칙이 켜져 있어야 나온다 |
 
 ## 스테이션 보고 (`stations.py`, `hub_client.py`)
