@@ -55,13 +55,23 @@ SPEED_MIN = 10                       # 화면에서 내릴 수 있는 로봇 속
 
 
 # ---------------------------------------------------------------- 카메라: 켜 둔 채 계속 받기
+CAM_LOST = 2.0      # 이만큼 새 화면이 없으면 끊긴 것으로 본다 s (보통 초당 27장)
+CAM_RETRY = 2.0     # 끊긴 동안 다시 열어 보는 간격 s
+CAM_SETTLE = 1.0    # 다시 연 뒤 밝기가 맞을 때까지 QR을 읽지 않는 시간 s
+CAM_WAIT = 30.0     # QR을 읽으려는데 끊겨 있으면 로봇이 선 채 기다리는 시간 s. 넘으면 에러 3 (셀을 다 못 읽은 것으로 돌리지 않는다)
+
+
 class LiveCamera(r1_qr.Camera):
-    """r1_qr.Camera와 같이 열고 같은 decode()로 읽는다. 차이: 프레임을 한 스레드가 계속 받고, read()는 그중 새 것만 읽는다."""
+    """r1_qr.Camera와 같이 열고 같은 decode()로 읽는다. 차이: 프레임을 한 스레드가 계속 받고, read()는 그중 새 것만 읽는다.
+    USB가 빠졌다 꽂히면 같은 스레드가 다시 연다 (OpenCV는 한 번 끊긴 카메라를 스스로 되살리지 못한다, 12/22)."""
 
     def __init__(self, index=None, backend=r1_qr.QR_BACKEND):
         super().__init__(index, backend)
+        self.again = None if index is not None else lambda: r1_qr.Camera(None, backend).cap    # 번호로 고른 카메라는 빠지면 번호가 바뀌므로 다시 열지 않는다
+        self.check = lambda: None      # 기다리는 동안 부름 (화면 비상정지면 예외)
+        self.settle = 0.0
         self.cond = threading.Condition()
-        self.f, self.n, self.t = None, 0, 0.0
+        self.f, self.n, self.t = None, 0, time.monotonic()
         self.show = []                 # 읽어 보는 프레임마다 부름 (관제 화면이 그 화면에 QR 테두리를 그린다)
         self.error, self._stop = "", False
         self.th = threading.Thread(target=self._loop, name="qr-camera", daemon=True)
@@ -74,14 +84,57 @@ class LiveCamera(r1_qr.Camera):
             except Exception as e:  # noqa: BLE001 - 카메라가 빠져도 스레드는 남아 다시 받는다
                 ok, f, self.error = False, None, f"{type(e).__name__}: {e}"
             if not ok:
+                if self.lost and self.again:
+                    self._reopen()
                 time.sleep(0.05)
                 continue
+            if time.monotonic() < self.settle:
+                continue
             with self.cond:
-                self.f, self.n, self.t = f, self.n + 1, time.time()
+                self.f, self.n, self.t = f, self.n + 1, time.monotonic()
                 self.cond.notify_all()
+
+    @property
+    def lost(self):
+        return time.monotonic() - self.t > CAM_LOST
+
+    def _reopen(self):
+        """카메라 스레드에서만. 같은 장치가 다시 보일 때까지 CAM_RETRY마다. 로봇·PLC는 기다리지 않는다"""
+        print("QR 카메라 끊김 - USB를 확인하세요. 다시 꽂으면 저절로 연결됩니다")
+        quiet(self.cap.release)
+        while not self._stop:
+            try:
+                new = self.again()
+            except (Exception, SystemExit) as e:  # noqa: BLE001 - 아직 없거나 안 열림: 계속 해 본다
+                self.error = str(e).split("\n")[0]
+                time.sleep(CAM_RETRY)
+                continue
+            if hasattr(self.cap, "_w"):            # 보는 화면이 감싼 것(r1_watch.TapCap)은 두고 속만 바꾼다
+                self.cap._real = new
+            else:
+                self.cap = new
+            self.error, self.settle = "", time.monotonic() + CAM_SETTLE
+            self.t = self.settle                   # 다시 연 뒤에도 화면이 안 나오면 CAM_LOST 뒤에 또 연다
+            print("QR 카메라 다시 연결됨")
+            return
+
+    def wait_back(self):
+        """로봇이 카메라 앞에 선 채: 끊겨 있으면 돌아올 때까지. CAM_WAIT를 넘으면 StationError(3) -> [재개]"""
+        if not self.lost and time.monotonic() >= self.settle:
+            return
+        print(f"  QR 카메라가 끊겨 있음 - 다시 연결될 때까지 {CAM_WAIT:g}초까지 기다림")
+        n, end = self.n, time.monotonic() + CAM_WAIT
+        while self.n == n:
+            self.check()
+            if time.monotonic() > end:
+                raise StationError(3, "QR 카메라 끊김 - USB를 꽂고 화면이 나오면 [재개]")
+            with self.cond:
+                self.cond.wait(0.1)
 
     def read(self, timeout=r1_qr.QR_TIMEOUT, keep_on=None):
         """r1_qr.Camera.read와 같은 약속: timeout 동안 QR 문자열, 못 읽으면 None. keep_on()이 False면 그만"""
+        if keep_on is None:                        # 도는 중(keep_on)에는 기다리지 않는다. 다 돈 뒤의 read()가 기다린다
+            self.wait_back()
         with self.cond:
             seen = self.n + r1_qr.QR_DROP          # 부르기 전(로봇이 서기 전) 화면과 바로 다음 몇 장은 읽지 않는다
         start = time.time()
@@ -179,6 +232,8 @@ class Console(r1_watch.Watch):
         import r1_manual                                 # r1_qr_plc를 부르므로 여기서
         self.halt = r1_manual.Halt(station)
         self.man = r1_manual.Manual(station, self.halt, self)
+        if self.live:
+            station.qr.cam.check = self.halt.check           # 카메라를 기다리는 동안에도 화면 비상정지가 바로 듣는다
         robot_watch.tap(station, "take_cell", lambda *_a: self.take_order(station, True))   # 도는 중이면 다음 셀을 집기 직전에
         self.auto_want, self.can_auto = bool(auto), True
         real_manual = station.manual
@@ -386,7 +441,7 @@ class Console(r1_watch.Watch):
                 "hmi_pack": getattr(self.station, "hmi_pack", None), "rework": self.rework_view(),
                 "cells": getattr(self.station, "cells", 4),
                 "layout": [[t, list(p[:3])] for t, p in self.station.slots] if self.station else None,
-                "live": self.live, "speed": self.speed_view()}
+                "live": self.live, "cam_lost": bool(self.live and self.station.qr.cam.lost), "speed": self.speed_view()}
 
     def rework_view(self):
         s = self.station
