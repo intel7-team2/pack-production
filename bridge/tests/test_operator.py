@@ -230,6 +230,8 @@ class RobotButtonTest(unittest.TestCase):
         s = r1.R1QRStation.__new__(r1.R1QRStation)
         s.plc, s.hs, s.paused, s.resume_step = plc, r1.HS, False, 1
         s.next_cell = {"yellow": r1.TRAY_CELLS + 1, "blue": 3}
+        s.order = {k: list(range(1, r1.TRAY_CELLS + 1)) for k in s.next_cell}
+        s.unread, s.cur = {k: [] for k in s.next_cell}, None
         s.on_error(common.StationError(2, "tray"))
         self.assertEqual([plc.mem[d] for d in ("M302", "M303", "M305")], [1, 0, 0])
         with mock.patch.object(s, "save_trays"), mock.patch.object(s, "show_trays"), \

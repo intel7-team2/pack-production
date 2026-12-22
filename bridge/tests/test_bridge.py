@@ -764,6 +764,22 @@ class CheckTagsTest(unittest.TestCase):
         self.assertIn("r3_bit                 M453   ladder writes it (MOV)", text)
         self.assertIn("! 5 to look at", text)
 
+    def test_reads_a_program_exported_by_a_korean_gx_works2(self):
+        from bridge.check_tags import check
+        with tempfile.TemporaryDirectory() as tmp:
+            snap = Path(tmp) / "R9" / "10.0.0.9" / "2026-12-15"
+            snap.mkdir(parents=True)
+            (snap / "p.csv").write_bytes('"P"\n"PLC 정보:"\t"QCPU"\n"스텝 번호"\t"행 간 스테이트먼트"\t"명령"\t"I/O(디바이스)"\n'
+                                         '"0"\t""\t"LD"\t"X100"\n"1"\t""\t"SET"\t"M400"\n'.encode("utf-16"))
+            cfg = {"plc": [{"name": "r9", "host": "10.0.0.9"}],
+                   "tag": [{"plc": "r9", "name": "entry", "device": "X100"},
+                           {"plc": "r9", "name": "ready", "device": "M400", "writer": "robot"}]}
+            out = io.StringIO()
+            self.assertEqual(check(cfg, Path(tmp), out), 1)
+        self.assertIn("program p.csv", out.getvalue())
+        self.assertIn("ready                  M400   ladder writes it (SET)", out.getvalue())
+        self.assertIn("! 1 to look at", out.getvalue())
+
     def test_repo_config_matches_the_latest_ladders(self):
         from bridge.check_tags import check
         with open(CONFIG, "rb") as f:

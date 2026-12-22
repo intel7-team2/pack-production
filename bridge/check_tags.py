@@ -29,6 +29,8 @@ from .devices import Device
 DATE_DIR = re.compile(r"\d{4}-\d{2}-\d{2}$")
 COIL = {"OUT", "SET", "RST", "PLS", "PLF", "INC", "INCP", "DEC", "DECP", "ALT", "ALTP"}
 RANGE = {"ZRST", "ZRSTP"}
+# GX Works2 writes the header in its own language: English on some PCs, Korean on others
+HEADERS = (("Step No.", "Instruction", "I/O(Device)"), ("스텝 번호", "명령", "I/O(디바이스)"))
 DIGITS = re.compile(r"^K([1-8])([MXYBL])([0-9A-F]+)$")
 TO_LAST = re.compile(r"^(D?MOVP?|BMOVP?|FMOVP?|[+\-*/]P?|D[+\-*/]P?|BCDP?|BINP?|WANDP?|WORP?)$")
 
@@ -69,14 +71,14 @@ def read_snapshot(folder: Path):
     programs: list[str] = []
     for f in sorted(folder.glob("*.csv")):
         rows = read_csv(f)
-        header = next((r for r in rows[:5] if r and r[0] == "Step No."), None)
+        header, names = next(((r, h) for r in rows[:5] for h in HEADERS if r and r[0] == h[0]), (None, None))
         if header is None:
             for r in rows:
                 if len(r) >= 2 and (d := device(r[0])) and r[1]:
                     comments.setdefault(d, r[1])
             continue
         programs.append(f.name)
-        ins, io_col = header.index("Instruction"), header.index("I/O(Device)")
+        ins, io_col = header.index(names[1]), header.index(names[2])
         op, args = None, []
 
         def close():
