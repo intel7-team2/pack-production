@@ -373,7 +373,7 @@ class Console(r1_watch.Watch):
 
     def rework_view(self):
         s = self.station
-        return {**s.rework, "ask": s.ask, "look_err": s.look_err} if s else None
+        return {**s.rework, "ask": s.ask, "same": bool(s.ask and s.gone), "look_err": s.look_err} if s else None
 
     def ask_rework(self, x):
         """한 칸 비우기(leave), 나간 하우징 잊기(forget), 와 있는 하우징이 무엇인지 고르기(fill) -> 이어서 재개"""
@@ -398,16 +398,19 @@ class Console(r1_watch.Watch):
             s.blind = False
             print("화면: 비운 채 나간 하우징을 잊음")
             return self.reply()
-        fill = every if x.get("fill") == "new" else [x.get("fill")]
+        same = x.get("fill") == "same"
+        fill = every if x.get("fill") == "new" else [] if same else [x.get("fill")]
         if any(type(n) is not int or n not in every for n in fill):
             return self.reply("슬롯이 잘못됨", 400)
         if not s.ask:
             return self.reply("지금은 고를 하우징이 없습니다")
+        if same and not s.gone:
+            return self.reply("넣다 멈춘 하우징이 없습니다. 빈 칸이나 새 하우징을 고르세요")
         why = self.start_block(x) or ("로봇 복구를 먼저 하세요" if (self.robot or {}).get("op") in RECOVER_OPS else "")
         if why:
             return self.reply(why)
-        print(f"화면: 와 있는 하우징은 {'새 하우징' if len(fill) > 1 else '재투입, 빈 칸 ' + 'ABCDEF'[fill[0] - 1]}")
-        s.answer, s.ask = fill, ""
+        print(f"화면: 와 있는 하우징은 {'넣다 멈춘 그 하우징' if same else '새 하우징' if len(fill) > 1 else '재투입, 빈 칸 ' + 'ABCDEF'[fill[0] - 1]}")
+        s.answer, s.ask = "same" if same else fill, ""
         self.resume_req, self.auto_want = True, True
         return self.reply()
 

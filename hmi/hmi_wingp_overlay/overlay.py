@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlsplit
 HERE = Path(__file__).resolve().parent
 ROBOT_STATIC = HERE.parents[1] / "ROBOT" / "static"
 WATCH_PORTS = {"1": 8781, "2": 8782, "3": 8780}
-WATCH_ASSETS = {"watch.css", "three.min.js", "OrbitControls.js", "watch.js", "indy7_cad.js", "watch_twin.js"}
+WATCH_ASSETS = {"watch.css", "three.min.js", "OrbitControls.js", "watch.js", "indy7_cad.js", "indy7_cad.bin", "watch_twin.js"}
 API_ROUTES = {"/api/layout": "application/json", "/api/state": "application/json", "/api/frame": "image/jpeg"}
 COOKIE_NAME = "pack_hmi_session"
 SESSION_SECONDS = 365 * 24 * 60 * 60
@@ -222,7 +222,7 @@ def portal_handler(feeds, lan, session):
                 if relay_request(station, suffix, query):
                     return self.respond(*read_feed(feeds[station], suffix, query))
             if path.startswith("/static/") and (name := path.removeprefix("/static/")) in WATCH_ASSETS:
-                kind = "text/css" if name.endswith(".css") else "text/javascript"
+                kind = "text/css" if name.endswith(".css") else "application/octet-stream" if name.endswith(".bin") else "text/javascript"
                 return self.respond(200, kind, (ROBOT_STATIC / name).read_bytes())
             self.respond(404)
 

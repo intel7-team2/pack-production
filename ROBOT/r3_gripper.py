@@ -1153,8 +1153,9 @@ class R3Gripper(Station):
                             # ERROR before READY can drop (STOP -> MANUAL): with both off the ladder's 5 s timer
                             # (T1 & /M440 & /M444) lowers the stopper and the unsorted pack leaves.
                             try:
-                                self.plc.set_word(hs["CODE"], ERR_STOPPED)
-                                self.plc.set_bit(hs["ERROR"], True)
+                                if not self.plc.bit(hs["DONE"]):   # DONE 뒤의 STOP은 분류가 끝난 뒤 → ERROR 아님
+                                    self.plc.set_word(hs["CODE"], ERR_STOPPED)
+                                    self.plc.set_bit(hs["ERROR"], True)
                             except Exception as e:  # noqa: BLE001 - a dead PLC link must not skip the robot stop
                                 print(f"  PLC write failed on STOP: {e}")
                             raise
@@ -1171,6 +1172,13 @@ class R3Gripper(Station):
                         if should_quit():
                             break
                         time.sleep(0.2)
+                    try:                                # DONE 뒤 STOP: 안 끄면 다음 START(/M443)가 안 온다
+                        if self.plc.bit(hs["DONE"]):
+                            while self.plc.bit(hs["START"]) and not should_quit():
+                                time.sleep(0.05)
+                            self.plc.set_bit(hs["DONE"], False)
+                    except Exception as e:  # noqa: BLE001
+                        print(f"  DONE 끄기 실패: {e}")
                     self.drop_stale()
         except KeyboardInterrupt:
             print("\nCtrl+C: robot stop")
