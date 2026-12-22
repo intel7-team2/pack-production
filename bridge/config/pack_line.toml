@@ -527,9 +527,9 @@ plc = "vt"
 name = "voltage"
 device = "D158"
 kind = "word"
-unit = "0.01 V"
+unit = "mV"
 label = "팩 전압"
-note = "HMI 번지 (0.01 V). 측정 원본은 ESP32 D802 (mV)"
+note = "12/22 실물: mV (14291 = 14.29 V, D802와 같음). 전에는 0.01 V로 적혀 있었다"
 
 [[tag]]
 plc = "vt"
@@ -898,6 +898,8 @@ station = "PACK-R1"
 start = "r1.robot_busy"
 done = "r1.robot_done"
 zone = "r1"
+result = "r1.result"      # DONE이 30~50 ms라 놓치면 BUSY↓ + 결과값으로 끝을 안다 (12/22: R1 21팩 중 2팩만 잡혔다)
+error = "r1.robot_error"
 
 [[collector.cycle]]
 station = "PACK-VIS1"
@@ -910,6 +912,8 @@ station = "PACK-R2"
 start = "r2.robot_busy"
 done = "r2.robot_done"
 zone = "r2"
+result = "r2.result"      # DONE이 30~50 ms라 놓치면 BUSY↓ + 결과값으로 끝을 안다 (12/22: R1 21팩 중 2팩만 잡혔다)
+error = "r2.robot_error"
 
 [[collector.cycle]]
 station = "PACK-VIS2"
@@ -929,6 +933,8 @@ station = "PACK-R3"
 start = "main.robot_busy"
 done = "main.robot_done"
 zone = "r3"
+result = "main.r3_result"      # DONE이 30~50 ms라 놓치면 BUSY↓ + 결과값으로 끝을 안다 (12/22: R1 21팩 중 2팩만 잡혔다)
+error = "main.robot_error"
 
 # 알람: 비트가 켜지면 alarm.raised, 꺼지면 alarm.cleared. 브리지 시작 때 이미 켜져 있던 것은 보내지 않는다.
 # priority → DB 심각도: EMERGENCY·HIGH = 3 (그 자리에서 멈춤), MEDIUM = 2 (라인은 돌지만 확인 필요), LOW = 1
@@ -1087,7 +1093,7 @@ conveyor = "v1.conveyor"
 sensors = [{ tag = "v1.arrive", at = 0.72 }]
 stoppers = [{ tag = "v1.stopper", at = 0.84 }]
 zones = [{ name = "v1", at = 0.72 }]
-station = { kind = "camera", label = "비전1", at = 0.72, busy = "v1.trigger", done = "v1.done", result = "v1.pass", result_map = { 1 = "PASS", 0 = "NG" } }
+station = { kind = "camera", label = "비전1", at = 0.72, busy = "v1.trigger", done = "v1.done", result = "v1.judge_state", result_map = { 1 = "", 2 = "PASS", 3 = "NG" } }   # 12/22: v1.pass(M121)는 비전 PC가 곧바로 지워서 통과한 팩도 NG로 보였다
 
 [[diagram.segment]]
 key = "r2"

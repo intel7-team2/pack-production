@@ -78,6 +78,7 @@ $env:BATTERY_API_KEY = '<write:pack 키>'
 | `check_tags.py` | 설정 번지를 최신 래더 스냅숏(`PLC(R1~R3)/`)과 비교: `py -3 -m bridge.check_tags`. 래더를 바꾸면 실행 |
 | `sim/fake_line.py` | 가짜 라인: PLC마다 MC 서버 + 팔레트 흐름 + 가짜 스테이션 보고 |
 | `static/overview.html` | 라인 화면 |
+| `static/demo.html` | 시연 촬영 화면 `/demo` (OBS 브라우저 소스 1920×1080). 번지 없이 라인·신호·팩 기록만. `?part=line`·`signals`·`packs`는 그 구역만. 추적 알람 `A-TRK-01`은 여기 안 나오니 `/`에서 본다 |
 | `static/data.html` · `stats.py` | 데이터 화면 `/data`: 생산량, 양품률, 공정별 작업 시간, 전압, 팩 이력. 아웃박스를 읽기만 한다. 생산량·양품률·판정은 `pack.sorted`, 전압은 `pack.voltage` 규칙이 켜져 있어야 나온다 |
 
 ## 스테이션 보고 (`stations.py`, `hub_client.py`)
@@ -202,7 +203,7 @@ R3가 넣은 박스를 그 팩의 비전1 · 뚜껑 · 비전2 · 전압 결과�
 
 ## 알려진 한계
 
-- `pack.sorted`는 예외로 메운다 (12/22): `M443` 상승을 놓치면 R3 보고가 30초 뒤 `pack.sorted`가 된다 (`plc_edge = "missed"`, 규칙의 `report_alone`). 상승을 봤으면 만들지 않으므로 두 번 세지 않는다. R3 `station.cycle`은 놓친 채로 남는다.
+- `pack.sorted`는 예외로 메운다 (12/22): `M443` 상승을 놓치면 R3 보고가 30초 뒤 `pack.sorted`가 된다 (`plc_edge = "missed"`, 규칙의 `report_alone`). 상승을 봤으면 만들지 않으므로 두 번 세지 않는다. 로봇 `station.cycle`은 DONE을 놓치면 BUSY가 꺼진 때로 센다 (결과값이 있고 에러가 없을 때). 에러로 끊겼다 이어서 한 작업은 `cycle_ms`를 비운다.
 - 비트가 스캔 주기(100 ms)보다 짧게 켜졌다 꺼지면 못 본다. HMI 순간 버튼이 얼마나 켜져 있는지 현장에서 확인할 것. 짧으면 래더에서 래치하거나 그 PLC의 `scan_ms`를 줄인다.
 - 규칙 이벤트의 값(결과, 칸 번호)은 DONE 상승을 본 **다음 스캔**에서 읽는다. 로봇이 결과를 쓰고 바로 DONE을 켜도 한 스캔 안에서 순서가 어긋나지 않게.
 - 수집기 MC 클라이언트(`mc_proto.py`)는 아직 실물 Q CPU에 붙여 보지 않았다. 첫 연결 때 PLC 하나에서 비트·워드·`X` 16진 번지 값을 GX Works2 모니터와 비교한다.

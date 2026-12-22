@@ -52,7 +52,7 @@ window.Watch = (() => {
     return `<li class="${c}"><span class="n num">${i < cur ? icon('check') : i + 1}</span><b>${esc(x.t)}</b><span class="r num">${esc(x.s || '')}</span></li>`;
   }).join('')}</ol>`;
 
-  const HUB = [['라인', '/'], ['데이터', '/data'], ['전압', '/voltage'], ['MES', '/mes']];
+  const HUB = [['라인', '/'], ['데이터', '/data'], ['전압', '/voltage'], ['MES', '/mes'], ['시연', '/demo']];
 
   const lamp = (n, on, yes, no, kind = 'ok') => `<div class="lp ${on ? 'on ' + kind : ''}"><i></i><span>${esc(n)}</span><b>${esc(on ? yes : no)}</b></div>`;
 

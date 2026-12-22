@@ -41,6 +41,14 @@ class StatsTest(unittest.TestCase):
         self.assertEqual(p["cells"], {"1": "C1-1", "2": "C1-2", "3": "C1-3", "4": "C1-4"})
         self.assertEqual((p["v1"], p["lid"], p["v2"], p["mv"], p["sorted"]), ("OK", "OK", "OK", 15800, "GOOD"))
 
+    def test_what_camera_1_saw_and_a_6p_pack(self):
+        e = pack(1, 0, v1="NG")
+        e[6]["payload"].update(cells={"D": "empty"}, retry=True)
+        e[10]["payload"].update(cells=6)
+        p = build_packs(e)[0]
+        self.assertEqual((p["v1_cells"], p["retry"], p["six"]), ({"D": "empty"}, True, True))
+        self.assertFalse(build_packs(pack(2, 0))[0]["six"])
+
     def test_numbers(self):
         s = summarize(pack(1, 0) + pack(2, 20, v1="NG", out=102) + pack(3, 40, mv=14000, out=103) + pack(4, 60), LIMITS, 10)
         self.assertEqual((s["done"], s["good"], s["ng"], s["yield_pct"], s["takt_s"], s["lead_s"]), (4, 2, 2, 50.0, 20.0, 12.0))

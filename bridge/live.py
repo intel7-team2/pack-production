@@ -92,6 +92,8 @@ class StationWatch:
                            for k, st in self.stations}
         self.prev: dict[str, bool | None] = {k: None for k, _ in self.stations}
         self.pending: dict[str, int] = {}
+        self.prev_busy: dict[str, bool | None] = {k: None for k, _ in self.stations}
+        self.fell: dict[str, tuple[int, float]] = {}     # robots: BUSY fell and DONE was not seen (30-50 ms on)
         self.state: dict[str, dict] = {k: {"done_at": None, "result": None} for k, _ in self.stations}
         self._stop = threading.Event()
         self._lock = threading.Lock()
@@ -102,8 +104,9 @@ class StationWatch:
             plc, tag = self.line.resolve(st["done"])
             s = snaps[plc.name]
             if s.link is not Link.ONLINE:
-                self.prev[key] = None
+                self.prev[key] = self.prev_busy[key] = None
                 self.pending.pop(key, None)
+                self.fell.pop(key, None)
                 continue
             if key in self.pending and s.revision > self.pending[key]:
                 del self.pending[key]
@@ -116,7 +119,20 @@ class StationWatch:
                 self.pending[key] = s.revision
                 with self._lock:
                     self.state[key]["done_at"] = now
+                self.fell.pop(key, None)
             self.prev[key] = on
+            if st.get("kind") != "robot" or not (st.get("busy") and st.get("result")):
+                continue
+            if key in self.fell and s.revision > self.fell[key][0]:
+                _, at = self.fell.pop(key)
+                v = self.line.value(st["result"], snaps)       # zeroed at the start, written just before DONE
+                if v and not (st.get("error") and self.line.value(st["error"], snaps)):
+                    with self._lock:
+                        self.state[key].update(done_at=at, result=int(v))
+            busy = bool(self.line.value(st["busy"], snaps))
+            if self.prev_busy[key] and not busy and not on and now - (self.state[key]["done_at"] or 0) > 1.0:
+                self.fell[key] = (s.revision, now)
+            self.prev_busy[key] = busy
 
     def status(self) -> dict:
         now = time.time()
@@ -166,6 +182,8 @@ class LiveApi:
                         return api.send_file(self, STATIC / "voltage.html", "text/html; charset=utf-8")
                     if path == "/data":
                         return api.send_file(self, STATIC / "data.html", "text/html; charset=utf-8")
+                    if path == "/demo":
+                        return api.send_file(self, STATIC / "demo.html", "text/html; charset=utf-8")
                     if path in UI_FILES:
                         return api.send_file(self, STATIC / path.rsplit("/", 1)[1], UI_FILES[path])
                     routes = {"/data.json": api.stats.body, "/overview.json": api.overview, "/health": api.health, "/snapshot": api.snapshot,

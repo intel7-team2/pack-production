@@ -203,7 +203,7 @@ class FakeLine:
         self.set("vt.esp_trigger", 1)
         self.sleep(0.9)
         volts = self.rng.randint(1380, 1420) if stage == "vt" else self.rng.randint(1480, 1520)  # 0.01 V
-        self.set("vt.voltage", volts)
+        self.set("vt.voltage", volts * 10)   # mV, like the real D158
         self.set("vt.judge", 2 if stage == "vt" else 1)
         # ESP32 writes mV and judge, then bumps its completion counter (12/15: no PC in between)
         self.set("vt.esp_mv", volts * 10)
