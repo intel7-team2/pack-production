@@ -212,6 +212,7 @@ add('부록 · 출처', 0, '', '', `${hd('부록', '출처')}<table style="top:1
 
 // 브라우저에서 도는 코드: 여정 장의 진행 막대, 시연 영상 바로 가기
 const client = cues => {
+  document.querySelectorAll('.vd video,.vd img').forEach(e => e.addEventListener('error', () => { const t = document.createElement('span'); t.textContent = '영상 자리: ' + e.getAttribute('src').split('/').pop(); t.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:20px;color:#93A1B3'; e.replaceWith(t); }));
   const v = document.getElementById('jr'), st = document.querySelectorAll('#jst>div'), sp = document.getElementById('jsp');
   if (v) v.addEventListener('timeupdate', () => { const c = cues.filter(c => v.currentTime >= c[0] - .05).pop() || cues[0]; if (!c) return; st.forEach((e, i) => { e.classList.toggle('dn', i < c[1]); e.classList.toggle('nw', i === c[1]); }); sp.textContent = '×' + c[2]; });
   const d = document.getElementById('demo'); if (d) d.addEventListener('click', e => e.stopPropagation());
