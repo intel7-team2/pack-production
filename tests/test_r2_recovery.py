@@ -875,7 +875,61 @@ def test_is_lid_inside_pick_zone() -> None:
     assert is_lid_inside_pick_zone({"station": "CENTER", "robot_xy": [31.3, -664.0]}, corners) is False
 
 
+def test_r2_resume_and_pass_current_routes_and_ui() -> None:
+    import station.app as station_app
+
+    paths = {getattr(r, "path", "") for r in station_app.app.routes}
+    for ep in ("/api/r2/cycle/resume", "/api/r2/plc/pass_current", "/api/r2/plc/clear_error"):
+        assert ep in paths
+    html = (station_app.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    for token in ("btnR2Resume", "btnR2Pass", "btnPlcR2Pass", "resumeR2Cycle()", "passR2CurrentPack()", "M141"):
+        assert token in html
+    tpl6 = Path(__file__).resolve().parent.parent / "configs" / "r2" / "profiles" / "6cell" / "tpl_housing.png"
+    assert tpl6.is_file()
 
 
+def _resume_rig(bits: dict[str, int]):
+    import threading
+    from collections import deque
+
+    from station.r2_worker import R2Supervisor
+
+    class FakeMC:
+        def __init__(self) -> None:
+            self.writes: list[tuple[str, int]] = []
+
+        def batchwrite_bitunits(self, headdevice: str, values: list[int]) -> None:
+            self.writes.append((headdevice, values[0]))
+
+        batchwrite_wordunits = batchwrite_bitunits
+
+    sup = R2Supervisor.__new__(R2Supervisor)
+    sup._lock = threading.RLock()
+    sup.logs, sup.plc_events, sup.plc_tx = deque(), deque(), {}
+    snap = {"M255": 0, "M300": 0, "M424": 0, "D420": 0, **bits}
+    sup.plc_state = snap  # the PLC loop shares this object
+    return sup, FakeMC(), snap
 
 
+def test_hmi_resume_clears_error_and_turns_m255_off() -> None:
+    sup, mc, snap = _resume_rig({"M255": 1, "M424": 1, "D420": 9})
+    sup._plc_handle_resume_locked(mc, snap, first_read=False, running=False)
+    assert mc.writes == [("M255", 0), ("M424", 0), ("D420", 0)]
+    # A later error stays until the next press.
+    snap["M424"] = 1
+    mc.writes.clear()
+    sup._plc_handle_resume_locked(mc, snap, first_read=False, running=False)
+    assert mc.writes == [] and snap["M424"] == 1
+
+
+@pytest.mark.parametrize("bits,first_read,running", [
+    ({"M424": 0}, False, False),             # no error
+    ({"M424": 1, "M300": 1}, False, False),  # EMG
+    ({"M424": 1}, True, False),              # pressed before the program connected
+    ({"M424": 1}, False, True),              # cycle still running
+])
+def test_hmi_resume_dropped_when_not_valid(bits: dict[str, int], first_read: bool, running: bool) -> None:
+    sup, mc, snap = _resume_rig({"M255": 1, **bits})
+    sup._plc_handle_resume_locked(mc, snap, first_read=first_read, running=running)
+    assert mc.writes == [("M255", 0)]
+    assert snap["M424"] == bits["M424"]

@@ -519,6 +519,8 @@ class R2Assets:
         sr = pdata.get("search_roi")
         if isinstance(sr, list) and len(sr) == 4:
             search_roi = (int(sr[0]), int(sr[1]), int(sr[2]), int(sr[3]))
+        elif tpl_h is not None and self.tpl_housing is not None and tpl_h.shape == self.tpl_housing.shape:
+            search_roi = (910, 460, 1120, 600)
         elif tpl_h is not None:
             search_roi = (900, 390, 1150, 620)
         else:
@@ -587,21 +589,29 @@ class R2Assets:
         }
 
     def detect_pack_type(self, img_bgr: np.ndarray) -> dict[str, Any]:
-        """Detect whether the conveyor housing is 4cell or 6cell using the 4cell anchor."""
+        """Detect whether the conveyor housing is 4cell or 6cell using dual 4cell/6cell anchors."""
         if self.tpl_housing is None:
             return {"ok": False, "pack_type": "4cell", "votes": 0}
         gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY) if img_bgr.ndim == 3 else img_bgr
         sx0, sy0 = 910, 460
-        rh = cv2.matchTemplate(gray[sy0:600, sx0:1120], self.tpl_housing, cv2.TM_CCOEFF_NORMED)
+        roi = gray[sy0:600, sx0:1120]
+        rh = cv2.matchTemplate(roi, self.tpl_housing, cv2.TM_CCOEFF_NORMED)
         _, ch, _, mlh = cv2.minMaxLoc(rh)
-        if ch < 0.55:
-            return {"ok": False, "pack_type": "4cell", "votes": 0, "housing_corr": round(float(ch), 3)}
-        hm_x, hm_y = subpixel_peak(rh, mlh[0], mlh[1])
+        best_ch, best_ml, best_rh = float(ch), mlh, rh
+        tpl6_h = self.p6.get("tpl_housing")
+        if tpl6_h is not None and tpl6_h.shape == self.tpl_housing.shape:
+            rh6 = cv2.matchTemplate(roi, tpl6_h, cv2.TM_CCOEFF_NORMED)
+            _, ch6, _, mlh6 = cv2.minMaxLoc(rh6)
+            if float(ch6) > best_ch:
+                best_ch, best_ml, best_rh = float(ch6), mlh6, rh6
+        if best_ch < 0.48:
+            return {"ok": False, "pack_type": "4cell", "votes": 0, "housing_corr": round(best_ch, 3)}
+        hm_x, hm_y = subpixel_peak(best_rh, best_ml[0], best_ml[1])
         ou, ov = sx0 + hm_x, sy0 + hm_y
         if img_bgr.ndim == 2:
-            return {"ok": True, "pack_type": "4cell", "votes": 0, "housing_corr": round(float(ch), 3)}
+            return {"ok": True, "pack_type": "4cell", "votes": 0, "housing_corr": round(best_ch, 3)}
         res = classify_housing_pack_type(img_bgr, (ou, ov))
-        return {"ok": True, **res, "housing_corr": round(float(ch), 3)}
+        return {"ok": True, **res, "housing_corr": round(best_ch, 3)}
 
     def measure_place_xy(
         self,
@@ -622,7 +632,8 @@ class R2Assets:
             sx0, sy0, sx1, sy1 = 900, 390, 1160, 630
         rh = cv2.matchTemplate(img_gray[sy0:sy1, sx0:sx1], tpl_h, cv2.TM_CCOEFF_NORMED)
         _, ch, _, mlh = cv2.minMaxLoc(rh)
-        if ch < 0.55:
+        ch_min = 0.48 if b["profile"] == "6cell" else 0.55
+        if ch < ch_min:
             return {"ok": False, "reason": f"Housing not found (corr={ch:.2f})", "housing_corr": round(float(ch), 3), "profile": b["profile"]}
         hm_x, hm_y = subpixel_peak(rh, mlh[0], mlh[1])
         origin_u = sx0 + hm_x
@@ -692,6 +703,20 @@ class R2Assets:
             "corr_xy_mm": [round(float(dxy[0]), 2), round(float(dxy[1]), 2)],
             "profile": b["profile"],
         }
+
+    def check_lid_visible_at_hover(self, img_gray: np.ndarray, profile: str = "4cell") -> tuple[bool, float]:
+        """Check whether a lid is held in the hover zone independent of housing detection."""
+        b = self.get_place_bundle(profile)
+        tpl_l = b["tpl_lid"]
+        if tpl_l is None:
+            return True, 0.0
+        h, w = tpl_l.shape
+        roi = img_gray[210:560, 820:1270]
+        if roi.shape[0] <= h or roi.shape[1] <= w:
+            return True, 0.0
+        res = cv2.matchTemplate(roi, tpl_l, cv2.TM_CCOEFF_NORMED)
+        _, cl, _, _ = cv2.minMaxLoc(res)
+        return float(cl) >= 0.55, round(float(cl), 3)
 
 
 class R2Supervisor:
@@ -829,21 +854,25 @@ class R2Supervisor:
         if self.assets.tpl_housing is None:
             raise RuntimeError("기준 하우징 템플릿(tpl_housing_4mag.png)이 없습니다.")
         sx0, sy0 = 910, 460
-        rh = cv2.matchTemplate(gray[sy0:600, sx0:1120], self.assets.tpl_housing, cv2.TM_CCOEFF_NORMED)
+        roi = gray[sy0:600, sx0:1120]
+        rh = cv2.matchTemplate(roi, self.assets.tpl_housing, cv2.TM_CCOEFF_NORMED)
         _, ch, _, mlh = cv2.minMaxLoc(rh)
-        if ch < 0.50:
-            raise RuntimeError(f"컨베이어에서 6셀 하우징을 찾지 못했습니다 (corr={ch:.2f})")
-        ou = int(round(sx0 + mlh[0]))
-        ov = int(round(sy0 + mlh[1]))
+        best_ch, best_ml = float(ch), mlh
+        tpl6_h = self.assets.p6.get("tpl_housing")
+        if tpl6_h is not None and tpl6_h.shape == self.assets.tpl_housing.shape:
+            rh6 = cv2.matchTemplate(roi, tpl6_h, cv2.TM_CCOEFF_NORMED)
+            _, ch6, _, mlh6 = cv2.minMaxLoc(rh6)
+            if float(ch6) > best_ch:
+                best_ch, best_ml = float(ch6), mlh6
+        if best_ch < 0.45:
+            raise RuntimeError(f"컨베이어에서 6셀 하우징을 찾지 못했습니다 (corr={best_ch:.2f})")
+        ou = int(round(sx0 + best_ml[0]))
+        ov = int(round(sy0 + best_ml[1]))
+        th, tw = self.assets.tpl_housing.shape[:2]
         ih, iw = gray.shape[:2]
-        top_shift = 60
-        y0 = max(0, ov - top_shift)
-        y1 = min(ih, ov + 95)
-        x0 = max(0, ou)
-        x1 = min(iw, ou + 160)
-        crop = gray[y0:y1, x0:x1]
-        if crop.shape[0] < 80 or crop.shape[1] < 80:
-            raise RuntimeError("6셀 하우징 크롭 영역이 너무 작습니다.")
+        if ov < 0 or ou < 0 or ov + th > ih or ou + tw > iw:
+            raise RuntimeError("6셀 하우징 크롭 영역이 이미지 범위를 벗어났습니다.")
+        crop = gray[ov:ov + th, ou:ou + tw]
 
         R2_PROFILE_6CELL_DIR.mkdir(parents=True, exist_ok=True)
         out_p = R2_PROFILE_6CELL_DIR / "tpl_housing.png"
@@ -853,15 +882,13 @@ class R2Supervisor:
         out_p.write_bytes(buf.tobytes())
 
         pose_p = R2_PROFILE_6CELL_DIR / "r2_place_pose.json"
-        actual_shift_y = ov - y0
-        actual_shift_x = ou - x0
         if not pose_p.is_file():
             pdata = {
                 "profile": "6cell",
                 "timestamp": datetime.now().isoformat(timespec="seconds"),
                 "housing_tpl_to_4mag": [
-                    round(float(self.assets.housing_tpl_to_4mag[0]) + actual_shift_x, 2),
-                    round(float(self.assets.housing_tpl_to_4mag[1]) + actual_shift_y, 2),
+                    round(float(self.assets.housing_tpl_to_4mag[0]), 2),
+                    round(float(self.assets.housing_tpl_to_4mag[1]), 2),
                 ],
                 "place_xy": list(self.assets.place_xy),
                 "p": list(self.assets.place_p),
@@ -869,7 +896,7 @@ class R2Supervisor:
                 "seat_z_mm": float(self.assets.seat_z_mm),
                 "release_z_mm": float(self.assets.release_z_mm),
                 "j_inv_place": self.assets.j_inv_place.tolist(),
-                "search_roi": [max(860, x0 - 45), max(340, y0 - 35), min(iw, x1 + 45), min(ih, y1 + 35)],
+                "search_roi": [910, 460, 1120, 600],
                 "notes": "Isolated 6-cell PLACE profile. Existing 4-cell files in configs/r2/ remain untouched.",
             }
             pose_p.write_text(json.dumps(pdata, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -877,15 +904,15 @@ class R2Supervisor:
             try:
                 pdata = json.loads(pose_p.read_text(encoding="utf-8"))
                 pdata["timestamp"] = datetime.now().isoformat(timespec="seconds")
-                pdata["search_roi"] = [max(860, x0 - 45), max(340, y0 - 35), min(iw, x1 + 45), min(ih, y1 + 35)]
+                pdata["search_roi"] = [910, 460, 1120, 600]
                 pose_p.write_text(json.dumps(pdata, ensure_ascii=False, indent=2), encoding="utf-8")
             except Exception:
                 pass
 
         with self._lock:
             self.assets._load_6cell_profile(create_stores=True)
-        self.log(f"[6셀] 하우징 템플릿 캡처 완료 ({crop.shape[1]}x{crop.shape[0]}px, anchor corr={ch:.2f})")
-        return {"ok": True, "size": [int(crop.shape[1]), int(crop.shape[0])], "housing_corr": round(float(ch), 3), "six_cell_ready": self.assets.p6_ready()}
+        self.log(f"[6셀] 하우징 템플릿 캡처 완료 ({crop.shape[1]}x{crop.shape[0]}px, anchor corr={best_ch:.2f})")
+        return {"ok": True, "size": [int(crop.shape[1]), int(crop.shape[0])], "housing_corr": round(best_ch, 3), "six_cell_ready": self.assets.p6_ready()}
 
     def capture_6cell_lid_template(self) -> dict[str, Any]:
         with self._lock:
@@ -1591,6 +1618,31 @@ class R2Supervisor:
                     self.plc_tx[dev] = v
                 self._plc_add_event("TX", f"{dev}={v}")
 
+    def _plc_handle_resume_locked(self, mc: Any, snap: dict[str, int], first_read: bool, running: bool) -> None:
+        """Consume the HMI resume request (M255, bit-set button): always turn it off, act on it only when valid.
+
+        A press left over from before this connection, made during EMG or a running cycle, or without an
+        R2 error is dropped, so it can never clear a later error by itself.
+        """
+        if snap.get("M255", 0) != 1:
+            return
+        # M255 first: if a write fails the press is lost, never left on.
+        mc.batchwrite_bitunits(headdevice="M255", values=[0])
+        with self._lock:
+            self.plc_state["M255"] = 0
+        if first_read or snap["M300"] == 1 or running or snap["M424"] != 1:
+            self._plc_add_event("TX", "M255=0 (HMI 재개 무시: 이전 입력·비상정지·운전 중·에러 없음)")
+            return
+        mc.batchwrite_bitunits(headdevice="M424", values=[0])
+        mc.batchwrite_wordunits(headdevice="D420", values=[0])
+        with self._lock:
+            self.plc_state["M424"] = 0
+            self.plc_state["D420"] = 0
+            self.plc_tx["M424"] = 0
+            self.plc_tx["D420"] = 0
+        self._plc_add_event("TX", "HMI 재개(M255=1) → M255=0, M424=0, D420=0")
+        self.log("[PLC] HMI 재개(M255=1) 수신 → M424=0, D420=0 알람 해제")
+
     def _plc_loop(self) -> None:
         prev_m300 = 0
         prev_snap: dict[str, int] | None = None
@@ -1648,6 +1700,7 @@ class R2Supervisor:
                         changes = [f"{k}:{prev_snap.get(k)}→{snap[k]}" for k in watch_keys if prev_snap.get(k) != snap[k]]
                         if changes:
                             self._plc_add_event("RX", " ".join(changes))
+                    first_read = prev_snap is None
                     prev_snap = dict(snap)
 
                     if snap["M300"] == 1:
@@ -1670,21 +1723,13 @@ class R2Supervisor:
                                 self.plc_tx["M422"] = 0
                                 self.plc_state["M422"] = 0
                             self._plc_add_event("TX", "M422=0 (EMG)")
+                        self._plc_handle_resume_locked(mc, snap, first_read, running)
                         prev_m300 = 1
                         time.sleep(0.15)
                         continue
                     prev_m300 = 0
 
-                    if snap.get("M255", 0) == 1 and snap.get("M424", 0) == 1 and not running:
-                        mc.batchwrite_bitunits(headdevice="M424", values=[0])
-                        mc.batchwrite_wordunits(headdevice="D420", values=[0])
-                        with self._lock:
-                            self.plc_state["M424"] = 0
-                            self.plc_state["D420"] = 0
-                            self.plc_tx["M424"] = 0
-                            self.plc_tx["D420"] = 0
-                        self._plc_add_event("TX", "HMI 재개(M255=1) → M424=0, D420=0")
-                        self.log("[PLC] HMI 재개(M255=1) 수신 → M424=0, D420=0 알람 해제")
+                    self._plc_handle_resume_locked(mc, snap, first_read, running)
 
                     ready_bit = 1 if (cam_ok and rob_ok and ((op_st in (5, 6)) if running else (op_st == 5))) else 0
                     if snap["M420"] != ready_bit:
@@ -1828,6 +1873,21 @@ class R2Supervisor:
         self.log(f"[PLC] .130 R2 생략 비트 M507 = {v} ({'ON · V2 직통' if skip else 'OFF · R2 실행'})")
         return {"ok": True, "M507": v}
 
+    def _plc_clear_alarm_locked(self, mc: Any) -> dict[str, int]:
+        """Clear R2 error registers and pulse M141 to reset .130 alarm latches without resetting D710/M101."""
+        mc.batchwrite_bitunits(headdevice="M424", values=[0])
+        mc.batchwrite_wordunits(headdevice="D420", values=[0])
+        mc.batchwrite_bitunits(headdevice="M141", values=[1])
+        time.sleep(0.25)
+        mc.batchwrite_bitunits(headdevice="M141", values=[0])
+        snap = self._plc_read_snapshot_locked(mc)
+        with self._lock:
+            self.plc_state = snap
+            self.plc_tx["M424"] = 0
+            self.plc_tx["D420"] = 0
+            self.plc_last_read_at = datetime.now().strftime("%H:%M:%S")
+        return snap
+
     def clear_plc_error(self) -> dict[str, Any]:
         with self._lock:
             gw = self.plc_gateway_url
@@ -1839,20 +1899,19 @@ class R2Supervisor:
             was_open = self._plc_mc is not None
             mc = self._plc_connect_locked(ip, port, gw)
             try:
-                mc.batchwrite_bitunits(headdevice="M424", values=[0])
-                mc.batchwrite_wordunits(headdevice="D420", values=[0])
-                snap = self._plc_read_snapshot_locked(mc)
-                with self._lock:
-                    self.plc_state = snap
-                    self.plc_tx["M424"] = 0
-                    self.plc_tx["D420"] = 0
-                    self.plc_last_read_at = datetime.now().strftime("%H:%M:%S")
+                snap = self._plc_clear_alarm_locked(mc)
             finally:
                 if not was_open and not self.plc_enabled:
                     self._plc_close_locked()
-        self._plc_add_event("TX", "M424=0, D420=0 (알람 해제)")
-        self.log("[PLC] M424=0, D420=0 에러 해제 완료")
-        return {"ok": True, "M424": 0, "D420": 0}
+        self._plc_add_event("TX", f"M424=0, D420=0, M141 펄스 (알람 해제 · M102={snap.get('M102', 0)})")
+        self.log(f"[PLC] M424=0, D420=0, M141 펄스 알람 해제 완료 (M102={snap.get('M102', 0)}, D710={snap.get('D710', 0)})")
+        return {
+            "ok": True,
+            "M424": 0,
+            "D420": 0,
+            "M102": snap.get("M102", 0),
+            "D710": snap.get("D710", 0),
+        }
 
     def start_cycle(self, dry_run: bool = False, speed: int = 35, servo_speed: int = 20, press_speed: int = 3) -> None:
         with self._lock:
@@ -1866,28 +1925,216 @@ class R2Supervisor:
             daemon=True,
         ).start()
 
+    def _run_resume_cycle(self, speed: int, servo_speed: int, press_speed: int) -> None:
+        entered_cycle = False
+        try:
+            with self._cmd_lock:
+                self._abort_event.clear()
+                indy = IndyDCP3(ROBOT_IP)
+                d = indy.get_robot_data()
+                st = int(d.get("op_state", -1))
+                if st != 5:
+                    self.log(f"[재개] 로봇 상태 복구 시도 (op_state={st} {OP_STATE_NAMES.get(st, '')})...", "WARN")
+                    st = self._recover_and_lift_safe(indy, speed)
+                    if st != 5:
+                        raise RuntimeError(f"로봇 IDLE 복구 실패 (op_state={st})")
+                do_sigs = indy.get_do().get("signals", [])
+                do0 = next((s["state"] for s in do_sigs if s["address"] == DO_OPEN), None)
+                do1 = next((s["state"] for s in do_sigs if s["address"] == DO_CLOSE), None)
+                grip_closed = bool(do0 is not None and do1 is not None and int(do1) == 1 and int(do0) == 0)
+
+            sync_plc = False
+            with self._lock:
+                plc_on = self.plc_enabled and self.plc_connected
+                m424 = int(self.plc_state.get("M424", 0))
+                m102 = int(self.plc_state.get("M102", 0))
+            if plc_on:
+                with self._plc_lock:
+                    if self._plc_mc is not None and (m424 == 1 or m102 == 1):
+                        snap = self._plc_clear_alarm_locked(self._plc_mc)
+                        self._plc_add_event("TX", f"재개 알람 해제 M424=0, D420=0, M141 펄스 (M102={snap.get('M102', 0)})")
+                    elif self._plc_mc is not None:
+                        snap = self._plc_read_snapshot_locked(self._plc_mc)
+                        with self._lock:
+                            self.plc_state = snap
+                with self._lock:
+                    snap_now = dict(self.plc_state)
+                sync_plc = bool(
+                    int(snap_now.get("D710", 0)) == 3
+                    and int(snap_now.get("M101", 0)) == 1
+                    and int(snap_now.get("M300", 0)) == 0
+                )
+
+            mode_lbl = "PLACE부터 (뚜껑 파지 유지)" if grip_closed else "PICK→PLACE (그리퍼 열림)"
+            self.log(f"[재개] 이어서 재개 시작: {mode_lbl} · PLC완료동기화={'ON (D710=3)' if sync_plc else 'OFF'}")
+            entered_cycle = True
+            self._run_cycle(False, speed, servo_speed, press_speed, from_plc=sync_plc, resume_place_only=grip_closed)
+        except Exception as exc:
+            with self._lock:
+                self.last_error = str(exc)
+            self.log(f"[재개 오류] {exc}", "ERR")
+            self._set_stage(0, "ERROR", f"재개 실패: {exc}")
+        finally:
+            if not entered_cycle:
+                with self._lock:
+                    self.cycle_running = False
+
+    def resume_cycle(self, speed: int = 35, servo_speed: int = 20, press_speed: int = 3) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("이미 R2 사이클이 실행 중입니다.")
+            self.cycle_running = True
+            self.last_error = None
+        threading.Thread(
+            target=self._run_resume_cycle,
+            args=(int(speed), int(servo_speed), int(press_speed)),
+            daemon=True,
+        ).start()
+        return {"ok": True, "started": True}
+
+    def pass_current_pack_plc(self, result_code: int = 2) -> dict[str, Any]:
+        with self._lock:
+            if self.cycle_running:
+                raise RuntimeError("사이클 실행 중에는 강제 통과할 수 없습니다.")
+            gw = self.plc_gateway_url
+            ip = self.plc_ip
+            port = self.plc_port
+        if not gw and pymcprotocol is None:
+            raise RuntimeError("pymcprotocol이 설치되어 있지 않습니다.")
+
+        with self._cmd_lock:
+            self._abort_event.clear()
+            indy = IndyDCP3(ROBOT_IP)
+            st = self._recover_and_lift_safe(indy, 25)
+            if st == 5:
+                d = indy.get_robot_data()
+                home_j = list(indy.get_home_pos()["jpos"])
+                cur_q = list(d.get("q", []))
+                if len(cur_q) == 6 and max(abs(a - b) for a, b in zip(cur_q, home_j)) >= 3.0:
+                    cur_p = list(d["p"])
+                    if cur_p[2] < Z_SAFE - 5.0:
+                        indy.movel(ttarget=[cur_p[0], cur_p[1], Z_SAFE, cur_p[3], cur_p[4], cur_p[5]], vel_ratio=20, acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                    indy.movej(jtarget=home_j, vel_ratio=25, acc_ratio=ACC_RATIO)
+                    self._wait_motion(indy)
+            else:
+                self.log(f"[강제통과] 로봇 IDLE 복구 미완료(op_state={st}) → 안전 확인 후 PLC 진행", "WARN")
+
+        with self._plc_lock:
+            was_open = self._plc_mc is not None
+            mc = self._plc_connect_locked(ip, port, gw)
+            try:
+                snap0 = self._plc_read_snapshot_locked(mc)
+                if int(snap0.get("M300", 0)) == 1:
+                    raise RuntimeError("비상정지(M300=1) 상태에서는 강제 통과할 수 없습니다.")
+                self._plc_clear_alarm_locked(mc)
+                mc.batchwrite_bitunits(headdevice="M422", values=[0])
+                mc.batchwrite_wordunits(headdevice="D421", values=[int(result_code)])
+                mc.batchwrite_bitunits(headdevice="M423", values=[1])
+                with self._lock:
+                    self.plc_tx["M422"] = 0
+                    self.plc_tx["D421"] = int(result_code)
+                    self.plc_tx["M423"] = 1
+                self._plc_add_event("TX", f"강제 통과: M424=0, D420=0, M141펄스, D421={int(result_code)}, M423=1")
+            finally:
+                if not was_open and not self.plc_enabled:
+                    self._plc_close_locked()
+
+        self._wait_plc_done_ack(min_hold_s=0.6, timeout_s=10.0)
+
+        with self._plc_lock:
+            was_open = self._plc_mc is not None
+            mc = self._plc_connect_locked(ip, port, gw)
+            try:
+                mc.batchwrite_bitunits(headdevice="M423", values=[0])
+                mc.batchwrite_wordunits(headdevice="D251", values=[0])
+                snap_end = self._plc_read_snapshot_locked(mc)
+                with self._lock:
+                    self.plc_state = snap_end
+                    self.plc_tx["M423"] = 0
+                    self.plc_tx["D251"] = 0
+                    self.plc_last_read_at = datetime.now().strftime("%H:%M:%S")
+            finally:
+                if not was_open and not self.plc_enabled:
+                    self._plc_close_locked()
+
+        self._set_stage(0, "IDLE", "대기 · 현재 팩 수동 V2 통과 완료")
+        self.log(f"[PLC] 현재 팩 수동 V2 통과 완료 (D421={int(result_code)}, D710={snap_end.get('D710', 0)}, M102={snap_end.get('M102', 0)})", "WARN")
+        return {
+            "ok": True,
+            "D710": int(snap_end.get("D710", 0)),
+            "M102": int(snap_end.get("M102", 0)),
+        }
+
     def _recover_and_lift_safe(self, indy: IndyDCP3, speed: int) -> int:
-        """Recover from fault if needed, wait for IDLE(5), and lift straight to Z_SAFE."""
-        d = indy.get_robot_data()
-        st = int(d.get("op_state", -1))
-        if st == 6:
-            indy.stop_motion()
-            time.sleep(0.4)
-            st = int(indy.get_robot_data().get("op_state", -1))
-        if st != 5:
-            indy.recover()
-            deadline = time.time() + 3.0
-            while time.time() < deadline:
+        """Recover from COLLISION/VIOLATE faults (3 attempts) and peel off gently to Z_SAFE."""
+        st = -1
+        for _rec_try in range(3):
+            if self._abort_event.is_set() or self._stop_event.is_set():
+                return st
+            d = indy.get_robot_data()
+            st = int(d.get("op_state", -1))
+            if st == 6:
+                indy.stop_motion()
+                time.sleep(0.4)
+                st = int(indy.get_robot_data().get("op_state", -1))
+            if st != 5:
+                try:
+                    indy.recover()
+                except Exception:
+                    pass
+                deadline = time.time() + 6.0
+                while time.time() < deadline:
+                    if self._abort_event.is_set() or self._stop_event.is_set():
+                        return st
+                    st = int(indy.get_robot_data().get("op_state", -1))
+                    if st == 5:
+                        break
+                    time.sleep(0.15)
+            if st == 5:
+                time.sleep(0.35)
                 st = int(indy.get_robot_data().get("op_state", -1))
                 if st == 5:
                     break
-                time.sleep(0.15)
         if st != 5:
             return st
-        p = list(indy.get_robot_data()["p"])
+
+        d_lift = indy.get_robot_data()
+        p = list(d_lift["p"])
         if p[2] < Z_SAFE - 5.0:
-            indy.movel(ttarget=[p[0], p[1], Z_SAFE, p[3], p[4], p[5]], vel_ratio=min(20, speed), acc_ratio=ACC_RATIO)
-            self._wait_motion(indy)
+            if p[2] < Z_SAFE - 25.0:
+                z_steps = [
+                    (min(Z_SAFE, p[2] + 18.0), 8),
+                    (Z_SAFE, min(20, speed)),
+                ]
+            else:
+                z_steps = [(Z_SAFE, min(20, speed))]
+            for z_t, z_vel in z_steps:
+                if self._abort_event.is_set() or self._stop_event.is_set():
+                    break
+                tgt_p = [p[0], p[1], z_t, p[3], p[4], p[5]]
+                try:
+                    indy.movel(ttarget=tgt_p, vel_ratio=z_vel, acc_ratio=ACC_RATIO)
+                    self._wait_motion(indy)
+                except Exception:
+                    if self._abort_event.is_set() or self._stop_event.is_set():
+                        break
+                    try:
+                        indy.recover()
+                    except Exception:
+                        pass
+                    dl = time.time() + 5.0
+                    while time.time() < dl:
+                        if int(indy.get_robot_data().get("op_state", -1)) == 5:
+                            break
+                        time.sleep(0.15)
+                    q_now = list(indy.get_robot_data().get("q", []))
+                    ik = indy.inverse_kin(tgt_p, q_now)
+                    if ik.get("response", {}).get("code") == "0":
+                        indy.movej(jtarget=list(ik["jpos"]), vel_ratio=12, acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                    else:
+                        raise
         return int(indy.get_robot_data().get("op_state", -1))
 
     def _return_lid_safely(
@@ -1958,7 +2205,15 @@ class R2Supervisor:
                     return
             time.sleep(0.08)
 
-    def _run_cycle(self, dry_run: bool, speed: int, servo_speed: int, press_speed: int, from_plc: bool = False) -> None:
+    def _run_cycle(
+        self,
+        dry_run: bool,
+        speed: int,
+        servo_speed: int,
+        press_speed: int,
+        from_plc: bool = False,
+        resume_place_only: bool = False,
+    ) -> None:
         t_start = time.time()
         self._abort_event.clear()
         err_code = 9
@@ -2008,137 +2263,175 @@ class R2Supervisor:
                 if not dry_run and int(d_now["op_state"]) != 5:
                     raise RuntimeError(f"로봇이 IDLE(5)이 아닙니다: op_state={d_now['op_state']}")
 
-                if not dry_run:
-                    for home_try in range(2):
-                        try:
-                            self._set_stage(1, "CAM_SCAN", "HOME 이동 · 뚜껑 인식 준비")
-                            self._set_gripper(indy, close=False)
-                            cur_q = list(d_now["q"])
-                            if max(abs(a - b) for a, b in zip(cur_q, home_j)) >= 2.0:
-                                cur_p = list(d_now["p"])
-                                if cur_p[2] < Z_SAFE - 5.0:
-                                    indy.movel(ttarget=[cur_p[0], cur_p[1], Z_SAFE, cur_p[3], cur_p[4], cur_p[5]], vel_ratio=speed, acc_ratio=ACC_RATIO)
-                                    self._wait_motion(indy)
-                                indy.movej(jtarget=home_j, vel_ratio=speed, acc_ratio=ACC_RATIO)
-                                self._wait_motion(indy)
-                            break
-                        except Exception as home_exc:
-                            with self._lock:
-                                emg_h = bool(self.plc_state.get("M300", 0))
-                            if self._abort_event.is_set() or emg_h or home_try >= 1:
-                                raise
-                            self.log(f"[복구] 초기 HOME 이동 오류 → 자동 복구 후 1회 재시도: {home_exc}", "WARN")
-                            st_h = self._recover_and_lift_safe(indy, speed)
-                            if st_h != 5:
-                                raise
-                            d_now = indy.get_robot_data()
-                else:
-                    self._set_stage(1, "CAM_SCAN", "비전 인식 (드라이런)")
-
-                dets, img_pick, _ = self.grab_stable_lids(4)
-                det_pack = self.assets.detect_pack_type(img_pick)
-                det_type = str(det_pack["pack_type"]) if det_pack.get("ok") else None
-                desired_lid_type = self.resolve_desired_lid_type(det_type)
-                cycle_profile = self.resolve_effective_profile(det_type)
-                with self._lock:
-                    self.active_cycle_profile = cycle_profile
-                    if det_pack.get("ok"):
-                        self.detected_pack_type = det_type or "4cell"
-                        self.detected_pack_info = det_pack
-                pb = self.assets.get_place_bundle(cycle_profile)
-                self.log(f"[프로파일] 몸통={(det_type or '?').upper()} → 뚜껑선별={desired_lid_type.upper()} · PLACE={cycle_profile.upper()} (모드={self.pack_profile_mode})")
-
-                if not dets:
-                    err_code = 2
-                    raise RuntimeError("픽업 스테이션(S1~S4 / CENTER)에서 뚜껑을 찾지 못했습니다.")
-
-                matched_dets = select_matching_lids(dets, desired_lid_type)
-                if not matched_dets:
-                    n4 = sum(1 for d in dets if str(d.get("lid_type", "4cell")) == "4cell")
-                    n6 = len(dets) - n4
-                    err_code = 2
-                    raise RuntimeError(
-                        f"현재 팩({desired_lid_type.upper()})에 맞는 뚜껑이 없습니다 (검출: 4셀 {n4}개, 6셀 {n6}개)"
-                    )
-
-                tgt = matched_dets[0]
-                tgt_lid_type = str(tgt.get("lid_type", "4cell"))
-                lt_tag = "6C" if tgt_lid_type == "6cell" else "4C"
-                tgt_station = str(tgt.get("station", ""))
-                pick_x, pick_y = tgt["robot_xy"]
-                pick_z = float(tgt.get("pick_z_mm", PICK_Z_MM))
-                target_rz = tgt["target_rz"]
-                self.incidents.add_frame("pick_target", self.latest_hud_bgr if self.latest_hud_bgr is not None else img_pick)
-                self.incidents.add_event("CAM_SCAN", {
-                    "count": len(dets),
-                    "matched_count": len(matched_dets),
-                    "desired_lid_type": desired_lid_type,
-                    "lid_type": tgt_lid_type,
-                    "target_station": tgt["station"],
-                    "robot_xy": [pick_x, pick_y],
-                    "pick_z": pick_z,
-                    "target_rz": target_rz,
-                    "edge": tgt.get("edge"),
-                    "votes": tgt.get("votes", 1),
-                })
-                self.log(f"[비전] 전체 {len(dets)}개 / 일치 {len(matched_dets)}개 → 1순위 {tgt['station']}[{lt_tag}] XY=({pick_x}, {pick_y}) Z={pick_z} rz={target_rz}°")
-
-                rx, ry, rz_place = self.assets.place_rx, self.assets.place_ry, self.assets.place_rz
-                px_h, py_h = pb["tuning"].effective_place_xy()
-                pick_above = [pick_x, pick_y, Z_SAFE, rx, ry, target_rz]
-                pick_at = [pick_x, pick_y, pick_z, rx, ry, target_rz]
-                place_above = [px_h, py_h, Z_SAFE, rx, ry, rz_place]
-                place_hover = [px_h, py_h, 310.0, rx, ry, rz_place]
-
-                iks: dict[str, list[float]] = {}
-                for lbl, pose, seed_key in [
-                    ("PICK_ABOVE", pick_above, None),
-                    ("PICK_AT", pick_at, "PICK_ABOVE"),
-                    ("PLACE_ABOVE", place_above, "place_q"),
-                    ("PLACE_HOVER", place_hover, "place_q"),
-                ]:
-                    seed = home_j if seed_key is None else (self.assets.place_q if seed_key == "place_q" else iks[seed_key])
-                    ik = indy.inverse_kin(pose, seed)
-                    if ik.get("response", {}).get("code") != "0":
-                        raise RuntimeError(f"IK 실패 ({lbl}): {ik}")
-                    iks[lbl] = list(ik["jpos"])
-
-                if dry_run:
-                    self.log("[드라이런] 전체 웨이포인트 · IK 검증 통과 (모션 없음)")
+                if resume_place_only:
+                    if not dry_run and int(d_now["op_state"]) != 5:
+                        st_r = self._recover_and_lift_safe(indy, speed)
+                        if st_r != 5:
+                            raise RuntimeError(f"로봇이 IDLE(5)로 복구되지 않았습니다: op_state={st_r}")
+                        d_now = indy.get_robot_data()
+                    cur_p = list(d_now["p"])
+                    if cur_p[2] < Z_SAFE - 5.0:
+                        indy.movel(ttarget=[cur_p[0], cur_p[1], Z_SAFE, cur_p[3], cur_p[4], cur_p[5]], vel_ratio=min(20, speed), acc_ratio=ACC_RATIO)
+                        self._wait_motion(indy)
+                    holding_lid = True
+                    p_word("D253", 1)
+                    tgt_station = "RESUME"
+                    pick_at = None
+                    tgt = {"station": "RESUME", "lid_type": "unknown"}
+                    img_pick, _ = self.grab_fresh(timeout=2.0)
+                    det_pack = self.assets.detect_pack_type(img_pick)
+                    det_type = str(det_pack["pack_type"]) if det_pack.get("ok") else None
+                    cycle_profile = self.resolve_effective_profile(det_type)
                     with self._lock:
-                        self.last_cycle_s = round(time.time() - t_start, 2)
-                    self._set_stage(0, "IDLE", "드라이런 검증 완료")
-                    return
+                        self.active_cycle_profile = cycle_profile
+                        if det_pack.get("ok"):
+                            self.detected_pack_type = det_type or "4cell"
+                            self.detected_pack_info = det_pack
+                    pb = self.assets.get_place_bundle(cycle_profile)
+                    self.log(f"[재개] PLACE 단계 직행 · 프로파일={cycle_profile.upper()} (감지={(det_type or self.detected_pack_type).upper()})")
 
-                # Pick with single safe auto-recovery retry if motion violates before leaving pick zone
-                for pick_try in range(2):
-                    try:
-                        p_word("D251", 2)
-                        self._set_stage(2, "PICK_MOVE", f"픽업 이동 · 파지 ({tgt['station']})")
-                        indy.movej(jtarget=iks["PICK_ABOVE"], vel_ratio=speed, acc_ratio=ACC_RATIO)
-                        self._wait_motion(indy)
-                        indy.movel(ttarget=pick_at, vel_ratio=max(15, speed // 2), acc_ratio=ACC_RATIO)
-                        self._wait_motion(indy)
-                        self._set_gripper(indy, close=True)
-                        holding_lid = True
-                        p_word("D253", 1)
-                        indy.movel(ttarget=pick_above, vel_ratio=speed, acc_ratio=ACC_RATIO)
-                        self._wait_motion(indy)
-                        self.log(f"[픽업] {tgt['station']} 파지 완료")
-                        break
-                    except Exception as pick_exc:
-                        err_code = 1
-                        if self._abort_event.is_set():
-                            raise
-                        if pick_try == 0 and not self.plc_state.get("M300", 0):
-                            self.log(f"[픽업] 이상 감지({pick_exc}) → 자동 복구 후 재시도", "WARN")
-                            st_rec = self._recover_and_lift_safe(indy, speed)
-                            if st_rec == 5:
+                    rx, ry, rz_place = self.assets.place_rx, self.assets.place_ry, self.assets.place_rz
+                    px_h, py_h = pb["tuning"].effective_place_xy()
+                    place_above = [px_h, py_h, Z_SAFE, rx, ry, rz_place]
+                    place_hover = [px_h, py_h, 310.0, rx, ry, rz_place]
+                    iks = {}
+                    for lbl, pose in [("PLACE_ABOVE", place_above), ("PLACE_HOVER", place_hover)]:
+                        ik = indy.inverse_kin(pose, self.assets.place_q)
+                        if ik.get("response", {}).get("code") != "0":
+                            raise RuntimeError(f"IK 실패 ({lbl}): {ik}")
+                        iks[lbl] = list(ik["jpos"])
+                else:
+                    if not dry_run:
+                        for home_try in range(2):
+                            try:
+                                self._set_stage(1, "CAM_SCAN", "HOME 이동 · 뚜껑 인식 준비")
                                 self._set_gripper(indy, close=False)
-                                holding_lid = False
-                                p_word("D253", 0)
-                                continue
-                        raise
+                                cur_q = list(d_now["q"])
+                                if max(abs(a - b) for a, b in zip(cur_q, home_j)) >= 2.0:
+                                    cur_p = list(d_now["p"])
+                                    if cur_p[2] < Z_SAFE - 5.0:
+                                        indy.movel(ttarget=[cur_p[0], cur_p[1], Z_SAFE, cur_p[3], cur_p[4], cur_p[5]], vel_ratio=speed, acc_ratio=ACC_RATIO)
+                                        self._wait_motion(indy)
+                                    indy.movej(jtarget=home_j, vel_ratio=speed, acc_ratio=ACC_RATIO)
+                                    self._wait_motion(indy)
+                                break
+                            except Exception as home_exc:
+                                with self._lock:
+                                    emg_h = bool(self.plc_state.get("M300", 0))
+                                if self._abort_event.is_set() or emg_h or home_try >= 1:
+                                    raise
+                                self.log(f"[복구] 초기 HOME 이동 오류 → 자동 복구 후 1회 재시도: {home_exc}", "WARN")
+                                st_h = self._recover_and_lift_safe(indy, speed)
+                                if st_h != 5:
+                                    raise
+                                d_now = indy.get_robot_data()
+                    else:
+                        self._set_stage(1, "CAM_SCAN", "비전 인식 (드라이런)")
+
+                    dets, img_pick, _ = self.grab_stable_lids(4)
+                    det_pack = self.assets.detect_pack_type(img_pick)
+                    det_type = str(det_pack["pack_type"]) if det_pack.get("ok") else None
+                    desired_lid_type = self.resolve_desired_lid_type(det_type)
+                    cycle_profile = self.resolve_effective_profile(det_type)
+                    with self._lock:
+                        self.active_cycle_profile = cycle_profile
+                        if det_pack.get("ok"):
+                            self.detected_pack_type = det_type or "4cell"
+                            self.detected_pack_info = det_pack
+                    pb = self.assets.get_place_bundle(cycle_profile)
+                    self.log(f"[프로파일] 몸통={(det_type or '?').upper()} → 뚜껑선별={desired_lid_type.upper()} · PLACE={cycle_profile.upper()} (모드={self.pack_profile_mode})")
+
+                    if not dets:
+                        err_code = 2
+                        raise RuntimeError("픽업 스테이션(S1~S4 / CENTER)에서 뚜껑을 찾지 못했습니다.")
+
+                    matched_dets = select_matching_lids(dets, desired_lid_type)
+                    if not matched_dets:
+                        n4 = sum(1 for d in dets if str(d.get("lid_type", "4cell")) == "4cell")
+                        n6 = len(dets) - n4
+                        err_code = 2
+                        raise RuntimeError(
+                            f"현재 팩({desired_lid_type.upper()})에 맞는 뚜껑이 없습니다 (검출: 4셀 {n4}개, 6셀 {n6}개)"
+                        )
+
+                    tgt = matched_dets[0]
+                    tgt_lid_type = str(tgt.get("lid_type", "4cell"))
+                    lt_tag = "6C" if tgt_lid_type == "6cell" else "4C"
+                    tgt_station = str(tgt.get("station", ""))
+                    pick_x, pick_y = tgt["robot_xy"]
+                    pick_z = float(tgt.get("pick_z_mm", PICK_Z_MM))
+                    target_rz = tgt["target_rz"]
+                    self.incidents.add_frame("pick_target", self.latest_hud_bgr if self.latest_hud_bgr is not None else img_pick)
+                    self.incidents.add_event("CAM_SCAN", {
+                        "count": len(dets),
+                        "matched_count": len(matched_dets),
+                        "desired_lid_type": desired_lid_type,
+                        "lid_type": tgt_lid_type,
+                        "target_station": tgt["station"],
+                        "robot_xy": [pick_x, pick_y],
+                        "pick_z": pick_z,
+                        "target_rz": target_rz,
+                        "edge": tgt.get("edge"),
+                        "votes": tgt.get("votes", 1),
+                    })
+                    self.log(f"[비전] 전체 {len(dets)}개 / 일치 {len(matched_dets)}개 → 1순위 {tgt['station']}[{lt_tag}] XY=({pick_x}, {pick_y}) Z={pick_z} rz={target_rz}°")
+
+                    rx, ry, rz_place = self.assets.place_rx, self.assets.place_ry, self.assets.place_rz
+                    px_h, py_h = pb["tuning"].effective_place_xy()
+                    pick_above = [pick_x, pick_y, Z_SAFE, rx, ry, target_rz]
+                    pick_at = [pick_x, pick_y, pick_z, rx, ry, target_rz]
+                    place_above = [px_h, py_h, Z_SAFE, rx, ry, rz_place]
+                    place_hover = [px_h, py_h, 310.0, rx, ry, rz_place]
+
+                    iks = {}
+                    for lbl, pose, seed_key in [
+                        ("PICK_ABOVE", pick_above, None),
+                        ("PICK_AT", pick_at, "PICK_ABOVE"),
+                        ("PLACE_ABOVE", place_above, "place_q"),
+                        ("PLACE_HOVER", place_hover, "place_q"),
+                    ]:
+                        seed = home_j if seed_key is None else (self.assets.place_q if seed_key == "place_q" else iks[seed_key])
+                        ik = indy.inverse_kin(pose, seed)
+                        if ik.get("response", {}).get("code") != "0":
+                            raise RuntimeError(f"IK 실패 ({lbl}): {ik}")
+                        iks[lbl] = list(ik["jpos"])
+
+                    if dry_run:
+                        self.log("[드라이런] 전체 웨이포인트 · IK 검증 통과 (모션 없음)")
+                        with self._lock:
+                            self.last_cycle_s = round(time.time() - t_start, 2)
+                        self._set_stage(0, "IDLE", "드라이런 검증 완료")
+                        return
+
+                    # Pick with single safe auto-recovery retry if motion violates before leaving pick zone
+                    for pick_try in range(2):
+                        try:
+                            p_word("D251", 2)
+                            self._set_stage(2, "PICK_MOVE", f"픽업 이동 · 파지 ({tgt['station']})")
+                            indy.movej(jtarget=iks["PICK_ABOVE"], vel_ratio=speed, acc_ratio=ACC_RATIO)
+                            self._wait_motion(indy)
+                            indy.movel(ttarget=pick_at, vel_ratio=max(15, speed // 2), acc_ratio=ACC_RATIO)
+                            self._wait_motion(indy)
+                            self._set_gripper(indy, close=True)
+                            holding_lid = True
+                            p_word("D253", 1)
+                            indy.movel(ttarget=pick_above, vel_ratio=speed, acc_ratio=ACC_RATIO)
+                            self._wait_motion(indy)
+                            self.log(f"[픽업] {tgt['station']} 파지 완료")
+                            break
+                        except Exception as pick_exc:
+                            err_code = 1
+                            if self._abort_event.is_set():
+                                raise
+                            if pick_try == 0 and not self.plc_state.get("M300", 0):
+                                self.log(f"[픽업] 이상 감지({pick_exc}) → 자동 복구 후 재시도", "WARN")
+                                st_rec = self._recover_and_lift_safe(indy, speed)
+                                if st_rec == 5:
+                                    self._set_gripper(indy, close=False)
+                                    holding_lid = False
+                                    p_word("D253", 0)
+                                    continue
+                            raise
 
                 p_word("D251", 3)
                 self._set_stage(3, "TRANSIT_PLACE", "컨베이어 상단 이동 (Z=380→310)")
@@ -2319,6 +2612,10 @@ class R2Supervisor:
                         if emg_now:
                             raise RuntimeError(f"비상정지(M300) 중 오류: {place_exc}")
 
+                        if from_plc and err_policy == "pass_through" and (time.time() - t_start) >= 18.0:
+                            self.log("[복구] PLC 30초 타임아웃(T14) 임박 → 재시도 생략 후 즉시 안전 복귀·통과 처리", "WARN")
+                            raise RuntimeError(f"T14 보호 즉시 통과: {place_exc}")
+
                         st_rec = self._recover_and_lift_safe(indy, speed)
                         lid_visible = False
                         if st_rec == 5 and holding_lid:
@@ -2326,8 +2623,14 @@ class R2Supervisor:
                                 indy.movel(ttarget=place_hover, vel_ratio=min(25, speed), acc_ratio=ACC_RATIO)
                                 self._wait_motion(indy)
                                 f_chk, _ = self.grab_fresh(timeout=1.5)
-                                chk_res = self.assets.measure_place_xy(cv2.cvtColor(f_chk, cv2.COLOR_BGR2GRAY), 310.0, wide=True, profile=cycle_profile)
-                                lid_visible = bool(chk_res.get("ok") or (chk_res.get("lid_corr") or 0.0) >= 0.55)
+                                gray_chk = cv2.cvtColor(f_chk, cv2.COLOR_BGR2GRAY)
+                                chk_res = self.assets.measure_place_xy(gray_chk, 310.0, wide=True, profile=cycle_profile)
+                                if chk_res.get("ok"):
+                                    lid_visible = True
+                                elif chk_res.get("lid_corr") is not None:
+                                    lid_visible = float(chk_res["lid_corr"]) >= 0.55
+                                else:
+                                    lid_visible, _ = self.assets.check_lid_visible_at_hover(gray_chk, cycle_profile)
                             except Exception:
                                 lid_visible = False
 
@@ -2393,8 +2696,29 @@ class R2Supervisor:
             with self._lock:
                 emg_active = bool(self.plc_state.get("M300", 0))
             aborted = self._abort_event.is_set()
-            if (not dry_run) and (not emg_active) and (not aborted) and (indy is not None) and (home_j is not None):
-                if holding_lid:
+            passed_through = False
+            fast_pass = bool(
+                from_plc and err_policy == "pass_through" and (not dry_run) and (not emg_active) and (not aborted)
+            )
+            if fast_pass and indy is not None and home_j is not None:
+                self._set_stage(6, "RELEASE_HOME", "오류 후 컨베이어 즉시 이탈 · 통과 처리 중")
+                recovered_home = self._safe_home_after_fault(indy, home_j, speed)
+                try:
+                    outcome = decide_plc_error_outcome(err_policy, False, recovered_home, err_code)
+                    p_word("D420", outcome["D420"])
+                    p_word("D421", outcome["D421"])
+                    p_bit("M422", bool(outcome["M422"]))
+                    p_bit("M424", bool(outcome["M424"]))
+                    if outcome["M423"]:
+                        passed_through = True
+                        p_bit("M423", True)
+                        self.log(f"[PLC] 복구 불가 오류 → 라인 무정지 V2 즉시 통과 송신 (D420=0, D421=2, M423=1, 원인코드={err_code})", "WARN")
+                        self._wait_plc_done_ack(min_hold_s=0.6, timeout_s=15.0)
+                        p_bit("M423", False)
+                        p_word("D251", 0)
+                except Exception:
+                    pass
+                if holding_lid and recovered_home:
                     self._set_stage(6, "RELEASE_HOME", "미안착 뚜껑 반환 중 (제자리/박스 중앙)")
                     cands = build_lid_return_candidates(
                         tgt_station, pick_at, self.assets.hdata,
@@ -2403,26 +2727,37 @@ class R2Supervisor:
                     if cands and self._return_lid_safely(indy, cands, home_j, speed):
                         holding_lid = False
                         p_word("D253", 0)
-                self._set_stage(6, "RELEASE_HOME", "오류 후 안전 HOME 복귀 중")
-                recovered_home = self._safe_home_after_fault(indy, home_j, speed)
+                    self._safe_home_after_fault(indy, home_j, speed)
+            else:
+                if (not dry_run) and (not emg_active) and (not aborted) and (indy is not None) and (home_j is not None):
+                    if holding_lid:
+                        self._set_stage(6, "RELEASE_HOME", "미안착 뚜껑 반환 중 (제자리/박스 중앙)")
+                        cands = build_lid_return_candidates(
+                            tgt_station, pick_at, self.assets.hdata,
+                            self.assets.place_rx, self.assets.place_ry, self.assets.place_rz,
+                        )
+                        if cands and self._return_lid_safely(indy, cands, home_j, speed):
+                            holding_lid = False
+                            p_word("D253", 0)
+                    self._set_stage(6, "RELEASE_HOME", "오류 후 안전 HOME 복귀 중")
+                    recovered_home = self._safe_home_after_fault(indy, home_j, speed)
 
-            passed_through = False
-            if from_plc:
-                try:
-                    outcome = decide_plc_error_outcome(err_policy, emg_active or aborted, recovered_home, err_code)
-                    p_word("D420", outcome["D420"])
-                    p_word("D421", outcome["D421"])
-                    p_bit("M422", bool(outcome["M422"]))
-                    p_bit("M424", bool(outcome["M424"]))
-                    if outcome["M423"]:
-                        passed_through = True
-                        p_bit("M423", True)
-                        self.log(f"[PLC] 복구 불가 오류 → 라인 무정지 V2 통과 송신 (D420=0, D421=2, M423=1, 원인코드={err_code})", "WARN")
-                        self._wait_plc_done_ack(min_hold_s=0.6, timeout_s=15.0)
-                        p_bit("M423", False)
-                        p_word("D251", 0)
-                except Exception:
-                    pass
+                if from_plc:
+                    try:
+                        outcome = decide_plc_error_outcome(err_policy, emg_active or aborted, recovered_home, err_code)
+                        p_word("D420", outcome["D420"])
+                        p_word("D421", outcome["D421"])
+                        p_bit("M422", bool(outcome["M422"]))
+                        p_bit("M424", bool(outcome["M424"]))
+                        if outcome["M423"]:
+                            passed_through = True
+                            p_bit("M423", True)
+                            self.log(f"[PLC] 복구 불가 오류 → 라인 무정지 V2 통과 송신 (D420=0, D421=2, M423=1, 원인코드={err_code})", "WARN")
+                            self._wait_plc_done_ack(min_hold_s=0.6, timeout_s=15.0)
+                            p_bit("M423", False)
+                            p_word("D251", 0)
+                    except Exception:
+                        pass
             with self._lock:
                 self.last_error = str(exc)
             self.log(f"[오류] {exc}", "ERR")
@@ -3319,6 +3654,14 @@ class Handler(BaseHTTPRequestHandler):
                     press_speed=int(body.get("press_speed", 3)),
                 )
                 self._send_json(200, {"started": True, "dry_run": bool(body.get("dry_run", False))})
+            elif self.path == "/cycle/resume":
+                self._send_json(200, SUP.resume_cycle(
+                    speed=int(body.get("speed", 35)),
+                    servo_speed=int(body.get("servo_speed", 20)),
+                    press_speed=int(body.get("press_speed", 3)),
+                ))
+            elif self.path == "/plc/pass_current":
+                self._send_json(200, SUP.pass_current_pack_plc(result_code=int(body.get("result_code", 2))))
             elif self.path == "/robot/stop":
                 self._send_json(200, SUP.stop_robot())
             elif self.path == "/robot/recover":

@@ -544,7 +544,8 @@
               <button class="keycap keycap-accent keycap-sm" id="btnPlcR2On" onclick="setR2PlcMode(true)">R2 연동 켜기</button>
               <button class="keycap keycap-sm" id="btnPlcR2Off" onclick="setR2PlcMode(false)">R2만 해제 (V2 단독)</button>
               <button class="keycap keycap-sm" id="btnPlcR2Skip" onclick="toggleR2PlcSkip()" data-skip="0">.130 로봇생략 M507: -</button>
-              <button class="keycap keycap-sm" id="btnPlcR2ClearErr" onclick="clearR2PlcError()">M424 알람 해제</button>
+              <button class="keycap keycap-sm" id="btnPlcR2ClearErr" onclick="clearR2PlcError()">R2 알람 해제 (M424+M141)</button>
+              <button class="keycap keycap-sm" id="btnPlcR2Pass" onclick="passR2CurrentPack()">현재 팩 V2 통과 (M423)</button>
             </div>
           </div>
         </div>
@@ -732,12 +733,14 @@
 
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="keycap keycap-accent" id="btnR2Run" onclick="startR2Cycle(false)">비전 픽앤플레이스 1사이클 실행</button>
+              <button class="keycap" id="btnR2Resume" onclick="resumeR2Cycle()">이어서 재개 (복구+재시도)</button>
               <button class="keycap" id="btnR2Dry" onclick="startR2Cycle(true)">드라이런 (비전·IK 확인)</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
               <button class="keycap keycap-sm" style="color:var(--ng);border-color:rgba(244,63,94,0.45);" onclick="r2Cmd('/api/r2/robot/stop', '긴급 정지 전송')">긴급 정지 (Stop)</button>
               <button class="keycap keycap-sm" onclick="r2Cmd('/api/r2/robot/recover', '에러 복구 전송')">에러 복구 (Recover)</button>
               <button class="keycap keycap-sm" onclick="r2Cmd('/api/r2/robot/home', '안전 HOME 이동 시작')">안전 HOME 복귀</button>
+              <button class="keycap keycap-sm" id="btnR2Pass" onclick="passR2CurrentPack()">현재 팩 통과 (V2행·M423)</button>
               <button class="keycap keycap-sm" id="btnR2GripOpen" onclick="r2Gripper(false)">그리퍼 열기 (DO.0)</button>
               <button class="keycap keycap-sm" id="btnR2GripClose" onclick="r2Gripper(true)">그리퍼 닫기 (DO.1)</button>
             </div>
@@ -1742,8 +1745,30 @@ async function toggleR2PlcSkip() {
 }
 async function clearR2PlcError() {
   try {
-    await api('/api/r2/plc/clear_error', { method: 'POST' });
-    showToast('R2 PLC 알람 해제 완료 (M424=0, D420=0)');
+    const r = await api('/api/r2/plc/clear_error', { method: 'POST' });
+    showToast(`R2 알람 해제 완료 (M424=0, D420=0, M141펄스 · M102=${r.M102 ?? 0})`);
+    loadPlcTrace();
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function resumeR2Cycle() {
+  try {
+    const body = {
+      dry_run: false,
+      speed: parseInt(document.getElementById('r2Spd')?.value || '35', 10),
+      servo_speed: parseInt(document.getElementById('r2ServoSpd')?.value || '20', 10),
+      press_speed: parseInt(document.getElementById('r2PressSpd')?.value || '3', 10),
+    };
+    await api('/api/r2/cycle/resume', { method: 'POST', body: JSON.stringify(body) });
+    showToast('R2 에러 복구 · 이어서 재개 시작');
+    pollR2Status();
+  } catch (e) { showToast(e.message); }
+}
+async function passR2CurrentPack() {
+  try {
+    showToast('로봇 복귀 및 현재 팩 V2 통과(M423) 처리 중...');
+    const r = await api('/api/r2/plc/pass_current', { method: 'POST', body: JSON.stringify({ result_code: 2 }) });
+    showToast(`현재 팩 V2 통과 완료 (D710=${r.D710 ?? '-'}, M102=${r.M102 ?? '-'})`);
     loadPlcTrace();
     pollR2Status();
   } catch (e) { showToast(e.message); }
@@ -2022,6 +2047,10 @@ async function pollR2Status() {
 
     document.getElementById('btnR2Run').disabled = !!d.cycle_running;
     document.getElementById('btnR2Dry').disabled = !!d.cycle_running;
+    const bRes = document.getElementById('btnR2Resume');
+    const bPassBtn = document.getElementById('btnR2Pass');
+    if (bRes) bRes.disabled = !!d.cycle_running;
+    if (bPassBtn) bPassBtn.disabled = !!d.cycle_running;
     const bGo = document.getElementById('btnR2GripOpen');
     const bGc = document.getElementById('btnR2GripClose');
     if (bGo) bGo.disabled = !!d.cycle_running;

@@ -332,6 +332,10 @@ class R2CycleReq(BaseModel):
     press_speed: int = 3
 
 
+class R2PassCurrentReq(BaseModel):
+    result_code: int = 2
+
+
 class R2PlcModeReq(BaseModel):
     enabled: bool = False
     ip: str = "192.168.3.130"
@@ -538,6 +542,16 @@ def api_r2_cycle_start(req: R2CycleReq) -> Any:
     return _r2_proxy_json("POST", "/cycle/start", req.model_dump(), timeout=4.0)
 
 
+@app.post("/api/r2/cycle/resume")
+def api_r2_cycle_resume(req: R2CycleReq) -> Any:
+    return _r2_proxy_json("POST", "/cycle/resume", req.model_dump(), timeout=8.0)
+
+
+@app.post("/api/r2/plc/pass_current")
+def api_r2_plc_pass_current(req: R2PassCurrentReq) -> Any:
+    return _r2_proxy_json("POST", "/plc/pass_current", req.model_dump(), timeout=25.0)
+
+
 @app.post("/api/r2/robot/stop")
 def api_r2_robot_stop() -> Any:
     return _r2_proxy_json("POST", "/robot/stop", timeout=3.0)
@@ -570,7 +584,7 @@ def api_r2_plc_skip(req: R2PlcSkipReq) -> Any:
 
 @app.post("/api/r2/plc/clear_error")
 def api_r2_plc_clear_error() -> Any:
-    return _r2_proxy_json("POST", "/plc/clear_error", timeout=5.0)
+    return _r2_proxy_json("POST", "/plc/clear_error", timeout=8.0)
 
 
 @app.post("/api/r2/robot/gripper")
@@ -1206,6 +1220,16 @@ def api_r2_cycle_start(req: R2CycleReq) -> Any:
     return _r2_proxy_json("POST", "/cycle/start", req.model_dump(), timeout=4.0)
 
 
+@app.post("/api/r2/cycle/resume")
+def api_r2_cycle_resume(req: R2CycleReq) -> Any:
+    return _r2_proxy_json("POST", "/cycle/resume", req.model_dump(), timeout=8.0)
+
+
+@app.post("/api/r2/plc/pass_current")
+def api_r2_plc_pass_current(req: R2PassCurrentReq) -> Any:
+    return _r2_proxy_json("POST", "/plc/pass_current", req.model_dump(), timeout=25.0)
+
+
 @app.post("/api/r2/robot/stop")
 def api_r2_robot_stop() -> Any:
     return _r2_proxy_json("POST", "/robot/stop", timeout=3.0)
@@ -1238,7 +1262,7 @@ def api_r2_plc_skip(req: R2PlcSkipReq) -> Any:
 
 @app.post("/api/r2/plc/clear_error")
 def api_r2_plc_clear_error() -> Any:
-    return _r2_proxy_json("POST", "/plc/clear_error", timeout=5.0)
+    return _r2_proxy_json("POST", "/plc/clear_error", timeout=8.0)
 
 
 @app.post("/api/r2/robot/gripper")
