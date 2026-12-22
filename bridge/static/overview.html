@@ -64,7 +64,7 @@ button{font:inherit;height:2rem;padding:0 .9rem;border-radius:.4rem;border:1px s
 <header id="hd"></header>
 <main>
  <section class="c" id="dsec"><div class="ch" id="h1"></div><div class="dia"><svg id="dia" viewBox="0 0 1200 250" role="img" aria-label="라인 그림"></svg></div></section>
- <section class="c"><div class="ch" id="h2"></div><div id="track" class="track"></div><div id="tstats" class="stats"></div></section>
+ <section class="c"><div class="ch" id="h2"></div><div id="track" class="track"></div><div id="tstats" class="stats"></div><div id="rbox" class="stats"></div></section>
  <div class="two">
   <section class="c"><div class="ch" id="h4"></div><div class="scroll"><table><thead><tr><th class="hide-sm">#</th><th>시각</th><th>이벤트</th><th>대상</th><th class="hide-sm">값</th><th>DB</th></tr></thead><tbody id="events"></tbody></table></div></section>
   <section class="c"><div class="ch" id="h3"></div><div class="scroll"><table><thead><tr><th>이벤트</th><th class="hide-sm">신호</th><th>횟수</th><th>상태</th></tr></thead><tbody id="rules"></tbody></table></div><div id="cstats" class="stats"></div></section>
@@ -111,6 +111,9 @@ function render(d) {
     $("tstats").innerHTML = `<span>다음 번호 #${tr.next_no}</span><span>생성 ${tr.created}</span><span>배출 ${tr.released}</span><span>사라짐 ${tr.missing}</span>
       <span title="다음 구역 센서가 못 본 팔레트">놓침 ${tr.lost}</span><span title="앞 구역이 비었는데 센서가 켜짐">유령 ${tr.phantom}</span>${(tr.missing_now || []).map(m => `<span class="gone" title="${m.reason === "station" ? "들어 올림" : "이동 중 사라짐"}">#${m.no} ${esc(m.zone)}${m.reason === "station" ? "" : " → " + esc(m.next)}</span>`).join("")}`;
   }
+  const rb = d.retry_box || {};
+  const empty = f => !f ? "빈 칸 모름" : f.map(x => `${x.slot}칸${x.orientation ? `(${x.orientation})` : ""}${x.r1_slot ? ` = R1 ${"ABCD"[x.r1_slot - 1]}` : ""}`).join(", ") + " 비어 있음";
+  $("rbox").innerHTML = (rb.slots || []).length ? `<span>RETRY-NG 박스</span>` + rb.slots.map(s => `<span title="비전 1 카메라 기준 칸 이름">${s.slot}층 ${esc(ent(s.entity))}: ${esc(empty(s.fill))}${s.slot === rb.next.slot ? " · 다음 재투입" : ""}</span>`).join("") : "";
   const c = d.collector;
   if (c && c.rules) {
     $("rules").innerHTML = c.rules.map(r => `<tr title="${esc(r.note)}"><td>${esc(r.name)}<div class="mute">${esc(r.station)}</div></td>
