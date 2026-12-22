@@ -762,7 +762,7 @@ name = "r2"
 enter = "r2.front"
 leave = "r2.step==4|8"         # 8: 비전1 NG는 뚜껑 없이 바로 지나간다
 moving = "r2.conveyor"
-max_transit_s = 9.5           # .130 T11 10초보다 짧게
+max_transit_s = 19.5          # .130 T11 20초보다 짧게 (12/21에 10초 → 20초). 실제 이동은 8초쯤
 lift = true
 
 [[tracker.zone]]
