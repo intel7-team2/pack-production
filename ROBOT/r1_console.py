@@ -51,7 +51,7 @@ HOLD_S = 1.5                         # QR을 읽은 화면(초록 테두리)을 
 RECOVER_OPS = (2, 8, 15)             # [로봇 복구]가 푸는 상태: 위반, 충돌, 위반(HARD). 꺼짐·비상정지(0, 1, 9)는 현장에서
 RECOVER_S = 15                       # 복구 명령 뒤 대기 상태가 되기를 기다리는 시간 s
 IDLE_S = 0.25                        # 운전하지 않을 때 로봇·PLC를 읽는 간격
-SPEED_MIN = 10                       # 화면에서 내릴 수 있는 로봇 속도 % (위 끝은 켤 때의 --speed)
+SPEED_MIN = 10                       # 화면에서 내릴 수 있는 로봇 속도 % (위 끝은 로봇 최대 100%)
 
 
 # ---------------------------------------------------------------- 카메라: 켜 둔 채 계속 받기
@@ -360,7 +360,7 @@ class Console(r1_watch.Watch):
     # ---- 로봇 속도 (화면 [−] [+])
     def speed_view(self):
         s = self.station
-        return {"now": round(s.speed_scale * 100), "min": min(SPEED_MIN, s.speed_max), "max": s.speed_max} if s else None
+        return {"now": round(s.speed_scale * 100), "min": SPEED_MIN, "max": 100, "ok": s.speed_ok} if s else None
 
     def ask_speed(self, x):
         v, pct = self.speed_view(), x.get("pct")

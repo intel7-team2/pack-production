@@ -155,6 +155,9 @@ def safe(what, fn, *args, **kw):
         print(f"  [{what} 실패, 계속 진행] {type(e).__name__}: {e}")
 
 
+SPEED_OK = 40       # 실물에서 확인한 속도 배율 % (12/21). 화면은 100%까지 올릴 수 있고, 넘으면 노랗게 보인다
+
+
 class R1QRStation(Station):
     name = "R1"
     perm = PERM
@@ -168,7 +171,8 @@ class R1QRStation(Station):
     def __init__(self, plc, robot, camera, speed_scale, next_cell, order=None, unread=None, cells=4):
         super().__init__(plc, robot, HS, HOME, speed_scale)
         self.qr = R1QR(robot, camera, speed_scale=speed_scale, wait_after_place=False)
-        self.speed_max = round(speed_scale * 100)      # 화면에서 올릴 수 있는 끝 = 켤 때의 --speed (실물에서 확인한 값)
+        self.turn_cap = r1_qr.TURN_SPEED               # 켤 때의 가로 이동 상한 (--turn-speed)
+        self.speed_ok = SPEED_OK
         self.next_cell = next_cell          # {"yellow": 다음이 몇 번째인지, "blue": ...}. order가 기본이면 칸 번호와 같다
         self.order = order or {k: list(range(1, TRAY_CELLS + 1)) for k in next_cell}   # 집는 순서대로 실제 칸 번호 (관제 화면에서 바꾼다)
         self.unread = unread or {k: [] for k in next_cell}    # QR을 못 읽어 되돌린 칸: 차례는 지났지만 셀이 있다
@@ -601,7 +605,9 @@ class R1QRStation(Station):
             self.set_cells(want)
 
     def set_speed(self, pct):
-        """속도 배율 % (화면). 지금 하는 이동은 그대로 끝나고 다음 이동부터. 셀이 닿는 구간도 같은 비율로 바뀐다"""
+        """속도 배율 % (화면). 지금 하는 이동은 그대로 끝나고 다음 이동부터. 셀이 닿는 구간도 같은 비율로 바뀐다.
+        SPEED_OK를 넘으면 가로 이동 상한도 같은 비율로 올린다 (안 그러면 가로는 40%에 묶인다). 가속도와 충돌 감도는 그대로"""
+        r1_qr.TURN_SPEED = min(100, round(self.turn_cap * max(1, pct / SPEED_OK)))
         self.speed_scale = self.qr.scale = pct / 100
 
     def move_j(self, pose, speed=50):
