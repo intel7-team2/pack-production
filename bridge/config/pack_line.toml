@@ -882,6 +882,8 @@ entity = "zone:r3"
 values = { job_code = "main.r3_result", result = "main.r3_result", destination = "main.r3_result" }
 skip = { job_code = [201] }   # 재투입은 분류가 아니다 (R3가 r3.refeed로 보고)
 attach = "R3"             # r3_dashboard.py --hub: 박스(box)·칸(slot)·작업 코드·사이클 시간을 붙인다
+# 12/22 실물: M443이 30~90 ms만 켜져 스캔(약 80 ms)이 7팩 중 4팩을 놓쳤다. 상승을 못 봤으면 R3 보고가 이 이벤트가 된다 (30초 뒤)
+report_alone = { job_code = "job_code", result = "job_code", destination = "job_code" }
 enabled = true
 note = "12/19 켬 (허브로 실물 확인 전). DB는 result OK/NG만 받아서 작업 코드를 바꿔 보낸다. D441 원래 값은 job_code"
 [collector.rule.map]
