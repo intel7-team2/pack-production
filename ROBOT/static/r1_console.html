@@ -21,7 +21,7 @@
 .jog button,.acts button,.proc button{height:2.3rem;border:1px solid var(--line);border-radius:.4rem;background:#fff;color:var(--ink2);font:inherit;font-weight:700}
 button:disabled{opacity:.55;cursor:not-allowed}
 .jog button:not(:disabled),.acts button:not(:disabled),.proc button:not(:disabled){cursor:pointer}.jog button:not(:disabled):hover,.acts button:not(:disabled):hover,.proc button:not(:disabled):hover{border-color:var(--ins);color:var(--in)}
-.spd{display:flex;align-items:center;gap:.4rem;padding:.35rem .6rem;border-radius:.45rem;background:var(--sunk);color:var(--ink2)}.spd small{margin-right:auto;color:var(--ink3)}.spd button{width:3.2rem;height:2.3rem;border:1px solid var(--line);border-radius:.4rem;background:#fff;color:var(--ink);font:inherit;font-size:1.3rem;font-weight:700;cursor:pointer}.spd button:disabled{cursor:not-allowed}.spd .num{min-width:3.4rem;text-align:center;font-size:1.3rem}
+.spd{display:flex;align-items:center;gap:.4rem;padding:.35rem .6rem;border-radius:.45rem;background:var(--sunk);color:var(--ink2)}.spd.hi{background:var(--wnb)}.spd.hi small,.spd.hi .num{color:var(--wn)}.spd small{margin-right:auto;color:var(--ink3)}.spd button{width:3.2rem;height:2.3rem;border:1px solid var(--line);border-radius:.4rem;background:#fff;color:var(--ink);font:inherit;font-size:1.3rem;font-weight:700;cursor:pointer}.spd button:disabled{cursor:not-allowed}.spd .num{min-width:3.4rem;text-align:center;font-size:1.3rem}
 .estop{flex:none;height:3.4rem;border:0;border-radius:.5rem;background:#C4122B;color:#fff;font:inherit;font-weight:800;font-size:1.25rem;cursor:pointer;box-shadow:inset 0 -.25rem 0 rgba(0,0,0,.22)}.estop:active{transform:translateY(1px)}
 #estopv{position:fixed;right:1.2rem;bottom:1.2rem;z-index:9;padding:0 1.4rem}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:.3rem}.seg button{height:2.1rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink3);cursor:pointer}.seg button.on{background:var(--ins);border-color:var(--ins);color:#fff}
@@ -492,7 +492,8 @@ function draw() {
   put($('#joints'), [1, 2, 3, 4, 5, 6].map((n, i) => `<div><small>J${n}</small><b>${q[i] != null ? q[i].toFixed(1) : '–'}</b></div>`).join(''));
   $('#spd').textContent = $('#spv').textContent = `${spdNow()}%`;
   const SP = S.speed;
-  $('#spn').textContent = SP ? `${SP.min}~${SP.max}%` : '관제를 껐다 켜세요';
+  $('#spn').textContent = !SP ? '관제를 껐다 켜세요' : SP.ok && spdNow() > SP.ok ? `${SP.ok}% 넘음: 실물 확인 전` : `${SP.min}~${SP.max}%`;
+  $('#spdr').classList.toggle('hi', !!(SP && SP.ok && spdNow() > SP.ok));
   document.querySelectorAll('[data-sp]').forEach(b => b.disabled = !live || !SP || (+b.dataset.sp < 0 ? spdNow() <= SP.min : spdNow() >= SP.max));
 
   /* QR */

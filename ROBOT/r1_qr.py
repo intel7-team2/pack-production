@@ -152,6 +152,7 @@ SLOW_MARGIN = 10    # 놓는 위치 몇 mm 위부터 천천히
 # 12/21 속도: 위아래 이동은 대부분 칸·하우징 위 빈 공간이라 빠르게, 셀이 닿는 마지막 구간만 천천히 (전: 90 mm 전부 2~12%)
 PICK_APPROACH = 30  # 집기: 이동 속도로 칸의 잡는 높이 이만큼 위까지 내려간 뒤, 남은 거리만 SPEED_PICK_DOWN (티칭 높이보다 PICK_DOWN 15 mm 위)
 SENS_AHEAD = 15     # 되돌리기 시작하는 높이 여유 mm (통신 시간 동안 내려가는 만큼)
+SENS_AHEAD_V = 28    # 위 여유를 확인한 하강 속도 % (12/21, --speed 0.4). 더 빠르면 여유도 같은 비율로 늘린다
 SENS_IN_MOTION = True   # 칸으로 내려가는 중 멈추지 않고 clear_z에서 충돌 감도를 되돌린다. 로봇이 안 받으면 멈춘 뒤 되돌리고 그 뒤로는 나눠서 내려간다
 LIFT_SLOW = 70      # 셀을 칸에서 빼는 처음 이만큼만 SPEED_PICK (셀 길이 65 mm), 나머지는 SPEED_CARRY로 이동 높이까지
 PLACE_CLEAR = 50    # 셀을 칸에 되돌린 뒤 이만큼만 천천히 올라오고, 그 위는 다음 이동이 (놓은 뒤에는 이동 높이까지 한 번에)
@@ -579,10 +580,11 @@ class R1QR:
     def _down_with_sens(self, pose, v, sens_z):
         """pose까지 한 번에 내려가며, sens_z보다 SENS_AHEAD mm 위에서 충돌 감도를 COLL_SENS로. sens_z를 지나도록 못 되돌리면 멈춘다"""
         indy = self.robot.indy
+        ahead = SENS_AHEAD * max(1, v / SENS_AHEAD_V)
         indy.movel(ttarget=list(pose), vel_ratio=v, acc_ratio=self.robot.ACC)
         t0, done = time.monotonic(), False
         while time.monotonic() - t0 < 30:
-            if indy.get_control_data()["p"][2] <= sens_z + SENS_AHEAD:
+            if indy.get_control_data()["p"][2] <= sens_z + ahead:
                 try:
                     set_coll_sens(self.robot, COLL_SENS)
                     done = True
