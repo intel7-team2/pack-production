@@ -6,6 +6,12 @@
       "runtimeExecutable": "py",
       "runtimeArgs": ["-3", "-m", "bridge", "--config", "bridge/config/pack_line.toml", "--fake"],
       "port": 8770
+    },
+    {
+      "name": "r3-pendant-fake",
+      "runtimeExecutable": "py",
+      "runtimeArgs": ["-3", "ROBOT/r3_dashboard.py", "--fake-robot", "--fake-plc", "--http-port", "8790"],
+      "port": 8790
     }
   ]
 }
