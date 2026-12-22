@@ -14,7 +14,8 @@ Job code (PLC writes it into JOB_REG = D312, robot reads it once at START)
   102 FINAL_NG  conveyor_pick housing -> FINAL-NG box
   103 RETRY_NG  conveyor_pick housing -> RETRY-NG box   (R1 missed / misplaced a cell)
   111 GOOD_6P   6P pack: conveyor_pick_6p housing -> 6P GOOD spot (one place, 12/21)
-  112 / 113     6P FINAL-NG / RETRY-NG: no 6P NG place yet -> ERROR 8 (not taught), stopper holds the pack
+  112 FINAL_NG_6P  6P pack (lid / voltage NG): conveyor_pick_6p housing -> the same FINAL-NG box as 102 (12/22)
+  113           6P RETRY-NG: no 6P place -> ERROR 8 (not taught), stopper holds the pack
   201 RETRY     (no orders left, conveyor has no pallets)
                   1) top pallet from pallet stack -> conveyor_pallet_drop
                   2) last housing put in RETRY-NG box -> onto that pallet (conveyor_pallet_housing_drop)
@@ -126,7 +127,7 @@ PERM = "M266"
 
 GOOD, FINAL_NG, RETRY_NG, RETRY = 101, 102, 103, 201
 # 6P pack (12/21): HMI 1 selects 4P / 6P before the pack reaches the line; .110 writes 111~113 instead of 101~103.
-# Only 111 has a place. 112 / 113 are known codes so the error says what is missing (no 6P NG place taught).
+# 111 has its own place, 112 shares the 4P FINAL-NG box. 113 is a known code so the error says what is missing.
 GOOD_6P, FINAL_NG_6P, RETRY_NG_6P = 111, 112, 113
 JOB_NAMES = {GOOD: "GOOD", FINAL_NG: "FINAL-NG", RETRY_NG: "RETRY-NG", RETRY: "RETRY re-feed",
              GOOD_6P: "6P GOOD", FINAL_NG_6P: "6P FINAL-NG", RETRY_NG_6P: "6P RETRY-NG"}
@@ -139,7 +140,7 @@ ERR_KEEPOUT = 4       # planned path enters the D_1/D_2/D_3 zone, nothing moved
 ERR_PALLETS = 5       # pallet stack empty / count unknown
 ERR_RETRY_EMPTY = 6   # 201 but no housing in RETRY-NG box
 ERR_BAD_CODE = 7      # JOB_REG not 101/102/103/111~113/201
-ERR_NOT_TAUGHT = 8    # a coordinate this job needs is still None (also 112 / 113: no 6P NG place)
+ERR_NOT_TAUGHT = 8    # a coordinate this job needs is still None (also 113: no 6P RETRY-NG place)
 ERR_GRIPPER = 9       # gripper outputs both ON / robot fault
 ERR_STOPPED = 10      # STOP pressed in the middle of a PLC job: keeps the stopper up until the operator resumes
 
@@ -247,6 +248,10 @@ BOXES = {
                    pick="CONVEYOR_PICK"),
     # 6P GOOD: one place (12/21). Full after one pack -> ERROR 2 until the operator empties it (pendant "비웠음").
     GOOD_6P:  dict(key="good_6p",  name="6P GOOD box",  slots=["GOOD6_1"], poses=None, pick="CONVEYOR_PICK_6P"),
+    # 6P FINAL-NG (12/22): same box, slots and count (same key) as 102, gripped at the 6P height. The 92 mm side lies
+    # along the belt = robot Y, where the slots are 103 mm apart. The box walls are close: watch the first one slowly.
+    FINAL_NG_6P: dict(key="final_ng", name="FINAL-NG box", slots=["FNG_1", "FNG_2", "FNG_3", "FNG_4"], poses=None,
+                      pick="CONVEYOR_PICK_6P"),
 }
 PALLET_MAX = 1                       # one pallet at the pallet spot
 
@@ -981,8 +986,8 @@ class R3Gripper(Station):
     # ---- jobs = list of Op, built from the state at START
     def ops_for(self, code, first_op, holding) -> List[Op]:
         st = self.state
-        if code in (FINAL_NG_6P, RETRY_NG_6P):
-            raise StationError(ERR_NOT_TAUGHT, f"{code} {JOB_NAMES[code]}: no 6P NG place taught - take the pack off by hand")
+        if code == RETRY_NG_6P:
+            raise StationError(ERR_NOT_TAUGHT, f"{code} {JOB_NAMES[code]}: no 6P RETRY-NG place taught - take the pack off by hand")
         if code in BOXES:
             box = BOXES[code]
             pick = TAUGHT_NOW.get(box["pick"])
@@ -1381,7 +1386,7 @@ def main():
     ap.add_argument("--check", action="store_true",
                     help="plan all jobs/slots, check keep-out (+ controller IK with --robot), then exit. Nothing moves")
     ap.add_argument("--boxes-empty", action="store_true", help="operator emptied all boxes (6P GOOD too)")
-    ap.add_argument("--box-empty", action="append", default=[], choices=[b["key"] for b in BOXES.values()])
+    ap.add_argument("--box-empty", action="append", default=[], choices=sorted({b["key"] for b in BOXES.values()}))
     ap.add_argument("--pallets", type=int, choices=[0, 1], help="1 = a pallet is at the pallet spot")
     ap.add_argument("--state", type=Path, help="state file (default r3_gripper_state.json, fake runs use logs/fake/)")
     a = ap.parse_args()
