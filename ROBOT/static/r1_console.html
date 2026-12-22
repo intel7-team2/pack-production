@@ -455,7 +455,7 @@ function draw() {
   const v1last = (V1.items || [])[0];
   Watch.header({ id: 'R1', title: '관제 · 셀 삽입 + QR + V1', icon: 'pack', state, msgKind: fault ? 'bad' : '', msg: fault ? fault[1] : busy ? doing : autoOff ? (A.can ? '[자동 운전 시작]을 누르면 PLC START를 받습니다' : '준비 중') : run ? '다음 하우징 기다림' : '',
     tabs: [['R1 펜던트', '#p'], ['QR · 비전', '#v']],
-    links: [['로봇', arms], ['PLC .150', live && g.M400 != null], ['카메라', live && c.real ? true : live ? null : false], ['V1', v1bad() ? false : v1last ? true : null], ...(S.hub ? [['허브', live && !S.hub.error]] : [])] });
+    links: [['로봇', arms], ['PLC .150', live && g.M400 != null], ['카메라', live && S.cam_lost ? false : live && c.real ? true : live ? null : false], ['V1', v1bad() ? false : v1last ? true : null], ...(S.hub ? [['허브', live && !S.hub.error]] : [])] });
   document.querySelectorAll('#hd .tabs a').forEach(a => a.classList.toggle('cur', a.getAttribute('href') === '#' + tab()));
 
   /* 자동 운전 */
@@ -506,7 +506,7 @@ function draw() {
   /* QR */
   const st = c.reading || (S.phase === 'scan' && !c.code && c.scan_s == null) ? ['rd', '읽는 중'] : c.code ? ['ok', '읽음'] : c.scan_s != null ? ['ng', '못 읽음'] : ['', '대기'];
   const lv = S.live && !c.reading && !c.hit;
-  $('#cst').className = 'chip ' + (lv ? '' : st[0]); $('#cst').textContent = lv ? '● 실시간' + (st[0] ? ' · 마지막 ' + st[1] : '') : st[1];
+  $('#cst').className = 'chip ' + (S.cam_lost ? 'ng' : lv ? '' : st[0]); $('#cst').textContent = S.cam_lost ? 'QR 카메라 끊김 · USB 확인 (꽂으면 저절로 연결)' : lv ? '● 실시간' + (st[0] ? ' · 마지막 ' + st[1] : '') : st[1];
   put($('#cid'), `<b class="num">${esc(c.code || (st[0] === 'ng' ? 'QR 없음' : ''))}</b><span class="num">${c.scan_s != null ? `${c.scan_s.toFixed(2)}초${c.spin ? ` · ${c.spin}° 돌림` : ''}` : ''}</span>`);
   if (c.n && c.n !== asked && tab() === 'v' && !loading) { asked = c.n; loading = true; pic.src = '/api/frame?n=' + c.n; } else if (S._hit !== !!c.hit) drawCam();
   S._hit = !!c.hit;
