@@ -275,6 +275,7 @@ class Console(r1_watch.Watch):
         import r1_manual                                 # r1_qr_plc를 부르므로 여기서
         self.halt = r1_manual.Halt(station)
         self.man = r1_manual.Manual(station, self.halt, self)
+        station.skip_check = self.halt.check
         if self.live:
             station.qr.cam.check = self.halt.check           # 카메라를 기다리는 동안에도 화면 비상정지가 바로 듣는다
         robot_watch.tap(station, "take_cell", lambda *_a: self.take_order(station, True))   # 도는 중이면 다음 셀을 집기 직전에
@@ -491,13 +492,33 @@ class Console(r1_watch.Watch):
         if not s:
             return None
         h = s.refeed_hint() if s.rework["back"] else None
-        return {**s.rework, "hint": h, "ask": s.ask, "same": bool(s.ask and s.gone), "look_err": s.look_err}
+        return {**s.rework, "hint": h, "ask": s.ask, "wait": s.skip_wait, "wait_msg": s.skip_msg, "same": bool(s.ask and s.gone), "look_err": s.look_err}
 
     def ask_rework(self, x):
-        """한 칸 비우기(leave), 나간 하우징 잊기(forget), 와 있는 하우징이 무엇인지 고르기(fill) -> 이어서 재개"""
+        """셀 넣기 생략(skip)과 보내기(send), 한 칸 비우기(leave), 나간 하우징 잊기(forget), 와 있는 하우징이 무엇인지 고르기(fill) -> 이어서 재개"""
         s, every = self.station, list(range(1, len(self.station.slots) + 1))
+        if x.get("send"):
+            if not s.skip_wait:
+                return self.reply("보낼 하우징이 아직 스토퍼에 없습니다")
+            s.skip_msg, s.skip_go = "", True
+            print("화면: 보내기")
+            return self.reply()
+        if "skip" in x:
+            on = x["skip"]
+            if type(on) is not bool:
+                return self.reply("값이 잘못됨", 400)
+            if on and (s.rework["out"] or s.rework["back"] or s.ask):
+                return self.reply("재투입 하우징이 끝나거나 와 있는 하우징을 고른 뒤에 하세요")
+            print(f"화면: {'다음 하우징 셀 넣기 생략 (이미 채운 하우징)' if on else '셀 넣기 생략 취소'}")
+            if not on and s.skip_wait:                       # 하우징이 와 있다: 운전 스레드가 멈추고 무엇인지 묻는다
+                s.skip_cancel = True
+                return self.reply()
+            s.set_rework(skip=on, **({"leave": 0} if on else {}))
+            return self.reply()
         if "leave" in x:
             n = x["leave"]
+            if n and s.rework["skip"]:
+                return self.reply("셀 넣기 생략을 먼저 취소하세요")
             if type(n) is not int or n not in (0, *every):
                 return self.reply("슬롯이 잘못됨", 400)
             if n and s.cells != 4:

@@ -84,7 +84,7 @@ if __name__ == "__main__":
 import r1_qr                                   # common.py 경로도 r1_qr.py가 잡아 준다
 from r1_qr import (R1QR, Camera, FakeCamera, ROBOT_IP, HOME, PLACES, ROWS, COLS,
                    make_robot, print_tray_info, log)
-from common import PLC, FakePLC, FakeRobot, Station, StationError, fmt
+from common import PLC, EmergencyStop, FakePLC, FakeRobot, Station, StationError, fmt
 
 # ======================================================== PLC 번지 (.150)
 PLC_IP = "192.168.3.150"
@@ -101,6 +101,7 @@ RUN = "M101"             # .150 운전 중
 HOUSING_SEN = "X101"     # .150 하우징 감지
 REFEED = "B15D"          # .110 B25D: 재투입 역회전 중 (R3가 RETRY-NG 하우징을 R1로 되돌려 보냄). 읽기만
 HOUSING_HELD = "M202"    # .150 하우징 잡음 (래치)
+SEND_BTN = "X107"        # .150 작업완료 버튼: 셀 넣기를 생략하고 기다리는 하우징 보내기 (READY 중이라 래더는 무시한다)
 STOPPER_UP = "Y20"       # .150 스토퍼 출력 (상승 확인 센서가 없어 출력으로 대신)
 
 PERM = "M203"            # 수동 권한 (HMI)
@@ -190,8 +191,12 @@ class R1QRStation(Station):
         # 재투입 (한 칸 비워 보내고, 돌아오면 그 칸만). 다시 켜도 이어 가게 파일에 남긴다
         #   leave: 다음 하우징에서 비울 슬롯(0 = 다 넣음)  out: 비운 채 나가 있는 하우징의 빈 슬롯(0 = 없음)
         #   trays: 나가 있는 하우징의 D410~D413 (돌아오면 다시 쓴다)
-        #   kind/fill: 지금 하우징의 종류(full, leave, refeed)와 넣을 슬롯들. back: 재투입 하우징이 오는 중이거나 와 있음
+        #   skip: 다음 하우징은 셀이 이미 차 있음 -> 로봇은 넣지 않고, 사람이 [보내기]를 누르면 DONE만 (DONE을 보낸 뒤에만 지운다)
+        #   kind/fill: 지금 하우징의 종류(full, leave, refeed, skip)와 넣을 슬롯들. back: 재투입 하우징이 오는 중이거나 와 있음
         self.rework = load_rework()
+        self.skip_wait = self.skip_go = self.skip_cancel = False    # [보내기]를 기다리는 중 / 화면에서 누름 / 화면에서 취소
+        self.skip_msg = ""
+        self.skip_check = lambda: None      # 기다리는 동안에도 화면 비상정지를 본다 (r1_console.py가 넣는다)
         self.answer = None                  # 화면에서 사람이 고른 답: 넣을 슬롯 목록
         self.ask = ""                       # 사람에게 물을 것 (화면)
         self.refeeds = None                 # --hub: refeed_lookup.RefeedLookup (비전1이 본 빈 칸 조회). 없으면 전과 같다
@@ -349,6 +354,8 @@ class R1QRStation(Station):
                         else "재투입으로 돌아온 하우징인데 어느 칸이 비었는지 모름" if rw["back"] and not self.blind
                         else "새 하우징인지 재투입으로 돌아온 하우징인지 모름")
             raise StationError(9, self.ask + " - 하우징을 보고 관제 화면에서 고르세요")
+        elif rw["skip"]:                            # 셀이 찬 하우징: 하나라도 넣으면 부딪힌다
+            kind, fill = "skip", []
         elif rw["leave"] in every:
             kind, fill = "leave", [n for n in every if n != rw["leave"]]
         else:
@@ -356,7 +363,9 @@ class R1QRStation(Station):
         self.answer, self.ask, self.blind = None, "", False
         self.set_rework(kind=kind, fill=fill, back=kind == "refeed", **({"leave": 0} if kind == "leave" else {}),
                         **({"used": hint["at"]} if hint and kind == "refeed" else {}))   # 같은 201 기록을 다음 하우징에 쓰지 않게
-        if kind != "full":
+        if kind == "skip":
+            print("  셀 넣기 생략: 이미 채운 하우징이라 로봇은 넣지 않음")
+        elif kind != "full":
             print(f"  {'한 칸 비움: ' if kind == 'leave' else '재투입: '}{', '.join(SLOT_NAME[n - 1] for n in fill)}에 넣음")
         return kind, fill
 
@@ -370,7 +379,37 @@ class R1QRStation(Station):
         elif kind == "refeed":
             self.back_at = None
             new.update(out=0, back=False, trays=[])           # 사람이 새 하우징이라고 고른 full이면 out은 그대로: 아직 밖에 있다
+        elif kind == "skip":
+            new["skip"] = False
         self.set_rework(**new)
+
+    def wait_send(self):
+        """셀 넣기 생략: 스토퍼가 하우징을 잡은 채 [보내기](화면 또는 X107)를 기다린다. BUSY라 래더의 30초 알람(T3)은 안 뜬다"""
+        self.skip_go = self.skip_cancel = False
+        self.skip_msg = ""
+        was, self.skip_wait = self.plc.bit(SEND_BTN), True
+        print("  스토퍼가 하우징을 잡음 -> [보내기]를 기다림 (화면 또는 X107)")
+        try:
+            while True:
+                self.skip_check()
+                if self.emg_dev and self.plc.bit(self.emg_dev):
+                    raise EmergencyStop()
+                if self.skip_cancel:
+                    self.set_rework(skip=False, kind="", fill=[])
+                    self.blind, self.ask = True, "셀 넣기 생략을 취소함 - 지금 있는 하우징에 셀이 있는지 모름"
+                    raise StationError(9, self.ask + " - 하우징을 보고 관제 화면에서 고르세요")
+                now = self.plc.bit(SEND_BTN)
+                pressed, was, self.skip_go = self.skip_go or (now and not was), now, False
+                if pressed:
+                    # 라인이 서 있거나 하우징이 안 잡혀 있으면 래더가 DONE을 버린다 -> 그대로 두면 다음에 찬 하우징에 넣는다
+                    if self.plc.bit(RUN) and self.plc.bit(HOUSING_HELD):
+                        print("  보내기")
+                        return
+                    self.skip_msg = "라인이 서 있거나 하우징이 스토퍼에 안 잡혀 있어 보내지 않았습니다"
+                    print("  " + self.skip_msg)
+                time.sleep(0.05)
+        finally:
+            self.skip_wait = False
 
     def read_tray_pos(self):
         """D410~D413을 읽는다. 못 읽으면 빈 목록 (기록만 비고 운전은 그대로)"""
@@ -603,6 +642,7 @@ class R1QRStation(Station):
             fill = self.rework["fill"] or list(range(1, len(self.slots) + 1))
         # 래더 START 조건에 스토퍼(M202)가 있지만, 출력도 한 번 더 본다
         self.wait(STOPPER_UP, timeout=5)
+        move = bool(fill) or self.after_error           # 셀 넣기 생략이면 로봇은 HOME에 가만히 (에러 뒤에는 HOME부터)
         if self.after_error or self.cur:
             self.prepare_robot()
             self.after_error = False
@@ -616,7 +656,10 @@ class R1QRStation(Station):
             self.one_slot(n)
             self.inserted += 1
             self.plc.set_word(INSERT_CNT, self.inserted)
-        self.qr.safe_home()                             # 위로 빠진 뒤 HOME (하우징 위에서 빠져야 PLC가 보내도 안전)
+        if move:
+            self.qr.safe_home()                         # 위로 빠진 뒤 HOME (하우징 위에서 빠져야 PLC가 보내도 안전)
+        if not fill:
+            self.wait_send()
         self.plc.set_word(CELL_COUNT, self.cells)       # DONE보다 먼저: 전압 판정(4S/6S)과 6P 분류가 이 값을 쓴다
         self.plc.set_word(STATE, 5)
         self.clear_cur()
@@ -678,11 +721,13 @@ class R1QRStation(Station):
         }
 
     def do_cycle(self):
-        self.finished = False
+        self.finished = sent = False
         try:
             super().do_cycle()
+            sent = True
         finally:
-            if self.finished:
+            # 생략은 DONE까지 보낸 뒤에만 지운다: 통신이 끊겨 다시 시작하면 셀이 찬 그 하우징에 넣으려 하기 때문
+            if self.finished and (sent or self.rework["kind"] != "skip"):
                 self.finish_rework()
             self.looked_at, self.was_here = time.monotonic(), False    # 하우징이 R1에 있는 동안에는 재투입이 돌지 않는다 (.110 /B60C)
         self.plc.set_word(STATE, 0)
@@ -720,7 +765,7 @@ def rework_file():
 
 
 def load_rework():
-    rw = {"leave": 0, "out": 0, "back": False, "kind": "", "fill": [], "trays": [], "used": ""}
+    rw = {"leave": 0, "skip": False, "out": 0, "back": False, "kind": "", "fill": [], "trays": [], "used": ""}
     try:
         f = rework_file()
         if f.exists():

@@ -59,7 +59,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .hx i{flex:none;width:2.3rem;height:2.3rem;border-radius:50%;border:.22rem dashed #B9C4D2;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;color:#8492A4}
 .hx.six{grid-template-rows:1fr 1fr 1fr;gap:.3rem}.hx.six i{width:1.7rem;height:1.7rem;border-width:.16rem;font-size:.9rem}
 .cel{display:flex;gap:.3rem;margin-bottom:.4rem}.cel button{flex:1;height:1.9rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink3);cursor:pointer}.cel button.on{background:var(--ins);border-color:var(--ins);color:#fff}
-.rw{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin-bottom:.4rem;font-size:.95rem;color:var(--ink2)}.rw b{margin-right:auto;white-space:nowrap}.rw button{height:1.9rem;min-width:1.7rem;padding:0 .4rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink2);cursor:pointer}.rw button.on{background:var(--ins);border-color:var(--ins);color:#fff}.rw button:disabled{opacity:.45;cursor:default}
+.rw{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin-bottom:.4rem;font-size:.95rem;color:var(--ink2)}.rw b{margin-right:auto;white-space:nowrap}.rw button{height:1.9rem;min-width:1.7rem;padding:0 .4rem;border:1px solid var(--line);border-radius:.4rem;background:var(--sunk);font:inherit;font-weight:700;color:var(--ink2);cursor:pointer}.rw button.on{background:var(--ins);border-color:var(--ins);color:#fff}.rw button.send{background:var(--ins);border-color:var(--ins);color:#fff}.rw button:disabled{opacity:.45;cursor:default}
 #auto .rw{grid-column:1/-1;margin:0}#auto .rw button{flex:1;height:2.4rem;background:var(--ins);border-color:var(--ins);color:#fff;white-space:nowrap}#auto .rw b{flex:none;margin:0 .3rem 0 0}#auto .rw [data-fill=same]{flex:1 0 100%}#auto .rw [data-fill=new]{flex:1 0 100%;background:#fff;color:var(--ink2);border-color:var(--line)}
 #hmip{font-size:.85rem;color:var(--ink3);margin:-.1rem 0 .3rem}#hmip b{color:var(--al)}.cel button.lk{opacity:.45}
 .hx .skip i{border-style:dashed;border-color:var(--ins);color:var(--in)}
@@ -285,7 +285,14 @@ $('#cel').addEventListener('click', e => {
 });
 /* 재투입: 다음 하우징을 한 칸 비워 보내고, RETRY-NG로 돌아오면 그 칸만 넣는다 */
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-rw],[data-fill]'); if (!b || b.disabled) return;
+  const b = e.target.closest('[data-rw],[data-fill],[data-skip]'); if (!b || b.disabled) return;
+  if (b.dataset.skip) {
+    const k = b.dataset.skip;
+    if (k === 'send') api('/api/rework', { send: true });
+    else if (k === '1') { if (confirm('다음 하우징 1개는 로봇이 셀을 넣지 않습니다.\n\n1) 셀을 모두 채운 하우징을 스토퍼 앞에 놓으면 스토퍼가 잡습니다\n2) [보내기]를 누르면 스토퍼가 내려가고 공정이 시작됩니다\n\n그다음 하우징에는 다시 셀을 넣으니 빈 하우징을 올리세요.')) api('/api/rework', { skip: true }); }
+    else if (confirm('셀 넣기 생략을 취소합니다.\n\n⚠ 다음 하우징에는 로봇이 셀을 넣습니다. 셀을 채운 하우징이 라인에 있으면 먼저 빼세요. 그대로 두면 부딪힙니다.')) api('/api/rework', { skip: false });
+    return;
+  }
   if (b.dataset.fill) {
     const f = b.dataset.fill, many = f.split(',').map(Number), az = many.map(n => AZ[n - 1]).join('·');
     if (confirm((f === 'same' ? '넣다 멈춘 그 하우징으로 보고 이어서 넣습니다.\n\n⚠ 아까 그 하우징이 같은 방향으로 놓였는지 눈으로 확인하세요.' : f === 'new' ? '새 하우징으로 보고 처음부터 모두 넣습니다.\n\n⚠ 하우징이 완전히 비어 있는지 눈으로 확인하세요.' : `재투입 하우징으로 보고 ${az}칸에만 넣습니다.\n\n⚠ ${az}칸이 비어 있고 나머지는 차 있는지 눈으로 확인하세요.`) + '\n확인을 누르면 로봇이 바로 움직입니다.')) api('/api/rework', { fill: f === 'new' || f === 'same' ? f : many });
@@ -519,13 +526,17 @@ function draw() {
   $('#hx').classList.toggle('six', cellsOf === 6); $('#slots').classList.toggle('six', cellsOf === 6);
   document.querySelectorAll('#cel button').forEach(b => { b.classList.toggle('on', +b.dataset.n === cellsOf); b.classList.toggle('lk', !!S.hmi_pack && +b.dataset.n !== S.hmi_pack); });
   put($('#hmip'), S.hmi_pack === undefined ? '' : !S.hmi_pack ? 'HMI 1에서 4P/6P 안 고름 (라인 시작 안 됨)' : S.hmi_pack === cellsOf ? `HMI 1 선택: ${S.hmi_pack}P` : `<b>HMI 1은 ${S.hmi_pack}P · 하던 ${cellsOf}셀 하우징을 끝낸 뒤 바뀜</b>`);
-  put($('#rw'), !RW ? '' : RW.kind === 'refeed' ? `<b>재투입: ${RW.fill.map(n => AZ[n - 1]).join('·')}칸만 넣는 중</b>`
+  const skipBox = !RW || RW.skip === undefined || (!RW.skip && (RW.out || RW.back || RW.ask)) ? ''
+    : RW.wait ? `<b>채운 하우징이 스토퍼에 있음${RW.wait_msg ? ' · ' + esc(RW.wait_msg) : ''}</b><button data-skip="send" class="send">▶ 보내기 (스토퍼 내림)</button><button data-skip="0">취소</button>`
+    : RW.skip ? '<b>셀 넣기 생략: 채운 하우징을 스토퍼 앞에 놓으세요</b><button data-skip="0">취소</button>'
+    : '<button data-skip="1" title="셀을 미리 채운 하우징 1개: 로봇이 넣지 않고, [보내기]를 누르면 비전1로 갑니다">셀 넣기 생략</button>';
+  put($('#rw'), skipBox + (!RW ? '' : RW.kind === 'refeed' ? `<b>재투입: ${RW.fill.map(n => AZ[n - 1]).join('·')}칸만 넣는 중</b>`
     : RW.ask ? '<b>하우징 확인 필요</b>'
     : RW.kind === 'leave' ? `<b>이번 하우징은 ${SLOT.length - 1}개만</b>`
     : RW.out ? `<b>${AZ[RW.out - 1]}칸 비운 하우징 ${RW.back ? '돌아오는 중' : '나가 있음'}</b><button data-rw="forget">잊기</button>`
     : RW.back ? '<b>재투입 하우징 돌아오는 중 (빈 칸 모름)</b><button data-rw="forget">잊기</button>'
-    : cellsOf !== 4 ? '' : RW.leave ? `<b>다음 하우징: ${AZ[RW.leave - 1]}칸 비우고 3개만</b><button data-rw="0">취소</button>`
-    : '<b title="다음 하우징 1개는 고른 칸을 비우고 보냅니다. RETRY-NG로 돌아오면 그 칸만 넣습니다">1칸 비우기</b>' + SLOT.map((_, i) => `<button data-rw="${i + 1}">${AZ[i]}</button>`).join(''));
+    : cellsOf !== 4 || RW.skip ? '' : RW.leave ? `<b>다음 하우징: ${AZ[RW.leave - 1]}칸 비우고 3개만</b><button data-rw="0">취소</button>`
+    : '<b title="다음 하우징 1개는 고른 칸을 비우고 보냅니다. RETRY-NG로 돌아오면 그 칸만 넣습니다">1칸 비우기</b>' + SLOT.map((_, i) => `<button data-rw="${i + 1}">${AZ[i]}</button>`).join('')));
   put($('#fourb'), `${cellsOf}셀 전체 (A → ${AZ[cellsOf - 1]}, PLC START 없이)`);
   const placed = SLOT.filter((_, i) => { const s = S.slots[i + 1]; return s && (s.done || s.old); }).length;
   const hdr = `하우징<span class="r num">${S.housing ? `${S.housing}번째 · 셀 ${placed}/${cellsOf} · ${sec((S.t1 || now) - S.t0)}` : ''}</span>`;
