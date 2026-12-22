@@ -66,6 +66,7 @@ def small_cfg() -> dict:
             {"plc": "a", "name": "in", "device": "X100"},
             {"plc": "a", "name": "done", "device": "M403"},
             {"plc": "a", "name": "busy", "device": "M402"},
+            {"plc": "a", "name": "err", "device": "M404"},
             {"plc": "a", "name": "res", "device": "D401", "kind": "word"},
             {"plc": "a", "name": "pa", "device": "D410", "kind": "word"},
             {"plc": "a", "name": "pb", "device": "D411", "kind": "word"},
@@ -323,6 +324,44 @@ class CollectorTest(unittest.TestCase):
         self.assertGreater(p["interval_ms"], p["cycle_ms"])   # since the first DONE
         self.assertEqual((ev[0]["entity"], p["pallet_no"], p["station"]), ("#1", 1, "PACK-R1"))
         self.assertEqual(self.c.status()["cycles"][0]["count"], 1)
+
+    def robot_cycle(self):
+        self.make([], cycles=[{"station": "PACK-R1", "start": "a.busy", "done": "a.done", "result": "a.res", "error": "a.err"}])
+
+    def work(self, result=1, error=0, done=False):
+        self.step("a.D401", 0)
+        self.step("a.M404", 0)
+        self.step("a.M402", 1)
+        time.sleep(0.03)
+        self.step("a.D401", result)
+        self.step("a.M404", error)
+        if done:
+            self.step("a.M403", 1)
+        self.step("a.M402", 0)
+        self.step("a.M403", 0)
+        self.step("a.M403", 0)
+
+    def cycles(self):
+        return [e["payload"] for e in self.events() if e["event_type"] == "station.cycle"]
+
+    def test_a_done_too_short_to_see_still_ends_the_cycle_once(self):
+        self.robot_cycle()
+        self.work()                                    # DONE never seen
+        self.work(done=True)                           # DONE seen: not counted again when BUSY falls
+        a, b = self.cycles()
+        self.assertGreaterEqual(a["cycle_ms"], 30)
+        self.assertEqual((a["plc_edge"], b.get("plc_edge")), ("missed", None))
+        self.assertGreaterEqual(b["cycle_ms"], 30)
+
+    def test_a_cycle_resumed_after_an_error_has_no_work_time(self):
+        self.robot_cycle()
+        self.work()
+        self.work(result=0, error=9)                   # stopped half way
+        self.assertEqual(len(self.cycles()), 1)
+        self.work()                                    # the rest of it
+        self.work()
+        got = self.cycles()
+        self.assertEqual([c["cycle_ms"] is None for c in got], [False, True, False])
 
     def test_link_drop_forgets_a_half_seen_cycle(self):
         self.make([], cycles=[{"station": "PACK-R1", "start": "a.busy", "done": "a.done"}])
@@ -594,6 +633,23 @@ class ConfigTest(unittest.TestCase):
         self.assertLess(st["a"]["done_ago_s"], 1.0)
         self.assertEqual((st["b"]["result"], st["b"]["result_bit"]), (1, True))
         self.assertFalse(st["a"]["result_bit"])
+
+    def test_station_watch_sees_a_robot_finish_when_done_was_too_short(self):
+        from bridge.live import StationWatch
+        ml = MemLine(small_cfg())
+        w = StationWatch({"segment": [{"key": "a", "plc": "a", "station": {
+            "kind": "robot", "busy": "a.busy", "done": "a.done", "result": "a.res", "error": "a.err"}}]}, ml.line)
+
+        def work(result, err):
+            for dev, v in (("a.D401", 0), ("a.M404", 0), ("a.M402", 1), ("a.D401", result), ("a.M404", err), ("a.M402", 0)):
+                ml.poke(dev, v)
+                w.observe(ml.scan())
+            w.observe(ml.scan())
+            return w.status()["a"]
+        self.assertIsNone(work(0, 1)["done_ago_s"])         # stopped with an error: not finished
+        got = work(1, 0)
+        self.assertLess(got["done_ago_s"], 1.0)
+        self.assertEqual(got["result"], 1)
 
     def test_diagram_rejects_bad_kind_and_duplicate_keys(self):
         from bridge.live import check_diagram

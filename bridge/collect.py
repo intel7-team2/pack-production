@@ -398,6 +398,10 @@ class Cycle:
     start   = "r1.robot_busy"     # rise = work starts (robot BUSY, vision trigger, voltage cylinder)
     done    = "r1.robot_done"     # rise = work ends
     zone    = "r1"                # tracker zone: which pallet it was (optional)
+    result  = "r1.result"         # optional, robots: DONE is on for only 30-50 ms and most scans miss it. The robot
+    error   = "r1.robot_error"    #   zeroes the result at the start and writes it just before DONE, so start falling
+                                  #   with a result and no error is the same end (plc_edge = "missed")
+    A cycle that stopped half way (error, STOP) and was resumed has no cycle_ms: its last part is not a work time.
     The DB keeps these in event_log only ('skip' in 08) until 14 is applied; the line never waits on them.
     """
 
@@ -412,6 +416,12 @@ class Cycle:
         self.prev_done: bool | None = None
         self.started_at: float | None = None
         self.last_done_at: float | None = None
+        self.result_tag, self.error_tag = cfg.get("result"), cfg.get("error")
+        for t in (self.result_tag, self.error_tag):
+            if t:
+                line.resolve(t)
+        self.fell: tuple[int, float] | None = None      # start fell without DONE: (revision, at), judged a scan later
+        self.broken = False
         self.count = 0
 
     def observe(self, line: Line, snaps) -> dict | None:
@@ -420,21 +430,34 @@ class Cycle:
         dp, _ = line.resolve(self.done_tag)
         s, d = snaps[sp.name], snaps[dp.name]
         if s.link is not Link.ONLINE or d.link is not Link.ONLINE:
-            self.prev_start = self.prev_done = self.started_at = self.last_done_at = None
+            self.prev_start = self.prev_done = self.started_at = self.last_done_at = self.fell = None
+            self.broken = False
             return None
         start, done = bool(line.value(self.start_tag, snaps)), bool(line.value(self.done_tag, snaps))
         out = None
-        if self.prev_start is False and start:
-            self.started_at = s.at
-        if self.prev_done is False and done and self.enabled:
+        end = d.at if self.prev_done is False and done else None
+        missed = False
+        if end is None and self.fell is not None and s.revision > self.fell[0]:
+            at, self.fell = self.fell[1], None
+            if line.value(self.result_tag, snaps) and not (self.error_tag and line.value(self.error_tag, snaps)):
+                end, missed = at, True
+            else:
+                self.broken = True                      # stopped before the end: a resume starts in the middle
+        if end is not None and self.enabled:
             cycle = None
-            if self.started_at is not None and d.at > self.started_at:
-                cycle = round((d.at - self.started_at) * 1000)
-            interval = None if self.last_done_at is None else round((d.at - self.last_done_at) * 1000)
-            self.last_done_at, self.started_at = d.at, None
+            if self.started_at is not None and end > self.started_at and not self.broken:
+                cycle = round((end - self.started_at) * 1000)
+            interval = None if self.last_done_at is None else round((end - self.last_done_at) * 1000)
+            self.last_done_at, self.started_at, self.fell, self.broken = end, None, None, False
             if cycle is not None or interval is not None:
                 self.count += 1
-                out = {"cycle_ms": cycle, "interval_ms": interval, "at": d.at}
+                out = {"cycle_ms": cycle, "interval_ms": interval, "at": end}
+                if missed:
+                    out["plc_edge"] = "missed"
+        if self.prev_start is False and start:
+            self.started_at = s.at
+        if self.result_tag and self.prev_start and not start and self.started_at is not None:
+            self.fell = (s.revision, s.at)
         self.prev_start, self.prev_done = start, done
         return out
 

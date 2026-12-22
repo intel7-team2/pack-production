@@ -898,6 +898,8 @@ station = "PACK-R1"
 start = "r1.robot_busy"
 done = "r1.robot_done"
 zone = "r1"
+result = "r1.result"      # DONE이 30~50 ms라 놓치면 BUSY↓ + 결과값으로 끝을 안다 (12/22: R1 21팩 중 2팩만 잡혔다)
+error = "r1.robot_error"
 
 [[collector.cycle]]
 station = "PACK-VIS1"
@@ -910,6 +912,8 @@ station = "PACK-R2"
 start = "r2.robot_busy"
 done = "r2.robot_done"
 zone = "r2"
+result = "r2.result"      # DONE이 30~50 ms라 놓치면 BUSY↓ + 결과값으로 끝을 안다 (12/22: R1 21팩 중 2팩만 잡혔다)
+error = "r2.robot_error"
 
 [[collector.cycle]]
 station = "PACK-VIS2"
@@ -929,6 +933,8 @@ station = "PACK-R3"
 start = "main.robot_busy"
 done = "main.robot_done"
 zone = "r3"
+result = "main.r3_result"      # DONE이 30~50 ms라 놓치면 BUSY↓ + 결과값으로 끝을 안다 (12/22: R1 21팩 중 2팩만 잡혔다)
+error = "main.robot_error"
 
 # 알람: 비트가 켜지면 alarm.raised, 꺼지면 alarm.cleared. 브리지 시작 때 이미 켜져 있던 것은 보내지 않는다.
 # priority → DB 심각도: EMERGENCY·HIGH = 3 (그 자리에서 멈춤), MEDIUM = 2 (라인은 돌지만 확인 필요), LOW = 1
