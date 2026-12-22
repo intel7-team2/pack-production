@@ -10,3 +10,4 @@ logs/*.log
 logs/*.jsonl
 !logs/.gitkeep
 docs/portfolio.md
+docs/module.md
