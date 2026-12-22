@@ -482,6 +482,7 @@ class R1QR:
         self.scale = speed_scale
         self.wait_after_place = wait_after_place
         self.holding_cell = False
+        self.dry = False        # 더미 런 (r1_manual.do_dry): 그리퍼를 닫지 않고 닫히는 시간만 기다린다. 이동은 똑같다
         self.sens_in_motion = SENS_IN_MOTION
         self.clear_z = None     # 집으러 내려갈 때 이 높이(칸의 셀들보다 위)까지는 충돌 감도 COLL_SENS_TRAVEL (pick이 정한다)
         self.scan_s = None      # 마지막 QR 판독에 걸린 시간 s (QR_WAIT 대기는 빼고. QR_TIMEOUT을 정할 때 쓴다)
@@ -713,6 +714,9 @@ class R1QR:
         self.robot._wait()
 
     def grip(self, on):
+        if on and self.dry:
+            time.sleep(GRIP_TIME)
+            return
         self.robot.grip(on)
         time.sleep(GRIP_TIME if on else GRIP_OPEN_TIME)
         self.holding_cell = on
@@ -756,7 +760,7 @@ class R1QR:
         except StationError as e:
             self.grip_log(tray, idx, f"error after {at}", str(e))
             raise
-        if self.robot.holding() is False:
+        if not self.dry and self.robot.holding() is False:
             self.grip(False)
             raise StationError(1, f"{tray} {idx}번 셀 잡기 실패")
         return p
@@ -791,7 +795,7 @@ class R1QR:
     def grip_log(self, tray, idx, at, error=None):
         """잡기 앞뒤의 위치와 관절 힘을 logs/r1_grip.jsonl에 남긴다 (닫을 때 충돌 감지 원인 찾기용). 실패해도 동작은 그대로"""
         indy = getattr(self.robot, "indy", None)
-        if indy is None:                      # 가짜 로봇
+        if indy is None or self.dry:          # 가짜 로봇, 더미 런 (셀을 잡지 않으니 남길 힘이 없다)
             return
         try:
             c = indy.get_control_state()
