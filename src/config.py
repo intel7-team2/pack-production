@@ -103,7 +103,7 @@ def render_firmware_config_h(cfg: dict[str, Any]) -> str:
         f'#define PIN_W5500_RDY             {int(pins.get("w5500_rdy", -1))}',
         f'#define PIN_READY_LED             {int(pins.get("ready_led", 27))}',
         "",
-        "// --- INA226 Sensor Settings (SW-I2C 20kHz, REG_CONFIG=0x4527 16-avg) ---",
+        "// --- INA226 Sensor Settings (SW-I2C ~20-40kHz, REG_CONFIG=0x4526 16-avg Bus-only) ---",
         f'#define INA226_I2C_ADDR           {sensor.get("i2c_addr", "0x40")}',
         f'#define STABILIZE_MS              {int(sensor.get("stabilize_ms", 30))}',
         f'#define OPEN_CONTACT_V            {float(sensor.get("open_contact_v", 1.0)):.2f}f',

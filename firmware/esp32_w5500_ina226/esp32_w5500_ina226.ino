@@ -1,6 +1,6 @@
 // =============================================================================
 // [Track B 현장 펌웨어] ESP32-32S (38P) + WIZ550io (3.3V) + SZH-MIN057 INA226
-// - 4구/6구(4S: PACK_4S_MIN_V~MAX_V, 6S: PACK_6S_MIN_V~MAX_V) / 무멈춤 SW-I2C 20kHz
+// - 4구/6구(4S: PACK_4S_MIN_V~MAX_V, 6S: PACK_6S_MIN_V~MAX_V) / 무멈춤 SW-I2C ~20-40kHz (0x4526 Bus 전용)
 // - 대상 PLC: config.h 의 PLC_SERVER_IP : PLC_MC3E_PORT (Q03UDV 192.168.3.120:5013)
 // - PLC D레지스터 맵 (config.h 의 PLC_HEAD_D_ADDR 기준 D800~D804, D807):
 //     PLC_D_TRIG      (D800, PLC->ESP) : 트리거 (1=측정 시작, 0=리셋)
@@ -23,7 +23,7 @@
 #define SERIAL_BAUD_RATE          9600
 #define INA226_REG_CONFIG         0x00
 #define INA226_REG_BUS_V          0x02
-#define INA226_CONFIG_AVG16       0x4527
+#define INA226_CONFIG_AVG16_BUS   0x4526  // AVG=16, VBUSCT=1.1ms, MODE=110 (Bus only, ~17.6ms update)
 
 enum PlcCycleState : uint8_t {
   PLC_STATE_WAIT_TRIGGER = 0,
@@ -61,6 +61,7 @@ static bool gPlcSynced = false;
 static uint16_t gDoneSeq = 0;
 static uint16_t gHeartbeatSeq = 0;
 static uint16_t gLastD807 = 0;
+static uint8_t gConsecPollFails = 0;
 
 static unsigned long gLastPollMs = 0;
 static unsigned long gLastHbSentMs = 0;
@@ -68,7 +69,7 @@ static unsigned long gLastHbAttemptMs = 0;
 static unsigned long gLastSyncAttemptMs = 0;
 
 // -----------------------------------------------------------------------------
-// Deadlock-free 20kHz Open-Drain Software I2C (ESP32 Core 4.0.0 Wire 행업 방지)
+// Deadlock-free ~20-40kHz Open-Drain Software I2C (ESP32 Core 4.0.0 Wire 행업 방지)
 // -----------------------------------------------------------------------------
 static inline void i2cDelay() { delayMicroseconds(12); }
 static inline void sdaHigh()  { pinMode(PIN_I2C_SDA, INPUT_PULLUP); }
@@ -168,7 +169,7 @@ static int readInaReg(uint8_t reg, uint16_t& val) {
 
 static bool initIna226() {
   i2cResetBus();
-  gLastI2cErr = writeInaReg(INA226_REG_CONFIG, INA226_CONFIG_AVG16);
+  gLastI2cErr = writeInaReg(INA226_REG_CONFIG, INA226_CONFIG_AVG16_BUS);
   gSensorReady = (gLastI2cErr == 0);
   if (gSensorReady) {
     delay(40);
@@ -184,8 +185,16 @@ static bool readInaBusVoltageV(float& outV) {
     outV = 0.0f;
     return false;
   }
+  // INA226 BUS_V(0x02): Bit 15 reserved (always 0), max rated input 36V (0xFFFF noise guard)
+  const float v = raw * 0.00125f;  // INA226 Bus Voltage LSB = 1.25 mV
+  if ((raw & 0x8000U) != 0 || v > 36.5f) {
+    gLastI2cErr = 4;
+    gSensorReady = false;
+    outV = 0.0f;
+    return false;
+  }
   gSensorReady = true;
-  outV = raw * 0.00125f;  // INA226 Bus Voltage LSB = 1.25 mV
+  outV = v;
   return true;
 }
 
@@ -230,6 +239,7 @@ static void dropPlcSession() {
   }
   gPlcConnected = false;
   gPlcSynced = false;
+  gConsecPollFails = 0;
 }
 
 static bool isLanUp() {
@@ -375,10 +385,11 @@ static LastTelemetry measureAndDispatch(const char* sourceTag, bool writeToPlc, 
         plcWriteOk = true;
         gPlcConnected = true;
       } else {
-        gPlcConnected = false;
+        // 응답 유실로 PLC가 이미 D801을 반영했을 수 있으므로 세션을 내려 실제 D801 재동기화 강제
+        dropPlcSession();
       }
     } else {
-      gPlcConnected = false;
+      dropPlcSession();
     }
     servicePlcHeartbeat(false);
   }
@@ -436,8 +447,13 @@ static void servicePlcCycle() {
       gPlcClient, PLC_SERVER_IP, PLC_MC3E_PORT, PLC_D_TRIG, regs, kPollWords, PLC_IO_TIMEOUT_MS);
   if (!readRes.ok) {
     gPlcConnected = false;
+    if (++gConsecPollFails >= 3) {
+      // 스위치 허브 환경에서 PLC만 재부팅돼도 링크는 UP이므로, 연속 실패 시 세션을 내려 재동기화 유도
+      dropPlcSession();
+    }
     return;
   }
+  gConsecPollFails = 0;
   gPlcConnected = true;
 
   const uint16_t trigVal = regs[0];
@@ -464,7 +480,10 @@ static String buildStatusJson() {
   if (gSensorReady || initIna226()) {
     readInaBusVoltageV(liveV);
   }
-  const uint16_t liveMv = static_cast<uint16_t>(lroundf(max(0.0f, liveV) * 1000.0f));
+  long liveMvLong = lroundf(max(0.0f, liveV) * 1000.0f);
+  if (liveMvLong < 0) liveMvLong = 0;
+  if (liveMvLong > 65535L) liveMvLong = 65535L;
+  const uint16_t liveMv = static_cast<uint16_t>(liveMvLong);
   const char* linkStr = isLanUp() ? "UP" : "DOWN";
   IPAddress ip = Ethernet.localIP();
   const int reportedCells = gLast.hasData ? gLast.cells : ((gLastD807 == 0) ? 4 : static_cast<int>(gLastD807));
@@ -512,8 +531,11 @@ static void handleHttpClients() {
   while (client.connected() && !client.available() && (millis() - startMs) < 50) {
     delay(1);
   }
-  while (client.available()) {
+  unsigned long drainStart = millis();
+  size_t drained = 0;
+  while (client.available() && drained < 2048 && (millis() - drainStart) < 50) {
     client.read();
+    ++drained;
   }
 
   String json = buildStatusJson();
@@ -553,6 +575,7 @@ static void handleSerialCli() {
 
 void setup() {
   Serial.begin(SERIAL_BAUD_RATE);
+  Serial.setTimeout(20);
   delay(200);
   Serial.println();
   Serial.printf("=== ESP32 Track B (4S/6S / Q03UDV %d.%d.%d.%d:%d / D%d~D%d, D%d=cells) ===\n",

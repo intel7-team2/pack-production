@@ -9,3 +9,4 @@ logs/*.db-wal
 logs/*.log
 logs/*.jsonl
 !logs/.gitkeep
+docs/portfolio.md

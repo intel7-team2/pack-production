@@ -24,7 +24,7 @@
 #define PIN_W5500_RDY             16
 #define PIN_READY_LED             27
 
-// --- INA226 Sensor Settings (SW-I2C 20kHz, REG_CONFIG=0x4527 16-avg) ---
+// --- INA226 Sensor Settings (SW-I2C ~20-40kHz, REG_CONFIG=0x4526 16-avg Bus-only) ---
 #define INA226_I2C_ADDR           0x40
 #define STABILIZE_MS              30
 #define OPEN_CONTACT_V            1.00f

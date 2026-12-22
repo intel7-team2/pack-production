@@ -120,8 +120,13 @@ Mc3eRawResult mc3eTransactOnce(
   }
 
   const uint16_t dataLen = static_cast<uint16_t>(respHead[7] | (respHead[8] << 8));
+  if (dataLen < 2 || dataLen > 256) {
+    client.stop();
+    res.errorStage = -4;
+    return res;
+  }
   res.endCode = static_cast<uint16_t>(respHead[9] | (respHead[10] << 8));
-  const size_t bodyRemaining = (dataLen >= 2) ? static_cast<size_t>(dataLen - 2) : 0;
+  const size_t bodyRemaining = static_cast<size_t>(dataLen - 2);
 
   if (bodyRemaining > 0) {
     const size_t toStore = (bodyRemaining <= maxPayload) ? bodyRemaining : maxPayload;
