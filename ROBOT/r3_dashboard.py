@@ -19,7 +19,8 @@ Safety rules
     100 ms; HOLD_TIMEOUT without one = released -> stop). Test jobs ask for confirmation.
   - "현재 위치 저장" writes the arm's joints for that point to r3_points.json (r3_gripper loads it).
   - STOP stops the arm at once and blocks every move until RESET.
-  - On the real PLC the page only READS signals. Writing PLC bits is allowed only with --fake-plc.
+  - On the real PLC the page only READS signals, except the pallet rack's shelf buttons (r3_rack.go: D720 / M720 /
+    M722 / M605..M607, refused while the belt runs or a pack is on it). Other PLC writes only with --fake-plc.
   - A page move and a PLC job can never run at the same time (one motion lock).
   - Binds to 127.0.0.1. --lan opens it to the local network (tablet): anyone there can watch,
     STOP works without a PIN, every other command needs the PIN printed at start (--pin to fix it).
@@ -43,6 +44,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import indy7_kin as kin
 import r3_gripper as R
+import r3_rack
 from common import EmergencyStop, FakePLC, PLC, StationError, stop_on_close
 
 STATIC = R.HERE / "static"
@@ -147,6 +149,12 @@ class RecPLC:
         v = self._io(self.plc.word, dev)
         self._seen(dev, int(v), False)
         return v
+
+    def bits(self, dev, n):                           # block reads for the page only: not logged
+        return self._io(self.plc.bits, dev, n)
+
+    def words(self, dev, n):
+        return self._io(self.plc.words, dev, n)
 
     def set_bit(self, dev, on):
         self._io(self.plc.set_bit, dev, on)
@@ -324,6 +332,8 @@ class Dash:
         self.hold, self.hold_motion = None, False   # pendant deadman: button record / motion started by a hold
         self.s.paused = True                         # MANUAL at start
         self.signals = {}
+        self.rack, self.rack_track = {}, r3_rack.Tracker()   # pallet stash at the conveyor end
+        self.rack_lock = threading.Lock()
         plan_fn = station.plan
 
         def recorded_plan(*args, **kw):              # show every planned job (AUTO too) on the map
@@ -515,7 +525,44 @@ class Dash:
                 self.signals = sig
             except Exception as e:  # noqa: BLE001
                 self.signals = {"error": f"{type(e).__name__}: {e}"}
+            if n % 2 == 0:
+                self._poll_rack()
             time.sleep(0.2)
+
+    def _poll_rack(self):
+        """Servo pallet rack, for the page only: a failure here shows on the page and nowhere else."""
+        if "error" in self.signals:
+            self.rack = {"error": "PLC 끊김"}
+            return
+        if not self.rack_lock.acquire(blocking=False):    # a shelf button is being carried out
+            return
+        try:
+            r = r3_rack.read(self.plc)
+            shelf = self.rack_track.update(r, r["run"])
+            if shelf:
+                LOG.add("info", f"빈 팔레트 -> 서보 랙 {shelf}층 (다음 {r['next']}층)")
+            self.rack = r
+        except Exception as e:  # noqa: BLE001
+            self.rack = {"error": f"{type(e).__name__}: {e}"}
+        finally:
+            self.rack_lock.release()
+
+    def rack_go(self, shelf):
+        """Page button: rack to shelf 1..3 (r3_rack.go checks the belt first)."""
+        if not self.rack_lock.acquire(timeout=2):
+            raise RuntimeError("랙 명령이 이미 진행 중")
+        try:
+            LOG.add("cmd", f"page: 서보 랙 {shelf}층으로")
+            r3_rack.go(self.plc, shelf)
+        except OSError as e:
+            raise RuntimeError(f"PLC 통신 실패: {e} - 랙 위치 확인") from e
+        finally:
+            self.rack_track.rebase()
+            self.rack_lock.release()
+
+    def rack_emptied(self):
+        self.rack_track.clear()
+        LOG.add("cmd", "page: 서보 랙 팔레트 뺐음 (화면 기록만 지움)")
 
     def _run(self, label, fn, held=False):
         """Run a manual action in a thread, holding the motion lock. held = stops when the button is let go."""
@@ -867,7 +914,7 @@ class Dash:
             "speed": self.s.speed_scale, "travel": self.s.travel_boost,
             "travel_v": [self.s.travel_sp(False, True)[0], self.s.travel_sp(True, True)[0]],
             "robot": rs, "in_keepout": bool(p) and self.s.fence.violates(p),
-            "signals": self.signals, "state": self.s.state.d, "events": LOG.since(since),
+            "signals": self.signals, "rack": self.rack | {"got": self.rack_track.got}, "state": self.s.state.d, "events": LOG.since(since),
             "now": time.time(), "boot": BOOT,
             "plan": self.last_plan, "held": self.hold_motion,
             "prog": {k: v for k, v in self.prog.items() if k != "restart_req"} | {
@@ -903,7 +950,7 @@ class Dash:
                             **{b["slots"][3]: f"{b['slots'][1]} + {b['slots'][2]} - {b['slots'][0]} (네 번째 모서리, 저장하면 그 값 사용)"
                                for b in R.BOXES.values() if len(b["slots"]) == 4 and R.TAUGHT_J.get(b["slots"][3]) is None}},
                 "tcp": kin.TCP_MM, "zone": self.s.fence.poly, "margin": R.KEEPOUT_MARGIN,
-                "clearance": R.DETOUR_CLEARANCE, "base_r": R.BASE_MIN_R,"conn": self.conn,
+                "clearance": R.DETOUR_CLEARANCE, "base_r": R.BASE_MIN_R, "rack_mm": r3_rack.SHELF_MM, "conn": self.conn,
                 "travel_z": R.TRAVEL_Z, "bits": WATCH_BITS, "words": WATCH_WORDS,
                 "robot_writes": sorted(ROBOT_WRITES), "jobs": {str(k): v for k, v in R.JOB_NAMES.items()},
                 "boxes": {b["key"]: b["name"] for b in R.BOXES.values()},
@@ -988,6 +1035,10 @@ def make_handler(dash: Dash, pin: str = ""):
                     dash.reset()
                 elif cmd == "counts":
                     dash.set_counts(body["key"], body["value"])
+                elif cmd == "rack_go":
+                    dash.rack_go(int(body["shelf"]))
+                elif cmd == "rack_emptied":
+                    dash.rack_emptied()
                 elif cmd == "cancel_job":
                     dash.cancel_job()
                 elif cmd == "poke":
@@ -1030,6 +1081,7 @@ def main():
     if a.fake_plc:
         raw_plc.mem[R.HS["START"]] = 0
         raw_plc.mem["M101"] = 1
+        r3_rack.FakeRack(raw_plc).start()
     plc = RecPLC(raw_plc, writable=a.fake_plc)
 
     holder = {}

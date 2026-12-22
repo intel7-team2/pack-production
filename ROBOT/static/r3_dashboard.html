@@ -49,6 +49,8 @@ button:hover{border-color:#AEBBCB;background:#F8FAFC}button:disabled{opacity:.45
 .legend{position:absolute;left:12px;bottom:10px;display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:#E3E9F1;pointer-events:none;text-shadow:0 0 4px rgba(0,0,0,.6)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .warnbox{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#D72339;color:#fff;font-weight:700;padding:6px 14px;border-radius:7px;display:none}
+.rk{display:grid;grid-template-columns:auto auto 1fr;gap:3px 10px;font-size:12.5px;align-items:center}.rk b{font-weight:700}.rk .on{color:#8BE04A}.rk .w{color:#FFC21A}.rk .e{color:#FF9494}.rk .m{color:#9FB0C6}
+.rk .t{grid-column:1/-1}.hcard button:disabled{opacity:.4}.rkb{display:flex;gap:6px}.rkb button{flex:1;padding:9px 0;font-size:13px}.hcard button{pointer-events:auto;margin-top:6px;padding:4px 9px;font-size:11.5px;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff}
 /* pendant panel (one white card) */
 .pend{display:flex;flex-direction:column;min-height:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 2px rgba(19,34,58,.06);overflow:hidden}
 .speed{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
@@ -138,10 +140,11 @@ pre#pv{max-height:160px;overflow:auto;background:#111A28;color:#D9E1EB;border-ra
    <div class="hud">
     <div class="hcard"><div class="op"><span class="badge" id="op">-</span><span id="grip" class="small"></span></div></div>
     <div class="hcard tcp num" id="tcp"></div>
+    <div class="hcard" title="컨베이어 끝에서 빈 팔레트를 받는 서보 랙. PLC .110이 움직입니다"><div class="rk num" id="rack"></div><div class="rkb" id="rackb"></div><button onclick="post('rack_emptied')" title="랙에서 팔레트를 꺼낸 뒤 누르기. 화면의 '받음' 기록만 지우고 PLC에는 아무것도 쓰지 않음">팔레트 뺐음</button></div>
    </div>
    <div class="warnbox" id="kz">측정기 금지 구역 안!</div>
-   <div class="cams"><button onclick="cam('iso')">전체</button><button onclick="cam('top')">위</button><button onclick="cam('tester')">측정기</button><button onclick="cam('follow')" id="cf">따라가기</button></div>
-   <div class="legend"><span><i style="background:#ef4444"></i>측정기·금지 구역</span><span><i style="background:#f59e0b55;border:1px dashed #f59e0b"></i>우회 여유</span><span><i style="background:#38bdf855;border:1px dashed #38bdf8"></i>베이스 여유</span><span><i style="background:#f59e0b"></i>계획 경로</span><span><i style="background:#fb923c"></i>TCP</span><span>· TCP 기준 개략도</span></div>
+   <div class="cams"><button onclick="cam('iso')">전체</button><button onclick="cam('top')">위</button><button onclick="cam('tester')">측정기</button><button onclick="cam('rack')">팔레트 랙</button><button onclick="cam('follow')" id="cf">따라가기</button></div>
+   <div class="legend"><span><i style="background:#ef4444"></i>측정기·금지 구역</span><span><i style="background:#f59e0b55;border:1px dashed #f59e0b"></i>우회 여유</span><span><i style="background:#38bdf855;border:1px dashed #38bdf8"></i>베이스 여유</span><span><i style="background:#f59e0b"></i>계획 경로</span><span><i style="background:#fb923c"></i>TCP</span><span>· TCP 기준 개략도 (랙은 층 높이만 실제 값, 놓인 자리는 어림)</span></div>
   </div>
   <div class="pend">
    <div class="speed"><label>속도</label><input type="range" id="spd" min="5" max="100" step="5" oninput="$('spdv').textContent=this.value+'%'" onchange="post('speed',{value:this.value/100})"><b class="num" id="spdv">-</b>
@@ -183,6 +186,8 @@ pre#pv{max-height:160px;overflow:auto;background:#111A28;color:#D9E1EB;border-ra
 </div>
 <script src="/static/three.min.js"></script>
 <script src="/static/OrbitControls.js"></script>
+<script src="/static/indy7_cad.js"></script>
+<script src="/static/watch_twin.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -190,6 +195,7 @@ let L=null,S=null,since=0,prevSig={},jm='task',jsingle=false,sel=null,msg={t:'',
 const hide=new Set();
 const f=(v,d=1)=>v==null||isNaN(v)?'–':Number(v).toFixed(d);
 // ---------------------------------------------------------------- API
+function setHtml(id,h){const e=$(id);if(e.dataset.h!==h){e.dataset.h=h;e.innerHTML=h}}  // re-render only on change: a 125 ms re-render ate button clicks
 async function post(cmd,body={},opt={}){
  try{const r=await fetch('/api/'+cmd,{method:'POST',headers:{'X-Pin':localStorage.getItem('r3pin')||''},body:JSON.stringify(body)});
   const j=await r.json();
@@ -289,44 +295,34 @@ function gopen(){const j=S.state&&S.state.job;
  else post('gripper',{close:false})}
 function job(c){if(confirm(`${c} ${JOBS[c][1]} 작업을 실행할까요? (STOP으로 언제든 멈춤)`))post('job',{code:c})}
 async function pv(c){const j=await post('preview',{code:c});if(j&&j.ok){$('pv').style.display='block';$('pv').textContent=j.out.join('\n')}}
-// ---------------------------------------------------------------- 3D (Indy7 model and MDH from neuromeka-digitaltwin)
-const MDH=[[0,0,0,300],[90,0,90,0],[0,450,90,3.5],[90,0,180,350],[90,0,180,183],[90,0,180,228]];
-let scene,camera,renderer,controls,joints=[],qNow=[0,0,-90,0,-90,0],qTgt=null,jawL,jawR,tcpMark,planLine,trail,trailPts=[],follow=false,tcpWorld=new THREE.Vector3();
-function mdh(m,al,a,th,d){al*=Math.PI/180;th*=Math.PI/180;const ca=Math.cos(al),sa=Math.sin(al),ct=Math.cos(th),st=Math.sin(th);
- m.set(ct,-st,0,a, ca*st,ca*ct,-sa,-sa*d, sa*st,sa*ct,ca,ca*d, 0,0,0,1)}
-function setQ(q){for(let i=0;i<6;i++){const p=MDH[i];mdh(joints[i].matrix,p[0],p[1],p[2]+q[i],p[3]);joints[i].matrixWorldNeedsUpdate=true}}
+// ---------------------------------------------------------------- 3D: the same Indy7 CAD arm and R3 gripper as the watch pages (indy7_cad.js, watch_twin.js)
+let scene,camera,renderer,controls,arm=null,jaws=[],qNow=[0,0,-90,0,-90,0],qTgt=null,tcpMark,tcpLine,planLine,trail,trailPts=[],follow=false,tcpWorld=new THREE.Vector3();
+const JAW={open:46,closed:33,end:202};
 function mesh(geo,mat,x=0,y=0,z=0,rx=0){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.x=rx;return m}
 function label(text,color='#e6ebf5',size=28){const c=document.createElement('canvas'),g=c.getContext('2d');g.font=`700 ${size}px "Malgun Gothic",sans-serif`;
  const w=Math.ceil(g.measureText(text).width)+16;c.width=w;c.height=size+14;g.font=`700 ${size}px "Malgun Gothic",sans-serif`;g.fillStyle='rgba(17,26,40,.88)';g.fillRect(0,0,w,c.height);
  g.fillStyle=color;g.fillText(text,8,size);const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,transparent:true}));
  s.scale.set(w*1.05,c.height*1.05,1);s.renderOrder=10;return s}
-function init3D(){
- const el=$('c3d');scene=new THREE.Scene();scene.background=new THREE.Color(0x4c5b6f);
+async function init3D(){
+ const el=$('c3d');scene=new THREE.Scene();scene.background=new THREE.Color(0x4a5b72);
  camera=new THREE.PerspectiveCamera(42,1,10,20000);camera.up.set(0,0,1);
- renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));el.appendChild(renderer.domElement);
+ renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));el.appendChild(renderer.domElement);
  controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.08;
- scene.add(new THREE.AmbientLight(0x6b7a99,1.6));scene.add(new THREE.HemisphereLight(0xbfdcff,0x1e293b,1.2));
- const dl=new THREE.DirectionalLight(0xffffff,2.2);dl.position.set(900,-700,1800);scene.add(dl);const dl2=new THREE.DirectionalLight(0xffffff,.8);dl2.position.set(-800,600,900);scene.add(dl2);
- const grid=new THREE.GridHelper(2400,24,0x6b7a8f,0x5a687c);grid.rotation.x=Math.PI/2;grid.position.set(150,-150,-1);scene.add(grid);
- buildRobot();cam('iso');new ResizeObserver(resize).observe(el);resize();animate();
+ const a=new THREE.DirectionalLight(0xffffff,.55),b=new THREE.DirectionalLight(0xffffff,.22);a.position.set(900,500,1600);b.position.set(-700,-900,500);
+ scene.add(new THREE.AmbientLight(0xffffff,.55),a,b);
+ const grid=new THREE.GridHelper(2400,24,0x6b7a8f,0x5a687c);grid.rotation.x=Math.PI/2;grid.position.set(150,-150,-15);scene.add(grid);
+ cam('iso');new ResizeObserver(resize).observe(el);resize();animate();
+ await buildRobot();resize();
 }
-function buildRobot(){
- const white=new THREE.MeshStandardMaterial({color:0xf1f5f9,roughness:.3,metalness:.15}),teal=new THREE.MeshStandardMaterial({color:0x0f766e,roughness:.35,metalness:.6}),
-  dark=new THREE.MeshStandardMaterial({color:0x1e293b,roughness:.4,metalness:.8}),chrome=new THREE.MeshStandardMaterial({color:0xcbd5e1,roughness:.2,metalness:.9});
- const C=(r1,r2,h)=>new THREE.CylinderGeometry(r1,r2,h,32),B=(x,y,z)=>new THREE.BoxGeometry(x,y,z),R=Math.PI/2;
- const base=new THREE.Group();base.add(mesh(C(105,112,20),dark,0,0,10,R),mesh(C(80,88,245),white,0,0,142.5,R),mesh(C(84,84,8),teal,0,0,269,R));
- for(let i=0;i<6;i++){const g=new THREE.Group();g.matrixAutoUpdate=false;joints.push(g);(i?joints[i-1]:base).add(g)}
- const l1=new THREE.Group();l1.add(mesh(C(80,80,18),dark,0,0,-10,R),mesh(C(72,78,28),white,0,0,4,R),mesh(C(52,52,120),dark),mesh(C(55,55,8),teal,0,60,0),mesh(C(55,55,8),teal,0,-60,0));joints[0].add(l1);
- const l2=new THREE.Group();l2.add(mesh(C(54,54,70),dark),mesh(B(370,58,72),white,225,0,1.75),mesh(B(320,4,24),teal,225,30,1.75),mesh(B(320,4,24),teal,225,-30,1.75),mesh(C(48,48,100),dark,450,0,3.5,R));joints[1].add(l2);
- const l3=new THREE.Group();l3.add(mesh(C(50,50,40),dark,0,0,0,R),mesh(C(44,40,274),white,0,-175,0),mesh(C(44.5,44.5,12),teal,0,-175,0),mesh(C(42,42,46),dark,0,-350,0));joints[2].add(l3);
- const l4=new THREE.Group();l4.add(mesh(C(36,36,135),white,0,-91.5,0),mesh(C(38,38,10),teal,0,-91.5,0),mesh(C(38,38,42),dark,0,-183,0));joints[3].add(l4);
- const l5=new THREE.Group();l5.add(mesh(C(34,32,193),white,0,-118.5,0),mesh(C(34.5,34.5,10),teal,0,-118.5,0),mesh(C(33,33,8),dark,0,-224,0));joints[4].add(l5);
- const l6=new THREE.Group();l6.add(mesh(C(32,32,10),dark,0,0,5,R),mesh(B(56,70,40),teal,0,0,30),mesh(C(4,4,40),chrome,-18,0,70,R),mesh(C(4,4,40),chrome,18,0,70,R));
- const jm=new THREE.MeshStandardMaterial({color:0x94a3b8,roughness:.25,metalness:.9});jawL=mesh(B(10,16,70),jm,-22,0,85);jawR=mesh(B(10,16,70),jm,22,0,85);l6.add(jawL,jawR);
- const tl=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,50),new THREE.Vector3(0,0,210)]),new THREE.LineDashedMaterial({color:0xfb923c,dashSize:10,gapSize:8}));tl.computeLineDistances();l6.add(tl);
- tcpMark=mesh(new THREE.SphereGeometry(11,16,12),new THREE.MeshBasicMaterial({color:0xfb923c}),0,0,210);l6.add(tcpMark);
- joints[5].add(l6);scene.add(base);setQ(qNow);
+async function buildRobot(){
+ arm=await Indy7.create();scene.add(arm.root);arm.setQ(qNow);
+ const plate=Twin.block(260,260,14,0x5c6b7f);plate.position.z=-7;scene.add(plate);
+ jaws=Twin.gripper(arm.flange,JAW);
+ tcpLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:0xfb923c,dashSize:10,gapSize:8}));arm.flange.add(tcpLine);
+ tcpMark=mesh(new THREE.SphereGeometry(9,16,12),new THREE.MeshBasicMaterial({color:0xfb923c}));arm.flange.add(tcpMark);setTcp();
 }
+function setTcp(){if(!tcpMark)return;const z=(L&&L.tcp)||JAW.end;tcpMark.position.z=z;
+ tcpLine.geometry.dispose();tcpLine.geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,JAW.end),new THREE.Vector3(0,0,Math.max(z,JAW.end+1))]);tcpLine.computeLineDistances()}
 let cellGroup=null;
 function buildCell(){
  if(cellGroup)scene.remove(cellGroup);cellGroup=new THREE.Group();scene.add(cellGroup);
@@ -337,6 +333,7 @@ function buildCell(){
   const belt=mesh(new THREE.BoxGeometry(130,1500,16),new THREE.MeshStandardMaterial({color:0x1f2937,roughness:.8}),cx,-100,zc-8);cellGroup.add(belt);
   for(const dx of[-70,70])cellGroup.add(mesh(new THREE.BoxGeometry(8,1500,30),new THREE.MeshStandardMaterial({color:0x475569,metalness:.6}),cx+dx,-100,zc));
   const lb=label('컨베이어','#94a3b8',26);lb.position.set(cx+120,450,zc);cellGroup.add(lb)}
+ buildRack();
  // boxes: tray around 3 slot points
  const boxes=[['GOOD',['GOOD_1','GOOD_2','GOOD_3','GOOD_4'],0x22c55e],['FINAL-NG',['FNG_1','FNG_2','FNG_3','FNG_4'],0xef4444],['RETRY-NG',['RNG_1','RNG_2','RNG_3','RNG_4'],0xf59e0b],['6P GOOD',['GOOD6_1'],0x14b8a6]];
  for(const[n,ks,col]of boxes){const ps=ks.map(pt).filter(Boolean);if(ps.length<Math.min(2,ks.length))continue;
@@ -369,19 +366,51 @@ function buildCell(){
  if(!planLine){planLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:0xf59e0b,dashSize:24,gapSize:12}));scene.add(planLine);
   trail=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xfb923c,transparent:true,opacity:.55}));scene.add(trail)}
 }
+// servo pallet rack at the conveyor end (+Y, after the stopper). Shelf heights = servo position D703; its place and frame are drawn by eye.
+let rack=null;
+function buildRack(){
+ rack=null;const a=L.poses.CONVEYOR_PICK,b=L.poses.CONVEYOR_PALLET_DROP;if(!a||!b||!L.rack_mm)return;
+ const x=(a[0]+b[0])/2,y=725,top=Math.min(a[2],b[2]+40)-5,g=new THREE.Group(),car=new THREE.Group();g.position.set(x,y,top);cellGroup.add(g);
+ for(const sx of[-82,82]){const p=Twin.block(16,24,420,0x7a8798);p.position.set(sx,72,0);g.add(p)}
+ const foot=Twin.block(190,170,12,0x5c6b7f);foot.position.z=-216;g.add(foot);const cap=Twin.block(180,24,12,0x7a8798);cap.position.set(0,72,216);g.add(cap);
+ const screw=mesh(new THREE.CylinderGeometry(6,6,420,20),new THREE.MeshLambertMaterial({color:0xc3cbd5}),0,72,0,Math.PI/2);g.add(screw);
+ const motor=Twin.block(44,44,60,0x2b3340);motor.position.set(0,72,252);g.add(motor);g.add(car);
+ const back=Twin.block(130,8,140,0xc3cbd5);back.position.set(0,58,-L.rack_mm.reduce((s,v)=>s+v,0)/3-4);car.add(back);
+ const shelves=L.rack_mm.map((mm,i)=>{const s=Twin.block(130,108,6,0xc3cbd5),p=Twin.block(100,100,10,0xeab308),t=label((i+1)+'층','#e6ebf5',22);
+  s.position.set(0,0,-mm-3);p.position.set(0,0,-mm+5);t.position.set(115,0,-mm+6);p.visible=false;car.add(s,p,t);return{s,p}});
+ const lb=label('서보 팔레트 랙','#fde68a',26);lb.position.set(0,0,310);g.add(lb);
+ const inp=Twin.block(100,100,10,0xeab308);inp.position.set(0,-115,5);inp.visible=false;g.add(inp);       // pallet on the end sensor X102
+ rack={car,shelves,inp,z:null};car.position.z=L.rack_mm[2]}
+function rackGo(i){if(confirm(`서보 랙을 ${i}층으로 움직일까요?\n랙에 손이나 걸린 팔레트가 없는지 먼저 보세요. 화면의 STOP은 랙을 멈추지 못합니다.${S.rack.run?`\n다음 팔레트는 ${i}층으로 들어갑니다.`:''}`))post('rack_go',{shelf:i})}
+function drawRack(){
+ {const r=S.rack||{},no=r.error||r.block===undefined?'PLC 값 없음':r.block;
+ setHtml('rackb',[1,2,3].map(i=>{return `<button onclick="rackGo(${i})" ${no?`disabled title="${esc(no)}"`:''}>${i}층</button>`}).join(''))}
+ const r=S.rack;
+ if(!r){setHtml('rack','<b class="t">팔레트 랙</b><span class="t w">대시보드 프로그램을 다시 켜면 보임</span>');return}
+ const got=r.got||[],bad=!!r.error,lost=!bad&&!r.homed;
+ const st=bad?['e',esc(r.error)]:r.fault||r.err?['e','서보 에러 '+r.err]:!r.ready?['e','서보 모듈 준비 안 됨']:lost?['w','원점 안 잡힘 · 높이 모름']:r.moving?['w','층 이동 중']:r.entering||r.end?['on','팔레트 들어오는 중']:r.at?['on',r.at+'층 대기']:['w','층 사이에 멈춤'];
+ setHtml('rack',`<b class="t">팔레트 랙 <span class="${st[0]}">${st[1]}</span></b>`+[3,2,1].map(i=>{const g=got[i-1],at=!bad&&!lost&&r.at===i,nx=!bad&&r.next===i;
+  return `<b>${i}층</b><span class="${g?'w':'m'}">${g?'받음 '+g:'기록 없음'}</span><span class="on">${at?'◀ 벨트 높이':''}${nx&&!at?'다음 차례':''}</span>`}).join('')+
+  (!bad&&r.next&&got[r.next-1]&&!r.moving?`<span class="t w">다음 ${r.next}층에 팔레트가 남았는지 확인</span>`:'')+
+  (!bad&&r.block&&!r.moving?`<span class="t m">층 버튼 잠김: ${esc(r.block)}</span>`:'')+
+  (bad?'':`<span class="t m">위치 ${lost?'–':f(r.mm)+' mm'} · 끝 센서 ${r.end?'ON':'off'} · 벨트 ${{fwd:'돎',rev:'역방향',stop:'멈춤'}[r.belt]}</span>`));
+ if(!rack)return;
+ rack.z=bad||lost?null:r.mm;rack.inp.visible=!bad&&r.end;
+ rack.shelves.forEach((s,i)=>{s.p.visible=!!got[i];s.s.children[0].material.color.set(bad||lost?0x6b7685:r.at===i+1?0x8be04a:0xc3cbd5)})}
 function buffer(poly,r){if(r<=0)return poly;const pts=[];for(const p of poly)for(let a=0;a<360;a+=10)pts.push([p[0]+r*Math.cos(a*Math.PI/180),p[1]+r*Math.sin(a*Math.PI/180)]);
  pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];
  for(const p of pts){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
  for(const p of pts.slice().reverse()){while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}return lo.slice(0,-1).concat(up.slice(0,-1))}
 function cam(v){follow=v==='follow'?!follow:false;$('cf').style.borderColor=follow?'var(--acc)':'';if(v==='follow')return;
- const V={iso:[[2050,-260,1650],[220,-200,60]],top:[[240,-200,2300],[230,-200,0]],tester:[[1250,450,800],[420,-150,100]]}[v];
+ const V={iso:[[2250,-300,1900],[200,-200,220]],top:[[240,-200,2300],[230,-200,0]],tester:[[1250,450,800],[420,-150,100]],rack:[[1330,250,560],[555,640,40]]}[v];
  camera.position.set(...V[0]);controls.target.set(...V[1]);controls.update()}
-function resize(){const el=$('c3d'),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
+function resize(){const el=$('c3d'),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();if(arm)arm.resize(w,h)}
 let lastPlan='';
 function animate(){requestAnimationFrame(animate);
- if(qTgt){let d=0;for(let i=0;i<6;i++){const e=qTgt[i]-qNow[i];qNow[i]+=e*.35;d=Math.max(d,Math.abs(e))}setQ(qNow)}
- if(S){const closed=S.robot.do1&&!S.robot.do0;const x=closed?12:22;jawL.position.x+=(-x-jawL.position.x)*.25;jawR.position.x+=(x-jawR.position.x)*.25}
- scene.updateMatrixWorld();tcpMark.getWorldPosition(tcpWorld);
+ if(qTgt&&arm){for(let i=0;i<6;i++)qNow[i]+=(qTgt[i]-qNow[i])*.35;arm.setQ(qNow)}
+ if(S&&jaws.length){const x=S.robot.do1&&!S.robot.do0?JAW.closed:JAW.open;jaws.forEach((j,i)=>{j.position.x+=((i?x:-x)-j.position.x)*.25})}
+ scene.updateMatrixWorld();if(tcpMark)tcpMark.getWorldPosition(tcpWorld);
+ if(rack&&rack.z!=null)rack.car.position.z+=(rack.z-rack.car.position.z)*.12;
  if(follow){controls.target.lerp(tcpWorld,.1)}
  controls.update();renderer.render(scene,camera)}
 function update3D(){
@@ -390,7 +419,7 @@ function update3D(){
  const p=S.robot.p;if(p&&trail){const last=trailPts[trailPts.length-1];if(!last||Math.hypot(p[0]-last.x,p[1]-last.y,p[2]-last.z)>4){trailPts.push(new THREE.Vector3(p[0],p[1],p[2]));if(trailPts.length>400)trailPts.shift();trail.geometry.dispose();trail.geometry=new THREE.BufferGeometry().setFromPoints(trailPts)}}
 }
 // ---------------------------------------------------------------- polling
-async function loadLayout(){L=await (await fetch('/api/layout')).json();drawPoints();buildCell()}
+async function loadLayout(){L=await (await fetch('/api/layout')).json();drawPoints();buildCell();setTcp()}
 async function tick(){
  try{S=await (await fetch('/api/state?since='+since)).json()}catch(e){$('st').className='status bad';$('stMain').textContent='대시보드 서버 연결 끊김';$('stMsg').textContent='PC의 대시보드 창 확인';return}
  const c=L.conn;$('cR').innerHTML=`<span class="dot ${c.robot_real?'ok':'sim'}"></span>로봇 <b>${c.robot}</b>`;$('cP').innerHTML=`<span class="dot ${c.plc_real?'ok':'sim'}"></span><b>${c.plc}</b>${c.z_offset?` · 허공 +${c.z_offset}`:''}`;
@@ -409,10 +438,10 @@ async function tick(){
  $('kz').style.display=S.in_keepout?'block':'none';
  const vals=jm==='task'?p:q;for(let i=0;i<6;i++){const e=$('jv'+i);if(e)e.textContent=f(vals[i])+(jm==='task'&&i<3?'':'°')}
  $('do0').className='lamp'+(r.do0?' on':'');$('do1').className='lamp'+(r.do1?' on':'');
- update3D();drawProg();
+ update3D();drawProg();drawRack();
  // jobs / boxes
  const st=S.state,b=st.boxes||{},bc={good:'#22c55e',final_ng:'#ef4444',retry_ng:'#f59e0b',good_6p:'#14b8a6'};
- $('boxes').innerHTML=Object.entries(L.boxes).map(([k,n])=>{const v=b[k],cap=(L.box_slots||{})[k]||4;return `<div class="bx" style="--c:${bc[k]}"><b>${n.replace(' box','')}</b><div class="slots">${Array.from({length:cap},(_,i)=>i+1).map(i=>`<i class="${v>=i?'f':''}"></i>`).join('')}</div>${v==null?'모름':v+' / '+cap}<br><button onclick="post('counts',{key:'${k}',value:${Math.max(0,(v||0)-1)}})" title="한 개 뺌">−</button> <button onclick="post('counts',{key:'${k}',value:${Math.min(cap,(v||0)+1)}})" title="한 개 더함 (손으로 넣었을 때)">+</button> <button onclick="post('counts',{key:'${k}',value:0})">비웠음</button></div>`}).join('');
+ setHtml('boxes',Object.entries(L.boxes).map(([k,n])=>{const v=b[k],m=(L.box_slots||{})[k]||4;return `<div class="bx" style="--c:${bc[k]}"><b>${n.replace(' box','')}</b><div class="slots">${Array.from({length:m},(_,i)=>i+1).map(i=>`<i class="${v>=i?'f':''}"></i>`).join('')}</div>${v==null?'모름':v+' / '+m}<br><button onclick="post('counts',{key:'${k}',value:${Math.max(0,(v||0)-1)}})" title="한 개 뺌">−</button> <button onclick="post('counts',{key:'${k}',value:${Math.min(m,(v||0)+1)}})" title="한 개 더함 (손으로 넣었을 때)">+</button> <button onclick="post('counts',{key:'${k}',value:0})">비웠음</button></div>`}).join(''));
  $('pal').innerHTML=st.pallets==null?'모름':st.pallets?'<b style="color:var(--ok)">있음</b>':'<b style="color:var(--warn)">없음</b>';
  $('sjob').textContent=st.job?`${st.job.code} · 단계 ${st.job.op} · ${st.job.holding?'잡고 있음':'빈 손'}`:'없음';
  $('sjobb').innerHTML=st.job?`<button onclick="if(confirm('저장된 작업을 취소할까요? 잡고 있는 부품은 손으로 치워야 합니다.'))post('cancel_job')">취소</button>`:'';
@@ -430,5 +459,5 @@ async function tick(){
  for(const e of S.events){const d=document.createElement('div');d.className='k-'+e.k;d.dataset.k=e.k;d.innerHTML=`<span class="t">${e.t}</span>`;d.appendChild(document.createTextNode(e.x));if(hide.has(e.k))d.style.display='none';log.appendChild(d);since=e.n}
  while(log.childNodes.length>500)log.removeChild(log.firstChild);if(end&&$('t-log').classList.contains('on'))log.parentNode.scrollTop=log.parentNode.scrollHeight;
 }
-(async()=>{drawStatic();drawJog();init3D();await loadLayout();await tick();setInterval(tick,125)})();
+(async()=>{drawStatic();drawJog();const r3d=init3D();await loadLayout();await r3d;setTcp();await tick();setInterval(tick,125)})();
 </script></body></html>

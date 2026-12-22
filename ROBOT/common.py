@@ -61,6 +61,13 @@ class PLC:
     def set_word(self, dev, value):
         self.mc.batchwrite_wordunits(headdevice=dev, values=[int(value)])
 
+    def bits(self, dev, n):
+        """dev부터 n개를 한 번에 읽는다 (화면 표시용)"""
+        return self.mc.batchread_bitunits(headdevice=dev, readsize=n)
+
+    def words(self, dev, n):
+        return self.mc.batchread_wordunits(headdevice=dev, readsize=n)
+
 
 class FakePLC:
     """PLC 없이 시험할 때 쓰는 메모리 PLC. 값이 바뀌면 화면에 출력한다.
@@ -75,6 +82,12 @@ class FakePLC:
 
     def word(self, dev):
         return int(self.mem.get(dev, 0))
+
+    def _block(self, dev, n):
+        base = 16 if dev[0] in "XYB" else 10            # X·Y·B 번지는 16진수
+        return [int(self.mem.get(f"{dev[0]}{int(dev[1:], base) + i:{'X' if base == 16 else 'd'}}", 0)) for i in range(n)]
+
+    bits = words = _block
 
     def set_bit(self, dev, on):
         self._set(dev, 1 if on else 0)
