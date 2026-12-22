@@ -84,6 +84,7 @@ function fmt(tag) {
   if (v === null || v === undefined) return '<span class="mute">–</span>';
   if (tag.kind === "bit") return `<span class="dot ${v ? "on" : ""}"></span>`;
   if (tag.unit === "0.01 V") return (v / 100).toFixed(2) + " V";
+  if (tag.unit === "mV") return (v / 1000).toFixed(2) + " V";
   return esc(v);
 }
 function head(d) {

@@ -527,9 +527,9 @@ plc = "vt"
 name = "voltage"
 device = "D158"
 kind = "word"
-unit = "0.01 V"
+unit = "mV"
 label = "팩 전압"
-note = "HMI 번지 (0.01 V). 측정 원본은 ESP32 D802 (mV)"
+note = "12/22 실물: mV (14291 = 14.29 V, D802와 같음). 전에는 0.01 V로 적혀 있었다"
 
 [[tag]]
 plc = "vt"
@@ -1087,7 +1087,7 @@ conveyor = "v1.conveyor"
 sensors = [{ tag = "v1.arrive", at = 0.72 }]
 stoppers = [{ tag = "v1.stopper", at = 0.84 }]
 zones = [{ name = "v1", at = 0.72 }]
-station = { kind = "camera", label = "비전1", at = 0.72, busy = "v1.trigger", done = "v1.done", result = "v1.pass", result_map = { 1 = "PASS", 0 = "NG" } }
+station = { kind = "camera", label = "비전1", at = 0.72, busy = "v1.trigger", done = "v1.done", result = "v1.judge_state", result_map = { 1 = "", 2 = "PASS", 3 = "NG" } }   # 12/22: v1.pass(M121)는 비전 PC가 곧바로 지워서 통과한 팩도 NG로 보였다
 
 [[diagram.segment]]
 key = "r2"

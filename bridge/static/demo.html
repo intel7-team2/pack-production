@@ -1,0 +1,162 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>시연 화면</title>
+<!-- For the demo video (OBS browser source 1920x1080). Read only. Plain words, no addresses.
+     /demo = everything, /demo?part=line | signals | packs = that section alone, 1920 wide. -->
+<link rel="stylesheet" href="/hub/hub.css">
+<style>
+html{font-size:16px!important}body{overflow:hidden;background:var(--app)}
+#fit{position:absolute;left:0;top:0;width:1920px;transform-origin:0 0;padding:24px 32px;display:flex;flex-direction:column;gap:20px}
+#top{display:flex;align-items:center;gap:20px;height:64px;white-space:nowrap}
+#top h1{margin:0;font-size:38px}#top .clk{margin-left:auto;font-size:32px;font-weight:700;color:var(--ink2)}
+.big{display:inline-flex;align-items:center;height:48px;padding:0 24px;border-radius:24px;font-size:25px;font-weight:700;color:#fff;background:#66748A}
+.big.run{background:var(--oks)}.big.bad{background:var(--als)}.big.kind{background:var(--acc)}
+#top .al{font-size:25px;font-weight:700;color:var(--al);overflow:hidden;text-overflow:ellipsis}
+.sec{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px 24px}
+/* line */
+#line{position:relative;height:300px;padding:0}
+.st{position:absolute;top:22px;width:300px;text-align:center}
+.st .nm{font-size:27px;font-weight:700}.st .do{font-size:21px;color:var(--ink3)}
+.st .ic{margin:12px auto 0;width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:#EEF2F6;color:#7A879B;border:4px solid #D3DBE5;transition:background .2s,border-color .2s}
+.st.cam .ic{border-radius:22px}.st .ic .i{width:50px;height:50px}
+.st .ss{position:absolute;left:204px;top:92px;font-size:22px;font-weight:700;white-space:nowrap;color:#9AA8B8}
+.st.busy .ic{background:var(--wnb);border-color:var(--wns);color:var(--wn)}.st.busy .ss{color:var(--wn)}
+.st.done .ic{background:var(--okb);border-color:var(--oks);color:var(--ok)}.st.done .ss{color:var(--ok)}
+.st.err .ic{background:var(--alb);border-color:var(--als);color:var(--al)}.st.err .ss{color:var(--al)}
+.belt{position:absolute;top:226px;height:36px;background:#E3E9F0;border-radius:6px;overflow:hidden}
+.belt i{position:absolute;inset:15px -48px 15px -48px;background:repeating-linear-gradient(90deg,#B4C0CE 0 24px,transparent 24px 48px)}
+.belt.on{background:#D5E3F8}.belt.on i{background:repeating-linear-gradient(90deg,var(--ins) 0 24px,transparent 24px 48px);animation:mv .8s linear infinite}
+.belt.rev i{animation-direction:reverse}@keyframes mv{to{transform:translateX(48px)}}
+.pk{position:absolute;top:214px;height:60px;padding:0 20px;transform:translateX(-50%);border-radius:12px;display:flex;align-items:center;gap:10px;background:var(--ins);color:#fff;font-size:26px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(19,34,58,.28);transition:left 1.2s ease-in-out,background .3s}
+.pk.ok{background:var(--oks)}.pk.ng{background:var(--als)}.pk.rt{background:var(--wns);color:#1A1400}
+.pk.out{opacity:0;transition:left 1.2s,opacity 1s 4s}
+/* signals: one column under each station */
+#sig{display:grid;grid-template-columns:repeat(6,1fr);padding:16px 0}
+.sg{padding:0 22px}.sg+.sg{border-left:1px solid var(--line)}
+.lm{display:flex;align-items:center;gap:14px;height:42px;font-size:23px;color:var(--ink3)}
+.lm i{width:22px;height:22px;border-radius:50%;background:#D3DBE5;flex:none}
+.lm.on{color:var(--ink);font-weight:700}.lm.on i{background:var(--oks);box-shadow:0 0 0 6px var(--okb)}
+.lm.w.on i{background:var(--wns);box-shadow:0 0 0 6px var(--wnb)}.lm.b.on i{background:var(--ins);box-shadow:0 0 0 6px var(--inb)}
+/* packs */
+#pks{padding:12px 24px;height:372px;overflow:hidden}
+.r{display:grid;grid-template-columns:130px 1fr 150px 130px 150px 170px 190px;align-items:center;gap:14px;height:96px;font-size:25px;font-weight:700}
+.r+.r{border-top:1px solid var(--line)}.r.h{height:42px;font-size:20px;font-weight:600;color:var(--ink3)}
+.cs{display:flex;gap:10px}.ce{flex:1;min-width:0;height:64px;border-radius:10px;border:2px dashed #C5CED9;color:#9AA8B8;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden}
+.ce b{font-size:18px}.ce.on{border:2px solid var(--oks);background:var(--okb);color:var(--ok)}.ce.em{border:2px solid var(--wns);background:var(--wnb);color:var(--wn)}.ce.bad{border:2px solid var(--als);background:var(--alb);color:var(--al)}
+.v{color:#B4C0CE}.v.ok{color:var(--ok)}.v.ng{color:var(--al)}.v.rt{color:var(--wn)}
+.v.box{justify-self:start;padding:8px 18px;border-radius:10px}.v.box.ok{background:var(--okb)}.v.box.ng{background:var(--alb)}.v.box.rt{background:var(--wnb)}
+.none{height:200px;display:grid;place-items:center;font-size:25px;color:var(--ink3)}
+body.one #fit{padding:0;gap:0}body.one #top{display:none}body.one .sec{border-radius:0;border:0}body.one .sec:not(.show){display:none!important}
+</style></head><body>
+<div id="fit">
+ <div id="top"></div>
+ <section class="sec" id="line"></section>
+ <section class="sec" id="sig"></section>
+ <section class="sec" id="pks"></section>
+</div>
+<script src="/hub/hub.js"></script>
+<script>
+'use strict';
+const { $, icon, put, esc } = Watch;
+const part = { line: '#line', signals: '#sig', packs: '#pks' }[new URLSearchParams(location.search).get('part')];
+if (part) { document.body.classList.add('one'); $(part).classList.add('show'); }
+const fit = () => { const f = $('#fit'), h = part ? f.offsetHeight : 1080; f.style.transform = `scale(${Math.min(innerWidth / 1920, part ? 9 : innerHeight / h)})`; };
+addEventListener('resize', fit);
+
+/* Six stations, equal columns. sig: [label, tag, colour]; `done` comes from the hub's watch (the bit is too short to poll) */
+const W = 1856 / 6, S = [
+  { key: 'r1', zone: 'r1', name: '로봇 1', job: '셀 넣기', ic: 'robot', belt: 'r1.conveyor', busy: 'r1.robot_busy', err: 'r1.robot_error', work: '넣는 중',
+    sig: [['팩 도착', 'r1.housing'], ['벨트', 'r1.conveyor', 'b'], ['팩 고정', 'r1.stopper'], ['로봇 동작', 'r1.robot_busy', 'w'], ['완료', 'done']] },
+  { key: 'v1', zone: 'v1', name: '카메라 1', job: '셀 검사', ic: 'cam', cam: 1, belt: 'v1.conveyor', busy: 'v1.trigger', work: '검사 중',
+    sig: [['팩 도착', 'v1.arrive'], ['벨트', 'v1.conveyor', 'b'], ['팩 고정', 'v1.stopper'], ['촬영', 'v1.trigger', 'w'], ['완료', 'done']] },
+  { key: 'r2', zone: 'r2', name: '로봇 2', job: '뚜껑 덮기', ic: 'robot', belt: 'r2.conveyor', busy: 'r2.robot_busy', err: 'r2.robot_error', work: '덮는 중',
+    sig: [['팩 도착', 'r2.front'], ['벨트', 'r2.conveyor', 'b'], ['팩 고정', 'r2.front_stopper'], ['로봇 동작', 'r2.robot_busy', 'w'], ['완료', 'done']] },
+  { key: 'v2', zone: 'v2', name: '카메라 2', job: '뚜껑 검사', ic: 'cam', cam: 1, belt: 'r2.conveyor', busy: 'r2.v2_trigger', work: '검사 중',
+    sig: [['팩 도착', 'r2.rear'], ['벨트', 'r2.conveyor', 'b'], ['팩 고정', 'r2.rear_stopper'], ['촬영', 'r2.v2_trigger', 'w'], ['완료', 'done']] },
+  { key: 'vt', zone: 'vt', name: '전압 검사', job: '전압 재기', ic: 'bolt', cam: 1, belt: 'vt.conveyor', busy: 'vt.cylinder', work: '재는 중',
+    sig: [['팩 도착', 'vt.rear'], ['벨트', 'vt.conveyor', 'b'], ['팩 고정', 'vt.end_stop'], ['측정 핀', 'vt.cylinder', 'w'], ['완료', 'done']] },
+  { key: 'main', zone: 'r3', name: '로봇 3', job: '나눠 담기', ic: 'robot', belt: 'main.conveyor', busy: 'main.robot_busy', err: 'main.robot_error', work: '담는 중',
+    sig: [['팩 도착', 'main.front'], ['벨트', 'main.conveyor', 'b'], ['팩 고정', 'main.front_stopper'], ['로봇 동작', 'main.robot_busy', 'w'], ['완료', 'done']] }];
+$('#line').innerHTML = S.map((s, i) => `<div class="belt" id="b${i}" style="left:${i * W + 6}px;width:${W - 12}px"><i></i></div>
+  <div class="st ${s.cam ? 'cam' : ''}" id="s${i}" style="left:${i * W + W / 2 - 150}px"><div class="nm">${s.name}</div><div class="do">${s.job}</div><div class="ic">${icon(s.ic)}</div><div class="ss"></div></div>`).join('') + '<div id="pkl"></div>';
+$('#sig').innerHTML = S.map((s, i) => `<div class="sg">${s.sig.map(([n, t, c], k) => `<div class="lm ${c || ''}" id="l${i}_${k}"><i></i>${n}</div>`).join('')}</div>`).join('');
+
+const name = n => '팩 ' + String(n).padStart(2, '0'), volt = mv => (mv / 1000).toFixed(2) + ' V';
+const BOX = { GOOD: ['정상', 'ok'], 'FINAL-NG': ['불량', 'ng'], 'RETRY-NG': ['다시 넣기', 'rt'] };
+const lit = {};                                  // a lamp stays lit at least 0.7 s, so a short signal is seen
+const lamp = (id, on) => { const t = Date.now(); if (on) lit[id] = t; return on || t - (lit[id] || 0) < 700; };
+
+/* the newest result a pack carries: the label that travels with it */
+function verdict(p) {
+  if (!p) return ['', ''];
+  if (p.sorted) return BOX[p.sorted];
+  // the first NG stays on the pack, whatever a later station says
+  if (p.v1 === 'NG') return p.retry ? ['셀 빠짐', 'rt'] : ['셀 불량', 'ng'];
+  if (p.lid === 'NG' || p.v2 === 'NG') return ['뚜껑 불량', 'ng'];
+  if (p.volt) return [volt(p.mv), p.volt === 'NG' ? 'ng' : 'ok'];
+  if (p.v2) return ['뚜껑 OK', 'ok'];
+  if (p.lid) return ['뚜껑 덮음', 'ok'];
+  if (p.v1) return ['셀 OK', 'ok'];
+  const n = Object.keys(p.cells).length;
+  return n ? [`셀 ${n}/${size(p)}`, ''] : ['', ''];
+}
+let six = false, newest = 0, map = null;
+const size = p => p.six || (p.no === newest && !p.v1 && six) || Object.keys(p.v1_cells || {}).length > 4 ? 6 : 4;
+
+/* one cell: its QR if robot 1 reported one, else what camera 1 saw. Camera 1 has the last word on an empty slot */
+function cell(p, i) {
+  const L = map ? Object.keys(map).find(k => map[k] === i) : null, seen = size(p) === 4 && L && p.v1_cells ? p.v1_cells[L] : null, id = p.cells[i];
+  if (seen === 'empty') return `<span class="ce em"><b>빈 칸</b></span>`;
+  if (id) return `<span class="ce on"><b>셀 ${i}</b>${esc(id.slice(-6))}</span>`;
+  return p.v1 === 'OK' ? `<span class="ce on"><b>셀 ${i}</b>확인</span>` : `<span class="ce">셀 ${i}</span>`;
+}
+const ck = v => v ? `<span class="v ${v === 'OK' ? 'ok' : 'ng'}">${v}</span>` : '<span class="v">–</span>';
+
+function draw(o, d) {
+  const V = t => o.values[t], packs = (d && d.packs) || [], byNo = Object.fromEntries(packs.map(p => [p.no, p]));
+  six = !!V('r1.pack_6p'); newest = packs.length ? packs[0].no : 0; map = o.retry_box && o.retry_box.v1_to_r1;
+  const up = o.plcs.every(p => p.link === 'ONLINE'), run = up && o.plcs.every(p => V(p.name + '.running'));
+  // the hub's own bookkeeping alarm (tracking) is for the operator page; machine alarms show here
+  const al = ((o.collector || {}).alarms_active || []).filter(a => a.code !== 'A-TRK-01')[0];
+  put($('#top'), `<h1>배터리 팩 조립 라인</h1><span class="big ${al || !up ? 'bad' : run ? 'run' : ''}">${!up ? '연결 끊김' : al ? '알람' : run ? '운전 중' : '정지'}</span><span class="big kind">${six ? 6 : 4}셀 팩</span>${o.fake ? '<span class="big">시뮬레이션</span>' : ''}<span class="al">${al ? esc(al.what || al.code) : ''}</span><span class="clk num" id="clk"></span>`);
+  $('#clk').textContent = new Date().toTimeString().slice(0, 8);
+
+  S.forEach((s, i) => {
+    const w = (o.stations || {})[s.key] || {}, ago = w.done_ago_s, fin = ago != null && ago < 2, err = s.err && V(s.err);
+    const busy = lamp('w' + i, !!V(s.busy)) && !fin;
+    $('#s' + i).className = `st ${s.cam ? 'cam' : ''} ${err ? 'err' : fin ? 'done' : busy ? 'busy' : ''}`;
+    $('#s' + i + ' .ss').textContent = err ? '멈춤' : fin ? '완료' : busy ? s.work : '';
+    $('#b' + i).classList.toggle('on', !!V(s.belt));
+    s.sig.forEach(([, t], k) => $(`#l${i}_${k}`).classList.toggle('on', lamp(`${i}_${k}`, t === 'done' ? fin : !!V(t))));
+  });
+
+  // packs on the belt: at their station, or half way to the next one while they travel
+  const at = {};
+  o.tracker.zones.forEach(z => {
+    const i = S.findIndex(s => s.zone === z.name);
+    if (i >= 0) z.pallets.forEach(n => { at[n] = [i * W + W * ((z.moving || []).includes(n) ? 1 : .5), false]; });
+  });
+  (o.tracker.done || []).slice(-1).forEach(x => { if (!(x.no in at) && o.now - x.at < 6) at[x.no] = [5 * W + W * .72, true]; });
+  const box = $('#pkl');
+  for (const [n, [x, out]] of Object.entries(at)) {
+    let e = document.getElementById('p' + n);
+    if (!e) { e = document.createElement('div'); e.id = 'p' + n; e.style.left = Math.min(x, 1856 - 130) + 'px'; box.append(e); }
+    const [t, c] = verdict(byNo[n]);
+    e.className = `pk ${c} ${out ? 'out' : ''}`; e.style.left = Math.min(Math.max(x, 130), 1856 - 130) + 'px';
+    put(e, `${name(n)}${t ? ' · ' + t : ''}`);
+  }
+  [...box.children].forEach(e => { if (!(e.id.slice(1) in at)) e.remove(); });
+
+  if (d) put($('#pks'), `<div class="r h"><span>팩</span><span>셀 (QR 끝 6자리)</span><span>셀 검사</span><span>뚜껑</span><span>뚜껑 검사</span><span>전압</span><span>결과</span></div>` + (packs.length ? packs.slice(0, 3).map(p => {
+    const b = p.sorted && BOX[p.sorted];
+    return `<div class="r num"><span>${name(p.no)}</span><span class="cs">${Array.from({ length: size(p) }, (_, k) => cell(p, k + 1)).join('')}</span>${ck(p.v1)}${ck(p.lid)}${ck(p.v2)}<span class="v ${p.volt === 'NG' ? 'ng' : p.volt ? 'ok' : ''}">${p.mv ? volt(p.mv) : '–'}</span>${b ? `<span class="v box ${b[1]}">${b[0]}</span>` : '<span class="v">–</span>'}</div>`;
+  }).join('') : '<div class="none">첫 팩을 기다리는 중</div>'));
+  fit();
+}
+let ok = 0;
+const get = u => fetch(u, { signal: AbortSignal.timeout(3000) }).then(r => r.json());
+async function poll() {
+  try { const [o, d] = await Promise.all([get('/overview.json'), get('/data.json')]); draw(o, d.packs ? d : null); ok = Date.now(); }
+  catch (e) { console.error(e); if (Date.now() - ok > 3000) put($('#top'), '<h1>배터리 팩 조립 라인</h1><span class="big bad">허브 연결 끊김</span>'); }
+  setTimeout(poll, 350);
+}
+fit(); poll();
+</script></body></html>

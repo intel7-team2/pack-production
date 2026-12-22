@@ -37,7 +37,7 @@ def build_packs(events: list[dict]) -> list[dict]:
             continue
         at = _at(e)
         if kind == "pack.identified" or no not in open_:
-            open_[no] = {"no": no, "start": at, "cells": {}, "v1": None, "lid": None, "v2": None, "mv": None,
+            open_[no] = {"no": no, "start": at, "cells": {}, "v1": None, "v1_cells": None, "retry": False, "six": False, "lid": None, "v2": None, "mv": None,
                          "volt": None, "sorted": None, "end": None,
                          "missing": None, "check": None, "why": None}
             packs.append(open_[no])
@@ -49,10 +49,12 @@ def build_packs(events: list[dict]) -> list[dict]:
             r[key] = p.get("result")
             if key == "v1":
                 r["confidence"] = p.get("confidence")
+                r["v1_cells"], r["retry"] = p.get("cells"), bool(p.get("retry"))
         elif kind == "pack.lidded":
             r["lid"] = "OK" if p.get("result") == 1 else "NG"
         elif kind == "pack.voltage":
             r["mv"], r["volt"] = p.get("pack_voltage_mv"), p.get("result")
+            r["six"] = r["six"] or p.get("cells") == 6
         elif kind == "pack.sorted" and p.get("job_code") in SORTED:
             r["sorted"], r["end"] = SORTED[p["job_code"]], at
             r["check"], r["why"] = p.get("check"), p.get("check_why")

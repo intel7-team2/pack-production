@@ -540,12 +540,21 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(len(b.tracker.zones), 7)
             ov = b.live.overview()  # what the page polls; built without starting the server
             self.assertIn("r1.robot_busy", ov["values"])
-            self.assertEqual(ov["units"]["vt.voltage"], "0.01 V")
+            self.assertEqual(ov["units"]["vt.voltage"], "mV")
             self.assertEqual(len(ov["diagram"]["segment"]), 6)
             on = {r.name for r in b.collector.rules if r.enabled}
             self.assertIn("pack.lidded", on)
             self.assertNotIn("pack.cell_placed", on)  # .150 handshake not in the ladder yet
             b.collector.outbox.db.close()
+
+    def test_demo_page_uses_tags_that_exist(self):
+        import re
+        with open(CONFIG, "rb") as f:
+            line = Line(tomllib.load(f), lambda pc: MemoryDriver())
+        html = (CONFIG.parent.parent / "static" / "demo.html").read_text(encoding="utf-8")
+        names = set(re.findall(r"'((?:r1|v1|r2|vt|main)\.[a-z0-9_]+)'", html))
+        self.assertGreater(len(names), 20)
+        self.assertEqual([n for n in sorted(names) if not line.has(n)], [])
 
     def test_diagram_names_are_checked(self):
         from bridge.live import check_diagram

@@ -166,6 +166,8 @@ class LiveApi:
                         return api.send_file(self, STATIC / "voltage.html", "text/html; charset=utf-8")
                     if path == "/data":
                         return api.send_file(self, STATIC / "data.html", "text/html; charset=utf-8")
+                    if path == "/demo":
+                        return api.send_file(self, STATIC / "demo.html", "text/html; charset=utf-8")
                     if path in UI_FILES:
                         return api.send_file(self, STATIC / path.rsplit("/", 1)[1], UI_FILES[path])
                     routes = {"/data.json": api.stats.body, "/overview.json": api.overview, "/health": api.health, "/snapshot": api.snapshot,
