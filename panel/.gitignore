@@ -1,3 +1,6 @@
 logs/
 __pycache__/
 screens.json
+static/v3.html
+static/_*
+deploy/out/

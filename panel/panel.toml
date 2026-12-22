@@ -31,7 +31,6 @@ main = 5030    # .110
 [stations]
 enabled = true
 port = 8590
-video_fps = 5      # 화면에 보내는 영상 1초 장 수. 패널이 무거우면 3, 여유 있으면 10
 
 # ---- 허브 설정에 없는, 화면에 필요한 번지 (읽기) ----------------------------------------------------
 [[tag]]
@@ -292,6 +291,100 @@ plc = "main"
 name = "btn_retry"
 device = "M285"
 
+# ---- 긴급 정지 (V4.2, 모든 화면 아래 줄 맨 오른쪽) ------------------------------------------------------------
+# 소프트웨어 정지다. 서버 · 랜선 · PLC가 살아 있어야 듣는다 → 현장 비상정지 버튼을 대신하지 않는다.
+# send  = 0.5초 켰다 끔 (운전 비트 M101 을 내리는 정지 버튼). run 이 0 이 될 때까지 세 번 보냄
+# hold  = 풀 때까지 켜 둠. .110 M300 은 래더에 코일이 없고 R3 로봇 프로그램(r3_gripper.py · r3_dashboard.py)이 읽는다: 팔이 바로 서고,
+#         풀어도 저절로 이어 가지 않는다 (사이클 중이었으면 ERROR 로 남아 'R3 재개' 를 눌러야 함)
+# clear = 0 만 쓴다 (서버가 1 은 거부한다). .120 · .110 래더에는 화면 정지 버튼을 받는 곳이 없다 (M107 은 이름만 있음).
+#         운전 비트 M101 은 SET / RST 로만 바뀌는 비트라 0 을 쓰면 래더의 'RST M101' 과 같다: .120 은 M139, .110 은 Y123 조건이 끊겨 벨트가 선다.
+#         다시 켜는 것은 래더가 한다 (.150 시작 → B12C ↑ → .120 M101 → B20E ↑ → .110 M101). 두 래더에 'LD M107 → RST M101' 이 들어가면 send 로 옮긴다
+# 지금 안 되는 것: R1 · R2 로봇 팔은 하던 동작을 끝까지 한다 (.150 에는 비상정지 번지가 없고, .130 M300 은 X103 이 쥐고 있어 화면이 못 씀).
+#         .110 팔레트 승강기(서보)도 움직이던 층까지는 간다 (래더에 축 정지 출력이 없음)
+[[tag]]
+plc = "main"
+name = "estop"
+device = "M300"
+label = "긴급 정지 (R3 로봇)"
+
+# 전압 벨트에 팩이 남아 있나 (.120 이 기억하는 것. 벨트에서 팩을 손으로 빼도 X103 을 누르기 전에는 남는다)
+[[tag]]
+plc = "vt"
+name = "p_rear"
+device = "M130"
+[[tag]]
+plc = "vt"
+name = "p_stop"
+device = "M132"
+[[tag]]
+plc = "vt"
+name = "p_in"
+device = "M135"
+
+[estop]
+start = ["r1Start", "v1Start", "r2Start"]            # '전체 다시 돌리기' 가 누르는 것. 전압 · R3 벨트는 래더가 이어서 켠다
+block = ["r1Start", "v1Start", "r2Start", "r1Resume", "r2Resume", "r3Resume", "retry"]
+[[estop.send]]
+plc = "r1"
+device = "M107"
+run = "r1.running"
+name = "R1"
+[[estop.send]]
+plc = "v1"
+device = "M107"
+run = "v1.running"
+name = "비전 1"
+[[estop.send]]
+plc = "r2"
+device = "M107"
+run = "r2.running"
+name = "R2 · 비전 2"
+[[estop.clear]]
+plc = "vt"
+device = "M101"
+run = "vt.running"
+name = "전압"
+[[estop.clear]]
+plc = "main"
+device = "M101"
+run = "main.running"
+name = "R3"
+[[estop.hold]]
+plc = "main"
+device = "M300"
+run = "main.robot_busy"
+state = "main.estop"
+name = "R3 로봇"
+
+# ---- 구간 정지 ↔ 재개 (화면마다 버튼 하나) ---------------------------------------------------------------
+# 정지 = 하던 팩을 끝내고 멈춤. 아무 때나 M107 · M257 을 보내면 안 되는 까닭 (12/22 래더 · 로봇 코드):
+#   R1: 정지하면 스토퍼(M202)가 내려가는데, 다시 켜도 하우징 센서가 새로 켜져야(X101 ↑) 잡는다 → 셀을 덜 넣은 하우징이 그냥 지나간다
+#   R2: 덮는 중(D710 = 3)에 운전 비트가 꺼지면 로봇의 DONE 을 래더가 못 본다 → 다시 켜면 같은 팩에 START 가 또 나가 뚜껑을 두 번 덮는다 (checklist-1221)
+# 그래서 서버가 기다렸다가 보낸다. R3 는 로봇 프로그램이 사이클 끝에 M280 을 읽으므로 그때까지 켜 둔다 (r3Pause ack_s)
+[zone.r1]
+run = "r1.running"
+error = "r1.robot_error"
+stop = "r1Stop"
+start = "r1Start"
+resume = "r1Resume"
+idle = ["r1.robot_busy", "r1.stopper_hold", "r1.housing"]      # 모두 0 이면 하우징이 나간 것
+quiet_s = 1.5
+[zone.r2]
+run = "r2.running"
+error = "r2.robot_error"
+stop = "r2Stop"
+start = "r2Start"
+resume = "r2Resume"
+idle = ["r2.robot_busy"]
+step = "r2.step"
+steps_ok = [0, 1, 4, 7]                                         # 2 · 3 = 뚜껑, 5 · 6 = 비전 2, 8 = 전압으로 넘기는 중
+quiet_s = 0.0
+[zone.r3]
+error = "main.robot_error"
+paused = "main.rstate"                                          # 3 = 공정 정지
+stop = "r3Pause"
+resume = "r3Resume"
+
 # ---- 버튼 ---------------------------------------------------------------------------------------
 # kind = "robot"  : 로봇 프로그램이 읽는 비트. 켜고, 로봇이 받아서 끄는지(0.5초 뒤) 지켜본다. 3초 안에 안 끄면 패널이 끄고 '안 받음'.
 # kind = "ladder" : 래더가 읽는 비트. pulse_ms 동안 켰다 끈다.
@@ -426,6 +519,7 @@ id = "r3Pause"
 plc = "main"
 device = "M280"
 kind = "robot"
+ack_s = 180          # 로봇은 하던 사이클이 끝난 뒤에 읽는다. 3초 만에 끄면 정지가 사라진다
 label = "R3 정지"
 page = "04"
 [[cmd]]
@@ -609,6 +703,11 @@ why = { "main.perm" = "R3 수동 권한(M266)이 꺼져 있음 · 라인을 세�
 
 # ---- 알람 (화면 위 띠). level a = 멈춤(빨강) · w = 주의(노랑) -------------------------------------------
 [[alarm]]
+tag = "main.estop"
+text = "긴급 정지 중"
+page = "04"
+fix = ["원인 치움", "아래 '정지 중' 누름", "'전체 다시 돌리기' 1초"]
+[[alarm]]
 tag = "r1.a_tray_p"
 text = "+ 트레이 빔"
 level = "a"
@@ -675,7 +774,7 @@ tag = "r2.a_mag"
 text = "뚜껑 매거진 빔"
 level = "a"
 page = "03"
-fix = ["뚜껑 채움", "'뚜껑 채움' 1초", "'R2 재개' 1초", "알람 리셋"]
+fix = ["뚜껑 채움", "'매거진 보충 완료' 1초", "'R2 재개' 1초", "알람 리셋"]
 [[alarm]]
 tag = "r2.a_grip"
 text = "R2 뚜껑 잡기 실패"

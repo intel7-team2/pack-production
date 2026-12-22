@@ -3,6 +3,7 @@
 왜: 비전 · 로봇 프로그램의 화면 서버는 127.0.0.1에서만 열린다 (같은 서버에 로봇 정지 · 홈 · 조그 · 그리퍼 같은
     명령이 있어서 망에 열면 안 됨). 이 프로그램은 그 서버에서 '보기만' 해서 필요한 것만 밖으로 준다.
 
+    아무 PC나     : python station_share.py --auto     (켜진 프로그램을 보고 아래 셋 중에서 스스로 고름)
     비전1 + QR PC : python station_share.py --name V1_QR --cam V1=verdict1:http://127.0.0.1:8500
                         --cam QR=http://127.0.0.1:8785/api/frame --robot R1=http://127.0.0.1:8785/api/state
     비전2 + R2 PC : python station_share.py --name V2_R2 --cam R2=http://127.0.0.1:8510/api/r2/stream
@@ -18,8 +19,10 @@
     찍어서 흘러가는 영상이 없고(거절됨), 운전 전에 열어 두면 비전 프로그램이 카메라를 못 잡아 라인을 막을 수 있다.
 
 밖으로 여는 것 (GET만, 그 밖은 전부 거부):
-    /cam/<이름>.mjpg   새 사진이 오는 즉시 밀어 주는 영상 (패널은 이쪽을 씀)
-    /cam/<이름>.jpg    최신 사진 한 장
+    /cam/<이름>.jpg?after=<표시>&wait=<초>   (12/22, 패널 V4.2가 씀) 그 표시와 다른 새 사진이 생기면 바로 답함. 없으면 304.
+                       응답 머리줄 X-Shot-Key 가 그 사진의 표시. 물을 때만 출처를 보므로 평소에는 비전 PC에 일을 주지 않음
+    /cam/<이름>.jpg    최신 사진 한 장 (옛 방식)
+    /cam/<이름>.mjpg   새 사진이 오는 즉시 밀어 주는 영상 (옛 패널)
     /robot/<이름>.json 로봇 관절 q(도) · 위치 p(mm, 도) · 상태 · 그리퍼 · 공정 단계
     /health            살아 있는지 · 카메라 · 로봇마다 마지막 성공
     (옛 주소 /cam.jpg · /cam.mjpg · /robot.json 은 첫 번째 것)
@@ -36,6 +39,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import socket
 import threading
@@ -44,8 +48,10 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+VERSION = "v3 (12/22)"
 IDLE_S = 10.0           # 마지막 요청 뒤 이만큼 지나면 가져오기를 멈춘다
 TIMEOUT_S = 2.0
+ASK_S = 0.1              # ?after= 로 기다리는 동안 새 사진이 생겼나 다시 보는 간격. 출처의 답이 느리면 그 두 배를 쉰다 (비전 PC 부담 줄이기)
 MAX_JPEG = 4 * 1024 * 1024
 SOI, EOI = bytes([0xFF, 0xD8]), bytes([0xFF, 0xD9])   # JPEG 시작 · 끝
 PNG = bytes([0x89]) + b"PNG"
@@ -116,14 +122,38 @@ class Source:
     def __init__(self, name: str, url: str, period: float, fn):
         self.name, self.url, self.period, self.fn = name, url, period, fn
         self.value, self.ok_at, self.err, self.seq, self.key = None, 0.0, "", 0, None
-        self.want_at = 0.0
-        self.lock = threading.Lock()
+        self.want_at, self.ask_ms = 0.0, 0.0            # ask_ms: 출처가 마지막 물음에 답하는 데 걸린 시간
+        self.lock, self.turn = threading.Lock(), threading.Lock()      # turn: 출처를 두 곳에서 한꺼번에 묻지 않게
         threading.Thread(target=self._loop, name=f"cam-{name}", daemon=True).start()
 
     def want(self):
         self.want_at = time.time()
         with self.lock:
             return self.value
+
+    def _now(self):
+        """(사진, 표시). 표시는 출처가 준 판정 시각 · 파일 이름을 줄인 것"""
+        with self.lock:
+            return self.value, hashlib.md5(str(self.key).encode("utf-8")).hexdigest()[:12]
+
+    def fresh(self, after: str, wait: float):
+        """after 와 다른 사진이 생길 때까지 wait 초까지 기다린다. 없으면 None. (폴링 간격을 기다리지 않고 그 자리에서 묻는다)"""
+        end = time.time() + wait
+        while True:
+            t0 = time.time()
+            try:
+                with self.turn:
+                    self._once()
+            except Exception as e:  # noqa: BLE001
+                self.err = f"{type(e).__name__}: {e}"[:160]
+            took = time.time() - t0
+            self.ask_ms = took * 1000
+            img, key = self._now()
+            if img and key != after:
+                return img, key
+            if time.time() >= end:
+                return None
+            time.sleep(max(ASK_S, 2 * took))
 
     def _put(self, img: bytes, key) -> None:
         img = shrink(img)
@@ -143,7 +173,8 @@ class Source:
             t0 = time.time()
             if t0 - self.want_at < IDLE_S:
                 try:
-                    self._once()
+                    with self.turn:
+                        self._once()
                 except Exception as e:  # noqa: BLE001 — 출처가 꺼져 있어도 중계는 계속
                     self.err = f"{type(e).__name__}: {e}"[:160]
             time.sleep(max(0.05, self.period - (time.time() - t0)))
@@ -151,6 +182,16 @@ class Source:
 
 class StreamSource(Source):
     """MJPEG 영상: 누가 보는 동안 연결을 계속 열어 두고 최신 사진만 들고 있는다 (사진마다 다시 연결하면 느림)."""
+
+    def fresh(self, after: str, wait: float):
+        """물은 뒤에 들어온 장면을 준다 (연결이 닫혀 있었으면 열릴 때까지 기다림)"""
+        t0, end = time.time(), time.time() + max(wait, 1.5)
+        while time.time() < end:
+            self.want()
+            if self.ok_at >= t0:
+                return self._now()
+            time.sleep(0.02)
+        return None
 
     def _read(self):
         with OPEN(self.url, timeout=TIMEOUT_S + 3) as r:
@@ -234,6 +275,50 @@ def make_cam(name: str, spec: str, fps: float) -> Source:
     return Source(name, spec, 1.0 / max(0.5, min(fps, 5.0)), fetch_frame)
 
 
+# --auto: 이 PC에 켜져 있는 프로그램의 포트로 자리를 정한다 (어느 PC에 줘도 같은 bat 하나)
+AUTO = (("V1_QR", (8500, 8785), ["V1=verdict1:http://127.0.0.1:8500", "QR=http://127.0.0.1:8785/api/frame"], ["R1=http://127.0.0.1:8785/api/state"]),
+        ("V2_R2", (8510, 8782), ["R2=http://127.0.0.1:8510/api/r2/stream", "V2=verdict2:http://127.0.0.1:8510"], ["R2=http://127.0.0.1:8782/api/state"]),
+        ("R3", (8780,), [], ["R3=http://127.0.0.1:8780/api/state"]))
+AUTO_WHAT = {8500: "비전 1", 8785: "R1 관제(QR 카메라)", 8510: "비전 2", 8782: "R2 프로그램", 8780: "R3 대시보드"}
+
+
+def port_open(port: int) -> bool:
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
+        return True
+    except OSError:
+        return False
+
+
+def pick_station(a) -> None:
+    """켜진 프로그램을 보고 --name · --cam · --robot 을 채운다. 하나도 없으면 켜질 때까지 기다린다."""
+    told = False
+    while True:
+        on = [p for g in AUTO for p in g[1] if port_open(p)]
+        got = [g for g in AUTO if any(p in on for p in g[1])]
+        if got:
+            break
+        if not told:
+            told = True
+            print("이 PC에 비전 · 로봇 프로그램이 아직 안 켜져 있습니다. 먼저 켜 주세요. 켜지면 저절로 시작합니다.")
+            print("  찾는 것: " + ", ".join(f"{n}({p})" for p, n in AUTO_WHAT.items()))
+        time.sleep(3)
+    print("켜진 프로그램: " + ", ".join(AUTO_WHAT[p] for p in on))
+    off = [p for g in got for p in g[1] if p not in on]
+    if off:
+        print("아직 안 켜진 것: " + ", ".join(AUTO_WHAT[p] for p in off) + "  (나중에 켜도 저절로 이어짐)")
+    a.name = "+".join(g[0] for g in got)
+    a.cam, a.robot = [x for g in got for x in g[2]], [x for g in got for x in g[3]]
+
+
+def is_panel_server() -> bool:
+    """이 PC가 패널 서버인가 (여기서 켜면 서버가 자기 자신을 카메라 PC로 착각한다)"""
+    try:
+        return bool(get_json("http://127.0.0.1:8790/api/hello").get("main"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def local_only(spec: str) -> bool:
     url = spec.split(":", 1)[1] if spec.startswith(("verdict1:", "verdict2:")) else spec
     return urllib.parse.urlparse(url).hostname in ("127.0.0.1", "localhost", "::1")
@@ -253,7 +338,8 @@ def pairs(items, what: str, ap) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="스테이션 → 패널 읽기 전용 중계 (카메라 여러 대 · 로봇 위치)")
-    ap.add_argument("--name", required=True, help="이 PC 이름 (예: V1_QR · V2_R2 · R3)")
+    ap.add_argument("--name", default="", help="이 PC 이름 (예: V1_QR · V2_R2 · R3)")
+    ap.add_argument("--auto", action="store_true", help="켜져 있는 비전 · 로봇 프로그램을 보고 이름 · 카메라 · 로봇을 스스로 정함")
     ap.add_argument("--cam", action="append", help="카메라 이름=출처 (여러 번). 이름: V1 · QR · V2 · R2")
     ap.add_argument("--robot", action="append", help="로봇 이름=watch 화면의 /api/state 주소 (R1 · R2 · R3)")
     ap.add_argument("--state", help="(옛 방식) 로봇 /api/state 주소, 이름은 --name")
@@ -266,6 +352,13 @@ def main() -> None:
     ap.add_argument("--quality", type=int, default=70, help="보내는 사진 JPEG 품질")
     a = ap.parse_args()
     SHRINK.update(w=a.width, q=a.quality)
+    if a.port == 8590 and is_panel_server():
+        print("이 PC는 패널 서버입니다. 긴빠이모듈은 카메라 · 로봇이 연결된 PC에서만 켜세요.")
+        return
+    if a.auto:
+        pick_station(a)
+    if not a.name:
+        ap.error("--name 또는 --auto 가 있어야 함")
     cams_cfg = pairs(a.cam, "--cam", ap)
     robots_cfg = pairs(a.robot, "--robot", ap)
     if a.state:
@@ -281,14 +374,19 @@ def main() -> None:
     boot = time.time()
 
     def ago(s) -> dict:
-        return {"ok_ago_s": round(time.time() - s.ok_at, 1) if s.ok_at else None, "err": s.err}
+        d = {"ok_ago_s": round(time.time() - s.ok_at, 1) if s.ok_at else None, "err": s.err}
+        if getattr(s, "ask_ms", 0):
+            d["ask_ms"] = round(s.ask_ms)
+        return d
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
-        def _send(self, code: int, body: bytes, ctype: str):
+        def _send(self, code: int, body: bytes, ctype: str, key: str = ""):
             self.send_response(code)
+            if key:
+                self.send_header("X-Shot-Key", key)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
@@ -334,6 +432,16 @@ def main() -> None:
                     return self._send(404, b"no such camera", "text/plain")
                 if ext == "mjpg":
                     return self._mjpeg(cam)
+                q = urllib.parse.parse_qs(self.path.partition("?")[2], keep_blank_values=True)
+                if "after" in q:                      # 새 사진이 생기면 바로 (판정 순간에 패널이 묻는다)
+                    try:
+                        wait = max(0.0, min(5.0, float((q.get("wait") or ["0"])[0])))
+                    except ValueError:
+                        wait = 0.0
+                    got = cam.fresh(q["after"][0], wait)
+                    if not got:
+                        return self._send(304 if cam.value else 404, b"", "text/plain")
+                    return self._send(200, got[0], "image/png" if got[0].startswith(PNG) else "image/jpeg", got[1])
                 v = cam.want()
                 if not v:
                     return self._send(404, b"no picture", "text/plain")
@@ -345,7 +453,7 @@ def main() -> None:
                     return self._send(404, b'{"error":"no data"}', "application/json")
                 return self._send(200, json.dumps({"name": rob.name, "t": rob.ok_at, **v}).encode(), "application/json")
             if path == "/health":
-                h = {"name": a.name, "up_s": int(time.time() - boot),
+                h = {"name": a.name, "ver": VERSION, "up_s": int(time.time() - boot),
                      "cams": {n: ago(s) for n, s in cams.items()}, "robots": {n: ago(s) for n, s in robots.items()}}
                 if first_cam:
                     h["cam"] = ago(first_cam)       # 옛 패널용
@@ -357,9 +465,13 @@ def main() -> None:
     class S(ThreadingHTTPServer):
         daemon_threads, allow_reuse_address = True, False
 
-    srv = S((a.host, a.port), H)
+    try:
+        srv = S((a.host, a.port), H)
+    except OSError:
+        print(f"{a.port} 포트를 이미 쓰고 있습니다. 먼저 켜 둔 중계 창(옛 긴빠이모듈)을 닫고 다시 여세요.")
+        return
     ip = socket.gethostbyname(socket.gethostname())
-    print(f"[{a.name}] 중계 켜짐: http://{ip}:{a.port}/  (받는 PC: {', '.join(sorted(allow))})")
+    print(f"긴빠이모듈 {VERSION}  [{a.name}] 켜짐: http://{ip}:{a.port}/  (받는 PC: {', '.join(sorted(allow))})")
     print(f"  사진 폭: {a.width if cv2 is not None else '원본(OpenCV 없음)'}")
     for n, s in cams_cfg.items():
         print(f"  카메라 {n:3} <- {s}")

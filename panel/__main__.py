@@ -193,13 +193,9 @@ def main() -> None:
     if pc.get("screens", True) and (not a.fake or a.lan):
         host = "0.0.0.0"
     screens = Screens(root / "screens.json", prefixes)
+    screens.log_dir = panel.log_dir                  # 패널 자기 보고 · 누름 기록 (screens-날짜.jsonl · ui-날짜.jsonl)
     srv = Http(panel, static, host, port, screens)
     threading.Thread(target=srv.serve_forever, name="http", daemon=True).start()
-    try:   # 영상 전용 (같은 처리기, 포트만 다름). 못 열면 화면이 원래 포트로 받는다
-        vsrv = Http(panel, static, host, port + 1, screens)
-        threading.Thread(target=vsrv.serve_forever, name="http-video", daemon=True).start()
-    except OSError as e:
-        logging.getLogger("panel").warning("영상 포트 %d 못 엶 (%s) · 영상도 화면 포트로", port + 1, e)
     url = f"http://127.0.0.1:{port}/"
     print(f"웹 패널 {__version__}: {url}   ({'가짜 PLC' if a.fake else '실물 PLC'})")
     for p in panel.line.plcs.values():

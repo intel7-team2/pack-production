@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 
+from bridge.devices import Device
 from bridge.sim.fake_line import FakeLine
 
 
@@ -16,7 +17,23 @@ class FakePanelLine(FakeLine):
     def __init__(self, cfg: dict, line, base: int = 16010):
         super().__init__({"fake": {"port_base": base, "spawn_s": 14, "ng_rate": 0.1}}, line)
         self.skip: set[str] = set()   # 시험용: 이 버튼은 로봇이 안 받는 것처럼
+        self.paused = False            # R3 공정 정지 (M280 → M279)
         self.n = {"tray_p": 9, "tray_m": 10, "lids": 3, "ok": 2, "fng": 1, "rng": 1}
+
+    def set(self, qualified: str, value) -> None:
+        """비전 신호를 실제 래더처럼: 완료 비트는 0.06초만 켜지고, 판정은 D153 · D155 가 팩이 떠날 때까지 붙잡는다 (12/22 실제 라인에서 배움)"""
+        put = super().set
+        put(qualified, value)
+        for trig, done, ok, state, here in (("v1.trigger", "v1.done", "v1.pass", "v1.judge_state", "v1.arrive"),
+                                            ("r2.v2_trigger", "r2.v2_done", "r2.v2_pass", "r2.v2_state", "r2.rear")):
+            if qualified == trig and value:
+                put(state, 1)
+            elif qualified == done and value:
+                put(state, 2 if self.get(ok) else 3)
+                put(trig, 0)
+                threading.Timer(0.06, put, (done, 0)).start()
+            elif qualified == here and not value:
+                put(state, 0)
 
     def get(self, q: str):
         if not self.line.has(q):
@@ -34,15 +51,14 @@ class FakePanelLine(FakeLine):
             for q, fn in (("r1.btn_tray_p", lambda: self.n.update(tray_p=16)), ("r1.btn_tray_m", lambda: self.n.update(tray_m=16)),
                           ("r1.btn_resume", lambda: None), ("r2.btn_refill", lambda: self.n.update(lids=4)),
                           ("r2.btn_resume", lambda: None), ("main.btn_ok_empty", lambda: self.n.update(ok=0)),
-                          ("main.btn_fng_empty", lambda: self.n.update(fng=0)), ("main.btn_resume", lambda: None),
-                          ("main.btn_pause", lambda: None), ("main.btn_pal", lambda: None)):
+                          ("main.btn_fng_empty", lambda: self.n.update(fng=0)), ("main.btn_pal", lambda: None)):
                 if self.get(q) and q not in self.skip:
                     fn()
                     threading.Timer(0.5, self.set, (q, 0)).start()
             ph = t % 30
             self.set("r1.state", 0 if ph < 4 else min(5, (ph - 4) // 4 + 1))
             self.set("r2.rstep", 0 if ph < 6 else min(6, (ph - 6) // 3 + 1))
-            self.set("main.rstate", 1 if 18 < ph < 26 else 0)
+            self.set("main.rstate", 3 if self.paused else 1 if 18 < ph < 26 else 0)
             if ph == 8: self.n["tray_p"] = max(0, self.n["tray_p"] - 1)
             if ph == 12: self.n["tray_m"] = max(0, self.n["tray_m"] - 1)
             if ph == 16: self.n["tray_p"] = max(0, self.n["tray_p"] - 1)
@@ -61,6 +77,40 @@ class FakePanelLine(FakeLine):
             t += 1
             self.sleep(1)
 
+    def _stops(self) -> None:
+        """시작 M106 · 정지 M107 과 R3 긴급 정지 M300 (12/22 래더에서 읽은 대로).
+        .120 · .110 은 M107 을 읽지 않는다. 켜지는 길: .150 M101 ↑ → B12C ↑ → .120 M101 → B20E ↑ → .110 M101, .120 이 서면 .110 도 선다"""
+        was = {"r1": 1, "vt": 1}
+        on = lambda plc, dev: self.models[plc].read(Device.parse(dev), 1, True)[0]
+        while not self._stop.is_set():
+            for n in ("r1", "v1", "r2"):
+                if on(n, "M107") or (n == "r2" and on(n, "M257")):
+                    self.set(f"{n}.running", 0)
+                elif on(n, "M106"):
+                    self.set(f"{n}.running", 1)
+            for up, down in (("r1", "vt"), ("vt", "main")):
+                now = on(up, "M101")
+                if now and not was[up]:
+                    self.set(f"{down}.running", 1)
+                elif up == "vt" and was[up] and not now:
+                    self.set(f"{down}.running", 0)
+                was[up] = now
+            if on("main", "M300") and on("main", "M442"):       # 하던 중에 서면 ERROR 로 남고, 'R3 재개' 로 풀린다
+                self.set("main.robot_busy", 0)
+                self.set("main.robot_error", 1)
+            if on("main", "M280") and not on("main", "M442"):       # R3 는 사이클 끝에 읽는다
+                self.paused = True
+                self.set("main.rstate", 3)
+                self.set("main.btn_pause", 0)
+            if on("main", "M279"):
+                self.paused = False
+                self.set("main.rstate", 0)
+                self.set("main.robot_error", 0)
+                self.set("main.btn_resume", 0)
+            self.set("main.perm", int((not on("main", "M101") or on("main", "M444")) and not on("main", "M442")))      # M266
+            self._stop.wait(0.03)
+
     def start(self) -> None:
         super().start()
+        threading.Thread(target=self._stops, name="fake-stops", daemon=True).start()
         threading.Thread(target=self._robots, name="fake-robots", daemon=True).start()
