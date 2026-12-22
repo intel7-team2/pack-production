@@ -99,6 +99,17 @@ class PlanTest(unittest.TestCase):
         good = [m for m in good if all(slots[m[k] - 1][0] == want[k] for k in "ABCD")]
         self.assertCountEqual(good, V1_TO_R1)
 
+    def test_first_check_on_the_line_leaves_b_open(self):
+        """R1 left B open. If V1 names its A instead of C the map is wrong for blue: ask, never fill D."""
+        m = V1_TO_R1[0]
+        self.assertEqual(self.back(2, Fixed(fill=[{"slot": "C", "want": "neg", "r1_slot": m["C"]}])).plan(), ("refeed", [2]))
+        self.asks(self.back(2, Fixed(at=2.0, fill=[{"slot": "A", "want": "neg", "r1_slot": m["A"]}])))
+
+    def test_the_config_has_a_map_that_fits(self):
+        import tomllib
+        cfg = tomllib.loads((Path(__file__).resolve().parents[1] / "config" / "pack_line.toml").read_text(encoding="utf-8"))
+        self.assertEqual(RetryBox(cfg["collector"]["retry_box"]).v1_to_r1, V1_TO_R1[0])
+
     def test_one_pack_r1_left_open_tells_the_map(self):
         for v1, line in (("B", "A = 4, B = 1, C = 2, D = 3"), ("D", "A = 2, B = 3, C = 4, D = 1")):
             out = io.StringIO()
