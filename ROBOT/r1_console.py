@@ -47,6 +47,7 @@ from r1_watch import SimRobot, quiet  # noqa: F401 - r1_qr_plc.py
 V1_URL = "http://127.0.0.1:8500"     # V1 스테이션 (같은 PC). 다른 PC면 --console-v1 URL
 V1_TIMEOUT = 1.5                     # s: V1이 답이 없으면 이만큼만 기다리고 빈칸
 PHOTO_TIME = re.compile(r"^[0-9T:.\-]{10,40}$")
+SENT_S = 3.0                         # QR을 읽은 뒤 이만큼은 HMI 중계에 그 화면(초록 테두리 + ID)을 준다. 패널 서버는 읽은 직후 한 장만 가져간다
 HOLD_S = 1.5                         # QR을 읽은 화면(초록 테두리)을 실시간 화면 대신 보여 주는 시간
 RECOVER_OPS = (2, 8, 15)             # [로봇 복구]가 푸는 상태: 위반, 충돌, 위반(HARD). 꺼짐·비상정지(0, 1, 9)는 현장에서
 RECOVER_S = 15                       # 복구 명령 뒤 대기 상태가 되기를 기다리는 시간 s
@@ -167,6 +168,32 @@ class LiveCamera(r1_qr.Camera):
         self.cap.release()
 
 
+def mark_qr(cv2, frame, hit, code):
+    """판독 화면에 관제 화면과 같은 초록 테두리와 ID 표를 그린 JPEG. 받은 화면(frame)은 바꾸지 않는다"""
+    import numpy as np
+    green, dark = (74, 224, 139), (24, 32, 16)           # BGR. 관제 화면의 #8BE04A
+    h, w = frame.shape[:2]
+    im = cv2.resize(frame, (r1_watch.FRAME_W, round(h * r1_watch.FRAME_W / w)), interpolation=cv2.INTER_AREA)
+    h, w = im.shape[:2]
+    q = np.array([[round(x * w), round(y * h)] for x, y in hit], np.int32)
+    fill = im.copy()
+    cv2.fillPoly(fill, [q], green)
+    im = cv2.addWeighted(fill, 0.18, im, 0.82, 0)
+    cv2.polylines(im, [q], True, green, 4, cv2.LINE_AA)
+    font, size, thick, pad = cv2.FONT_HERSHEY_SIMPLEX, 1.1, 3, 10    # HMI에서는 폭 640으로 줄고 칸도 작다
+    (tw, th), base = cv2.getTextSize(code, font, size, thick)
+    bw, bh = tw + 2 * pad, th + base + 2 * pad
+    (x0, y0), (x1, y1) = q.min(0), q.max(0)
+    x = int(min(max(0, (x0 + x1 - bw) // 2), max(0, w - bw)))
+    y = int(y0 - bh - 10 if y0 - bh - 10 >= 0 else min(y1 + 10, h - bh))    # 테두리 위, 자리가 없으면 아래
+    cv2.rectangle(im, (x, y), (x + bw, y + bh), green, -1)
+    cv2.putText(im, code, (x + pad, y + pad + th), font, size, dark, thick, cv2.LINE_AA)
+    ok, buf = cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 82])
+    if not ok:
+        raise ValueError("JPEG")
+    return buf.tobytes()
+
+
 # ---------------------------------------------------------------- 화면 + 운전
 class Console(r1_watch.Watch):
     page = "r1_console.html"
@@ -178,6 +205,8 @@ class Console(r1_watch.Watch):
         self.packs = deque(maxlen=12)      # 끝난 하우징마다 슬롯 A~D의 셀 QR
         self.hold = 0.0                    # 이때까지는 실시간 화면 대신 QR을 읽은 화면
         self.live = False                  # 카메라를 계속 받는지 (LiveCamera)
+        self.sent = None                   # HMI로 갈 마지막 판독 화면: (화면, 테두리, ID, 때)
+        self.sent_jpg = (None, b"")
         self.auto_want = self.auto_on = False
         self.can_auto = False              # serve_station()이 돌 때만 버튼이 듣는다
         self.resume_req = False            # 화면 [재개]: 운전 스레드가 다음 틈에 station.resume() (HMI 재개 M228과 같다)
@@ -211,6 +240,20 @@ class Console(r1_watch.Watch):
     def on_read_end(self, *a, **kw):
         super().on_read_end(*a, **kw)
         self.hold = time.time() + HOLD_S
+        code = a[0] if a else None
+        self.sent = (self.frame, self.hit, code, time.time()) if isinstance(code, str) and code and self.hit else None
+
+    def frame_jpeg(self, query):
+        """화면은 n=을 붙여 부르고 테두리를 직접 그린다. n= 없이 부르는 것은 HMI로 보내는 중계(station_share)라 그려서 준다"""
+        s = self.sent
+        if "n=" in query or not s or self.reading or time.time() - s[3] > SENT_S:
+            return self.picture()
+        try:
+            if self.sent_jpg[0] is not s:
+                self.sent_jpg = (s, mark_qr(self.cv2, *s[:3]))
+            return self.sent_jpg[1]
+        except Exception:  # noqa: BLE001 - 못 그리면 전처럼 그냥 화면
+            return self.picture()
 
     def on_scanned(self, code):
         super().on_scanned(code)
