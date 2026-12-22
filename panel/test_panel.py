@@ -94,6 +94,19 @@ class PanelTest(unittest.TestCase):
         self.assertIn("M203", r["msg"])
         self.assertEqual(self.mem("r1", "M228"), 0)
 
+    def test_clear_belt_steps(self):
+        """벨트를 비워야 하는 알람은 치우기가 먼저 나온다. .120 비상정지 · 판정 없는 팩은 알람 리셋으로 안 풀린다."""
+        for tag, last in (("vt.estop", "시작 버튼"), ("vt.a_lost", "알람 리셋"), ("main.a_nojudge", "판넬 정지 → 시작")):
+            self.fake.set(tag, 1)
+            try:
+                self.assertTrue(wait(lambda: any(a["tag"] == tag for a in self.p._state()["alarms"]), 3), tag)
+                fix = next(a["fix"] for a in self.p._state()["alarms"] if a["tag"] == tag)
+                self.assertTrue(any("모두 치움" in s for s in fix[:-1]), fix)
+                self.assertTrue(fix[-1].endswith(last), fix)
+            finally:
+                self.fake.set(tag, 0)
+            self.assertTrue(wait(lambda: not self.p.val(tag), 3))
+
     def test_not_listed(self):
         with self.assertRaises(PermissionError):
             self.p._write("r1", "M101", 1)

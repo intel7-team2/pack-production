@@ -212,6 +212,10 @@ name = "a_hb"
 device = "M314"
 [[tag]]
 plc = "vt"
+name = "a_lost"
+device = "M316"
+[[tag]]
+plc = "vt"
 name = "lo"
 device = "D130"
 kind = "word"
@@ -715,10 +719,11 @@ page = "03"
 fix = ["비전 2 PC 확인", "알람 리셋"]
 [[alarm]]
 tag = "r2.estop"
-text = "비상정지"
+text = "비상정지 (R2)"
 level = "a"
 page = "01"
-fix = ["비상정지 버튼 풀기", "알람 리셋"]
+# .130 M300은 버튼 상태 그대로 (OUT). 풀면 알람은 꺼지고, 운전(M101)은 다시 시작해야 켜진다
+fix = ["비상정지 버튼 풀기", "'전체 시작'"]
 [[alarm]]
 tag = "vt.a_meter"
 text = "전압 측정기 응답 없음"
@@ -736,7 +741,16 @@ tag = "vt.estop"
 text = "비상정지 (전압)"
 level = "a"
 page = "04"
-fix = ["비상정지 버튼 풀기", "알람 리셋"]
+# .120 M300은 래치 (X103 SET). 알람 리셋(M141)으로 안 풀리고 판넬 시작(X102)으로만 풀리며, 누르는 순간 라인이 돈다.
+# 비상정지가 판정 비트를 지우므로 먼저 벨트를 비운다 (안 비우면 NG 팩이 GOOD으로 갈 수 있다: docs/ladder-fixes-1221/README.md)
+fix = ["전압 앞뒤 벨트 팩 모두 치움", "비상정지 풀기", "전압 시작 버튼"]
+[[alarm]]
+tag = "vt.a_lost"
+text = "R3로 보낸 팩이 도착 안 함"
+level = "a"
+page = "04"
+# M316 (래더 B_120, T6 30초). 벨트에 팩을 둔 채 리셋하면 그 팩이 다음 팩의 판정을 받는다
+fix = ["전압 → R3 벨트의 팩을 모두 치움", "알람 리셋"]
 [[alarm]]
 tag = "main.robot_error"
 text = "R3 로봇 정지"
@@ -750,7 +764,9 @@ tag = "main.a_nojudge"
 text = "판정 없는 팩"
 level = "a"
 page = "04"
-fix = ["R3 앞 팩을 손으로 빼서 F-NG 상자로", "알람 리셋"]
+# 알람 리셋만으로는 다시 안 돈다. .110 정지(X104) → 시작(X103)이 알람도 지운다. 다시 켜기 전에 벨트를 비운다.
+# 화면의 [R3 정지](M280)는 로봇만 쉬게 하는 다른 버튼이라 "판넬"이라고 적는다
+fix = ["앞 팩은 F-NG로", "R3 벨트 팩 모두 치움", "R3 판넬 정지 → 시작"]
 [[alarm]]
 tag = "main.a_timeout"
 text = "R3 60초 넘음"
