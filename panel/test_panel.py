@@ -21,6 +21,7 @@ from pathlib import Path
 
 from bridge.devices import Device
 
+from . import keep
 from .fake import FakePanelLine
 from .server import Http, Panel
 
@@ -93,7 +94,7 @@ class PanelTest(unittest.TestCase):
         time.sleep(0.4)
         r = self.p.press("r1Resume")
         self.assertFalse(r["ok"])
-        self.assertIn("M203", r["msg"])
+        self.assertIn("R1 을 세워야", r["msg"])
         self.assertEqual(self.mem("r1", "M228"), 0)
 
     def test_not_listed(self):
@@ -137,7 +138,8 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(wait(lambda: not self.p.online("vt"), 8))
         r = self.p.press("vtReset")
         self.assertFalse(r["ok"])
-        self.assertIn("연결 안 됨", r["msg"])
+        self.assertIn("끊겼음", r["msg"])
+        self.assertTrue(wait(lambda: any(a["tag"] == "vt.link" and a["page"] == "04" and a["lv"] == "a" for a in self.p.state()["alarms"]), 5), "전압 PLC 가 끊겼는데 측정 · 분류 화면이 정상")
 
     def test_http(self):
         with urllib.request.urlopen(self.url + "/api/state") as r:
@@ -150,6 +152,7 @@ class PanelTest(unittest.TestCase):
         with urllib.request.urlopen(req) as r:
             self.assertTrue(json.load(r)["ok"])
         self.assertEqual(self.done("r1Reset")["res"], "done")
+        keep.flush()
         logs = list((Path(self.tmp.name) / "logs").glob("panel-*.jsonl"))
         self.assertTrue(logs and "r1Reset" in logs[0].read_text(encoding="utf-8"))
 
@@ -160,7 +163,8 @@ class PanelTest(unittest.TestCase):
             with urllib.request.urlopen(self.url + "/api/state") as r:
                 sig = json.load(r)["sig"]
             with urllib.request.urlopen(self.url + "/api/state?sig=" + sig) as r:
-                same = json.load(r) == {"same": 1}
+                d = json.load(r)
+                same = d.get("same") == 1 and set(d) == {"same", "now", "tz"}      # 시각만 덧붙는다
             if same:
                 break
         self.assertTrue(same)
@@ -181,12 +185,13 @@ class PanelTest(unittest.TestCase):
         post({"page": "02", "up_s": 61, "heap_mb": 2.1, "nodes": 630, "junk": {"x": 1}}).close()
         post({"os": 1, "ram_mb": 1975, "free_mb": 420, "commit_free_mb": 900, "br_mb": 310, "br_n": 5}).close()
         post({"ui": "short", "key": "trayP", "why": "312ms / 1000ms"}).close()
+        keep.flush()
         txt = "".join(f.read_text(encoding="utf-8") for f in sc.log_dir.glob("screens-*.jsonl"))
         self.assertIn('"heap_mb": 2.1', txt)
         self.assertIn('"commit_free_mb": 900', txt)
         self.assertNotIn("junk", txt)
         self.assertIn("trayP", "".join(f.read_text(encoding="utf-8") for f in sc.log_dir.glob("ui-*.jsonl")))
-        sc.seen["192.168.3.250"] = time.time() - 40          # 40초 전에 마지막으로 물은 패널 = 멈춤
+        sc.seen["192.168.3.250"] = time.monotonic() - 40          # 40초 전에 마지막으로 물은 패널 = 멈춤
         self.assertIn("192.168.3.250", sc.view()["lost"])
         sc.report("192.168.3.250", {"bye": 1})                # 스스로 닫음
         self.assertNotIn("192.168.3.250", sc.view()["lost"])

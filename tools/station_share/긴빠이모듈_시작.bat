@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul
-title 긴빠이모듈 v3
+title 긴빠이모듈 v4
 cd /d "%~dp0"
 rem 카메라 · 로봇이 연결된 PC라면 어디서나 이 bat 하나. 켜진 프로그램을 보고 자리(V1_QR / V2_R2 / R3)를 스스로 고릅니다.
-rem 읽기만 합니다. 비전 · 로봇 · PLC 에는 아무것도 보내지 않습니다. 끄기: 이 창 닫기
+rem 평소에는 읽기만 합니다. HMI 긴급 정지 때만 패널 서버(192.168.3.179)의 말을 받아 이 PC의 로봇을 세우고 이어 줍니다. 끄기: 이 창 닫기 (끄면 긴급 정지가 이 로봇에 안 닿음)
 set PY=
 python -c "import cv2" >nul 2>&1
 if not errorlevel 1 set PY=python

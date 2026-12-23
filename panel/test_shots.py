@@ -113,7 +113,12 @@ class ShotsTest(unittest.TestCase):
                ["--name", "V2_R2", "--cam", f"R2={v}/api/r2/stream", "--cam", f"V2=verdict2:{v}"]]
         cls.relays = [subprocess.Popen([sys.executable, RELAY, *a, "--port", str(REL + i)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                       for i, a in enumerate(arg)]
-        time.sleep(1.0)
+        def up(i):
+            try:
+                return urllib.request.urlopen(f"http://127.0.0.1:{REL + i}/health", timeout=2).status == 200
+            except OSError:
+                return False
+        assert wait(lambda: up(0) and up(1), 40), "중계가 안 켜짐"          # OpenCV 를 읽느라 몇 초 걸릴 수 있다
         cls.p = Panel(hcfg, pcfg, Path(cls.tmp.name), fake_base=BASE)
         cls.fake = FakePanelLine(cls.p.cfg, cls.p.line, base=BASE)
         for s in cls.fake.servers:                       # 팩은 저절로 안 흘린다. 시험이 비트를 직접 켠다
@@ -214,6 +219,35 @@ class ShotsTest(unittest.TestCase):
         self.vis.phase = ""
         self.fake.set("r1.robot_busy", 0)
 
+    def test_4b_lid_live(self):
+        """R2 가 뚜껑을 집어서 덮는 동안(M422)은 실시간. 끝나면 마지막 장면이 남고, 장면이 안 오면 '실시간' 이라고 하지 않는다"""
+        c, st = self.p.shots.cams["R2"], lambda: self.p.state()["shots"]["R2"]
+        shot = lambda: float(self.got("R2")[2:-2].decode().split("-")[1])
+        self.fake.set("r2.robot_busy", 1)
+        self.assertTrue(wait(lambda: st()["st"] == "live", 4), st())
+        time.sleep(1.0)
+        seen, late, end = set(), [], time.time() + 4
+        while time.time() < end:
+            t = shot()
+            late.append(time.time() - t)
+            seen.add(t)
+            self.assertEqual(st(), {"n": 0, "st": "live", "t": 0}, "장면마다 전체 값이 바뀌면 화면 네 대에 다시 보내게 된다")
+            time.sleep(0.05)
+        print(f"\n  R2 실시간: 1초에 {len(seen) / 4:.1f}장 · 늦음 보통 {sorted(late)[len(late) // 2] * 1000:.0f} ms, 가장 큼 {max(late) * 1000:.0f} ms")
+        self.assertGreater(len(seen), 12)
+        self.assertLess(max(late), 1.2)
+        pic, self.vis.pic = self.vis.pic, lambda tag: jpg("R2-1.00")          # 카메라가 굳어서 같은 장면만 준다
+        self.assertTrue(wait(lambda: st()["st"] == "get", 5), "굳은 화면을 실시간이라고 함")
+        self.vis.pic = pic
+        self.assertTrue(wait(lambda: st()["st"] == "live", 5))
+        self.fake.set("r2.robot_busy", 0)
+        self.assertTrue(wait(lambda: st()["st"] == "ok", 3))
+        time.sleep(0.5)
+        n = c.n
+        self.assertEqual((st()["n"], st()["st"]), (n, "ok"))
+        time.sleep(1.5)
+        self.assertEqual(c.n, n, "끝났는데 계속 받음")
+
     @unittest.skipIf(OLD, "옛 중계는 화면이 물은 뒤 10초 동안 1초마다 본다")
     def test_5_quiet(self):
         """판정이 없을 때 비전 PC에 묻지 않는다"""
@@ -232,41 +266,7 @@ class ShotsTest(unittest.TestCase):
     def bit(self, plc, dev):
         return self.fake.models[plc].read(Device.parse(dev), 1, True)[0]
 
-    def test_6_estop(self):
-        for n in ("r1", "v1", "r2", "vt", "main"):
-            self.fake.set(f"{n}.running", 1)
-        self.fake.set("main.robot_busy", 1)
-        time.sleep(0.4)
-        t0 = time.time()
-        self.assertTrue(self.post("/api/estop")["ok"])
-        self.assertTrue(wait(lambda: self.bit("main", "M300") == 1 and all(self.bit(n, "M101") == 0 for n in ("r1", "v1", "r2", "vt", "main")), 3))
-        print(f"\n  긴급 정지: 누름 → 벨트 다섯 · R3 신호 {(time.time() - t0) * 1000:.0f} ms")
-        self.assertTrue(wait(lambda: not self.p.es_busy, 8))
-        st = self.p.state()
-        self.assertTrue(st["estop"]["on"])
-        self.assertEqual({r["k"]: r["st"] for r in st["estop"]["rows"]}, {n: "stop" for n in ("r1", "v1", "r2", "vt", "main")})
-        for n in ("r1", "v1", "r2"):
-            self.assertEqual(self.bit(n, "M107"), 0, f"{n} M107 이 켜진 채 남음")
-        self.assertEqual(self.bit("main", "M300"), 1, "R3 신호는 풀 때까지 켜 둔다")
-        self.assertIn("긴급 정지", self.p.press("r1Start")["msg"])           # 풀기 전에는 시작 · 재개가 잠김
-        self.assertIn("긴급 정지 중", [a["text"] for a in st["alarms"]])
-        self.fake.set("vt.running", 1)                                     # 정지 중에 래더가 벨트를 다시 켬 → 또 세운다
-        self.assertTrue(wait(lambda: self.bit("vt", "M101") == 0, 3), "정지 중에 다시 돈 벨트를 안 세움")
-        self.assertTrue(wait(lambda: not self.p.es_busy, 5))
-        at, self.p.es_at = self.p.es_at, 0.0                               # 서버가 다시 켜져도 PLC 값으로 정지 중인 것을 안다
-        self.assertTrue(self.p.estop_on())
-        self.p.es_at = at
-        self.assertTrue(self.post("/api/estop/off")["ok"])
-        self.assertEqual(self.bit("main", "M300"), 0)
-        self.assertTrue(wait(lambda: not self.p.state()["estop"]["on"], 3))
-        self.assertEqual([self.bit(n, "M101") for n in ("r1", "v1", "r2", "vt", "main")], [0] * 5, "풀었다고 저절로 돌면 안 됨")
-        time.sleep(0.3)
-        for c in ("r1Start", "v1Start", "r2Start"):                        # 재개 = '전체 시작'. 전압 · R3 벨트는 래더가 이어서 켠다
-            self.assertTrue(self.p.press(c)["ok"])
-        self.assertTrue(wait(lambda: all(self.bit(n, "M101") == 1 for n in ("r1", "v1", "r2", "vt", "main")), 4), "다섯 벨트가 다시 안 돎")
-        time.sleep(1.5)
-        self.assertEqual([self.bit(n, "M101") for n in ("r1", "v1", "r2", "vt", "main")], [1] * 5, "재개한 벨트를 또 세움")
-
+    # 긴급 정지 · 이어서 · 처음 상태로는 실제 래더로 본다: test_line_ctl.py (시뮬레이터) · test_line_e2e.py (서버 + 중계까지)
     def all_run(self, on=1):
         return all(self.bit(n, "M101") == on for n in ("r1", "v1", "r2", "vt", "main"))
 
@@ -277,45 +277,13 @@ class ShotsTest(unittest.TestCase):
             self.fake.set(f"{n}.running", 1)
         time.sleep(0.5)
 
-    def todo(self):
-        return {r["k"]: r["todo"] for r in self.p.state()["estop"]["rows"] if r["todo"]}
-
-    def test_8_restart(self):
-        """한 번에 다시 돌리기: 할 일이 남아 있으면 안 돌고, 다 하면 한 번에 다섯이 돈다"""
-        self.clean()
-        self.fake.set("r1.housing", 1)                 # 셀을 넣던 하우징 · 뚜껑 덮던 팩 · 전압 벨트의 팩 · R3 가 집던 팩
-        self.fake.set("r2.step", 3)
-        self.fake.set("vt.p_rear", 1)
-        self.fake.set("main.robot_busy", 1)
-        time.sleep(0.4)
-        self.post("/api/estop")
-        self.assertTrue(wait(lambda: self.all_run(0), 4))
-        self.assertTrue(wait(lambda: not self.p.es_busy, 5))
-        self.assertEqual(set(self.todo()), {"r1", "r2", "vt"})
-        r = self.post("/api/restart")
-        self.assertFalse(r["ok"], "할 일이 남았는데 돌림")
-        self.assertTrue(self.p.estop_on(), "할 일이 남았는데 풀림")
-        self.fake.set("r1.housing", 0)
-        self.fake.set("vt.p_rear", 0)
-        time.sleep(0.4)
-        self.assertEqual(set(self.todo()), {"r2"})
-        self.fake.set("r2.step", 0)                    # R2 판넬 정지 버튼(X103)이 단계를 지움
-        time.sleep(0.4)
-        r = self.post("/api/restart")
-        self.assertTrue(r["ok"], r)
-        self.assertTrue(wait(lambda: self.all_run(1), 4), "다섯 벨트가 안 돎")
-        self.assertTrue(wait(lambda: self.bit("main", "M444") == 0, 4), "R3 가 재개 안 됨")
-        self.assertEqual(self.bit("main", "M300"), 0)
-        time.sleep(1.2)
-        self.assertTrue(self.all_run(1), "다시 돌린 벨트를 또 세움")
-
     def test_9_double_lid(self):
         """뚜껑 덮던 팩이 있으면 어느 버튼으로도 R2 를 그냥 켜지 않는다. 로봇 에러로 선 것은 재개할 수 있다"""
         self.clean()
         self.fake.set("r2.running", 0)
         self.fake.set("r2.step", 3)
         time.sleep(0.4)
-        self.assertIn("R2 판넬", self.p.press("r2Start")["msg"])
+        self.assertIn("처음 상태로", self.p.press("r2Start")["msg"])
         self.assertFalse(self.post("/api/zone/r2/go")["ok"])
         self.assertEqual(self.bit("r2", "M101"), 0)
         self.fake.set("r2.robot_error", 1)
@@ -329,27 +297,18 @@ class ShotsTest(unittest.TestCase):
         return self.p.state()["zones"][k]["st"]
 
     def test_a_zone_r1(self):
-        """R1 정지: 셀 넣던 하우징이 나갈 때까지 기다렸다가 멈춘다. 취소도 된다. 재개하면 다시 돈다"""
+        """R1 정지(V4.5.1)는 R1 관제의 자동 운전만 끈다. 관제가 대답하지 않으면 거절하고 벨트는 건드리지 않는다. 되는 쪽은 test_v45 가 진짜 중계로 본다"""
         self.clean()
         self.fake.set("r1.robot_busy", 1)
         self.fake.set("r1.housing", 1)
-        self.fake.set("r1.stopper_hold", 1)
         time.sleep(0.4)
-        self.assertTrue(self.post("/api/zone/r1/stop")["ok"])
+        r = self.post("/api/zone/r1/stop")
+        self.assertFalse(r["ok"], r)
+        self.assertIn("긴급 정지", r["msg"])
         time.sleep(1.0)
-        self.assertEqual((self.zone("r1"), self.bit("r1", "M101")), ("end", 1), "하던 중에 섬")
-        self.post("/api/zone/r1/cancel")
-        self.assertEqual(self.zone("r1"), "run")
-        self.post("/api/zone/r1/stop")
+        self.assertEqual((self.zone("r1"), self.bit("r1", "M101")), ("run", 1), "R1 정지가 벨트를 세움")
         self.fake.set("r1.robot_busy", 0)
-        self.fake.set("r1.stopper_hold", 0)
-        time.sleep(1.0)
-        self.assertEqual(self.bit("r1", "M101"), 1, "하우징이 아직 나가는 중인데 섬")
         self.fake.set("r1.housing", 0)
-        self.assertTrue(wait(lambda: self.bit("r1", "M101") == 0, 4))
-        self.assertTrue(wait(lambda: self.zone("r1") == "stop", 3))
-        self.assertTrue(self.post("/api/zone/r1/go")["ok"])
-        self.assertTrue(wait(lambda: self.zone("r1") == "run" and self.bit("r1", "M101") == 1, 3))
 
     def test_b_zone_r2_r3(self):
         self.clean()
@@ -366,18 +325,24 @@ class ShotsTest(unittest.TestCase):
         self.assertTrue(wait(lambda: self.zone("r2") == "stop", 4))
         self.post("/api/zone/r2/go")
         self.assertTrue(wait(lambda: self.zone("r2") == "run", 3))
-        # R3: 하던 분류를 끝낸 뒤에 멈추고(3초가 넘어도 정지가 사라지지 않음), 라인이 도는 채로 재개된다
+        # R3: 하던 분류를 끝낸 뒤에 세운다. READY(M440)가 살아 있고 벨트도 그대로여야 한다 → M280(READY 꺼짐) · M300(벨트까지 섬)이 아니라 M444
         self.fake.set("main.robot_busy", 1)
         time.sleep(0.4)
         self.post("/api/zone/r3/stop")
         time.sleep(4.0)
-        self.assertEqual((self.zone("r3"), self.bit("main", "M280")), ("end", 1), "사이클이 끝나기 전에 정지가 사라짐")
+        self.assertEqual((self.zone("r3"), self.bit("main", "M444")), ("end", 0), "하던 팩을 끝내기 전에 세움")
         self.fake.set("main.robot_busy", 0)
         self.assertTrue(wait(lambda: self.zone("r3") == "stop", 3))
-        self.assertEqual(self.bit("main", "M101"), 1)
+        self.assertEqual((self.bit("main", "M101"), self.bit("main", "M300"), self.bit("main", "M280"), self.bit("main", "M444")), (1, 0, 0, 1))
+        self.assertFalse([a for a in self.p.state()["alarms"] if a["tag"] == "main.robot_error"], "세워 둔 것을 에러라고 하면 안 됨")
+        self.fake.set("main.robot_error", 0)                                # R3 프로그램을 다시 켜서 지워짐 → 화면에서 풀 때까지 다시 잡는다
+        self.assertTrue(wait(lambda: self.bit("main", "M444") == 1, 4), "잡아 둔 것이 풀림")
         r = self.post("/api/zone/r3/go")
         self.assertTrue(r["ok"], r)
         self.assertTrue(wait(lambda: self.zone("r3") == "run", 4))
+        self.assertEqual(self.bit("main", "M444"), 0)
+        time.sleep(1.5)
+        self.assertEqual(self.bit("main", "M444"), 0, "풀었는데 또 잡음")
 
     def test_7_estop_guard(self):
         with self.assertRaises(urllib.error.HTTPError) as e:

@@ -71,9 +71,6 @@ class FakePanelLine(FakeLine):
             self.set("r1.a_tray_p", int(self.n["tray_p"] == 0)); self.set("r1.a_tray_m", int(self.n["tray_m"] == 0))
             self.set("r2.lids", self.n["lids"]); self.set("r2.a_mag", int(self.n["lids"] == 0))
             self.set("main.box_ok", self.n["ok"]); self.set("main.box_fng", self.n["fng"]); self.set("main.box_rng", self.n["rng"])
-            if ph == 22:
-                self.set("vt.voltage", 1490 + (t * 7) % 30)
-                self.set("vt.judge", 1)
             t += 1
             self.sleep(1)
 

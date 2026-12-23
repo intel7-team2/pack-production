@@ -1,0 +1,5 @@
+Pretendard 1.3.9 (npm 패키지 pretendard@1.3.9, jsDelivr에서 12-01 받음)
+라이선스: SIL Open Font License 1.1 (package.json "license": "OFL-1.1")
+원본 저장소: https://github.com/orioncactus/pretendard
+받은 파일: dist/web/static/woff2-subset/Pretendard-{Regular,SemiBold,Bold}.subset.woff2 (한글 상용 2,350자 + 라틴 · 숫자)
+OFL 1.1: 글꼴을 문서 · 웹 · 소프트웨어에 넣어 쓰고 배포할 수 있음. 글꼴 자체를 따로 팔 수 없고, 고친 글꼴은 'Pretendard' 이름을 쓰면 안 됨.

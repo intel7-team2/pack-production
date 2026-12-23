@@ -1,4 +1,5 @@
 """패널용 bat 4개 + 화면 지킴이(watch.js)를 만든다.   py -3 panel/deploy/make_deploy.py [서버주소:포트] [나갈 폴더]
+서버 PC 에 놓을 bat 둘은 --server 를 붙이면 만든다:   py -3 panel/deploy/make_deploy.py --server [나갈 폴더]
 
 bat 은 한글 윈도우 명령창이 읽게 CP949 로, watch.js 는 어느 언어 윈도우에서도 읽히게 UTF-16(BOM)으로 쓴다.
 """
@@ -158,8 +159,45 @@ echo 끝났습니다: %OUT%
 pause
 '''
 
+# 서버 PC. 서버가 뜻밖에 꺼지면(오류 · 메모리 부족) 5초 뒤 스스로 다시 켠다. [종료] 로 끈 것이나 이미 켜져 있을 때는 0 으로 끝나서 다시 켜지 않는다
+SERVER = r'''@echo off
+chcp 949 >nul
+cd /d "%~dp0"
+title 웹패널 서버 - 닫지 마세요
+echo 웹패널 서버. PLC 다섯 대를 읽고 패널 네 대에 화면을 줍니다.
+echo 끄기: 화면 오른쪽 위 [종료] 1초, 또는 이 창 닫기. 라인은 그대로 돕니다.
+echo.
+start "" http://127.0.0.1:8790/#p=01
+:again
+"%~dp0panel.exe" --no-browser
+if %errorlevel%==0 goto end
+echo.
+echo %date% %time:~0,8% 서버가 뜻밖에 꺼졌습니다. 5초 뒤 스스로 다시 켭니다.
+echo %date% %time:~0,8% restart >> logs\restart.log
+timeout /t 5 /nobreak >nul
+goto again
+:end
+timeout /t 8 >nul
+'''
+WALL = r'''@echo off
+chcp 949 >nul
+net session >nul 2>&1 || (echo 오른쪽 클릭 - 관리자 권한으로 실행 하세요 & pause & exit /b)
+netsh advfirewall firewall delete rule name="웹패널 화면 8790-8791" >nul 2>&1
+netsh advfirewall firewall add rule name="웹패널 화면 8790-8791" dir=in action=allow protocol=TCP localport=8790-8791 remoteip=localsubnet
+echo 열었습니다 (라인 망 안에서만 8790-8791)
+pause
+'''
+
 
 def main() -> None:
+    if "--server" in sys.argv:
+        rest = [a for a in sys.argv[1:] if a != "--server"]
+        out = Path(rest[0]) if rest else HERE / "out"
+        out.mkdir(parents=True, exist_ok=True)
+        for name, text in (("1_PC서버_시작.bat", SERVER), ("2_방화벽_열기_관리자.bat", WALL)):
+            (out / name).write_bytes(text.replace("\n", "\r\n").encode("cp949"))
+        print("만듦:", out)
+        return
     server = sys.argv[1] if len(sys.argv) > 1 else "192.168.3.179:8790"
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else HERE / "out"
     out.mkdir(parents=True, exist_ok=True)

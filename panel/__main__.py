@@ -34,6 +34,34 @@ from .server import Http, Panel, Screens
 FAKE_BASE = 16010
 
 
+def calm_console() -> None:
+    """서버의 검은 창을 마우스로 누르면 윈도우가 '선택' 상태로 바꾸고, 그동안 그 창에 글을 찍는 줄이 모두 멈춘다 → 버튼 · 정지까지 서 버린다. 그 기능을 끈다"""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    k, mode = ctypes.windll.kernel32, ctypes.c_ulong()
+    k.GetStdHandle.restype = ctypes.c_void_p
+    h = ctypes.c_void_p(k.GetStdHandle(-10))
+    if k.GetConsoleMode(h, ctypes.byref(mode)):
+        k.SetConsoleMode(h, (mode.value & ~0x0040) | 0x0080)     # 빠른 편집 끔
+
+
+def quiet_log(file: Path) -> None:
+    """기록은 따로 도는 줄이 창과 파일에 적는다. 디스크나 창이 느려도 라인을 다루는 줄은 기다리지 않는다"""
+    import atexit
+    import queue
+    from logging.handlers import QueueHandler, QueueListener
+    fmt = logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s")
+    outs = [logging.StreamHandler(), logging.FileHandler(file, encoding="utf-8")]
+    for h in outs:
+        h.setFormatter(fmt)
+    q: queue.SimpleQueue = queue.SimpleQueue()
+    logging.basicConfig(level=logging.INFO, handlers=[QueueHandler(q)], format="%(message)s")
+    li = QueueListener(q, *outs)
+    li.start()
+    atexit.register(li.stop)
+
+
 def paths() -> tuple[Path, Path, Path, Path]:
     """(설정 기준 폴더, panel.toml, pack_line.toml, 화면 폴더). exe면 exe 옆 파일, 화면은 exe 안."""
     if getattr(sys, "frozen", False):
@@ -151,6 +179,16 @@ def view_only(root: Path, port: int, page: str, hosts: list[str]) -> None:
         close_screen(profile)
 
 
+def already(port: int) -> bool:
+    """이 PC 에 서버가 이미 켜져 있나. PLC 포트 5030 은 한 프로그램만 받으므로, 붙기 전에 먼저 본다"""
+    import urllib.request
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{port}/api/hello", timeout=2) as r:
+            return r.status == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def main() -> None:
     root, pcfg_path, hcfg_path, static = paths()
     ap = argparse.ArgumentParser(prog="panel", description=f"pack line web panel {__version__}")
@@ -165,8 +203,8 @@ def main() -> None:
     a = ap.parse_args()
     log_dir = root / "logs"
     log_dir.mkdir(exist_ok=True)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s",
-                        handlers=[logging.StreamHandler(), logging.FileHandler(log_dir / "panel-run.log", encoding="utf-8")])
+    calm_console()
+    quiet_log(log_dir / "panel-run.log")
     with open(a.config, "rb") as f:
         pcfg = tomllib.load(f)
     hub_path = Path(a.hub_config) if a.hub_config else (hcfg_path if getattr(sys, "frozen", False)
@@ -179,6 +217,12 @@ def main() -> None:
         hcfg = tomllib.load(f)
     if getattr(sys, "frozen", False):
         pcfg.setdefault("panel", {})["log_dir"] = "logs"
+    if a.fake:                                       # 가짜 라인의 전압 · 선반 · 정지 기억이 진짜 서버에 섞이지 않게
+        pcfg["panel"] = {**pcfg.get("panel", {}), "log_dir": pcfg.get("panel", {}).get("log_dir", "panel/logs") + "/fake"}
+    port = int(a.port or pcfg.get("panel", {}).get("http_port", 8790))
+    if already(port):
+        print(f"서버가 이미 켜져 있습니다 (http://127.0.0.1:{port}/). 이 창은 닫아도 됩니다.")
+        return
     panel = Panel(hcfg, pcfg, root, fake_base=FAKE_BASE if a.fake else None)
     fake = None
     if a.fake:
@@ -187,7 +231,7 @@ def main() -> None:
         fake.start()
     panel.start()
     pc = pcfg.get("panel", {})
-    host, port = pc.get("http_host", "127.0.0.1"), int(a.port or pc.get("http_port", 8790))
+    host = pc.get("http_host", "127.0.0.1")
     # 다른 패널(화면만)이 이 화면을 열 수 있게: 라인 망(PLC와 같은 192.168.3.x)만, 버튼은 이 화면에서 허용한 패널만
     prefixes = sorted({h.rsplit(".", 1)[0] + "." for h in (p.get("host", "") for p in hcfg.get("plc", [])) if h.count(".") == 3})
     if pc.get("screens", True) and (not a.fake or a.lan):

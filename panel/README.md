@@ -1,4 +1,6 @@
-# panel — 웹 HMI 패널 (12/21)
+# panel — 웹 HMI 패널
+
+지금 판: **V4.5.3 (12/23)**. 라인 서버 PC에서 도는 것과 같은 코드. 바뀐 내용은 [작업 기록](../docs/web-panel-1221.md)의 V4.5.
 
 GP-Pro EX 화면 대신 쓰는 웹 화면. PLC 5대(`.150` `.140` `.130` `.120` `.110`)를 MC 프로토콜로 읽고,
 정해 둔 버튼 비트만 PLC에 쓴다. 화면은 HMI 시안 12(새 형식)를 그대로 쓰고 `web/live.js`가 실제 값을 붙인다.
@@ -9,7 +11,7 @@ GP-Pro EX 화면 대신 쓰는 웹 화면. PLC 5대(`.150` `.140` `.130` `.120` 
 
 ```
 서버 PC (192.168.3.179, panel.exe)      ── MC 5030 ──>  PLC 5대 (읽기 + 버튼 비트)
-   │  http 8790 화면 · 8791 영상             <── 8590 ──  스테이션 중계 3대 (tools/station_share, 읽기 전용)
+   │  http 8790 화면 · 8791 영상             <── 8590 ──  스테이션 중계 3대 (tools/station_share, 카메라 · 로봇 위치 + 로봇 정지)
    └─> 패널 4대 (CIMON CM-NT15-A, Win7)       Edge 키오스크로 http://192.168.3.179:8790/#p=01~04 만 엶
 ```
 
@@ -18,10 +20,17 @@ GP-Pro EX 화면 대신 쓰는 웹 화면. PLC 5대(`.150` `.140` `.130` `.120` 
 | `server.py` | PLC 읽기(허브 `bridge`의 엔진) · 버튼 쓰기 · http 서버 · 화면 허용 목록 |
 | `stations.py` | 스테이션 중계에서 카메라 · 로봇 위치 받기. 카메라 하나에 연결 하나(`Feed`)로 받아 여러 화면에 나눔 |
 | `panel.toml` | 읽을 태그 · 버튼(`[[cmd]]`) · 알람. PLC 주소는 `bridge/config/pack_line.toml` |
-| `web/live.js` | 화면에 실제 값 붙이기, 버튼 누르기, 종료 · 수동 조작 창 |
-| `web/make_static.py` | 시안 12 HTML + `live.js` → `static/index.html` (시안 원본은 저장소 밖, 결과만 올림) |
+| `alarm.py` | 알람: 무슨 일 · 어느 화면 · 할 일. 비트 하나로 아는 것은 `panel.toml`, 여러 값을 봐야 아는 것(끊김 · 세워 둠 · 상자)은 여기 |
+| `watch.py` | 판정 까닭 · 전압 단계 · 뚜껑 자리 · R1 · R3가 지금 하는 일을 PLC · 로봇 값에서 풀어 준다 (읽기만) |
+| `keep.py` | 기억 파일 저장(도중에 꺼져도 안 깨지게) · 남은 저장 공간과 메모리 |
+| `web/parts45.js` | 네 화면의 배치와 칸 |
+| `web/live.js` + `live_win.js` · `live_cam.js` | 실제 값 붙이기 · 버튼 · 창 · 카메라 |
+| `web/v45.css` | 모양은 이 한 장. 글자 13 · 14 · 16 · 18 · 22 · 28 · 44 · 64, 모서리 4 · 8 · 12 · 16, 색은 맨 위 변수로만 |
+| `web/make_static.py` | 시안 12 HTML의 코드 + 위 네 조각 → `static/index.html` (시안 원본은 저장소 밖, 결과만 올림) |
+| `line_ctl.py` · `rack.py` · `volts.py` · `cells.py` · `count.py` · `rework.py` | 정지 · 이어서 · 처음 상태로 / 팔레트 선반 / 팩 전압 / 셀 채운 그림 / 만든 수 / 리워크 |
+| `sim_ladder.py` · `sim_bench.py` | 실제 래더 CSV로 도는 시험대 (실물에 접속하지 않음) |
 | `fake.py` | 가짜 PLC · 가짜 로봇 (`--fake`) |
-| `test_panel.py` | 단위 시험 (`py -3 -m unittest panel.test_panel`) |
+| `test_*.py` | 시험 (`py -3.12 -m unittest panel.test_panel` 등) |
 
 ## 켜기
 
@@ -44,10 +53,20 @@ py -3 -m panel --view --page 02  # 화면만 (PLC에 안 붙음, 라인 망의 �
 - 서버는 라인 망(192.168.3.x)에서만 받는다. 비밀번호 · 암호화는 없다 → 라인 망을 사무실 · 인터넷과 나눠 둔다.
 - 운전자 화면에 번지를 보이지 않는다. 번지 보기는 왼쪽 위 로고를 2초 누를 때만.
 
-## 긴급 정지 · 판정 사진 (V4.2)
+## 라인 정지 · 이어서 돌리기 · 처음 상태로 (V4.3) · 판정 사진
 
-- `panel.toml` `[estop]`: 한 번에 세울 곳. `send` = 0.5초 켰다 끔(벨트 `M107`), `clear` = 0만 씀(`.120` · `.110` 운전 비트 `M101`, 1은 서버가 거부), `hold` = 풀 때까지 켜 둠(R3 로봇 `.110 M300`). `POST /api/estop`, `POST /api/estop/off`. 쓰는 비트는 `[[cmd]]`와 같은 허용 목록을 지난다. 무엇이 서고 무엇이 안 서는지는 [docs/web-panel-1221.md](../docs/web-panel-1221.md).
-- `POST /api/restart`: 긴급 정지 풀기 + 전체 시작 + R3 재개를 한 번에. 할 일이 남아 있으면 거부하고 까닭을 준다 (`server.py todo()`).
+- **R3만 세우기는 `.110 M444 = 1` (`D440 = 0`)** (V4.5). `M300`을 쓰지 않는다: 12/22 19:42부터 `.110`은 `M300`에 벨트를 세우고 팩 기억을 지운다. 자세히 [작업 기록 V4.5](../docs/web-panel-1221.md).
+- `POST /api/all/stop` · `start` 전체 정지 · 시작. 로봇 셋이 하던 것까지 하면 벨트 다섯을 세우고(`line_ctl.stop(rest=True)`), 시작은 `line_ctl.go()`로 팩 기억을 되돌린다.
+- **R1만 세우기는 R1 관제의 자동 운전만 끈다** (V4.5.1). `.150 M107`을 쓰지 않는다: 12/23 09:43부터 `.150`이 서면 `.120` · `.110`도 서고 R3 앞 팩의 판정이 지워진다. R2는 `D710`이 0 · 4 · 7일 때만 세운다 (1이면 오던 팩이 다음 팩의 판정을 받는다).
+
+- `line_ctl.py`: 정지 · 이어서 · 처음 상태로를 한 파일에. 읽는 번지(`READ`) · 쓰는 번지와 값(`WRITE`) · 지우는 것(`ZERO`)이 표로 있고, 표 밖은 서버가 거부한다. 운전 비트 `M101`은 0만 쓴다.
+  - 로봇 R1 · R2는 그 PC의 긴빠이모듈 v4(`/do/R1/stop` 등)를 거쳐 그 프로그램의 자기 정지 버튼으로, R3는 `.110 M300`으로 세운다.
+  - **래더가 바뀌면 `sim_ladder.py`의 CSV 경로를 고치고 다시 시험한다**: `py -3 -m panel.test_line_ctl 200` (실제 래더 CSV 다섯 개를 돌려 아무 순간에나 세운다)
+- `POST /api/estop` 정지, `/api/line/go` 이어서(처음 상태로 만든 뒤에는 시작), `/api/line/reset` 처음 상태로, `/api/line/off` 정지만 풀기, `/api/line/open/R2` · `R3` 그리퍼 열기
+- `rack.py` 팔레트 선반(세기 · 꺼내기), `/api/rack/take` · `out/<칸>` · `mark/<칸>` · `close`. `volts.py` 팩마다 전압 한 번(측정기 `D801`~`D803` · `D807`만), 기록 `logs/volts-날짜.jsonl`.
+  - PLC 값을 신호와 짝지을 때는 한 번에 읽히는 번지끼리만 쓴다 (한 바퀴를 D → M → X → Y 순서로 읽는다. 전압 버그의 까닭)
+- `signals.json`: 래더 다섯 개에서 뽑은 신호 409개와 한글 이름 (`tools/make_signals.py`). 허브에 태그를 더할 때 · 래더가 바뀌었을 때 비교용
+- 시험대: `py -3.12 -m panel.sim_bench` → `http://127.0.0.1:18790` (진짜 서버 + 진짜 중계 + 실제 래더, 이 PC 안에서만. `--six` 6P, `--r1-old` 옛 R1 관제. `BENCH=1` ~ `6`이면 포트를 옮겨 여러 개를 같이). 통합 시험 `panel.test_line_e2e`, 중계의 정지 문 `panel.test_hands`
 - `[zone.r1|r2|r3]`: 정지 ↔ 재개 버튼 하나. `POST /api/zone/<r1|r2|r3>/<stop|cancel|go>`. 정지는 하던 팩이 끝나는 때를 기다렸다가 보낸다.
 - `shots.py`: 비전 판정이 나는 순간(`.140 D153` · `.130 D155`가 2 · 3. 완료 비트는 너무 짧아 놓친다) 중계에서 사진 한 장을 받아 `/api/shot/<V1|V2|QR|R2>.jpg`로 준다. `/api/state`의 `shots`에 번호 · 상태가 있고, 화면은 번호가 바뀔 때만 받는다. 영상(mjpg)은 쓰지 않는다.
 - 머리줄 로고: `web/brand_logo_reverse.svg` (원본 `docs/brand/cellpacktory-logo-reverse.svg`).
