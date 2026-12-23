@@ -17,7 +17,7 @@ ${DEV.map((_, i) => tr('b' + i, `M${X(i)} 248V194`, G)).join('')}
 ${DEV.map((_, i) => `<text id="v${i}" x="${X(i)}" y="174" text-anchor="middle" font-size="25" font-weight="800" fill="#fff" opacity="0"></text>`).join('')}</g>
 <g data-s="1">${DEV.map((_, i) => tr('h' + i, `M${X(i)} 366V300`, G)).join('')}
 ${[1, 2, 4, 6].map(i => tr('d' + i, `M${X(i) + 72} 507H${X(i) + 84}L${X(i) + 92} 499V300`, Y)).join('')}
-<rect x="0" y="248" width="1420" height="52" rx="12" fill="#178A56"/><text x="710" y="282" text-anchor="middle" font-size="24" font-weight="800" fill="#fff">허브 · 신호를 읽어 이벤트로</text></g>
+<rect x="0" y="248" width="1420" height="52" rx="12" fill="#178A56"/><text x="710" y="282" text-anchor="middle" font-size="24" font-weight="800" fill="#fff">허브</text></g>
 ${PLC.slice(0, 4).map(([x, w], i) => tr('n' + i, `M${x + w} 393H${PLC[i + 1][0]}`, W)).join('')}
 ${DEV.map((_, i) => tr('c' + i, `M${X(i) - 16} 420V480`, W) + tr('r' + i, `M${X(i) + 16} 480V420`, G)).join('')}
 ${PLC.map(([x, w, t]) => box(x, 366, w, 54, t, { f: '#fff', s: '#fff', c: '#1B2A41' })).join('')}
@@ -67,10 +67,11 @@ exports.client = () => {
     Object.entries(paths).forEach(([k, [p, L]]) => { const b = p.previousElementSibling; b.style.stroke = k in lit ? lit[k] || p.getAttribute('stroke') : ''; b.style.opacity = k in lit ? .5 : 1;
       if (k[0] === 'h' && p.style.opacity === '0') { const q = ((t + k[1] * 130) % 900) / 900; p.style.opacity = .32; p.style.stroke = ''; p.style.strokeDasharray = `9 ${L + 9}`; p.style.strokeDashoffset = 9 - q * (L + 9); } });
     M.querySelectorAll('[id^=dev],[id^=scr]').forEach(g => g.setAttribute('class', cls[g.id] || ''));
-    $('mpack').setAttribute('transform', `translate(${px} 626)`); [0, 1, 2, 3].forEach(k => $('mc' + k).style.opacity = cells > k ? 1 : 0); $('mlid').style.opacity = lid;
+    $('mpack').setAttribute('transform', `translate(${px} 626)`); [0, 1, 2, 3].forEach(k => $('mc' + k).style.opacity = cells > k && !(R.bad && k === 1) ? 1 : 0); $('mlid').style.opacity = lid;
     $('mring').style.opacity = ring; $('mring').style.stroke = R.bad ? '#E23B4E' : '#3DDC97';
   };
   if (document.body.classList.contains('all')) return draw(good, good.end);
+  const SPEED = 1.8;   // 말 속도에 맞춘 배속: 정상 팩 한 바퀴 약 11초, 불량 팩 약 8초
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches;   // 움직임을 끈 PC: 끝 장면만
   let t0 = 0, was = false, mode = good;
   const step = () => [...slide.querySelectorAll('[data-s]')].filter(e => !e.classList.contains('off')).reduce((m, e) => Math.max(m, +e.dataset.s), 0);
@@ -78,7 +79,7 @@ exports.client = () => {
     const on = slide.classList.contains('on');
     if (on) {
       const R = step() >= 3 ? ng : good; if (!was || R !== mode) { t0 = now; mode = R; }
-      let t = still ? R.end : now - t0; if (t > R.end + 2200) { t0 = now; t = 0; }
+      let t = still ? R.end : (now - t0) * SPEED; if (t > R.end + 1600 * SPEED) { t0 = now; t = 0; }
       draw(R, Math.min(t, R.end)); if (!still) $('belt').style.strokeDashoffset = -now / 22 % 26;
     }
     was = on; requestAnimationFrame(tick);

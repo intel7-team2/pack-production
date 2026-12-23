@@ -1,0 +1,43 @@
+/* v15: 한 장 = 1600×900 */
+:root{--bg:#080C13;--pn:#0E1520;--ln:#243041;--tx:#F2F5F9;--mut:#93A1B3;--j:#6FB1EA;--c:#58BFAE;--r:#E0AC57;--ok:#4CC38A;--ng:#F0616D}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;font-family:'NK','Malgun Gothic',sans-serif;overflow:hidden;word-break:keep-all;color:var(--tx);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.slide{width:1600px;height:900px;position:absolute;left:50%;top:50%;transform-origin:0 0;overflow:hidden;background:var(--bg);display:none}.slide.on{display:block}
+body.all{overflow:auto}body.all .slide{display:block;position:relative;left:auto;top:auto;margin:24px auto;transform:none!important}body.all #nav,body.all #navbtn{display:none}
+.slide>*,.abs{position:absolute}
+.J{--k:var(--j)}.C{--k:var(--c)}.R{--k:var(--r)}
+.hd{left:72px;top:46px}.hd em{display:block;font-style:normal;font-size:20px;font-weight:700;color:var(--k,var(--mut));margin-bottom:6px}.hd h1{font-size:58px;font-weight:800;letter-spacing:-2px;line-height:1.15}.hd p{font-size:25px;color:#C6D0DC;margin-top:8px}.hd{text-shadow:0 1px 12px rgba(5,8,13,.8);z-index:2}
+.vd{overflow:hidden;background:#111823}.vd video,.vd img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--op,50% 50%)}
+.tg{position:absolute;left:20px;bottom:18px;font-size:20px;font-weight:700;background:rgba(5,8,13,.78);padding:6px 14px;border-left:4px solid var(--k,#fff)}.sp{position:absolute;z-index:3;right:16px;top:16px;font-size:18px;font-weight:700;background:rgba(5,8,13,.7);padding:4px 12px}
+.shL{inset:0;background:linear-gradient(90deg,rgba(8,12,19,.96) 22%,rgba(8,12,19,.55) 52%,rgba(8,12,19,0) 78%)}.shB{inset:0;background:linear-gradient(0deg,rgba(8,12,19,.95) 8%,rgba(8,12,19,.35) 34%,rgba(8,12,19,0) 55%,rgba(8,12,19,.65) 100%)}
+.mut{color:var(--mut)}.k{color:var(--k)}.ok{color:var(--ok)}.ng{color:var(--ng)}.num{font-variant-numeric:tabular-nums}
+.pg{right:34px;bottom:14px;font-size:15px;color:#6C7A8C}.src{left:72px;bottom:16px;font-size:15px;color:#7D8B9D}
+.ph{color:#1A1405;background:#F1C75B;padding:0 12px;font-weight:700}
+.big{font-weight:900;letter-spacing:-5px;line-height:1}
+.ls{list-style:none}.ls li{border-top:1px solid var(--ln);padding:19px 0;font-size:27px;line-height:1.4}.ls li b{display:block;font-size:33px;letter-spacing:-.5px}.ls li span{color:var(--mut);font-size:23px}
+.ic{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+[data-s]{transition:opacity .5s,transform .5s}[data-s].off{opacity:0;transform:translateY(12px);pointer-events:none}body.all [data-s].off{opacity:1;transform:none}[data-pack]{transition:opacity .5s}
+.st{left:72px;right:72px;bottom:52px;display:grid;grid-template-columns:repeat(7,1fr)}.st div{border-top:4px solid #3A4759;padding-top:14px;font-size:24px;font-weight:700;color:#8190A3;transition:.3s}.st small{display:block;font-size:18px;font-weight:500;margin-top:2px}.st .dn{border-color:#8FA3BA;color:#C9D3DF}.st .nw{border-color:var(--ok);color:#fff}
+.bk{right:72px;top:58px;background:#0E1520;border:1.5px solid #55657A;padding:10px 22px;font-size:20px}.bk:hover{background:#1B2635}
+table{border-collapse:collapse;left:72px;width:1456px;font-size:20px}th{text-align:left;color:var(--mut);font-size:18px;padding:10px 14px;border-bottom:2px solid #55657A}td{padding:11px 14px;border-bottom:1px solid var(--ln);line-height:1.4}
+#navbtn{position:fixed;left:12px;bottom:6px;color:#8FA0B3;font-size:20px;opacity:.3;padding:6px 10px}#navbtn:hover{opacity:1}
+#nav{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:9}#nav.open{display:block}#navlist{position:absolute;left:0;top:0;bottom:0;width:420px;padding:24px 0;background:#101824;overflow:auto;list-style:none}#navlist li{display:flex;gap:16px;padding:10px 26px;font-size:18px;cursor:pointer}#navlist li:hover{background:#1D2938}#navlist li.cur{font-weight:800;color:var(--j)}#navlist b{width:28px;color:var(--mut)}#navlist em{margin-left:auto;font-style:normal;color:#F1C75B;font-size:14px}
+#notes{position:fixed;right:0;top:0;bottom:0;width:480px;background:#101824;padding:28px 32px;font-size:20px;line-height:1.65;white-space:pre-wrap;overflow:auto;display:none;z-index:8}#notes.open{display:block}#notes b{display:block;font-size:16px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* v11에서 가져온 것: 3D 라인, 달리는 빛, 차례로 나오기 */
+.flow{stroke-dasharray:10 100;stroke-linecap:round;animation:flow 1.8s linear infinite}.flow.d1{animation-delay:-.45s}.flow.d2{animation-delay:-.9s}.flow.d3{animation-delay:-1.35s}@keyframes flow{from{stroke-dashoffset:10}to{stroke-dashoffset:-100}}
+.scn{overflow:hidden;background:#33425A;background-image:linear-gradient(#41526d 1px,transparent 1px),linear-gradient(90deg,#41526d 1px,transparent 1px);background-size:48px 48px}
+.scn .mv{position:absolute;inset:0}.scn .in{position:absolute;left:0;top:0;width:1456px;height:560px;transform-origin:0 0}.scn i{position:absolute;display:block;background-size:100% 100%}
+.scn .bs{transition:filter .45s}.scn .pal{transition:transform .9s cubic-bezier(.4,0,.2,1),opacity .4s}.scn .hl{opacity:0;transition:opacity .35s;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 9px #7DD3FC)}.scn .hl.on{opacity:1}
+.zt{position:absolute;z-index:5;color:#fff;font-size:20px;font-weight:700;padding:5px 12px;white-space:nowrap}
+.nb{position:absolute;z-index:4;width:36px;height:36px;border-radius:50%;background:#fff;color:#0B1F3A;font-size:20px;display:flex;align-items:center;justify-content:center;transition:.3s}
+.s7{left:72px;width:1456px;display:grid;grid-template-columns:repeat(7,1fr);gap:0}.s7>div{border-top:4px solid #3A4759;padding:16px 12px 0 0;transition:.3s}.s7 b{font-size:31px;display:block}.s7 span{font-size:22px;color:#C6D0DC;display:block;margin-top:4px;line-height:1.35}
+.rw{animation:rw .55s calc(var(--i)*.5s) both}[data-s].off .rw{animation:none;opacity:0}@keyframes rw{from{opacity:0;transform:translateY(14px)}}body.all .rw{animation:none;opacity:1}
+svg [data-s].off{transform:none}svg{overflow:visible}
+.go li{display:flex;align-items:center;gap:26px;padding:21px 0;border-top:1px solid var(--ln);font-size:38px;font-weight:800;color:#5F6F83;transition:.3s}.go{list-style:none}.go i{font-style:normal;width:54px;height:54px;border-radius:50%;border:3px solid currentColor;display:flex;align-items:center;justify-content:center;font-size:26px}
+/* v15 추가: 묶음(data-pack) 안에 들어가도 자리를 지키게 */
+.hd,.src,.shL,.vd{position:absolute}.hd{white-space:nowrap}.src{white-space:nowrap}
+/* v15: 모든 장 왼쪽 위 CI, 실시간 HMI, 시연 단계 */
+.ci{left:72px;top:26px;height:34px;z-index:3}.hd{top:26px}.hd em{height:34px;line-height:36px;margin:0 0 6px;padding-left:206px;font-size:20px}
+#hmi{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:0 0;pointer-events:none;visibility:hidden;z-index:2}#hmi.see{visibility:visible}#hmi>div{position:absolute;left:400px;top:0;width:1200px;height:900px;overflow:hidden;background:#0F1A33}#hmi iframe{width:100%;height:100%;border:0;pointer-events:none}#hmi b{position:absolute;left:298px;top:3px;width:560px;height:62px;background:#18243c;font-size:24px;line-height:62px;text-align:center}/* HMI 안내 띠(내부 주소)를 가림 */body.all #hmi{display:none}

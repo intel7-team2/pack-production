@@ -80,10 +80,10 @@ const client = P => {
       requestAnimationFrame(tick);
     }; requestAnimationFrame(tick);
   });
-  // ── 커밋 흐름: 왼쪽에서 오른쪽으로 2.3초에 그린다
+  // ── 커밋 흐름: 왼쪽에서 오른쪽으로 3.5초에 그린다
   const cf = document.getElementById('cf');
   if (cf && !still) { const s = cf.closest('.slide'), r = document.getElementById('cfr'), h = document.getElementById('cfh'), a = +cf.dataset.x0, b = +cf.dataset.x1; let t0 = 0, on = false;
-    const tick = now => { const v = s.classList.contains('on'); if (v && !on) t0 = now; on = v; if (v) { const p = Math.min(1, (now - t0) / 2300), x = a + (b - a) * p; r.setAttribute('width', x); h.setAttribute('cx', x); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+    const tick = now => { const v = s.classList.contains('on'); if (v && !on) t0 = now; on = v; if (v) { const p = Math.min(1, (now - t0) / 3540), x = a + (b - a) * p; r.setAttribute('width', x); h.setAttribute('cx', x); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
   // ── 숫자 세기: data-count가 보이는 단계가 되면 0부터
   document.querySelectorAll('[data-count]').forEach(e => { const to = +e.dataset.count, dec = (e.dataset.count.split('.')[1] || '').length, at = +(e.dataset.at || 0), show = v => e.textContent = v.toLocaleString('ko-KR', { minimumFractionDigits: dec, maximumFractionDigits: dec }); let prev = -1; if (still) return show(to);
     e.closest('.slide').addEventListener('step', ev => { if (ev.detail === at && prev < at) { const t0 = performance.now(), f = n => { const p = Math.min(1, (n - t0) / 1100); show(to * (1 - (1 - p) ** 3)); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); } else if (ev.detail > at && prev < at) show(to); prev = ev.detail; }); });
