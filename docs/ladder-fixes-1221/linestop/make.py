@@ -1,4 +1,5 @@
-"""HMI run stop (M107, all-stop button) stops .120 too, 12/22. One new rung: LD M107 / RST M101.
+"""HMI run stop (M107, all-stop button) stops .120 too, 12/22. New rung: LD M107 / ORF B12C / RST M101.
+The HMI button does not send M107 to .120 (seen 12/23), so .120 follows .150: B12C is .150 running (B20D -> .110 B22C), its fall stops .120.
 .110 follows through B20E -> B30E (its ladder is not changed). Unlike X103 / M300 it keeps the pack records.
 Run in this folder: py -3 -X utf8 make.py  ->  linestop_120.csv (then checks it)"""
 import os, sys
@@ -34,11 +35,14 @@ def check(f, stops):
     line(a, b, 3, B12C=1); assert not a.g("M101"), "a start link must not beat a held stop"
     line(a, b, M107=0); assert not a.g("M101") and not b.g("M101") and not a.g("M300"), "no restart by itself, no emergency stop"
     line(a, b, 3, X102=1); line(a, b, 3, X102=0); assert a.g("M101") and b.g("M101"), "X102 starts both again"
+    line(a, b, B12C=0); assert not a.g("M101") and not b.g("M101"), ".150 stops: both stop"
+    line(a, b, B12C=1); assert a.g("M101") and b.g("M101"), ".150 starts: both start"
+    line(a, b, 3, M107=0, B12C=0); line(a, b, 3, X102=1); line(a, b, X102=0); assert a.g("M101") and b.g("M101"), "X102 runs .120 alone while .150 is off"
     line(a, b, M300=1); assert not a.g("M101") and not b.g("M101"), "emergency stop as before"
 
 
 if __name__ == "__main__":
-    t = patch.build(SRC, [(OLD, "replace", OLD + ["LD M107", "RST M101"])])
+    t = patch.build(SRC, [(OLD, "replace", OLD + ["LD M107", "ORF B12C", "RST M101"])])
     open(DST, "wb").write(b"\xff\xfe" + t.encode("utf-16-le"))
     check(SRC, False); check(DST, True)
     print("OK: before keeps running, after both stop, records stay, no restart by itself")
