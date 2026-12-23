@@ -36,6 +36,8 @@ def _backend_id(name: str) -> int:
 
 def open_camera(cam_cfg: dict[str, Any]) -> Any:
     """Open a camera with locked resolution, FPS, exposure, AWB, and focus."""
+    import time
+
     if cv2 is None:
         raise RuntimeError("OpenCV(cv2)가 설치되지 않았습니다. 먼저 setup.ps1을 실행하세요.")
     idx = int(cam_cfg["index"])
@@ -56,7 +58,16 @@ def open_camera(cam_cfg: dict[str, Any]) -> Any:
     cap.set(cv2.CAP_PROP_AUTO_WB, 0)
     cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, float(cam_cfg.get("auto_exposure", 0.25)))
     cap.set(cv2.CAP_PROP_EXPOSURE, float(cam_cfg.get("exposure", -6)))
-    return cap
+    for _ in range(3):
+        ok, frame = cap.read()
+        if ok and frame is not None:
+            return cap
+        time.sleep(0.05)
+    cap.release()
+    raise RuntimeError(
+        f"카메라(index={idx}, backend={backend})에서 프레임을 읽을 수 없습니다. "
+        "Depth 모듈이거나 다른 프로그램이 사용 중일 수 있습니다. 02탭 [연결된 카메라 찾기]로 번호를 다시 확인하세요."
+    )
 
 
 class ColorSettle:
@@ -99,9 +110,17 @@ def warm_up(cap: Any, max_s: float = 8.0) -> None:
 
     settle = ColorSettle(max_s=max_s)
     deadline = time.monotonic() + max_s + 2.0
+    fails = 0
     while time.monotonic() < deadline:
         ok, frame = cap.read()
-        if ok and frame is not None and settle.update(frame, time.monotonic()):
+        if not ok or frame is None:
+            fails += 1
+            if fails > 50:
+                raise RuntimeError("CAMERA_WARMUP_FAILED")
+            time.sleep(0.02)
+            continue
+        fails = 0
+        if settle.update(frame, time.monotonic()):
             return
 
 

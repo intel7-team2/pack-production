@@ -1324,6 +1324,7 @@ class R2Supervisor:
                 else:
                     time.sleep(1.5)
             finally:
+                self._cam_reset_req.clear()
                 if started:
                     try:
                         pipe.stop()

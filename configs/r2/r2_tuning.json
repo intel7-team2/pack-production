@@ -1,8 +1,8 @@
 {
   "station_offsets_mm": {},
   "place_xy_delta_mm": [
-    0.061,
-    4.949
+    -1.778,
+    -0.232
   ],
   "seat_offset_mm": [
     0.0,
@@ -113,7 +113,7 @@
       -22.0
     ]
   ],
-  "updates": 75,
-  "updated_at": "2026-12-22T11:33:57",
-  "place_base_sig": "547.70,-225.82|93.11,-10.05"
+  "updates": 115,
+  "updated_at": "2026-12-23T15:43:42",
+  "place_base_sig": "549.39,-223.66|93.12,-9.21"
 }
