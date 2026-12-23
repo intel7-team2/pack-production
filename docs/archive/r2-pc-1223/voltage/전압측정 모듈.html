@@ -1,0 +1,3021 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>4구(4S)·6구(6S) 배터리 전압측정기 트랙별 설계서 — [Track A: 아두이노/PC] vs [Track B: 단독 이더넷] · v6.0</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS (Wide 1440px Swiss-Bento Hybrid · Track A vs Track B)
+       ========================================================================= */
+    :root {
+      color-scheme: light;
+      --bg-page: #f4f3ef;
+      --bg-surface: #ffffff;
+      --bg-subtle: #eae8e1;
+      --bg-code: #0d1117;
+      --ink-primary: #111315;
+      --ink-secondary: #313740;
+      --ink-muted: #5e6670;
+      --line-hair: #d7d5ce;
+      --line-strong: #8d949e;
+      --line-rule: #111315;
+
+      --track-a: #1648a8;
+      --track-a-soft: #e6eefc;
+      --track-b: #0f766e;
+      --track-b-soft: #dff5f2;
+      --sig-ok: #127143;
+      --sig-ok-soft: #d9f3e6;
+      --sig-warn: #b45309;
+      --sig-warn-soft: #fef3c7;
+      --sig-ng: #be251b;
+      --sig-ng-soft: #fde2e1;
+      --sig-iso: #6b21a8;
+      --sig-iso-soft: #f3e8ff;
+
+      --svg-bg: #ffffff;
+      --svg-grid: #f0eee9;
+      --svg-zone-bg: #faf9f6;
+      --svg-ink: #111315;
+      --svg-muted: #525860;
+
+      --font-sans: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+      --max-w: 1420px;
+      --rail-w: 224px;
+      --radius-sm: 4px;
+      --radius-md: 10px;
+      --radius-pill: 9999px;
+      --shadow-soft: 0 6px 20px -8px rgba(17, 19, 21, 0.08);
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-page: #0b0e13;
+      --bg-surface: #131820;
+      --bg-subtle: #1c232e;
+      --bg-code: #070a0e;
+      --ink-primary: #eef1f6;
+      --ink-secondary: #bcc4d0;
+      --ink-muted: #828c9c;
+      --line-hair: #262f3d;
+      --line-strong: #475468;
+      --line-rule: #eef1f6;
+
+      --track-a: #689df6;
+      --track-a-soft: #172742;
+      --track-b: #2dd4bf;
+      --track-b-soft: #112e2b;
+      --sig-ok: #3fb950;
+      --sig-ok-soft: #122d1f;
+      --sig-warn: #f59e0b;
+      --sig-warn-soft: #36240c;
+      --sig-ng: #f85149;
+      --sig-ng-soft: #3a191c;
+      --sig-iso: #c084fc;
+      --sig-iso-soft: #2e1a42;
+
+      --svg-bg: #10151c;
+      --svg-grid: #18202b;
+      --svg-zone-bg: #151b24;
+      --svg-ink: #eef1f6;
+      --svg-muted: #8d97a6;
+      --shadow-soft: 0 8px 24px -8px rgba(0, 0, 0, 0.45);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; font-size: 15.5px; }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      line-height: 1.52;
+      word-break: keep-all;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Zero Gulim Fallback in SVG */
+    svg, svg text, svg tspan { font-family: var(--font-sans); }
+    svg .svg-mono { font-family: var(--font-mono); }
+
+    h1, h2, h3 { color: var(--ink-primary); line-height: 1.25; letter-spacing: -0.02em; font-weight: 700; }
+    h1 { font-size: clamp(1.42rem, 1.05rem + 1.25vw, 2.0rem); }
+    h2 {
+      font-size: 1.16rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--line-rule);
+      margin-bottom: 12px;
+    }
+    h2 .sec-no {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #fff;
+      background: var(--ink-primary);
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+    }
+    h3 { font-size: 0.95rem; margin-bottom: 4px; }
+    p { color: var(--ink-secondary); font-size: 0.87rem; max-width: 84ch; }
+    a { color: var(--track-a); text-decoration: underline; text-underline-offset: 2px; }
+    a:hover { opacity: 0.8; }
+    code, pre, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    code {
+      font-size: 0.82em;
+      background-color: var(--bg-subtle);
+      padding: 0.08em 0.36em;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line-hair);
+    }
+    button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--track-a); outline-offset: 2px; }
+
+    /* Top Bar */
+    .top-bar { position: sticky; top: 0; z-index: 40; background-color: var(--bg-surface); border-bottom: 1px solid var(--line-strong); }
+    .top-bar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 7px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .doc-id-group { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-muted); }
+    .doc-id-badge { color: #fff; background-color: var(--ink-primary); padding: 2px 9px; border-radius: var(--radius-pill); font-weight: 700; }
+    .top-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .nav-btn { padding: 4px 10px; font-size: 0.75rem; font-weight: 500; color: var(--ink-secondary); border-radius: var(--radius-pill); }
+    .nav-btn:hover { background-color: var(--bg-subtle); color: var(--ink-primary); }
+    .nav-btn.active { background-color: var(--ink-primary); color: var(--bg-surface); font-weight: 600; }
+    .theme-btn {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      padding: 4px 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-subtle);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .theme-btn:hover { background-color: var(--ink-primary); color: var(--bg-surface); }
+
+    /* Shell */
+    .page-shell {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 20px 20px 52px;
+      display: grid;
+      grid-template-columns: var(--rail-w) minmax(0, 1fr);
+      gap: 22px;
+      align-items: start;
+    }
+
+    .side-rail { position: sticky; top: 56px; display: flex; flex-direction: column; gap: 14px; font-size: 0.77rem; }
+    .rail-group-title { font-family: var(--font-mono); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-muted); margin-bottom: 6px; font-weight: 700; }
+    .rail-list { list-style: none; border-left: 1px solid var(--line-strong); display: flex; flex-direction: column; }
+    .rail-list button {
+      width: 100%;
+      text-align: left;
+      padding: 6px 8px 6px 11px;
+      color: var(--ink-muted);
+      border-left: 3px solid transparent;
+      margin-left: -1px;
+      font-size: 0.75rem;
+      border-radius: 0 4px 4px 0;
+    }
+    .rail-list button:hover { color: var(--ink-primary); background-color: var(--bg-subtle); }
+    .rail-list button.active { color: var(--track-a); background-color: var(--track-a-soft); border-left-color: var(--track-a); font-weight: 700; }
+
+    .rail-spec-box {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--line-hair);
+      border-top: 3px solid var(--track-a);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      box-shadow: var(--shadow-soft);
+    }
+    .rail-spec-row { display: flex; justify-content: space-between; gap: 6px; font-size: 0.7rem; border-bottom: 1px dashed var(--line-hair); padding-bottom: 3px; }
+    .rail-spec-row:last-child { border-bottom: none; padding-bottom: 0; }
+
+    .main-column { min-width: 0; display: flex; flex-direction: column; gap: 30px; }
+
+    /* Global Track Switcher Hero */
+    .track-hero {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .track-switch-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .track-btn-card {
+      text-align: left;
+      padding: 14px 16px;
+      border: 2px solid var(--line-hair);
+      border-radius: var(--radius-md);
+      background-color: var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: all 0.16s ease;
+    }
+    .track-btn-card:hover { border-color: var(--line-strong); }
+    .track-btn-card.active-a {
+      border-color: var(--track-a);
+      background-color: var(--track-a-soft);
+      box-shadow: 0 0 0 1px var(--track-a);
+    }
+    .track-btn-card.active-b {
+      border-color: var(--track-b);
+      background-color: var(--track-b-soft);
+      box-shadow: 0 0 0 1px var(--track-b);
+    }
+
+    /* Tags, Segmented Controls, Tables */
+    .tag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 0.67rem; font-weight: 700; padding: 2px 8px; border-radius: var(--radius-pill); white-space: nowrap; }
+    .tag-a { background-color: var(--track-a-soft); color: var(--track-a); }
+    .tag-b { background-color: var(--track-b-soft); color: var(--track-b); }
+    .tag-ok { background-color: var(--sig-ok-soft); color: var(--sig-ok); }
+    .tag-warn { background-color: var(--sig-warn-soft); color: var(--sig-warn); }
+    .tag-ng { background-color: var(--sig-ng-soft); color: var(--sig-ng); }
+    .tag-iso { background-color: var(--sig-iso-soft); color: var(--sig-iso); }
+
+    .seg-bar {
+      display: inline-flex;
+      flex-wrap: wrap;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-surface);
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      padding: 4px 11px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      border-radius: var(--radius-pill);
+    }
+    .seg-btn:hover { background-color: var(--bg-subtle); color: var(--ink-primary); }
+    .seg-btn.active { background-color: var(--ink-primary); color: var(--bg-surface); }
+
+    .surface-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--line-strong); background-color: var(--bg-surface); border-radius: var(--radius-sm); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; line-height: 1.45; }
+    th, td { padding: 7px 11px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line-hair); }
+    th { background-color: var(--bg-subtle); color: var(--ink-primary); font-weight: 700; font-size: 0.72rem; white-space: nowrap; border-bottom: 1px solid var(--line-strong); }
+    tr:last-child td { border-bottom: none; }
+    td.num, th.num { text-align: right; font-family: var(--font-mono); }
+
+    .grid-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-7-5 { display: grid; grid-template-columns: 7fr 5fr; gap: 16px; align-items: stretch; }
+    .chart-box { position: relative; width: 100%; height: 245px; }
+
+    .spec-list { list-style: none; display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+    .spec-list li { font-size: 0.8rem; color: var(--ink-secondary); padding-left: 12px; position: relative; }
+    .spec-list li::before { content: "·"; position: absolute; left: 2px; color: var(--track-a); font-weight: 700; }
+
+    .flow-stage-frame {
+      background-color: var(--svg-bg);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      overflow-x: auto;
+    }
+
+    .callout-box {
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border-left: 4px solid var(--track-a);
+      background-color: var(--track-a-soft);
+      font-size: 0.8rem;
+      color: var(--ink-primary);
+    }
+    .callout-warn {
+      border-left-color: var(--sig-warn);
+      background-color: var(--sig-warn-soft);
+    }
+    .callout-b {
+      border-left-color: var(--track-b);
+      background-color: var(--track-b-soft);
+    }
+
+    .code-panel { border: 1px solid var(--line-strong); background-color: var(--bg-surface); border-radius: var(--radius-md); overflow: hidden; }
+    .code-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 8px 12px; background-color: var(--bg-subtle); border-bottom: 1px solid var(--line-hair); gap: 8px; }
+    .code-viewport { background-color: var(--bg-code); color: #e6edf3; padding: 14px; overflow-x: auto; max-height: 440px; font-size: 0.76rem; line-height: 1.5; }
+
+    .cart-row-checked { background-color: var(--sig-ok-soft) !important; }
+    @keyframes dashFlow { to { stroke-dashoffset: -24; } }
+    .wire-flow { stroke-dasharray: 6 6; animation: dashFlow 0.85s linear infinite; }
+
+    @media (max-width: 1080px) {
+      .page-shell { grid-template-columns: minmax(0, 1fr); }
+      .side-rail { display: none; }
+      .grid-2col, .grid-7-5, .track-switch-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .wire-flow { animation: none; }
+    }
+  
+    /* === INTEGRATED 1:1 3D ASSEMBLY & PERFBOARD WIRING GUIDE === */
+    .wb3d-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(290px, 0.85fr);
+      gap: 16px;
+      align-items: stretch;
+    }
+    .wb3d-stage-card {
+      background: #0b111d;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 16px 36px -18px rgba(11, 17, 29, 0.5);
+    }
+    .wb3d-stage-head {
+      padding: 10px 14px;
+      background: rgba(15, 23, 42, 0.94);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: #f8fafc;
+    }
+    .wb3d-pill {
+      font-family: var(--font-mono, monospace);
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .wb3d-cam-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .wb3d-cam-btn {
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(30, 41, 59, 0.78);
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 0.73rem;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .wb3d-cam-btn:hover, .wb3d-cam-btn.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #fff;
+    }
+    .wb3d-canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 500px;
+      background: radial-gradient(circle at 50% 42%, #1a2840 0%, #0b111d 76%);
+      cursor: grab;
+      user-select: none;
+    }
+    .wb3d-canvas-wrap:active { cursor: grabbing; }
+    #wb3d-canvas { display: block; width: 100%; height: 100%; }
+    .wb3d-hud-tl {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .wb3d-hud-chip {
+      background: rgba(11, 17, 29, 0.8);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: #e2e8f0;
+      font-size: 0.72rem;
+      padding: 5px 9px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .wb3d-tooltip {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      max-width: 250px;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      border-radius: 9px;
+      padding: 9px 11px;
+      color: #f8fafc;
+      font-size: 0.75rem;
+      pointer-events: none;
+    }
+    .wb3d-tooltip .tt-k {
+      font-family: var(--font-mono, monospace);
+      font-size: 0.66rem;
+      color: #60a5fa;
+      letter-spacing: 0.04em;
+    }
+    .wb3d-tooltip h4 { font-size: 0.83rem; margin: 2px 0 3px; color: #fff; }
+    .wb3d-tooltip p { font-size: 0.72rem; color: #cbd5e1; line-height: 1.42; margin: 0; }
+    .wb3d-hint {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      font-size: 0.7rem;
+      color: #94a3b8;
+      background: rgba(11, 17, 29, 0.72);
+      padding: 4px 8px;
+      border-radius: 5px;
+      pointer-events: none;
+    }
+    .wb3d-footer {
+      padding: 12px 14px;
+      background: #101827;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: #f8fafc;
+    }
+    .wb3d-btn-explode {
+      border: none;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #0f172a;
+      font-family: inherit;
+      font-size: 0.83rem;
+      font-weight: 700;
+      padding: 8px 15px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 5px 14px -4px rgba(245, 158, 11, 0.5);
+    }
+    .wb3d-btn-explode.exploded {
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #fff;
+      box-shadow: 0 5px 14px -4px rgba(56, 189, 248, 0.5);
+    }
+    .wb3d-btn-ghost {
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(30, 41, 59, 0.8);
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 7px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .wb3d-btn-ghost.on {
+      border-color: #34d399;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.15);
+    }
+    .wb3d-slider-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 190px;
+      max-width: 300px;
+      font-size: 0.76rem;
+      color: #cbd5e1;
+    }
+    .wb3d-slider-box input[type="range"] { flex: 1; accent-color: #f59e0b; cursor: pointer; }
+    .wb3d-inspector {
+      background: var(--bg-card, #ffffff);
+      border: 1px solid var(--line-rule, #e2e8f0);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .wb3d-layer-item {
+      border: 1px solid var(--line-rule, #e2e8f0);
+      border-radius: 8px;
+      padding: 9px 10px;
+      background: var(--bg-subtle, #f8fafc);
+      cursor: pointer;
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      transition: all 0.15s ease;
+    }
+    .wb3d-layer-item:hover, .wb3d-layer-item.selected {
+      border-color: var(--track-a, #0052ff);
+      transform: translateX(2px);
+    }
+    .wb3d-layer-num {
+      font-family: var(--font-mono, monospace);
+      font-size: 0.7rem;
+      font-weight: 700;
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      background: var(--ink-main, #0f172a);
+      color: var(--bg-card, #fff);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .wb3d-layer-item h4 { font-size: 0.81rem; margin: 0 0 2px; color: var(--ink-main, #0f172a); }
+    .wb3d-layer-item p { font-size: 0.73rem; margin: 0; color: var(--ink-muted, #64748b); line-height: 1.4; }
+    .wb3d-wiring-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.95fr);
+      gap: 16px;
+      align-items: start;
+      margin-top: 6px;
+    }
+    .wb3d-svg-box {
+      background: #0f172a;
+      border-radius: 10px;
+      padding: 14px;
+      border: 1px solid #1e293b;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .wb3d-face-tabs {
+      display: inline-flex;
+      background: var(--bg-subtle, #eef2f7);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--line-rule, #cbd5e1);
+      gap: 3px;
+    }
+    .wb3d-face-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-muted, #475569);
+      font-family: inherit;
+      font-size: 0.77rem;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .wb3d-face-btn.active {
+      background: var(--bg-card, #ffffff);
+      color: var(--ink-main, #0f172a);
+      box-shadow: 0 2px 5px rgba(0,0,0,0.08);
+    }
+    .wb3d-step-btn {
+      width: 100%;
+      text-align: left;
+      border: 1px solid var(--line-rule, #e2e8f0);
+      background: var(--bg-card, #fff);
+      border-radius: 8px;
+      padding: 9px 11px;
+      cursor: pointer;
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      transition: all 0.15s ease;
+    }
+    .wb3d-step-btn.active {
+      border-color: var(--track-a, #0052ff);
+      box-shadow: 0 0 0 2px rgba(0, 82, 255, 0.14);
+    }
+    .wb3d-step-btn h4 { font-size: 0.82rem; margin: 0 0 2px; color: var(--ink-main, #0f172a); }
+    .wb3d-step-btn p { font-size: 0.74rem; margin: 0; color: var(--ink-muted, #64748b); line-height: 1.4; }
+    @keyframes wb3dDash { to { stroke-dashoffset: -24; } }
+    .wb3d-trace-flow { stroke-dasharray: 6 6; animation: wb3dDash 0.85s linear infinite; }
+    @media (max-width: 1080px) {
+      .wb3d-grid, .wb3d-wiring-grid { grid-template-columns: 1fr; }
+      .wb3d-canvas-wrap { height: 400px; }
+    }
+
+  </style>
+</head>
+<body>
+
+  <!-- Top Utility Bar -->
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <div class="doc-id-group">
+        <span class="doc-id-badge">MASTER v6.0 · 2-TRACK</span>
+        <span>4구(4S)·6구(6S) 통합 전압측정기 · [Track A: 아두이노+PC] vs [Track B: ESP32 단독 이더넷]</span>
+      </div>
+      <nav class="top-nav" aria-label="섹션 이동">
+        <button type="button" data-nav="sec-compare" class="nav-btn active">01. 트랙 비교</button>
+        <button type="button" data-nav="sec-sim" class="nav-btn">02. 실시간 흐름</button>
+        <button type="button" data-nav="sec-bom" class="nav-btn">03. 트랙별 장바구니</button>
+        <button type="button" data-nav="sec-3d" class="nav-btn">04. 3D 완제품·분해도</button>
+        <button type="button" data-nav="sec-wire" class="nav-btn">05. 핀 결선도</button>
+        <button type="button" data-nav="sec-code" class="nav-btn">06. 실전 코드</button>
+        <button type="button" id="btn-theme-toggle" class="theme-btn">
+          <i data-lucide="moon" style="width:13px; height:13px;"></i>
+          <span>THEME</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="page-shell">
+
+    <!-- Left Sticky Rail -->
+    <aside class="side-rail" aria-label="목차 및 현재 선택 트랙">
+      <div>
+        <div class="rail-group-title">v6.0 2-Track Index</div>
+        <ul class="rail-list">
+          <li><button type="button" data-rail-nav="sec-compare" class="active">01. Track A vs B 의사결정</button></li>
+          <li><button type="button" data-rail-nav="sec-sim">02. 4구·6구 공정 시뮬레이터</button></li>
+          <li><button type="button" data-rail-nav="sec-bom">03. 트랙별 필수 장바구니</button></li>
+          <li><button type="button" data-rail-nav="sec-3d">04. 1:1 3D 완제품·분해도 &amp; 배선</button></li>
+          <li><button type="button" data-rail-nav="sec-wire">05. 트랙별 핀-대-핀 결선도</button></li>
+          <li><button type="button" data-rail-nav="sec-code">06. 트랙별 실전 코드</button></li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="rail-group-title">Active Track Summary</div>
+        <div id="rail-track-box" class="rail-spec-box">
+          <div class="rail-spec-row"><span>현재 선택</span><span id="rail-track-name" class="mono" style="font-weight:700; color:var(--track-a);">Track A (PC 브릿지)</span></div>
+          <div class="rail-spec-row"><span>공정 대상</span><span class="mono">4구(16.8V)·6구(25.2V)</span></div>
+          <div class="rail-spec-row"><span>단셀 측정</span><span class="mono" style="color:var(--sig-ng); font-weight:700;">삭제 완료</span></div>
+          <div class="rail-spec-row"><span>공통 센서</span><span class="mono" style="font-weight:700;">INA226 (0~36V)</span></div>
+          <div class="rail-spec-row"><span>제어 보드</span><span id="rail-mcu" class="mono">Arduino Nano V3</span></div>
+          <div class="rail-spec-row"><span>DB 전송</span><span id="rail-db" class="mono">PC Python (HTTPS OK)</span></div>
+          <div class="rail-spec-row"><span>PLC 연동</span><span id="rail-plc" class="mono">PC→PLC 이더넷 D</span></div>
+          <div class="rail-spec-row"><span>즉시 발주</span><span id="rail-cost" class="mono" style="font-weight:700; color:var(--sig-ok);">약 2.4만원 (만능기판 포함)</span></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <main class="main-column">
+
+      <!-- Global Track Switcher Banner -->
+      <section class="track-hero">
+        <div>
+          <div class="mono" style="font-size:0.72rem; font-weight:700; color:var(--ink-muted); margin-bottom:4px;">
+            TEAM DECISION WORKBENCH v6.0 · 단셀 측정 삭제 · 4구(4S) &amp; 6구(6S) 통합 · 공통 센서 INA226 (분압 없음)
+          </div>
+          <h1>아두이노(PC 브릿지) vs 보드 단독 유선 이더넷 — 트랙별 통합 설계서</h1>
+          <p style="margin-top:6px;">
+            팀 상의 결과에 따라 <strong>아래 두 트랙 중 하나를 클릭하면, 본 문서의 시뮬레이터 · 필수 구매 장바구니 · 핀 결선도 · 실전 코드가 해당 트랙에 맞춰 즉시 전환</strong>됩니다. 두 트랙 모두 <strong>단셀 측정을 제거</strong>하고 <strong><a href="https://www.devicemart.co.kr/goods/view?no=15960885" target="_blank" rel="noopener">INA226 (0~36V, 1.25mV 단위)</a></strong>으로 분압 저항 없이 4구·6구를 계측합니다.
+          </p>
+        </div>
+
+        <div class="track-switch-grid">
+          <button type="button" id="btn-track-a" class="track-btn-card active-a">
+            <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+              <span class="tag tag-a">TRACK A · 빠른 완성 &amp; 안정성 1순위</span>
+              <span class="mono" style="font-size:0.72rem; font-weight:700; color:var(--track-a);">PC 브릿지 방식</span>
+            </div>
+            <div style="font-size:1.02rem; font-weight:700; color:var(--ink-primary);">아두이노 나노 V3 (USB-C) + PC 파이썬 브릿지</div>
+            <div style="font-size:0.79rem; color:var(--ink-secondary);">
+              보드는 USB로 전압만 넘기고, <strong>제어 PC가 지정 IP DB(Token · HTTPS 완벽 지원)와 PLC 이더넷(D레지스터)을 동시에 처리</strong>. 선 4가닥으로 끝나 <strong>PCB 주문제작 불필요</strong>.
+            </div>
+          </button>
+
+          <button type="button" id="btn-track-b" class="track-btn-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+              <span class="tag tag-b">TRACK B · PC 없는 단독 유선 LAN 설비</span>
+              <span class="mono" style="font-size:0.72rem; font-weight:700; color:var(--track-b);">보드 단독 이더넷</span>
+            </div>
+            <div style="font-size:1.02rem; font-weight:700; color:var(--ink-primary);">ESP32-32S (38핀) + WIZnet WIZ550io (3.3V 전용)</div>
+            <div style="font-size:0.79rem; color:var(--ink-secondary);">
+              중간 PC 없이 보드에 <strong>LAN선 1가닥</strong>을 꽂아 <strong>지정 IP DB로 직접 Token POST + PLC(TCP 또는 24V 릴레이) 연동</strong>. 내장 MAC(<code>00:08:DC:85:D7:00</code>) · <strong>3.3V 전용</strong>.
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           SECTION 01: 두 트랙 한눈에 비교 & 의사결정 차트
+           =================================================================== -->
+      <section id="sec-compare" style="display:flex; flex-direction:column; gap:14px;">
+        <h2><span class="sec-no">01</span>팀 상의용 핵심 비교 — Track A (아두이노 나노+PC) vs Track B (ESP32 단독 이더넷)</h2>
+
+        <div class="grid-7-5">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>비교 항목</th>
+                  <th style="color:var(--track-a);">Track A · 아두이노 나노 + PC 브릿지</th>
+                  <th style="color:var(--track-b);">Track B · ESP32-32S 단독 이더넷 (WIZ550io)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>하드웨어 구성</strong></td>
+                  <td><code>INA226</code> + <code>Arduino Nano V3</code> + USB-C선</td>
+                  <td><code>빨간 INA226 (R010)</code> + <code>ESP32-32S (38핀)</code> + <code>노란 WIZ550io (3.3V 전용)</code> + LAN선</td>
+                </tr>
+                <tr>
+                  <td><strong>중간 제어 PC</strong></td>
+                  <td><strong>필요</strong> (기존 HMI/로봇 제어 PC에 USB 연결)</td>
+                  <td><strong>불필요</strong> (보드 혼자 스위치 허브에 LAN 직결)</td>
+                </tr>
+                <tr>
+                  <td><strong>지정 IP DB 전송</strong></td>
+                  <td>Python <code>requests</code> (<strong>HTTP/HTTPS · 긴 Token 완벽</strong>)</td>
+                  <td>ESP32+W5500: <strong>HTTP / HTTPS + 긴 Token</strong> 모두 가능</td>
+                </tr>
+                <tr>
+                  <td><strong>PLC 라인 제어</strong></td>
+                  <td>Python <code>pymcprotocol</code>로 <strong>D200~D203 이더넷 직결</strong></td>
+                  <td>보드에서 TCP 패킷 직접 송신 또는 <strong>24V 릴레이(X0/X1)</strong></td>
+                </tr>
+                <tr>
+                  <td><strong>배선 난이도</strong></td>
+                  <td><strong>최하</strong> (INA226 I²C 4가닥 + USB 1선)</td>
+                  <td>보통 (I²C 4가닥 + W5500 SPI·제어 8가닥 + 3.3V 전원 + LAN선)</td>
+                </tr>
+                <tr>
+                  <td><strong>개발/디버깅 시간</strong></td>
+                  <td><strong>가장 빠름 (반나절~1일)</strong></td>
+                  <td>중상 (C++ 네트워크·소켓·재연결 예외처리 필요)</td>
+                </tr>
+                <tr>
+                  <td><strong>초기 추가 비용</strong></td>
+                  <td><strong>약 2.2만원</strong> (INA226 2개 + 나노 2개 + 점퍼선/케이블)</td>
+                  <td><strong>약 2.3만원</strong> (INA226 2개 + ESP32 1개 + W5500 1개)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="surface-card" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+            <h3 style="margin-bottom:0;">5대 엔지니어링 지표 점수 비교 (5점 만점)</h3>
+            <div class="chart-box">
+              <canvas id="track-score-chart"></canvas>
+            </div>
+            <div class="callout-box" style="font-size:0.77rem;">
+              <strong>빠른 결정 팁:</strong> 라인 옆에 <strong>이미 켜져 있는 제어 PC가 있으면 Track A</strong>, PC 없이 <strong>설비 단독으로 LAN선만 꽂아야 하면 Track B (ESP32+W5500)</strong>를 선택하세요.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           SECTION 02: 선택된 트랙 기준 실시간 애니메이션 시뮬레이터
+           =================================================================== -->
+      <section id="sec-sim" style="display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; border-bottom:2px solid var(--line-rule); padding-bottom:8px;">
+          <h2 style="border-bottom:none; padding-bottom:0; margin-bottom:0;"><span class="sec-no">02</span><span id="sim-sec-title">[Track A] 4구·6구 실시간 측정 → DB(Token) &amp; PLC 라인 가동 시뮬레이터</span></h2>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <div class="seg-bar">
+              <button type="button" data-pack="4s" class="pack-btn seg-btn active">4구 (4S · 14.4~16.8V)</button>
+              <button type="button" data-pack="6s" class="pack-btn seg-btn">6구 (6S · 21.6~25.2V)</button>
+            </div>
+            <button type="button" id="btn-run-sim" class="theme-btn" style="background:var(--track-a); color:#fff; border-color:var(--track-a);">
+              <i data-lucide="play" style="width:13px; height:13px;"></i>
+              <span>1사이클 시뮬레이션</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flow-stage-frame">
+          <div style="min-width:920px;">
+            <svg id="flow-svg" viewBox="0 0 1120 340" style="width:100%; height:auto; display:block;">
+              <rect x="0" y="0" width="1120" height="340" fill="var(--svg-bg)"/>
+              <g stroke="var(--svg-grid)" stroke-width="1">
+                <line x1="0" y1="85" x2="1120" y2="85"/><line x1="0" y1="170" x2="1120" y2="170"/><line x1="0" y1="255" x2="1120" y2="255"/>
+                <line x1="280" y1="0" x2="280" y2="340"/><line x1="560" y1="0" x2="560" y2="340"/><line x1="840" y1="0" x2="840" y2="340"/>
+              </g>
+
+              <!-- Conveyor -->
+              <rect x="24" y="212" width="440" height="22" rx="4" fill="var(--bg-subtle)" stroke="var(--line-strong)" stroke-width="1.5"/>
+              <line x1="34" y1="223" x2="454" y2="223" stroke="var(--line-strong)" stroke-width="2" class="wire-flow"/>
+              <text x="36" y="250" fill="var(--svg-muted)" font-size="10.2" font-weight="600">① 4구/6구 조립 완료 팩 투입 (분압 저항 없음 · 0~36V 직결)</text>
+
+              <!-- Station INA226 -->
+              <rect x="132" y="24" width="228" height="104" rx="6" fill="var(--svg-zone-bg)" stroke="#1648a8" stroke-width="1.8"/>
+              <text x="246" y="45" fill="#1648a8" font-size="11.5" font-weight="700" text-anchor="middle">② INA226 직결 측정부 (1.25mV)</text>
+              <text id="svg-st-sub" x="246" y="62" fill="var(--svg-muted)" font-size="9.2" class="svg-mono" text-anchor="middle">4구(4S) 모드 · 0~36V I2C</text>
+              <rect x="166" y="74" width="160" height="42" rx="4" fill="#0d1117" stroke="#30363d"/>
+              <text id="svg-volt" x="246" y="95" fill="#3fb950" font-size="15.5" font-weight="700" class="svg-mono" text-anchor="middle">16.00 V</text>
+              <text id="svg-judge" x="246" y="110" fill="#8b949e" font-size="9.5" class="svg-mono" text-anchor="middle">GOOD (정상 범위)</text>
+
+              <!-- Probe -->
+              <g id="svg-probe" transform="translate(0,0)">
+                <rect x="224" y="128" width="44" height="10" rx="2" fill="#475569"/>
+                <line x1="234" y1="138" x2="234" y2="165" stroke="#be251b" stroke-width="3.5"/>
+                <line x1="258" y1="138" x2="258" y2="165" stroke="#127143" stroke-width="3.5"/>
+                <polygon points="230,165 238,165 234,172" fill="#be251b"/>
+                <polygon points="254,165 262,165 258,172" fill="#127143"/>
+              </g>
+
+              <!-- Moving Battery Token -->
+              <g id="svg-token" transform="translate(56, 172)">
+                <rect x="0" y="0" width="76" height="40" rx="5" fill="#dbeafe" stroke="#1648a8" stroke-width="2"/>
+                <rect x="10" y="-5" width="14" height="5" rx="1" fill="#be251b"/>
+                <rect x="52" y="-5" width="14" height="5" rx="1" fill="#127143"/>
+                <text id="svg-tok-lbl" x="38" y="18" fill="#111315" font-size="11" font-weight="700" class="svg-mono" text-anchor="middle">4S PACK</text>
+                <text id="svg-tok-val" x="38" y="32" fill="#1648a8" font-size="9.5" font-weight="600" class="svg-mono" text-anchor="middle">16.00V</text>
+              </g>
+
+              <!-- Middle Hub (Changes between Track A & Track B!) -->
+              <path d="M 360 76 L 430 76" fill="none" stroke="#1648a8" stroke-width="2.4" class="wire-flow"/>
+              <text x="395" y="68" fill="#1648a8" font-size="9" font-weight="700" class="svg-mono" text-anchor="middle">I2C 4선</text>
+
+              <rect id="svg-hub-box" x="430" y="32" width="218" height="132" rx="8" fill="var(--bg-surface)" stroke="#1648a8" stroke-width="2.2"/>
+              <text id="svg-hub-title" x="539" y="55" fill="#1648a8" font-size="11.5" font-weight="700" text-anchor="middle">[Track A] Arduino Nano + PC</text>
+              <text id="svg-hub-sub" x="539" y="73" fill="var(--svg-muted)" font-size="9.5" class="svg-mono" text-anchor="middle">USB 시리얼 → Python 브릿지</text>
+              <rect x="444" y="84" width="190" height="66" rx="5" fill="var(--bg-subtle)" stroke="var(--line-hair)"/>
+              <text id="svg-hub-f1" x="539" y="103" fill="var(--svg-ink)" font-size="9.6" font-weight="600" text-anchor="middle">① PC가 Token HTTPS POST</text>
+              <text id="svg-hub-f2" x="539" y="121" fill="#1648a8" font-size="9.6" font-weight="700" text-anchor="middle">② PC가 PLC 이더넷 D 쓰기</text>
+              <text id="svg-hub-f3" x="539" y="139" fill="var(--svg-muted)" font-size="8.8" class="svg-mono" text-anchor="middle">재전송·로깅·디버깅 최상</text>
+
+              <!-- DB Target -->
+              <rect x="748" y="22" width="348" height="104" rx="8" fill="var(--bg-surface)" stroke="#6b21a8" stroke-width="2"/>
+              <text x="922" y="43" fill="#6b21a8" font-size="11.5" font-weight="700" text-anchor="middle">③ 지정 IP DB 서버 (Bearer Token Write)</text>
+              <rect x="764" y="53" width="316" height="60" rx="4" fill="#0d1117"/>
+              <text id="svg-db-url" x="774" y="71" fill="#c084fc" font-size="9.4" class="svg-mono">POST https://&lt;TARGET_IP&gt;/api/v1/voltage</text>
+              <text x="774" y="87" fill="#93c5fd" font-size="9.1" class="svg-mono">Authorization: Bearer &lt;API_TOKEN&gt;</text>
+              <text id="svg-db-json" x="774" y="103" fill="#3fb950" font-size="9.1" class="svg-mono">{"pack":"4S","volt":16.00,"judge":"GOOD"}</text>
+
+              <path d="M 648 74 L 748 74" fill="none" stroke="#6b21a8" stroke-width="2.4" class="wire-flow"/>
+              <circle id="pkt-db" cx="648" cy="74" r="6" fill="#a855f7" opacity="0"/>
+
+              <!-- PLC Target -->
+              <rect x="748" y="148" width="348" height="172" rx="8" fill="var(--bg-surface)" stroke="#b45309" stroke-width="2"/>
+              <text x="922" y="170" fill="#b45309" font-size="11.5" font-weight="700" text-anchor="middle">④ MELSEC-Q PLC (라인 가동 결정)</text>
+              <text id="svg-plc-proto" x="922" y="187" fill="var(--svg-muted)" font-size="9.5" class="svg-mono" text-anchor="middle">PC Ethernet → 192.168.3.70:1026 (D레지스터)</text>
+
+              <rect x="764" y="198" width="152" height="106" rx="5" fill="var(--bg-subtle)" stroke="var(--line-hair)"/>
+              <text x="840" y="216" fill="var(--svg-ink)" font-size="10" font-weight="700" text-anchor="middle">PLC 수신 값</text>
+              <text id="svg-plc-v1" x="840" y="238" fill="#1648a8" font-size="11" font-weight="700" class="svg-mono" text-anchor="middle">D202: 16000 mV</text>
+              <text id="svg-plc-v2" x="840" y="258" fill="#127143" font-size="10.5" font-weight="700" class="svg-mono" text-anchor="middle">D201: 1 (GOOD)</text>
+              <text id="svg-plc-v3" x="840" y="278" fill="var(--svg-muted)" font-size="9.2" class="svg-mono" text-anchor="middle">D200: 4구 모드</text>
+
+              <rect id="svg-gate-box" x="930" y="198" width="150" height="106" rx="5" fill="#d9f3e6" stroke="#127143" stroke-width="2"/>
+              <text x="1005" y="220" fill="#111315" font-size="10" font-weight="700" text-anchor="middle">라인 가동 인터록</text>
+              <text id="svg-gate-txt" x="1005" y="254" fill="#127143" font-size="15.5" font-weight="700" class="svg-mono" text-anchor="middle">LINE RUN</text>
+              <text id="svg-gate-sub" x="1005" y="276" fill="#127143" font-size="9.5" font-weight="600" text-anchor="middle">정상 통과 · 다음 공정</text>
+
+              <path d="M 648 128 L 694 128 L 694 226 L 748 226" fill="none" stroke="#b45309" stroke-width="2.4" class="wire-flow"/>
+              <circle id="pkt-plc" cx="648" cy="128" r="6" fill="#f59e0b" opacity="0"/>
+              <text id="svg-plc-wire" x="694" y="176" fill="#b45309" font-size="9.2" font-weight="700" class="svg-mono" text-anchor="middle">MC Protocol</text>
+
+              <!-- Status Bar -->
+              <rect x="24" y="268" width="680" height="52" rx="6" fill="var(--svg-zone-bg)" stroke="var(--line-hair)"/>
+              <text id="svg-status" x="38" y="290" fill="var(--svg-ink)" font-size="10.8" font-weight="700">대기 중 · 상단에서 Track A / B를 전환하거나 [1사이클 시뮬레이션]을 눌러 동작을 확인하세요.</text>
+              <text x="38" y="309" fill="var(--svg-muted)" font-size="9.8">4구(4S) 정상: 14.40~16.80V | 6구(6S) 정상: 21.60~25.20V | INA226 1.25mV 단위 직결 (최대 36V 내압)</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Live Voltage Slider Strip -->
+        <div class="surface-card" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;">
+          <div style="flex:1; min-width:260px;">
+            <div style="display:flex; justify-content:space-between; font-size:0.82rem; margin-bottom:4px;">
+              <span><strong>실시간 테스트 전압 (<code>V_pack</code>)</strong></span>
+              <span id="lbl-vpack" class="mono" style="font-weight:700; color:var(--track-a); font-size:0.95rem;">16.00 V</span>
+            </div>
+            <input type="range" id="slider-v" min="0" max="26.5" step="0.05" value="16.00" style="width:100%;">
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+            <button type="button" data-vp="good" class="vp-btn theme-btn">정상 (GOOD)</button>
+            <button type="button" data-vp="low" class="vp-btn theme-btn">저전압 (NG)</button>
+            <button type="button" data-vp="high" class="vp-btn theme-btn">과전압 (NG)</button>
+            <button type="button" data-vp="zero" class="vp-btn theme-btn">0V 미접촉</button>
+            <span id="sim-badge" class="tag tag-ok" style="margin-left:4px;">GOOD → 라인 가동</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           SECTION 03: 트랙별 '진짜 필수' 검수 완료 구매 장바구니 (BOM)
+           =================================================================== -->
+      <section id="sec-bom" style="display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; border-bottom:2px solid var(--line-rule); padding-bottom:8px;">
+          <h2 style="border-bottom:none; padding-bottom:0; margin-bottom:0;"><span class="sec-no">03</span><span id="bom-sec-title">[Track A] 진짜 필수 부품 검수 장바구니</span></h2>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <span id="bom-total-badge" class="tag tag-a">예상 필수 비용: 약 11,000원~</span>
+            <span id="bom-chk-badge" class="tag tag-ok">체크: 0 / 0</span>
+          </div>
+        </div>
+
+        <div id="bom-callout" class="callout-box"></div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:42px; text-align:center;">담기</th>
+                <th>필수 여부</th>
+                <th>부품명 및 디바이스마트 실물 링크</th>
+                <th class="num">수량</th>
+                <th class="num">예상 금액</th>
+                <th>선정 이유 및 생략 가능 조건</th>
+              </tr>
+            </thead>
+            <tbody id="bom-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           SECTION 04: 1:1 실물 정밀 3D 완제품·분해도 & 만능기판 배선 가이드
+           =================================================================== -->
+      <section id="sec-3d" style="display:flex; flex-direction:column; gap:16px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; border-bottom:2px solid var(--line-rule); padding-bottom:8px;">
+          <h2 style="border-bottom:none; padding-bottom:0; margin-bottom:0;"><span class="sec-no">04</span><span id="wb3d-sec-title">[Track A] 1:1 실물 정밀 3D 완제품·분해도 &amp; 만능기판 배선 가이드</span></h2>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+            <span class="tag tag-ok mono" id="wb3d-dim-badge">50×70mm 양면 만능기판 · 2.54mm</span>
+          </div>
+        </div>
+
+        <div class="wb3d-grid">
+          <div class="wb3d-stage-card">
+            <div class="wb3d-stage-head">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="wb3d-pill">1:1 CAD SCALE (mm)</span>
+                <span style="font-size:0.84rem; font-weight:600;" id="wb3d-stage-subtitle">Arduino Nano V3 + INA226 + 50×70mm 만능기판</span>
+              </div>
+              <div class="wb3d-cam-group">
+                <button class="wb3d-cam-btn active" data-wbcam="iso" type="button">3/4 뷰</button>
+                <button class="wb3d-cam-btn" data-wbcam="top" type="button">윗면(부품)</button>
+                <button class="wb3d-cam-btn" data-wbcam="bottom" type="button">뒷면(납땜)</button>
+                <button class="wb3d-cam-btn" data-wbcam="side" type="button">측면 단면</button>
+              </div>
+            </div>
+
+            <div class="wb3d-canvas-wrap" id="wb3d-canvas-wrap">
+              <canvas id="wb3d-canvas"></canvas>
+              <div class="wb3d-hud-tl">
+                <div class="wb3d-hud-chip mono" id="wb3d-hud-dim">BOARD: 50.0 × 70.0 × 1.6 mm | PITCH: 2.54 mm</div>
+                <div class="wb3d-hud-chip mono" id="wb3d-hud-state">STATE: ASSEMBLED (0%)</div>
+              </div>
+              <div class="wb3d-tooltip" id="wb3d-tooltip">
+                <div class="tt-k" id="wb3d-tt-k">CAD ASSEMBLY</div>
+                <h4 id="wb3d-tt-title">부품을 클릭하거나 분해 버튼을 눌러보세요</h4>
+                <p id="wb3d-tt-desc">드래그로 360° 회전, 스크롤로 확대할 수 있습니다. 뒷면(납땜) 뷰에서 실제 동선 납땜 경로를 확인하세요.</p>
+              </div>
+              <div class="wb3d-hint">드래그: 360° 회전 · 스크롤: 확대/축소 · 부품 클릭: 상세 스펙</div>
+            </div>
+
+            <div class="wb3d-footer">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button id="wb3d-btn-explode" class="wb3d-btn-explode" type="button">
+                  <i data-lucide="expand" style="width:15px;height:15px;"></i>
+                  <span id="wb3d-explode-lbl">분해도 펼치기</span>
+                </button>
+                <button id="wb3d-btn-rot" class="wb3d-btn-ghost" type="button">자동 회전</button>
+                <button id="wb3d-btn-cov" class="wb3d-btn-ghost on" type="button">보호 커버</button>
+              </div>
+              <div class="wb3d-slider-box">
+                <span>분해율 <strong class="mono" id="wb3d-pct">0%</strong></span>
+                <input id="wb3d-slider" type="range" min="0" max="100" value="0" />
+              </div>
+            </div>
+          </div>
+
+          <div class="wb3d-inspector">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line-rule); padding-bottom:8px;">
+              <strong style="font-size:0.9rem;">적층 분해 구조 (클릭 시 포커스)</strong>
+              <button id="wb3d-btn-reset-focus" type="button" style="border:1px solid var(--line-rule); background:var(--bg-subtle); color:var(--ink-main); font-size:0.71rem; font-weight:600; padding:3px 8px; border-radius:6px; cursor:pointer;">전체 보기</button>
+            </div>
+            <div id="wb3d-layers" style="display:flex; flex-direction:column; gap:7px;"></div>
+            <div class="callout-box" style="margin-top:auto; padding:10px 12px; font-size:0.76rem;">
+              <strong>암헤더 납땜 프로 팁:</strong> 소켓만 꽂고 납땜하면 비뚤어집니다. <strong>보드(나노/ESP32)에 암헤더를 먼저 끼운 채로</strong> 만능기판에 꽂고 양 끝 2핀만 가납땜 후 나머지를 마무리하세요.
+            </div>
+          </div>
+        </div>
+
+        <!-- 2D Perfboard Front/Back Mirrored Wiring Guide -->
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-top:4px;">
+          <strong style="font-size:0.94rem;" id="wb3d-wiring-sub">만능기판 앞면 배치도 &amp; 뒷면 납땜 배선 가이드 (좌우반전 지원)</strong>
+          <div class="wb3d-face-tabs">
+            <button id="wb3d-face-front" class="wb3d-face-btn active" type="button">앞면 (부품·암헤더 배치)</button>
+            <button id="wb3d-face-back" class="wb3d-face-btn" type="button">뒷면 (납땜 배선 · 좌우반전)</button>
+          </div>
+        </div>
+
+        <div class="wb3d-wiring-grid">
+          <div class="wb3d-svg-box">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; color:#e2e8f0; font-size:0.74rem;">
+              <span class="mono" id="wb3d-svg-lbl">TOP VIEW (COMPONENT SIDE) · 2.54mm GRID</span>
+              <span id="wb3d-mirror-badge" style="display:none; font-size:0.72rem; padding:2px 8px; border-radius:999px; background:rgba(245,158,11,0.18); color:#fcd34d; border:1px solid rgba(245,158,11,0.4);">뒷면 뷰: 좌우가 반전됩니다</span>
+            </div>
+            <div id="wb3d-svg-wrap" style="width:100%; overflow-x:auto;"></div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div style="font-size:0.8rem; font-weight:700; color:var(--ink-muted);">단계별 납땜 체크 (클릭 시 해당 배선만 강조)</div>
+            <div id="wb3d-steps" style="display:flex; flex-direction:column; gap:7px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           SECTION 05: 트랙별 핀-대-핀 결선도 & 3.3V/5V 안전 주의사항
+           =================================================================== -->
+      <section id="sec-wire" style="display:flex; flex-direction:column; gap:14px;">
+        <h2><span class="sec-no">05</span><span id="wire-sec-title">[Track A] 핀-대-핀 결선도 (선 4가닥 직결)</span></h2>
+
+        <div class="grid-7-5">
+          <div class="surface-card" style="background:#08160f; border-color:#1e3a29; padding:12px;">
+            <div id="wire-svg-wrap"></div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>신호명</th>
+                    <th>출발 핀</th>
+                    <th>도착 핀</th>
+                  </tr>
+                </thead>
+                <tbody id="wire-net-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="callout-box" style="border-left-color: var(--sig-ng); background-color: var(--sig-ng-soft);">
+              <strong>[화재·단락 경고] 빨간 INA226 (<code>R010 = 0.01Ω</code>) <code>IN+</code>/<code>IN-</code>에 배터리 <code>PACK+</code>/<code>PACK-</code> 직결 금지!</strong><br>
+              실물 빨간 INA226 모듈의 <code>IN+</code>와 <code>IN-</code> 사이에는 <strong>전류 측정용 <code>0.01Ω (R010)</code> 션트 저항이 직결</strong>되어 있습니다. 여기에 16.8V~25.2V 배터리를 그대로 물리면 <code>25.2V / 0.01Ω = 2,520A</code> 폭발급 단락(쇼트)이 발생합니다.<br>
+              실물 빨간 보드는 별도 <code>VBS</code> 핀이 없고 내부에서 <code>VBUS</code>가 <code>IN+</code>에 연결된 구조이므로, 전압 전용 측정 시 <strong><code>PACK+ → (1kΩ 보호저항 권장) → IN+</code> 1곳만 연결</strong>하고 <strong><code>IN-</code>는 완전히 비워둔 채 <code>PACK- → 공통 GND</code></strong>로 연결하세요. 전원 투입 전 멀티미터로 <code>PACK+ ↔ PACK-</code> 저항이 <code>0.01Ω</code>이 아닌 <strong>수백 <code>kΩ</code></strong>인지 반드시 확인하세요. (보드의 <code>SDA</code>/<code>SCL</code> 핀 순서도 기존 도면과 반대이므로 실물 인쇄명 기준 연결!)
+            </div>
+
+            <div class="callout-box" style="border-left-color: var(--sig-ng); background-color: var(--sig-ng-soft);">
+              <strong>[파손 경고] 노란 WIZnet WIZ550io는 3.3V 전용! (5V 절대 금지) &amp; 브레드보드 단락 주의</strong><br>
+              실물 노란 <strong>WIZ550io</strong>는 <code>RD121</code>과 달리 <code>5V → 3.3V</code> 레귤레이터가 없으므로 <strong>5V를 인가하면 즉시 파손</strong>됩니다. 반드시 <code>ESP32 3V3 → WIZ550io 3V3D</code>만 연결하세요.<br>
+              또한 J1(8핀)·J2(6핀)가 양쪽 2열로 꽂히므로 <strong>브레드보드 동일 세로열에 꽂아 핀 간 단락</strong>이 나지 않도록 반드시 만능기판 또는 중앙 골 가로지르기/점퍼선으로 분리 배선하세요.
+            </div>
+
+            <div class="callout-box callout-warn">
+              <strong>ESP32(3.3V) 사용 시 주의사항:</strong><br>
+              시중 550원짜리 <a href="https://www.devicemart.co.kr/goods/view?no=15959356" target="_blank" rel="noopener">0~25V 아날로그 분압 모듈</a>은 6구(24V) 입력 시 <code>4.8V</code>가 출력되어 3.3V 보드의 ADC 핀을 손상시킬 수 있습니다. 반면 <strong><a href="https://www.devicemart.co.kr/goods/view?no=15960885" target="_blank" rel="noopener">INA226</a> / <a href="https://www.devicemart.co.kr/goods/view?no=1327562" target="_blank" rel="noopener">INA219</a></strong>는 I²C 디지털 방식이라 <code>3.3V</code>·<code>5V</code> 어느 보드에 꽂아도 안전합니다.
+            </div>
+
+            <div id="wire-extra-note" class="callout-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           SECTION 05: 트랙별 실전 코드
+           =================================================================== -->
+      <section id="sec-code" style="display:flex; flex-direction:column; gap:14px;">
+        <h2><span class="sec-no">06</span><span id="code-sec-title">[Track A] 실전 코드 — 펌웨어 &amp; PC 통합 브릿지</span></h2>
+
+        <div class="code-panel">
+          <div class="code-bar">
+            <div id="code-tabs-bar" class="seg-bar"></div>
+            <button type="button" id="btn-copy-code" class="theme-btn">
+              <i data-lucide="copy" style="width:13px; height:13px;"></i>
+              <span>코드 복사</span>
+            </button>
+          </div>
+          <div id="code-viewport" class="code-viewport"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <div id="toast-msg" style="position:fixed; bottom:22px; right:22px; z-index:50; display:none; padding:9px 15px; background-color:var(--ink-primary); color:var(--bg-surface); font-family:var(--font-mono); font-size:0.76rem; border-radius:var(--radius-pill); box-shadow:var(--shadow-soft);">
+    코드가 클립보드에 복사되었습니다.
+  </div>
+
+  <script>
+    // =========================================================================
+    // DATA DEFINITIONS (TRACK A vs TRACK B)
+    // =========================================================================
+    const PACKS = {
+      "4s": { name: "4구 (4S)", short: "4S PACK", minV: 14.40, maxV: 16.80, nomV: 16.00, lowV: 13.10, highV: 17.50, code: 4 },
+      "6s": { name: "6구 (6S)", short: "6S PACK", minV: 21.60, maxV: 25.20, nomV: 24.00, lowV: 20.20, highV: 25.90, code: 6 }
+    };
+
+    const TRACK_BOM = {
+      a: {
+        title: "[Track A · 아두이노 나노 + PC 브릿지] 진짜 필수 부품 검수 장바구니",
+        totalBadge: "필수 구매 총액: 약 24,000원 (만능기판·암헤더 포함 · PCB 주문제작 불필요)",
+        calloutClass: "callout-box",
+        calloutHtml: "<strong>Track A 핵심 검수 결론 (PCB 주문 대신 만능기판+암헤더):</strong> 브레드보드 점퍼선만 쓰면 라인 진동에 선이 빠질 수 있습니다. <strong>양면 만능기판(50×70mm)에 2.54mm 암헤더를 납땜</strong>하고 나노·INA226을 꽂아 쓰면 거버 PCB 없이도 튼튼하고, 보드 고장 시 5초 만에 교체할 수 있습니다.",
+        items: [
+          { badge: "필수 1순위", cls: "tag-ok", name: '<a href="https://www.devicemart.co.kr/goods/view?no=15960885" target="_blank" rel="noopener"><strong>Voltly INA226 I2C 전압·전류 모듈 (0~36V)</strong></a><br><span style="font-size:0.74rem; color:var(--ink-muted);">※ 2~3일 빠른 배송 원할 시 <a href="https://www.devicemart.co.kr/goods/view?no=1327562" target="_blank" rel="noopener">SMG INA219 (2,200원, 0~26V)</a> 대체 가능</span>', qty: "2개 (예비 1)", price: "11,000원", note: "4구(16.8V)·6구(25.2V)를 분압 없이 1.25mV 단위로 안전 측정" },
+          { badge: "필수 2순위", cls: "tag-a", name: "<strong>아두이노 나노 V3.0 USB-C 호환보드 (핀헤더 납땜됨)</strong>", qty: "2개 (예비 1)", price: "8,000원", note: "반드시 [핀헤더 납땜됨] 구매 → 만능기판 위 암헤더 소켓에 그대로 탈부착" },
+          { badge: "필수 3순위", cls: "tag-a", name: '<a href="https://www.devicemart.co.kr/goods/view?no=1341717" target="_blank" rel="noopener"><strong>양면 에폭시 만능기판 50×70mm [PCB-0507S]</strong></a> + <a href="https://www.devicemart.co.kr/goods/view?no=12497" target="_blank" rel="noopener"><strong>2.54mm 암헤더(1×15P ×2)</strong></a> + <strong>별도 2P 터미널·1kΩ 저항·M2.5 스페이서</strong>', qty: "1세트", price: "약 3,500원", note: "나노만 암헤더 소켓 장착 · INA226은 스페이서 바닥 고정 + 5P 케이블 연결 · 배터리 입력은 별도 2P 터미널(PACK+→1kΩ→VBS / PACK-→GND, IN- 미연결)" },
+          { badge: "필수 4순위", cls: "tag-a", name: "<strong>USB-C 데이터 케이블 + 배선용 단선/점퍼선 (초기 테스트용 브레드보드 선택)</strong>", qty: "1세트", price: "약 2,000원", note: "충전 전용선 금지(데이터선 필수) · 만능기판 뒷면 4가닥만 납땜 배선" },
+          { badge: "나중/옵션", cls: "tag-warn", name: "<strong>포고핀(P75-E2 + R75-3S) / 50Ω 10W 부하부 / 2P 터미널 블록</strong>", qty: "필요 시", price: "옵션", note: "배터리 지그 자동 접촉이나 부하 전압강하 검사를 추가할 때만 별도 발주" }
+        ]
+      },
+      b: {
+        title: "[Track B · 실물 보유 부품 기준] ESP32-32S (38핀) + WIZ550io + 빨간 INA226",
+        totalBadge: "실물 보유 완료 · 추가 권장 소자: 만능기판·1×19P 암헤더·1kΩ 저항·100µF 커패시터",
+        calloutClass: "callout-box callout-b",
+        calloutHtml: "<strong>Track B 실물 검수 결론:</strong> 확보하신 3개 보드(<strong>빨간 INA226 R010 + 38핀 ESP32-32S + 노란 WIZ550io 3.3V 전용</strong>) 모두 그대로 사용 가능합니다. 단, <strong>5V 전원 금지(WIZ550io는 3.3V 전용)</strong>, <strong>38핀 기준 핀명 확인</strong>, <strong>INA226 IN- 미연결</strong> 원칙을 반드시 지켜야 합니다.",
+        items: [
+          { badge: "보유 완료", cls: "tag-ok", name: '<strong>빨간 INA226 모듈 (<code>R010 = 0.01Ω</code> 션트, 0~36V)</strong>', qty: "1개+", price: "보유", note: "VBS 핀 없음(내부 VBUS↔IN+ 연결) · SDA/SCL 순서 주의! 전압만 측정하므로 PACK+→(1kΩ 권장)→IN+, IN- 미연결, PACK-→공통 GND (0.01Ω 그대로 사용 가능)" },
+          { badge: "보유 완료", cls: "tag-b", name: '<strong>노란 WIZnet WIZ550io 이더넷 모듈 (W5500 · 내장 MAC <code>00:08:DC:85:D7:00</code>)</strong>', qty: "1개", price: "보유", note: "3.3V 전용(5V 연결 시 즉사!) · J1(8P) + J2(6P) 구조로 브레드보드 같은 세로열 단락 금지 · RDY(GPIO16) & RSTn(GPIO4) 연결 권장" },
+          { badge: "보유 완료", cls: "tag-b", name: '<strong>검은 ESP32-32S 개발보드 (38핀, Micro-USB)</strong>', qty: "1개", price: "보유", note: "30핀(1×15P)이 아닌 38핀(1×19P ×2) 보드! 도면 구멍 번호가 아닌 보드 실크스크린 핀명(21/22/18/19/23/5/4/16/3V3/GND)을 보고 배선하세요" },
+          { badge: "납땜 권장", cls: "tag-b", name: '<a href="https://www.devicemart.co.kr/goods/view?no=1341719" target="_blank" rel="noopener"><strong>양면 만능기판 70×90mm [PCB-0709S]</strong></a> + <strong>2.54mm 암헤더(1×19P ×2)</strong> + <strong>1kΩ 저항 · 100µF 전해 커패시터</strong>', qty: "1세트", price: "약 4,500원", note: "38핀 ESP32-32S 실물 폭에 맞춰 1×19P 암헤더 납땜 · WIZ550io 전원 안정화용 100µF 커패시터(3V3↔GND) + PACK+ 1kΩ 보호저항 권장" },
+          { badge: "필수 소모품", cls: "tag-b", name: "<strong>5V USB 전원 어댑터 (Micro-USB 데이터선) + F-F/단선 점퍼선 + LAN 케이블</strong>", qty: "1세트", price: "보유 시 0원", note: "ESP32 Micro-USB로 5V 전원 공급 후, ESP32 3V3 레귤레이터에서 WIZ550io·INA226으로 3.3V 공급" },
+          { badge: "PLC 옵션", cls: "tag-warn", name: "<strong>3.3V 트리거 호환 2채널 릴레이 모듈 (PLC 24V 접점 제어 시)</strong>", qty: "1개", price: "2,000원", note: "ESP32 GPIO(3.3V) 오동작 방지를 위해 3.3V 하이/로우 트리거 호환형 권장 (5V/GND 전원 별도 연결, PLC_RELAY_ACTIVE_HIGH 확인)" }
+        ]
+      }
+    };
+
+    const TRACK_WIRE = {
+      a: {
+        title: "[Track A] 핀-대-핀 결선도 (INA226 ↔ Arduino Nano, 실물 실크스크린 기준)",
+        extraNote: "<strong>PCB 주문 대신 만능기판+암헤더 팁:</strong> 그림의 구멍 위치가 아닌 <strong>실물 보드에 인쇄된 핀 이름</strong>을 보고 연결하세요. 배터리 입력은 INA226의 녹색 <code>IN+/IN-</code> 단자(0.1Ω 쇼트 위험) 대신 별도 2P 터미널 → <code>VBS(VBUS)</code> 및 공통 <code>GND</code>로 연결합니다.",
+        nets: [
+          { net: "① PACK+ (4S/6S)", from: "배터리 [PACK+] → 별도 2P 터미널(+) → (1kΩ 권장)", to: "INA226 [VBS(VBUS) 핀] (IN- 미연결!)" },
+          { net: "② PACK- (GND)", from: "배터리 [PACK-] → 별도 2P 터미널(-)", to: "공통 [GND] (INA226 GND + Nano GND)" },
+          { net: "③ 전원 (VCC)", from: "Arduino Nano [5V 핀]", to: "INA226 [VCC 핀] (2.7~5.5V 지원)" },
+          { net: "④ I2C SDA", from: "Arduino Nano [A4 핀]", to: "INA226 [SDA 핀]" },
+          { net: "⑤ I2C SCL", from: "Arduino Nano [A5 핀]", to: "INA226 [SCL 핀]" },
+          { net: "⑥ PC 연결", from: "Arduino Nano [USB-C 포트]", to: "제어 PC USB (COM 포트)" }
+        ]
+      },
+      b: {
+        title: "[Track B] 실물 핀-대-핀 결선도 (ESP32-32S 38P ↔ 빨간 INA226 + 노란 WIZ550io)",
+        extraNote: "<strong>실물 보드 핵심 주의:</strong> ① <strong>노란 WIZ550io는 3.3V 전용</strong>이므로 절대 5V를 연결하지 마세요(<code>3V3D → ESP32 3V3</code>, 여유 시 <code>3V3↔GND</code> 100µF 커패시터 권장). ② <code>J2</code>의 <code>RSTn(IO4)</code>·<code>RDY(IO16)</code>를 연결해야 부팅 초기화가 안정적입니다. ③ <strong>빨간 INA226(R010)</strong>은 <code>SDA/SCL</code> 순서를 보드 인쇄명대로 확인하고, <code>PACK+</code>만 <code>IN+</code>에 연결(<code>IN-</code> 절대 미연결, <code>PACK-</code>는 공통 <code>GND</code>)하세요.",
+        nets: [
+          { net: "① PACK+ / -", from: "배터리 [PACK+] (1kΩ 권장) / [PACK-]", to: "빨간 INA226 [IN+ 만 연결] / 공통 [GND] (IN- 미연결!)" },
+          { net: "② INA226 I2C", from: "ESP32-32S [3V3, GND, IO21=SDA, IO22=SCL]", to: "빨간 INA226 [VCC, GND, SDA, SCL] (순서 확인!)" },
+          { net: "③ WIZ550io J1(SPI)", from: "ESP32-32S [IO18=SCK, IO19=MISO, IO23=MOSI, IO5=CS]", to: "WIZ550io J1 [5:SCLK / 4:MISO / 3:MOSI / 6:SCSn]" },
+          { net: "④ WIZ550io 전원·제어", from: "ESP32-32S [3V3, GND, IO4=RST, IO16=RDY]", to: "WIZ550io [J1 7~8:3V3D / 1~2:GND / J2 3:RSTn / 2:RDY]" },
+          { net: "⑤ 유선 LAN", from: "WIZ550io [RJ45 랜 포트]", to: "현장 스위치 허브 (MAC 00:08:DC:85:D7:00)" },
+          { net: "⑥ PLC 릴레이(옵션)", from: "ESP32-32S [IO25=GOOD, IO26=NG, 5V/GND]", to: "3.3V 호환 2채널 릴레이 → PLC [X0 / X1 24V]" }
+        ]
+      }
+    };
+
+    const TRACK_CODES = {
+      a: [
+        {
+          id: "a_mcu", label: "1. Arduino Nano + INA226 펌웨어",
+          code: `// =============================================================================
+// [Track A 펌웨어] Arduino Nano V3 + INA226 (0~36V, 1.25mV 단위)
+// - 분압 저항·PCB 없이 점퍼선 4가닥(5V, GND, A4, A5)으로 즉시 구동
+// - PC에서 '4'(4구) 또는 '6'(6구) 수신 시 측정값 및 GOOD/NG 반환
+// =============================================================================
+#include <Wire.h>
+#include <INA226_WE.h> // 라이브러리 매니저에서 "INA226_WE" 설치
+
+INA226_WE ina226(0x40);
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin();
+  ina226.init();
+  ina226.setAverage(AVERAGE_16); // 16회 하드웨어 평균으로 노이즈 억제
+}
+
+void loop() {
+  if (!Serial.available()) return;
+  char cmd = Serial.read();
+  if (cmd != '4' && cmd != '6') return;
+
+  int cells = (cmd == '4') ? 4 : 6;
+  float minV = (cells == 4) ? 14.40 : 21.60;
+  float maxV = (cells == 4) ? 16.80 : 25.20;
+
+  delay(30);
+  float vPack = ina226.getBusVoltage_V(); // 0~36V 직결 계측 (분압 불필요)
+
+  int code = 0; // 0: GOOD, 1: 저전압 NG, 2: 과전압 NG, 3: 0V 미접촉
+  if (vPack < 1.0)       code = 3;
+  else if (vPack < minV) code = 1;
+  else if (vPack > maxV) code = 2;
+
+  // PC 파이썬 브릿지로 전송: PACK,구수,판정코드,전압(mV)
+  Serial.print(F("PACK,"));
+  Serial.print(cells);                 Serial.print(',');
+  Serial.print(code);                  Serial.print(',');
+  Serial.println((long)(vPack * 1000));
+}`
+        },
+        {
+          id: "a_py", label: "2. PC 파이썬 브릿지 (DB Token + PLC 이더넷)",
+          code: `# =============================================================================
+# [Track A PC 브릿지] USB 시리얼 수신 → ① 지정 IP DB(Token) + ② PLC(D레지스터)
+# - 설치: pip install pyserial requests pymcprotocol
+# =============================================================================
+import serial
+import requests
+from pymcprotocol import Type3E
+
+SERIAL_PORT = "COM5"                                      # 장치관리자 COM 포트
+DB_API_URL  = "https://192.168.3.100/api/v1/voltage"      # 지정 IP DB API
+API_TOKEN   = "YOUR_BEARER_TOKEN"
+PLC_IP, PLC_PORT = "192.168.3.70", 1026                   # MELSEC-Q PLC
+
+ser = serial.Serial(SERIAL_PORT, 115200, timeout=1.5)
+plc = Type3E()
+plc.connect(PLC_IP, PLC_PORT)
+
+def inspect_and_dispatch(pack_type: int, serial_no: str):
+    ser.reset_input_buffer()
+    ser.write(str(pack_type).encode("ascii"))             # '4' 또는 '6' 전송
+    line = ser.readline().decode("utf-8", errors="ignore").strip()
+    if not line.startswith("PACK,"):
+        return {"ok": False, "err": "NO_MCU_RESPONSE"}
+
+    _, cells, code, volt_mv = line.split(",")
+    cells, code, volt_mv = int(cells), int(code), int(volt_mv)
+    judge = "GOOD" if code == 0 else "NG"
+
+    # ① 지정 IP DB에 Bearer Token과 함께 Write
+    headers = {"Authorization": f"Bearer {API_TOKEN}", "Content-Type": "application/json"}
+    payload = {
+        "serial_no": serial_no,
+        "pack_type": f"{cells}S",
+        "voltage_mv": volt_mv,
+        "voltage_v": round(volt_mv / 1000.0, 3),
+        "judge": judge
+    }
+    try:
+        r = requests.post(DB_API_URL, json=payload, headers=headers, timeout=2.0)
+        db_ok = 1 if r.status_code in (200, 201) else 0
+    except requests.RequestException:
+        db_ok = 0
+
+    # ② PLC D레지스터 전송 (D200: 구수, D201: 1=GOOD/2=NG, D202: 전압mV, D203: DB결과)
+    plc_judge = 1 if code == 0 else 2
+    plc.batchwrite_wordunits("D200", [cells, plc_judge, volt_mv, db_ok])
+    return {"judge": judge, "volt_mv": volt_mv, "db_ok": db_ok}`
+        }
+      ],
+      b: [
+        {
+          id: "b_esp", label: "1. ESP32-32S + WIZ550io 단독 유선 이더넷 펌웨어",
+          code: `// =============================================================================
+// [Track B 펌웨어] ESP32-32S (38P) + WIZ550io (3.3V) + 빨간 INA226 (R010)
+// - 유선 LAN 고정 IP 할당 → 지정 IP DB로 직접 HTTP POST + Bearer Token 전송
+// - PLC 연동: 릴레이 24V 접점(GOOD/NG) 출력 (또는 EthernetClient로 PLC TCP 전송)
+// =============================================================================
+#include <SPI.h>
+#include <Ethernet.h>
+#include <Wire.h>
+#include <INA226_WE.h>
+
+byte mac[] = { 0x00, 0x08, 0xDC, 0x85, 0xD7, 0x00 }; // WIZ550io 실물 내장 MAC
+IPAddress localIp(192, 168, 3, 85);      // 측정기 고정 IP
+IPAddress dbServer(192, 168, 3, 100);    // 지정 IP DB 서버
+const int DB_PORT = 8600;
+const char* API_TOKEN = "YOUR_BEARER_TOKEN";
+
+const int PIN_W5500_CS   = 5;            // WIZ550io J1-6 (SCSn)
+const int PIN_W5500_RST  = 4;            // WIZ550io J2-3 (RSTn)
+const int PIN_W5500_RDY  = 16;           // WIZ550io J2-2 (RDY)
+const int PIN_GOOD_RELAY = 25;           // PLC X0 (라인 가동 24V)
+const int PIN_NG_RELAY   = 26;           // PLC X1 (라인 정지 24V)
+
+INA226_WE ina226(0x40);
+EthernetClient client;
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(21, 22);                    // SDA=21, SCL=22 (빨간 보드 순서 확인!)
+  ina226.init();
+  ina226.setAverage(AVERAGE_16);
+
+  pinMode(PIN_GOOD_RELAY, OUTPUT);
+  pinMode(PIN_NG_RELAY, OUTPUT);
+
+  pinMode(PIN_W5500_RST, OUTPUT);
+  pinMode(PIN_W5500_RDY, INPUT);
+  digitalWrite(PIN_W5500_RST, LOW);
+  delay(50);
+  digitalWrite(PIN_W5500_RST, HIGH);
+  unsigned long t0 = millis();
+  while (digitalRead(PIN_W5500_RDY) == LOW && (millis() - t0) < 1500) {
+    delay(10);
+  }
+  delay(150);
+
+  SPI.begin(18, 19, 23, PIN_W5500_CS);   // SCK=18, MISO=19, MOSI=23, CS=5
+  Ethernet.init(PIN_W5500_CS);
+  Ethernet.begin(mac, localIp);
+}
+
+bool postToDb(int cells, float vPack, bool isGood) {
+  if (!client.connect(dbServer, DB_PORT)) return false;
+  String body = "{\\"pack_type\\":\\"" + String(cells) + "S\\","
+                "\\"voltage_v\\":" + String(vPack, 3) + ","
+                "\\"judge\\":\\"" + String(isGood ? "GOOD" : "NG") + "\\"}";
+
+  client.println("POST /api/v1/voltage HTTP/1.1");
+  client.println("Host: 192.168.3.100");
+  client.print("Authorization: Bearer "); client.println(API_TOKEN);
+  client.println("Content-Type: application/json");
+  client.print("Content-Length: "); client.println(body.length());
+  client.println("Connection: close");
+  client.println();
+  client.print(body);
+  delay(50);
+  client.stop();
+  return true;
+}
+
+void measurePack(int cells) {
+  float minV = (cells == 4) ? 14.40 : 21.60;
+  float maxV = (cells == 4) ? 16.80 : 25.20;
+  float vPack = ina226.getBusVoltage_V();
+  bool isGood = (vPack >= minV && vPack <= maxV);
+
+  // ① 지정 IP DB 기록 (유선 LAN)
+  postToDb(cells, vPack, isGood);
+
+  // ② PLC 라인 가동 인터록 출력 (24V 릴레이 접점)
+  digitalWrite(PIN_GOOD_RELAY, isGood ? HIGH : LOW);
+  digitalWrite(PIN_NG_RELAY,   isGood ? LOW  : HIGH);
+}`
+        },
+        {
+          id: "b_map", label: "2. PLC 연동(D레지스터 · 24V 접점) 매핑 가이드",
+          code: `// =============================================================================
+// [공통 PLC 연동 매핑표] 4구(4S) & 6구(6S) 라인 가동 인터록
+// =============================================================================
+// 1. 이더넷 D 레지스터 방식 (Track A 기본 / Track B TCP 직접 송신 시):
+//    - D200 : 공정 모델 (4 = 4구, 6 = 6구)
+//    - D201 : 최종 판정 (1 = GOOD 라인 가동, 2 = NG 라인 정지/배출)
+//    - D202 : 실측 전압 (mV 정수, 예: 16000 / 24150)
+//    - D203 : 지정 IP DB Write 결과 (1 = 성공, 0 = 실패 알람)
+//
+// 2. 디지털 24V 접점 방식 (Track B에서 가장 간단한 PLC 연동):
+//    - ESP32 GPIO25 -> 릴레이 CH1 -> PLC X0 (24V ON = GOOD, 라인 가동)
+//    - ESP32 GPIO26 -> 릴레이 CH2 -> PLC X1 (24V ON = NG, 라인 정지)
+//
+// 3. PCB 주문제작(거버 파일) 생략 가능 여부:
+//    - Track A(4선), Track B(10선) 모두 완제품 모듈 간 점퍼선 연결만 하므로
+//      별도 PCB 발주 없이 브레드보드 또는 만능기판(퍼프보드)으로 충분합니다.`
+        }
+      ]
+    };
+
+    // =========================================================================
+    // STATE
+    // =========================================================================
+    let state = {
+      track: "b",      // "a" | "b"
+      pack: "4s",      // "4s" | "6s"
+      voltage: 16.00,
+      codeIdx: 0
+    };
+
+    let scoreChart = null;
+    let animId = null;
+
+    function judgePack(pack, v) {
+      const s = PACKS[pack];
+      if (v < 1.0) return { ok: false, label: "NG (0V 미접촉)", short: "NG_OPEN" };
+      if (v < s.minV) return { ok: false, label: "NG (저전압 불량)", short: "NG_LOW" };
+      if (v > s.maxV) return { ok: false, label: "NG (과전압 불량)", short: "NG_HIGH" };
+      return { ok: true, label: "GOOD (정상 범위)", short: "GOOD" };
+    }
+
+    // =========================================================================
+    // RENDER ALL SECTIONS FOR ACTIVE TRACK
+    // =========================================================================
+    function renderAll() {
+      const isA = state.track === "a";
+      const s = PACKS[state.pack];
+      const v = state.voltage;
+      const mv = Math.round(v * 1000);
+      const res = judgePack(state.pack, v);
+
+      // Top Track Cards
+      document.getElementById("btn-track-a").className = "track-btn-card" + (isA ? " active-a" : "");
+      document.getElementById("btn-track-b").className = "track-btn-card" + (!isA ? " active-b" : "");
+
+      // Side Rail Summary
+      const railBox = document.getElementById("rail-track-box");
+      railBox.style.borderTopColor = isA ? "var(--track-a)" : "var(--track-b)";
+      const railName = document.getElementById("rail-track-name");
+      railName.textContent = isA ? "Track A (PC 브릿지)" : "Track B (단독 이더넷)";
+      railName.style.color = isA ? "var(--track-a)" : "var(--track-b)";
+      document.getElementById("rail-mcu").textContent = isA ? "Arduino Nano V3" : "ESP32-32S + WIZ550io";
+      document.getElementById("rail-db").textContent = isA ? "PC Python (HTTPS OK)" : "LAN 직접 POST";
+      document.getElementById("rail-plc").textContent = isA ? "PC→PLC 이더넷 D" : "LAN TCP / 24V 릴레이";
+      document.getElementById("rail-cost").textContent = isA ? "약 2.4만원 (만능기판 포함)" : "약 2.3만원 (PCB 불필요)";
+
+      // Section 02 Simulator
+      document.getElementById("sim-sec-title").textContent = isA
+        ? "[Track A · PC 브릿지] 4구·6구 실시간 측정 → DB(Token) & PLC 라인 가동 시뮬레이터"
+        : "[Track B · 보드 단독 이더넷] 4구·6구 실시간 측정 → LAN 직결 DB & PLC 시뮬레이터";
+      const runBtn = document.getElementById("btn-run-sim");
+      runBtn.style.background = isA ? "var(--track-a)" : "var(--track-b)";
+      runBtn.style.borderColor = isA ? "var(--track-a)" : "var(--track-b)";
+
+      document.querySelectorAll(".pack-btn").forEach(b => b.classList.toggle("active", b.dataset.pack === state.pack));
+      document.getElementById("slider-v").value = v.toFixed(2);
+      document.getElementById("lbl-vpack").textContent = v.toFixed(2) + " V";
+      const simBadge = document.getElementById("sim-badge");
+      simBadge.textContent = res.ok ? "GOOD → 라인 가동" : `${res.label} → 라인 정지`;
+      simBadge.className = res.ok ? "tag tag-ok" : "tag tag-ng";
+
+      // SVG Texts
+      document.getElementById("svg-st-sub").textContent = `${s.name} 모드 · 0~36V I2C`;
+      document.getElementById("svg-volt").textContent = v.toFixed(2) + " V";
+      document.getElementById("svg-volt").setAttribute("fill", res.ok ? "#3fb950" : "#f85149");
+      document.getElementById("svg-judge").textContent = res.label;
+      document.getElementById("svg-tok-lbl").textContent = s.short;
+      document.getElementById("svg-tok-val").textContent = v.toFixed(2) + "V";
+      document.getElementById("svg-db-json").textContent = `{"pack":"${state.pack.toUpperCase()}","volt":${v.toFixed(2)},"judge":"${res.short}"}`;
+
+      const hubBox = document.getElementById("svg-hub-box");
+      const hubTitle = document.getElementById("svg-hub-title");
+      if (isA) {
+        hubBox.setAttribute("stroke", "#1648a8");
+        hubTitle.setAttribute("fill", "#1648a8");
+        hubTitle.textContent = "[Track A] Arduino Nano + PC";
+        document.getElementById("svg-hub-sub").textContent = "USB 시리얼 → Python 브릿지";
+        document.getElementById("svg-hub-f1").textContent = "① PC가 HTTPS + Token POST";
+        document.getElementById("svg-hub-f2").textContent = "② PC가 PLC 이더넷 D 쓰기";
+        document.getElementById("svg-hub-f3").textContent = "재전송·로깅·디버깅 최상";
+        document.getElementById("svg-db-url").textContent = "POST https://<TARGET_IP>/api/v1/voltage";
+        document.getElementById("svg-plc-proto").textContent = "PC Ethernet → 192.168.3.70:1026 (D레지스터)";
+        document.getElementById("svg-plc-wire").textContent = "MC Protocol";
+        document.getElementById("svg-plc-v1").textContent = `D202: ${mv} mV`;
+        document.getElementById("svg-plc-v2").textContent = `D201: ${res.ok ? "1 (GOOD)" : "2 (NG)"}`;
+        document.getElementById("svg-plc-v3").textContent = `D200: ${s.code}구 모드`;
+      } else {
+        hubBox.setAttribute("stroke", "#0f766e");
+        hubTitle.setAttribute("fill", "#0f766e");
+        hubTitle.textContent = "[Track B] ESP32 + W5500";
+        document.getElementById("svg-hub-sub").textContent = "PC 없음 · RJ45 유선 LAN 직결";
+        document.getElementById("svg-hub-f1").textContent = "① 보드가 LAN으로 Token POST";
+        document.getElementById("svg-hub-f2").textContent = "② LAN TCP 또는 24V 릴레이";
+        document.getElementById("svg-hub-f3").textContent = "독립 설비 · 고정 IP 192.168.3.85";
+        document.getElementById("svg-db-url").textContent = "POST http://<TARGET_IP>:8080/api/v1/voltage";
+        document.getElementById("svg-plc-proto").textContent = "LAN TCP 또는 2채널 릴레이 (X0=GOOD / X1=NG)";
+        document.getElementById("svg-plc-wire").textContent = "LAN / 24V IO";
+        document.getElementById("svg-plc-v1").textContent = `X0(GOOD): ${res.ok ? "ON (24V)" : "OFF"}`;
+        document.getElementById("svg-plc-v2").textContent = `X1(NG): ${res.ok ? "OFF" : "ON (24V)"}`;
+        document.getElementById("svg-plc-v3").textContent = `전압: ${v.toFixed(2)} V`;
+      }
+
+      const gateBox = document.getElementById("svg-gate-box");
+      const gateTxt = document.getElementById("svg-gate-txt");
+      const gateSub = document.getElementById("svg-gate-sub");
+      if (res.ok) {
+        gateBox.setAttribute("fill", "#d9f3e6");
+        gateBox.setAttribute("stroke", "#127143");
+        gateTxt.setAttribute("fill", "#127143");
+        gateSub.setAttribute("fill", "#127143");
+        gateTxt.textContent = "LINE RUN";
+        gateSub.textContent = "정상 통과 · 다음 공정";
+      } else {
+        gateBox.setAttribute("fill", "#fde2e1");
+        gateBox.setAttribute("stroke", "#be251b");
+        gateTxt.setAttribute("fill", "#be251b");
+        gateSub.setAttribute("fill", "#be251b");
+        gateTxt.textContent = "LINE STOP";
+        gateSub.textContent = "불량 정지 · 배출 대기";
+      }
+
+      renderBom();
+      renderWire();
+      renderCode();
+      if (window.update3DWorkbench) window.update3DWorkbench(state.track);
+    }
+
+    function renderBom() {
+      const b = TRACK_BOM[state.track];
+      document.getElementById("bom-sec-title").textContent = b.title;
+      const tb = document.getElementById("bom-total-badge");
+      tb.textContent = b.totalBadge;
+      tb.className = state.track === "a" ? "tag tag-a" : "tag tag-b";
+      const co = document.getElementById("bom-callout");
+      co.className = b.calloutClass;
+      co.innerHTML = b.calloutHtml;
+
+      const tbody = document.getElementById("bom-tbody");
+      tbody.innerHTML = b.items.map((it, idx) => `
+        <tr>
+          <td style="text-align:center;"><input type="checkbox" class="bom-chk" aria-label="항목 ${idx + 1}"></td>
+          <td><span class="tag ${it.cls}">${it.badge}</span></td>
+          <td>${it.name}</td>
+          <td class="num"><strong>${it.qty}</strong></td>
+          <td class="num">${it.price}</td>
+          <td>${it.note}</td>
+        </tr>
+      `).join("");
+
+      function updateChk() {
+        const chks = Array.from(document.querySelectorAll(".bom-chk"));
+        const done = chks.filter(c => c.checked).length;
+        document.getElementById("bom-chk-badge").textContent = `체크: ${done} / ${chks.length}`;
+        chks.forEach(c => { const tr = c.closest("tr"); if (tr) tr.classList.toggle("cart-row-checked", c.checked); });
+      }
+      document.querySelectorAll(".bom-chk").forEach(c => c.addEventListener("change", updateChk));
+      updateChk();
+    }
+
+    function renderWire() {
+      const w = TRACK_WIRE[state.track];
+      const isA = state.track === "a";
+      document.getElementById("wire-sec-title").textContent = w.title;
+      const note = document.getElementById("wire-extra-note");
+      note.className = isA ? "callout-box" : "callout-box callout-b";
+      note.innerHTML = w.extraNote;
+
+      document.getElementById("wire-net-tbody").innerHTML = w.nets.map(n => `
+        <tr>
+          <td class="mono" style="font-weight:700; color:${isA ? "var(--track-a)" : "var(--track-b)"}; white-space:nowrap;">${n.net}</td>
+          <td class="mono" style="font-size:0.73rem;">${n.from}</td>
+          <td class="mono" style="font-size:0.73rem;">${n.to}</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("wire-svg-wrap").innerHTML = isA ? `
+        <svg viewBox="0 0 600 320" style="width:100%; height:auto; display:block;">
+          <text x="16" y="24" fill="#fde047" font-size="10.5" class="svg-mono" font-weight="700">TRACK A · 실물 실크스크린 기준 4선 + VBS/GND 직결</text>
+          <rect x="16" y="64" width="110" height="110" rx="6" fill="#14532d" stroke="#4ade80" stroke-width="2"/>
+          <text x="71" y="92" fill="#fff" font-size="10.5" font-weight="700" text-anchor="middle">4구 / 6구 팩</text>
+          <text x="71" y="110" fill="#86efac" font-size="9" class="svg-mono" text-anchor="middle">14.4 ~ 25.2V</text>
+          <text x="71" y="138" fill="#fca5a5" font-size="9" class="svg-mono" font-weight="700" text-anchor="middle">PACK+ (1kΩ 권장)</text>
+          <text x="71" y="158" fill="#7dd3fc" font-size="9" class="svg-mono" font-weight="700" text-anchor="middle">PACK- (공통 GND)</text>
+
+          <rect x="176" y="50" width="168" height="174" rx="6" fill="#172554" stroke="#60a5fa" stroke-width="2"/>
+          <text x="260" y="72" fill="#fff" font-size="11" class="svg-mono" font-weight="700" text-anchor="middle">INA226 (0~36V)</text>
+          <text x="188" y="102" fill="#fca5a5" font-size="9" class="svg-mono" font-weight="700">VBS(VBUS) ← Pack+</text>
+          <text x="188" y="124" fill="#fde047" font-size="9" class="svg-mono">VCC → Nano 5V</text>
+          <text x="188" y="146" fill="#e9d5ff" font-size="9" class="svg-mono">SDA → Nano A4</text>
+          <text x="188" y="168" fill="#e9d5ff" font-size="9" class="svg-mono">SCL → Nano A5</text>
+          <text x="188" y="190" fill="#7dd3fc" font-size="9" class="svg-mono">GND ← Pack- / Nano</text>
+          <text x="260" y="212" fill="#f87171" font-size="8.4" class="svg-mono" font-weight="700" text-anchor="middle">※ IN+ / IN- 미사용 (0.1Ω 쇼트주의)</text>
+
+          <rect x="394" y="44" width="188" height="220" rx="6" fill="#052e22" stroke="#34d399" stroke-width="2"/>
+          <text x="488" y="68" fill="#a7f3d0" font-size="10.5" class="svg-mono" font-weight="700" text-anchor="middle">Arduino Nano V3</text>
+          <text x="488" y="88" fill="#fde047" font-size="9" class="svg-mono" text-anchor="middle">USB 케이블 → 제어 PC</text>
+          <text x="408" y="124" fill="#fde047" font-size="9" class="svg-mono">5V (실물 보드 인쇄 확인)</text>
+          <text x="408" y="146" fill="#e9d5ff" font-size="9" class="svg-mono">A4 · SDA (I2C Data)</text>
+          <text x="408" y="168" fill="#e9d5ff" font-size="9" class="svg-mono">A5 · SCL (I2C Clock)</text>
+          <text x="408" y="190" fill="#7dd3fc" font-size="9" class="svg-mono">GND (공통 접지)</text>
+          <rect x="412" y="216" width="152" height="34" rx="4" fill="#1e293b" stroke="#689df6"/>
+          <text x="488" y="237" fill="#93c5fd" font-size="9" class="svg-mono" font-weight="700" text-anchor="middle">PC가 DB+PLC 이더넷 처리</text>
+
+          <line x1="126" y1="134" x2="176" y2="99" stroke="#ef4444" stroke-width="2.6"/>
+          <line x1="126" y1="154" x2="176" y2="186" stroke="#38bdf8" stroke-width="2.6"/>
+          <line x1="344" y1="120" x2="394" y2="120" stroke="#f59e0b" stroke-width="2.2"/>
+          <line x1="344" y1="142" x2="394" y2="142" stroke="#a855f7" stroke-width="2.2"/>
+          <line x1="344" y1="164" x2="394" y2="164" stroke="#f97316" stroke-width="2.2" stroke-dasharray="4 2"/>
+          <line x1="344" y1="186" x2="394" y2="186" stroke="#38bdf8" stroke-width="2.6"/>
+        </svg>
+      ` : `
+        <svg viewBox="0 0 600 320" style="width:100%; height:auto; display:block;">
+          <text x="16" y="24" fill="#2dd4bf" font-size="10.5" class="svg-mono" font-weight="700">TRACK B · ESP32-32S(38P) + WIZ550io(3.3V 전용) + 빨간 INA226(R010)</text>
+          <rect x="16" y="48" width="154" height="148" rx="6" fill="#450a0a" stroke="#f87171" stroke-width="2"/>
+          <text x="93" y="70" fill="#fff" font-size="10.2" class="svg-mono" font-weight="700" text-anchor="middle">빨간 INA226 (R010)</text>
+          <text x="93" y="92" fill="#fca5a5" font-size="8.5" class="svg-mono" text-anchor="middle">IN+ ← Pack+ (1kΩ 권장)</text>
+          <text x="93" y="112" fill="#7dd3fc" font-size="8.5" class="svg-mono" text-anchor="middle">GND ← Pack- / 공통GND</text>
+          <text x="93" y="134" fill="#e9d5ff" font-size="8.5" class="svg-mono" text-anchor="middle">SDA / SCL (순서 확인!)</text>
+          <text x="93" y="154" fill="#fde047" font-size="8.5" class="svg-mono" text-anchor="middle">VCC (3.3V)</text>
+          <text x="93" y="180" fill="#fca5a5" font-size="8.0" class="svg-mono" font-weight="700" text-anchor="middle">※ IN- 미연결! (0.01Ω)</text>
+
+          <rect x="206" y="42" width="188" height="252" rx="6" fill="#052e22" stroke="#2dd4bf" stroke-width="2"/>
+          <text x="300" y="64" fill="#5eead4" font-size="10.5" class="svg-mono" font-weight="700" text-anchor="middle">ESP32-32S (38핀)</text>
+          <text x="300" y="82" fill="#94a3b8" font-size="8.2" class="svg-mono" text-anchor="middle">Micro-USB 5V 입력 · 로직 3.3V</text>
+          <text x="218" y="108" fill="#e9d5ff" font-size="8.3" class="svg-mono">IO21(SDA)/22(SCL) ↔ INA226</text>
+          <text x="218" y="128" fill="#fde047" font-size="8.3" class="svg-mono">3V3 / GND → INA226</text>
+          <text x="218" y="154" fill="#6ee7b7" font-size="8.3" class="svg-mono">IO18/19/23/5 → WIZ550io J1</text>
+          <text x="218" y="174" fill="#6ee7b7" font-size="8.3" class="svg-mono">IO4(RSTn) / IO16(RDY) → J2</text>
+          <text x="218" y="194" fill="#fca5a5" font-size="8.3" class="svg-mono" font-weight="700">3V3 / GND → WIZ550io 3V3D</text>
+          <text x="218" y="222" fill="#86efac" font-size="8.3" class="svg-mono">IO25 → GOOD 릴레이</text>
+          <text x="218" y="242" fill="#fca5a5" font-size="8.3" class="svg-mono">IO26 → NG 릴레이</text>
+          <text x="218" y="270" fill="#f87171" font-size="8.2" class="svg-mono" font-weight="700">※ WIZ550io 5V 연결 금지!</text>
+
+          <rect x="430" y="48" width="156" height="176" rx="6" fill="#713f12" stroke="#facc15" stroke-width="2"/>
+          <text x="508" y="70" fill="#fef08a" font-size="10.2" class="svg-mono" font-weight="700" text-anchor="middle">노란 WIZ550io</text>
+          <text x="508" y="88" fill="#fde047" font-size="8.0" class="svg-mono" text-anchor="middle">3.3V ONLY · 00:08:DC:85:D7:00</text>
+          <text x="508" y="108" fill="#e2e8f0" font-size="8.0" class="svg-mono" text-anchor="middle">J1: MOSI/MISO/SCLK/SCSn</text>
+          <text x="508" y="124" fill="#6ee7b7" font-size="8.0" class="svg-mono" text-anchor="middle">J1: 3V3D(7,8) / GND(1,2)</text>
+          <text x="508" y="140" fill="#67e8f9" font-size="8.0" class="svg-mono" text-anchor="middle">J2: RDY(2) / RSTn(3) / GND(6)</text>
+          <rect x="454" y="154" width="108" height="54" rx="4" fill="#0f172a" stroke="#94a3b8"/>
+          <text x="508" y="176" fill="#fde047" font-size="10" class="svg-mono" font-weight="700" text-anchor="middle">RJ45 LAN 포트</text>
+          <text x="508" y="194" fill="#cbd5e1" font-size="8.2" class="svg-mono" text-anchor="middle">→ 스위치 허브 직결</text>
+
+          <line x1="170" y1="130" x2="206" y2="112" stroke="#a855f7" stroke-width="2.4"/>
+          <line x1="170" y1="150" x2="206" y2="128" stroke="#38bdf8" stroke-width="2.2"/>
+          <line x1="394" y1="150" x2="430" y2="108" stroke="#f59e0b" stroke-width="2.4"/>
+          <line x1="394" y1="170" x2="430" y2="140" stroke="#06b6d4" stroke-width="2.4"/>
+          <line x1="394" y1="190" x2="430" y2="124" stroke="#ef4444" stroke-width="2.4"/>
+        </svg>
+      `;
+    }
+
+    function renderCode() {
+      const list = TRACK_CODES[state.track];
+      if (state.codeIdx >= list.length) state.codeIdx = 0;
+      document.getElementById("code-sec-title").textContent = state.track === "a"
+        ? "[Track A] 실전 코드 — Arduino Nano 펌웨어 & PC 파이썬 브릿지"
+        : "[Track B] 실전 코드 — ESP32+W5500 단독 이더넷 & PLC 매핑 가이드";
+
+      const bar = document.getElementById("code-tabs-bar");
+      bar.innerHTML = list.map((item, idx) => `
+        <button type="button" data-cidx="${idx}" class="seg-btn ${idx === state.codeIdx ? "active" : ""}">${item.label}</button>
+      `).join("");
+      bar.querySelectorAll("[data-cidx]").forEach(btn => {
+        btn.addEventListener("click", () => { state.codeIdx = parseInt(btn.dataset.cidx, 10); renderCode(); });
+      });
+
+      const raw = list[state.codeIdx].code;
+      const esc = raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      document.getElementById("code-viewport").innerHTML = `<pre class="mono" style="white-space:pre;">${esc}</pre>`;
+    }
+
+    // =========================================================================
+    // KINETIC 1-CYCLE ANIMATION
+    // =========================================================================
+    function runCycleAnim() {
+      if (animId) cancelAnimationFrame(animId);
+      const token = document.getElementById("svg-token");
+      const probe = document.getElementById("svg-probe");
+      const pktDb = document.getElementById("pkt-db");
+      const pktPlc = document.getElementById("pkt-plc");
+      const status = document.getElementById("svg-status");
+      const res = judgePack(state.pack, state.voltage);
+      const isA = state.track === "a";
+
+      const t0 = performance.now();
+      const dur = 3200;
+
+      function tick(now) {
+        const t = Math.min(1, (now - t0) / dur);
+        if (t < 0.28) {
+          const p = t / 0.28;
+          token.setAttribute("transform", `translate(${(56 + p * 152).toFixed(1)}, 172)`);
+          probe.setAttribute("transform", "translate(0,0)");
+          pktDb.setAttribute("opacity", "0");
+          pktPlc.setAttribute("opacity", "0");
+          status.textContent = "STEP 1 · 4구/6구 배터리 팩이 INA226 측정 스테이션으로 진입 중...";
+        } else if (t < 0.50) {
+          const p = (t - 0.28) / 0.22;
+          token.setAttribute("transform", "translate(208, 172)");
+          probe.setAttribute("transform", `translate(0, ${(Math.sin(p * Math.PI) * 14).toFixed(1)})`);
+          status.textContent = `STEP 2 · INA226 직결 측정 완료 → ${state.voltage.toFixed(2)}V (${res.label})`;
+        } else if (t < 0.78) {
+          const p = (t - 0.50) / 0.28;
+          probe.setAttribute("transform", "translate(0,0)");
+          pktDb.setAttribute("opacity", "1");
+          pktDb.setAttribute("cx", (648 + p * 100).toFixed(1));
+          pktDb.setAttribute("cy", "74");
+          pktPlc.setAttribute("opacity", "1");
+          if (p < 0.35) {
+            pktPlc.setAttribute("cx", (648 + (p / 0.35) * 46).toFixed(1));
+            pktPlc.setAttribute("cy", "128");
+          } else if (p < 0.75) {
+            pktPlc.setAttribute("cx", "694");
+            pktPlc.setAttribute("cy", (128 + ((p - 0.35) / 0.40) * 98).toFixed(1));
+          } else {
+            pktPlc.setAttribute("cx", (694 + ((p - 0.75) / 0.25) * 54).toFixed(1));
+            pktPlc.setAttribute("cy", "226");
+          }
+          status.textContent = isA
+            ? "STEP 3 · [Track A] PC 파이썬 브릿지가 지정 IP DB(Token) + PLC 이더넷(D201) 동시 전송 중..."
+            : "STEP 3 · [Track B] 보드가 W5500 유선 LAN으로 지정 IP DB(Token) + PLC 신호 직접 전송 중...";
+        } else {
+          const p = (t - 0.78) / 0.22;
+          pktDb.setAttribute("opacity", "0");
+          pktPlc.setAttribute("opacity", "0");
+          if (res.ok) {
+            token.setAttribute("transform", `translate(${(208 + p * 170).toFixed(1)}, 172)`);
+            status.textContent = "STEP 4 · [GOOD] DB 기록 완료 & PLC 라인 가동 승인 → 다음 공정 이송!";
+          } else {
+            token.setAttribute("transform", "translate(208, 172)");
+            status.textContent = "STEP 4 · [NG] DB 불량 로그 기록 & PLC 라인 정지 인터록 작동!";
+          }
+        }
+        if (t < 1) animId = requestAnimationFrame(tick);
+        else animId = null;
+      }
+      animId = requestAnimationFrame(tick);
+    }
+
+    // =========================================================================
+    // CHART.JS SCORECARD
+    // =========================================================================
+    function initScoreChart() {
+      const ctx = document.getElementById("track-score-chart").getContext("2d");
+      scoreChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: ["개발 속도", "HTTPS·토큰 안정성", "배선 간결성", "초기 비용 절감", "PC 없이 단독운용"],
+          datasets: [
+            { label: "Track A (아두이노 나노 + PC)", data: [5, 5, 5, 5, 1], backgroundColor: "#1648a8", borderRadius: 4 },
+            { label: "Track B (ESP32 + W5500 이더넷)", data: [3, 4, 3, 4, 5], backgroundColor: "#0f766e", borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          indexAxis: "y",
+          plugins: { legend: { position: "top", labels: { font: { family: "Pretendard", size: 11 }, boxWidth: 12 } } },
+          scales: {
+            x: { min: 0, max: 5, ticks: { stepSize: 1 } },
+            y: { ticks: { font: { family: "Pretendard", size: 11 } } }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // INIT
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", () => {
+      if (window.lucide) lucide.createIcons();
+
+      document.getElementById("btn-theme-toggle").addEventListener("click", () => {
+        const r = document.documentElement;
+        r.setAttribute("data-theme", r.getAttribute("data-theme") === "dark" ? "light" : "dark");
+      });
+
+      const SEC_IDS = ["sec-compare", "sec-sim", "sec-bom", "sec-3d", "sec-wire", "sec-code"];
+      function setNav(id) {
+        document.querySelectorAll("[data-nav]").forEach(b => b.classList.toggle("active", b.dataset.nav === id));
+        document.querySelectorAll("[data-rail-nav]").forEach(b => b.classList.toggle("active", b.dataset.railNav === id));
+      }
+      let lockUntil = 0;
+      document.querySelectorAll("[data-nav], [data-rail-nav]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.nav || btn.dataset.railNav;
+          lockUntil = performance.now() + 600;
+          setNav(id);
+          const el = document.getElementById(id);
+          if (el) el.scrollIntoView({ behavior: "smooth" });
+        });
+      });
+      window.addEventListener("scroll", () => {
+        if (performance.now() < lockUntil) return;
+        let cur = SEC_IDS[0];
+        for (const id of SEC_IDS) {
+          const el = document.getElementById(id);
+          if (el && el.getBoundingClientRect().top <= 160) cur = id;
+        }
+        setNav(cur);
+      }, { passive: true });
+
+      // Track Switch
+      document.getElementById("btn-track-a").addEventListener("click", () => { state.track = "a"; state.codeIdx = 0; renderAll(); });
+      document.getElementById("btn-track-b").addEventListener("click", () => { state.track = "b"; state.codeIdx = 0; renderAll(); });
+
+      // Sim controls
+      document.querySelectorAll(".pack-btn").forEach(b => {
+        b.addEventListener("click", () => { state.pack = b.dataset.pack; state.voltage = PACKS[state.pack].nomV; renderAll(); });
+      });
+      document.getElementById("slider-v").addEventListener("input", e => { state.voltage = parseFloat(e.target.value); renderAll(); });
+      document.querySelectorAll(".vp-btn").forEach(b => {
+        b.addEventListener("click", () => {
+          const s = PACKS[state.pack];
+          const p = b.dataset.vp;
+          state.voltage = p === "good" ? s.nomV : (p === "low" ? s.lowV : (p === "high" ? s.highV : 0.0));
+          renderAll();
+          runCycleAnim();
+        });
+      });
+      document.getElementById("btn-run-sim").addEventListener("click", runCycleAnim);
+
+      // Copy code
+      document.getElementById("btn-copy-code").addEventListener("click", () => {
+        const raw = TRACK_CODES[state.track][state.codeIdx].code;
+        const ta = document.createElement("textarea");
+        ta.value = raw;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta);
+        const toast = document.getElementById("toast-msg");
+        toast.style.display = "block";
+        setTimeout(() => { toast.style.display = "none"; }, 1800);
+      });
+
+      initScoreChart();
+      renderAll();
+    });
+  </script>
+
+  <script>
+  (function() {
+    const WB_DATA = {
+      a: {
+        secTitle: "[Track A] 1:1 실물 정밀 3D 완제품·분해도 & 만능기판 배선 가이드",
+        subTitle: "Arduino Nano (암헤더 소켓) + INA226 (바닥고정 · 5P 케이블) + 별도 2P 입력 터미널",
+        dimBadge: "50×70mm 양면 만능기판 · VBS/GND 안전 배선",
+        hudDim: "BOARD: 50.0 × 70.0 × 1.6 mm | PITCH: 2.54 mm",
+        boardW: 70, boardD: 50,
+        layers: [
+          { id: "cover", num: "L4", title: "상부 투명 아크릴 보호 커버 + M3 황동 스페이서", desc: "라인 먼지·공구 낙하 쇼트 방지용 2mm 아크릴 커버와 M3×21mm 육각 황동 스페이서 4개." },
+          { id: "modules", num: "L3", title: "Arduino Nano V3 + INA226 + 별도 2P 배터리 터미널", desc: "나노는 암헤더 탈부착, INA226은 바닥 고정 후 5P 케이블(VCC/GND/SCL/SDA/VBS) 연결. 녹색 IN+/IN-는 미사용!" },
+          { id: "headers", num: "L2", title: "나노 암헤더(1×15P ×2) + 5P 헤더 + 4mm 바닥 스페이서", desc: "나노는 암헤더 소켓에, INA226은 M2.5 나일론 스페이서 2개로 고정하며 5P 수핀헤더로 연결합니다." },
+          { id: "pcb", num: "L1", title: "양면 에폭시 만능기판 50×70mm [PCB-0507S]", desc: "18×24(432홀) FR-4 기판. 뒷면에 나노(5V/GND/A5/A4) 및 별도 2P 터미널(PACK+/PACK-) ↔ 5P 헤더를 납땜합니다." }
+        ],
+        steps: [
+          { id: "all", color: "#0052FF", title: "전체 배선 한눈에 보기 (I²C 4선 + VBS/GND)", desc: "실물 보드 핀명(5V/GND/A5=SCL/A4=SDA)과 별도 2P 입력(PACK+→1kΩ→VBS / PACK-→GND)을 모두 표시합니다." },
+          { id: "power", color: "#EF4444", title: "Step 1 · 전원 2가닥 (5V 빨강 / GND 검정)", desc: "Nano [5V] → 5P 헤더 [VCC], Nano [GND] → 5P 헤더 [GND] 납땜 후 INA226과 케이블 연결." },
+          { id: "i2c", color: "#3B82F6", title: "Step 2 · I²C 통신 2가닥 (A5=SCL / A4=SDA)", desc: "Nano [A5] → 5P 헤더 [SCL](주황), Nano [A4] → 5P 헤더 [SDA](파랑) 연결 (실물 INA226 순서: VCC-GND-SCL-SDA)." },
+          { id: "pack", color: "#F59E0B", title: "Step 3 · 별도 2P 터미널 (PACK+→1kΩ→VBS / PACK-→GND)", desc: "INA226 녹색 단자(IN+/IN-, 0.1Ω)는 절대 미사용! 별도 2P 터미널에서 PACK+→1kΩ→VBS, PACK-→공통 GND로 연결합니다." }
+        ]
+      },
+      b: {
+        secTitle: "[Track B] 1:1 실물 정밀 3D 완제품·분해도 & 만능기판 배선 가이드",
+        subTitle: "ESP32-32S (38핀 암헤더) + 노란 WIZ550io (3.3V 전용) + 빨간 INA226 (R010)",
+        dimBadge: "70×90mm 양면 만능기판 · 3.3V 전용 · 38P 기준",
+        hudDim: "BOARD: 70.0 × 90.0 × 1.6 mm | PITCH: 2.54 mm",
+        boardW: 90, boardD: 70,
+        layers: [
+          { id: "cover", num: "L4", title: "상부 투명 아크릴 보호 커버 + M3 황동 스페이서", desc: "RJ45 랜포트 높이를 고려한 25mm 황동 스페이서 4개와 상부 보호 아크릴 커버." },
+          { id: "modules", num: "L3", title: "ESP32-32S (38P) + 노란 WIZ550io + 빨간 INA226 (R010)", desc: "ESP32는 1×19P 암헤더, WIZ550io(3.3V 전용)·빨간 INA226은 바닥 고정 후 케이블 연결. PACK+는 1kΩ을 거쳐 INA226 IN+로만 들어갑니다." },
+          { id: "headers", num: "L2", title: "ESP32 38핀 암헤더(1×19P ×2) + 4P/8P 헤더 + 스페이서", desc: "WIZ550io(스페이서 4개)와 INA226(스페이서 2개)을 볼트 고정하고 4P(INA226)·8P(WIZ550io) 커넥터 헤더를 세웁니다." },
+          { id: "pcb", num: "L1", title: "양면 에폭시 만능기판 70×90mm [PCB-0709S]", desc: "26×31(806홀) FR-4 기판. 38핀 ESP32 실물 핀명 기준으로 뒷면 3.3V/GND/I²C/SPI/RST/RDY 선을 납땜합니다." }
+        ],
+        steps: [
+          { id: "all", color: "#059669", title: "전체 배선 한눈에 보기 (3.3V · I²C · SPI · RST/RDY)", desc: "ESP32-32S(38P)에서 4P 헤더(빨간 INA226)와 8P 헤더(노란 WIZ550io), 별도 2P 입력(PACK+/PACK-)을 분리 배선합니다." },
+          { id: "power", color: "#EF4444", title: "Step 1 · 3.3V 단일 전원 (5V 금지!) & 공통 GND", desc: "WIZ550io는 3.3V 전용입니다! ESP32 [3V3] → INA226 [VCC] & WIZ550io [3V3D], 모든 [GND]를 하나로 묶습니다." },
+          { id: "i2c", color: "#3B82F6", title: "Step 2 · 빨간 INA226 I²C 연결 (IO21=SDA / IO22=SCL)", desc: "빨간 보드는 [VCC-GND-SDA-SCL] 순서입니다! ESP32 [21=SDA, 22=SCL]을 실물 인쇄명에 맞춰 연결합니다." },
+          { id: "spi", color: "#10B981", title: "Step 3 · 노란 WIZ550io J1/J2 연결 (SPI + RST + RDY)", desc: "J1 [MOSI=23, MISO=19, SCLK=18, SCSn=5] 및 J2 [RSTn=4, RDY=16]을 연결합니다." },
+          { id: "pack", color: "#F59E0B", title: "Step 4 · 배터리 입력 (PACK+→1kΩ→IN+ / PACK-→GND)", desc: "빨간 INA226의 IN- 단자는 비워두고(0.01Ω 쇼트 방지!), PACK+는 1kΩ을 거쳐 IN+에만, PACK-는 공통 GND에 연결합니다." }
+        ]
+      }
+    };
+
+    const canvas = document.getElementById("wb3d-canvas");
+    const wrap = document.getElementById("wb3d-canvas-wrap");
+    if (!canvas || !wrap || typeof THREE === "undefined") return;
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(35, 1, 1, 1000);
+
+    scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.8));
+    const key = new THREE.DirectionalLight(0xffffff, 1.15);
+    key.position.set(85, 135, 95);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    scene.add(key);
+
+    const rim = new THREE.DirectionalLight(0x60a5fa, 0.6);
+    rim.position.set(-95, 70, -85);
+    scene.add(rim);
+
+    const under = new THREE.DirectionalLight(0xfef3c7, 0.55);
+    under.position.set(15, -120, 40);
+    scene.add(under);
+
+    const grid = new THREE.GridHelper(220, 22, 0x334155, 0x1e293b);
+    grid.position.y = -24;
+    scene.add(grid);
+
+    const orbit = {
+      theta: 0.64, phi: 0.90, radius: 136, focusY: 9,
+      targetTheta: 0.64, targetPhi: 0.90, targetRadius: 136, targetFocusY: 9,
+      dragging: false, lastX: 0, lastY: 0, autoRotate: false
+    };
+
+    let track = "b", face = "front", step = "all";
+    let expTarget = 0, expCurr = 0, showCov = true;
+    let activeLayerFocus = null;
+    let focusBoxHelper = null;
+    let root = new THREE.Group();
+    scene.add(root);
+    let layers = {}, hitMeshes = [];
+
+    function tag(mesh, k, title, desc) {
+      mesh.userData = { k, title, desc };
+      hitMeshes.push(mesh);
+      return mesh;
+    }
+
+    // === PROCEDURAL HIGH-RES SILKSCREEN TEXTURES ===
+    function texPerfboard(wMm, dMm, isBot) {
+      const s = 14, c = document.createElement("canvas");
+      c.width = Math.round(wMm * s); c.height = Math.round(dMm * s);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = isBot ? "#0f4c29" : "#156034";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = "rgba(255,255,255,0.035)"; ctx.lineWidth = 2;
+      for (let i = -c.height; i < c.width; i += 14) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + c.height, c.height); ctx.stroke(); }
+      ctx.strokeStyle = "rgba(220,252,231,0.55)"; ctx.lineWidth = 3;
+      ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+      const cols = Math.floor((wMm - 10) / 2.54), rows = Math.floor((dMm - 10) / 2.54);
+      const sx = (c.width - (cols - 1) * 2.54 * s) / 2, sy = (c.height - (rows - 1) * 2.54 * s) / 2;
+      for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) {
+        const x = sx + col * 2.54 * s, y = sy + r * 2.54 * s;
+        const grad = ctx.createRadialGradient(x - 2, y - 2, 1, x, y, 8.5);
+        grad.addColorStop(0, "#f8fafc"); grad.addColorStop(0.7, "#cbd5e1"); grad.addColorStop(1, "#64748b");
+        ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(x, y, 8.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#090d16"; ctx.beginPath(); ctx.arc(x, y, 3.8, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.8)"; ctx.font = "bold 14px monospace";
+      for (let col = 0; col < cols; col += 2) ctx.fillText(String(col + 1), sx + col * 2.54 * s - 5, 30);
+      const m = 4.2 * s;
+      [[m, m], [c.width - m, m], [m, c.height - m], [c.width - m, c.height - m]].forEach(([mx, my]) => {
+        ctx.fillStyle = "#eab308"; ctx.beginPath(); ctx.arc(mx, my, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#0b111d"; ctx.beginPath(); ctx.arc(mx, my, 16, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.font = "bold 20px monospace";
+      ctx.fillText(isBot ? `SOLDER SIDE · ${dMm}x${wMm}mm FR-4` : `COMPONENT SIDE · ${dMm}x${wMm}mm FR-4`, 42, c.height - 16);
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    }
+
+    function texNanoPCB() {
+      const c = document.createElement("canvas"); c.width = 900; c.height = 360;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#006784"; ctx.fillRect(0, 0, 900, 360);
+      ctx.strokeStyle = "#007c9e"; ctx.lineWidth = 4;
+      for (let i = 0; i < 15; i++) {
+        const px = 110 + i * 50.8;
+        ctx.beginPath(); ctx.moveTo(px, 32); ctx.lineTo(px, 110); ctx.lineTo(460, 180); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px, 328); ctx.lineTo(px, 250); ctx.lineTo(460, 180); ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 3; ctx.strokeRect(8, 8, 884, 344);
+      ctx.fillStyle = "#ffffff"; ctx.font = "bold 28px sans-serif"; ctx.fillText("ARDUINO NANO V3.0", 175, 108);
+      ctx.font = "bold 16px monospace";
+      const topPins = ["TX1","RX0","RST","GND","D2","D3","D4","D5","D6","D7","D8","D9","D10","D11","D12"];
+      const botPins = ["VIN","GND","RST","5V","A7","A6","A5","A4","A3","A2","A1","A0","REF","3V3","D13"];
+      for (let i = 0; i < 15; i++) {
+        const px = 100 + i * 50.8;
+        [28, 332].forEach(py => {
+          ctx.fillStyle = "#eab308"; ctx.beginPath(); ctx.arc(px, py, 12, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#0f172a"; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.fillStyle = "#f8fafc"; ctx.fillText(topPins[i], px - 14, 62); ctx.fillText(botPins[i], px - 14, 310);
+      }
+      ctx.fillStyle = "#fde047"; ctx.font = "bold 14px monospace"; ctx.fillText("TX  RX  PWR  L", 200, 255);
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    }
+
+    function texESP32PCB() {
+      const c = document.createElement("canvas"); c.width = 1100; c.height = 560;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#14171f"; ctx.fillRect(0, 0, 1100, 560);
+      ctx.strokeStyle = "#262b38"; ctx.lineWidth = 3;
+      for (let i = 0; i < 19; i++) {
+        const px = 92.8 + i * 50.8;
+        ctx.beginPath(); ctx.moveTo(px, 34); ctx.lineTo(px, 140); ctx.lineTo(680, 280); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px, 526); ctx.lineTo(px, 420); ctx.lineTo(680, 280); ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(255,255,255,0.65)"; ctx.lineWidth = 3; ctx.strokeRect(10, 10, 1080, 540);
+      ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 24px monospace"; ctx.fillText("ESP32-32S (38P · Micro-USB)", 175, 290);
+      ctx.font = "bold 14px monospace";
+      const topP = ["5V","CMD","D3","D2","13","GND","12","14","27","26","25","33","32","35","34","VN","VP","EN","3V3"];
+      const botP = ["CLK","D0","D1","15","2","0","4","16","17","5","18","19","GND","21","RX0","TX0","22","23","GND"];
+      for (let i = 0; i < 19; i++) {
+        const px = 92.8 + i * 50.8;
+        [30, 530].forEach(py => {
+          ctx.fillStyle = "#eab308"; ctx.beginPath(); ctx.arc(px, py, 11, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#090d16"; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.fillStyle = "#f8fafc"; ctx.fillText(topP[i], px - 13, 64); ctx.fillText(botP[i], px - 13, 508);
+      }
+      ctx.strokeStyle = "#facc15"; ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(985, 120); ctx.lineTo(1065, 120); ctx.lineTo(1065, 170); ctx.lineTo(1005, 170);
+      ctx.lineTo(1005, 220); ctx.lineTo(1065, 220); ctx.lineTo(1065, 270); ctx.lineTo(1005, 270);
+      ctx.lineTo(1005, 320); ctx.lineTo(1065, 320); ctx.lineTo(1065, 370); ctx.lineTo(985, 370);
+      ctx.stroke();
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    }
+
+    function texESPShield() {
+      const c = document.createElement("canvas"); c.width = 360; c.height = 360;
+      const ctx = c.getContext("2d");
+      const g = ctx.createLinearGradient(0, 0, 360, 360);
+      g.addColorStop(0, "#cbd5e1"); g.addColorStop(0.5, "#f1f5f9"); g.addColorStop(1, "#94a3b8");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 360, 360);
+      ctx.strokeStyle = "#64748b"; ctx.lineWidth = 8; ctx.strokeRect(12, 12, 336, 336);
+      ctx.fillStyle = "#334155"; ctx.font = "bold 32px monospace"; ctx.fillText("ESP-WROOM-32", 52, 120);
+      ctx.font = "bold 20px sans-serif"; ctx.fillText("Wi-Fi + BT MCU", 96, 165);
+      ctx.font = "18px monospace"; ctx.fillText("FCC ID: 2AC7Z-ESP32", 68, 240); ctx.fillText("CE  RoHS  2.4GHz", 84, 280);
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    }
+
+    function texW5500PCB() {
+      const c = document.createElement("canvas"); c.width = 1100; c.height = 570;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#ca8a04"; ctx.fillRect(0, 0, 1100, 570);
+      ctx.strokeStyle = "#eab308"; ctx.lineWidth = 3;
+      for (let i = 0; i < 8; i++) { const px = 150 + i * 50.8; ctx.beginPath(); ctx.moveTo(px, 55); ctx.lineTo(440, 285); ctx.stroke(); }
+      for (let i = 0; i < 6; i++) { const px = 150 + i * 50.8; ctx.beginPath(); ctx.moveTo(px, 515); ctx.lineTo(440, 285); ctx.stroke(); }
+      ctx.strokeStyle = "rgba(15,23,42,0.75)"; ctx.lineWidth = 4; ctx.strokeRect(10, 10, 1080, 550);
+      ctx.fillStyle = "#0f172a"; ctx.font = "bold 28px monospace"; ctx.fillText("WIZnet WIZ550io (3.3V ONLY)", 90, 255);
+      ctx.font = "bold 20px monospace"; ctx.fillText("MAC 00:08:DC:85:D7:00", 90, 295);
+      ctx.font = "bold 14px monospace";
+      const j1 = ["GND","GND","MOSI","MISO","SCK","SCS","3V3","3V3"];
+      const j2 = ["3V3","RDY","RST","NC","INT","GND"];
+      for (let i = 0; i < 8; i++) {
+        const px = 150 + i * 50.8;
+        ctx.fillStyle = "#fef08a"; ctx.beginPath(); ctx.arc(px, 55, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#090d16"; ctx.beginPath(); ctx.arc(px, 55, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#0f172a"; ctx.fillText(j1[i], px - 14, 92);
+      }
+      for (let i = 0; i < 6; i++) {
+        const px = 150 + i * 50.8;
+        ctx.fillStyle = "#fef08a"; ctx.beginPath(); ctx.arc(px, 515, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#090d16"; ctx.beginPath(); ctx.arc(px, 515, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#0f172a"; ctx.fillText(j2[i], px - 14, 490);
+      }
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    }
+
+    function texINA226RedPCB() {
+      const c = document.createElement("canvas"); c.width = 512; c.height = 500;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#991b1b"; ctx.fillRect(0, 0, 512, 500);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 4; ctx.strokeRect(10, 10, 492, 480);
+      ctx.fillStyle = "#ffffff"; ctx.font = "bold 32px monospace"; ctx.fillText("INA226 R010", 40, 200);
+      ctx.font = "bold 19px monospace"; ctx.fillStyle = "#fde047"; ctx.fillText("0.01Ω · 0-36V · VBS없음", 40, 238);
+      ctx.fillStyle = "#fef08a"; ctx.font = "bold 16px monospace"; ctx.fillText("IN+(←PACK+)   IN-(✕미사용)", 86, 468);
+      [[38, 456], [474, 456]].forEach(([mx, my]) => {
+        ctx.fillStyle = "#eab308"; ctx.beginPath(); ctx.arc(mx, my, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#090d16"; ctx.beginPath(); ctx.arc(mx, my, 12, 0, Math.PI * 2); ctx.fill();
+      });
+      const pins = ["VCC","GND","SDA","SCL"];
+      ctx.font = "bold 17px monospace";
+      for (let i = 0; i < 4; i++) {
+        const px = 164 + i * 61;
+        ctx.fillStyle = "#eab308"; ctx.beginPath(); ctx.arc(px, 46, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#090d16"; ctx.beginPath(); ctx.arc(px, 46, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f8fafc"; ctx.fillText(pins[i], px - 16, 94);
+      }
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    }
+
+    function texINA226PCB() {
+      const c = document.createElement("canvas"); c.width = 512; c.height = 500;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#312e81"; ctx.fillRect(0, 0, 512, 500);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 4; ctx.strokeRect(10, 10, 492, 480);
+      ctx.fillStyle = "#ffffff"; ctx.font = "bold 34px monospace"; ctx.fillText("INA226", 40, 200);
+      ctx.font = "bold 20px monospace"; ctx.fillStyle = "#a5f3fc"; ctx.fillText("0-36V 16-BIT I2C", 40, 238);
+      ctx.fillStyle = "#f87171"; ctx.font = "bold 17px monospace"; ctx.fillText("IN+/IN- (미사용·0.1Ω)", 118, 468);
+      // Corner M2.5 mounting holes silkscreen
+      [[38, 456], [474, 456]].forEach(([mx, my]) => {
+        ctx.fillStyle = "#eab308"; ctx.beginPath(); ctx.arc(mx, my, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#090d16"; ctx.beginPath(); ctx.arc(mx, my, 12, 0, Math.PI * 2); ctx.fill();
+      });
+      const pins = ["VCC","GND","SCL","SDA","ALE","VBS","IN-","IN+"];
+      ctx.font = "bold 16px monospace";
+      for (let i = 0; i < 8; i++) {
+        const px = 42 + i * 61;
+        ctx.fillStyle = "#eab308"; ctx.beginPath(); ctx.arc(px, 46, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#090d16"; ctx.beginPath(); ctx.arc(px, 46, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f8fafc"; ctx.fillText(pins[i], px - 16, 92);
+      }
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    }
+
+    // === DETAILED CAD COMPONENT BUILDERS ===
+    function buildUSBC(x, y, z, rotY = 0) {
+      const g = new THREE.Group();
+      const shape = new THREE.Shape(), w = 8.9, h = 3.2, r = 1.4;
+      shape.moveTo(-w/2 + r, -h/2); shape.lineTo(w/2 - r, -h/2);
+      shape.absarc(w/2 - r, 0, r, -Math.PI/2, Math.PI/2, false);
+      shape.lineTo(-w/2 + r, h/2);
+      shape.absarc(-w/2 + r, 0, r, Math.PI/2, Math.PI*1.5, false);
+      const hole = new THREE.Path(), hw = 7.7, hh = 2.1, hr = 0.9;
+      hole.moveTo(-hw/2 + hr, -hh/2); hole.lineTo(hw/2 - hr, -hh/2);
+      hole.absarc(hw/2 - hr, 0, hr, -Math.PI/2, Math.PI/2, false);
+      hole.lineTo(-hw/2 + hr, hh/2);
+      hole.absarc(-hw/2 + hr, 0, hr, Math.PI/2, Math.PI*1.5, false);
+      shape.holes.push(hole);
+      const shell = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(shape, { depth: 7.4, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.12, bevelSegments: 2 }),
+        new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.92, roughness: 0.18 })
+      );
+      shell.position.z = -3.7; g.add(shell);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(7.6, 2.0, 0.5), new THREE.MeshStandardMaterial({ color: 0x09090b }));
+      back.position.z = -3.2; g.add(back);
+      const tongue = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.55, 5.2), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 }));
+      tongue.position.z = -0.5; g.add(tongue);
+      const gold = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.62, 1.8), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 }));
+      gold.position.z = 0.8; g.add(gold);
+      g.position.set(x, y, z); g.rotation.y = rotY; return g;
+    }
+
+    function buildQFPChip(size, leadsPerSide, height) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(size, height, size), new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.35, metalness: 0.12 }));
+      body.position.y = height / 2 + 0.15; g.add(body);
+      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.08, 10), new THREE.MeshBasicMaterial({ color: 0x94a3b8 }));
+      dot.position.set(-size * 0.32, height + 0.18, -size * 0.32); g.add(dot);
+      const leadMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.18 });
+      const span = size * 0.78, step = span / Math.max(1, leadsPerSide - 1);
+      for (let s = 0; s < 4; s++) {
+        const sideG = new THREE.Group(); sideG.rotation.y = (Math.PI / 2) * s;
+        for (let i = 0; i < leadsPerSide; i++) {
+          const lead = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.25, 1.05), leadMat);
+          lead.position.set(-span / 2 + i * step, 0.22, size / 2 + 0.45); sideG.add(lead);
+        }
+        g.add(sideG);
+      }
+      return g;
+    }
+
+    function buildFemaleHeader(pins, x, z, rotY = 0) {
+      const g = new THREE.Group(), len = pins * 2.54;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(len, 8.5, 2.54), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.42, metalness: 0.08 }));
+      body.position.y = 4.25;
+      tag(body, "2.54mm FEMALE HEADER", `MCU용 암헤더 소켓 1×${pins}P`, "양쪽 두 줄로 핀이 있는 MCU(나노/ESP32)를 만능기판에 무납땜 탈부착 고정합니다.");
+      g.add(body);
+      const slotMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.88, roughness: 0.2 });
+      const legMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.9, roughness: 0.2 });
+      for (let i = 0; i < pins; i++) {
+        const px = -len / 2 + 1.27 + i * 2.54;
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.35, 1.1), slotMat); slot.position.set(px, 8.52, 0); g.add(slot);
+        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, 0.25), goldMat); clip.position.set(px, 8.45, 0); g.add(clip);
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.62, 2.8, 0.62), legMat); leg.position.set(px, -1.4, 0); g.add(leg);
+      }
+      g.position.set(x, 0, z); g.rotation.y = rotY; return g;
+    }
+
+    // Small 4P/6P Male Connector Header on perfboard for jumper cable harness
+    function buildMaleConnectorHeader(pins, x, z, rotY = 0, label = "4P I2C 커넥터 헤더") {
+      const g = new THREE.Group(), len = pins * 2.54;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(len, 2.5, 2.54), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.45 }));
+      base.position.y = 1.25;
+      tag(base, "CABLE HEADER", label, "바닥 고정된 센서/이더넷 모듈과 암-암(F-F) 점퍼 케이블로 연결하는 만능기판 측 핀헤더입니다.");
+      g.add(base);
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 });
+      for (let i = 0; i < pins; i++) {
+        const px = -len / 2 + 1.27 + i * 2.54;
+        const pin = new THREE.Mesh(new THREE.BoxGeometry(0.64, 8.5, 0.64), goldMat);
+        pin.position.set(px, 3.2, 0); g.add(pin);
+      }
+      g.position.set(x, 0, z); g.rotation.y = rotY; return g;
+    }
+
+    // M2.5/M3 White Nylon Standoff Spacer (4mm height) for rock-solid flat module mounting
+    function buildNylonSpacer(x, z, h = 4.0) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.1, 2.1, h, 6),
+        new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.05 })
+      );
+      body.position.y = h / 2;
+      tag(body, "NYLON SPACER (4mm)", "바닥 밀착 절연 스페이서 + 볼트", "INA226·W5500이 ㄱ자로 흔들리지 않도록 만능기판에 단단히 나사 고정해 주는 절연 서포트입니다.");
+      g.add(body);
+      const screw = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.7, 1.7, 1.1, 12),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 })
+      );
+      screw.position.y = h + 1.9; g.add(screw);
+      g.position.set(x, 0, z); return g;
+    }
+
+    // Flexible 3D Jumper Cable Harness between perfboard header and flat-mounted module
+    function addJumperCable(parent, pStart, pEnd, colorHex, lift = 9.5) {
+      const mid1 = new THREE.Vector3(
+        pStart.x + (pEnd.x - pStart.x) * 0.25,
+        Math.max(pStart.y, pEnd.y) + lift,
+        pStart.z + (pEnd.z - pStart.z) * 0.25
+      );
+      const mid2 = new THREE.Vector3(
+        pStart.x + (pEnd.x - pStart.x) * 0.75,
+        Math.max(pStart.y, pEnd.y) + lift * 0.9,
+        pStart.z + (pEnd.z - pStart.z) * 0.75
+      );
+      const curve = new THREE.CatmullRomCurve3([pStart, mid1, mid2, pEnd]);
+      const tube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 22, 0.55, 8, false),
+        new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45 })
+      );
+      parent.add(tube);
+      // Black DuPont female housings at both ends
+      const dupMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 });
+      [pStart, pEnd].forEach(pt => {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(2.3, 4.2, 2.3), dupMat);
+        cap.position.set(pt.x, pt.y - 1.2, pt.z);
+        parent.add(cap);
+      });
+    }
+
+    function buildNano(x, z) {
+      const g = new THREE.Group();
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0x00526b, roughness: 0.5 });
+      const topMat = new THREE.MeshStandardMaterial({ map: texNanoPCB(), roughness: 0.38, metalness: 0.14 });
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(45.0, 1.6, 18.0), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+      pcb.position.y = 0.8; pcb.castShadow = true;
+      tag(pcb, "MCU · TRACK A", "Arduino Nano V3.0 (45×18mm)", "양쪽 15핀×2 암헤더에 꽂아 단단히 고정·탈부착합니다. USB-C로 PC 브릿지에 연결됩니다.");
+      g.add(pcb);
+      g.add(buildUSBC(-19.8, 3.2, 0, -Math.PI / 2));
+      const qfp = buildQFPChip(7.0, 8, 1.0); qfp.position.set(1.2, 1.6, 0); qfp.rotation.y = Math.PI / 4; g.add(qfp);
+      const swBase = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.0, 3.5), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.25 }));
+      swBase.position.set(11.2, 2.1, 0); g.add(swBase);
+      const swBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.2, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
+      swBtn.position.set(11.2, 2.9, 0); g.add(swBtn);
+      const icspBase = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.5, 7.6), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+      icspBase.position.set(19.2, 2.85, 0); g.add(icspBase);
+      const pinGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 });
+      for (let ix of [-1.27, 1.27]) for (let iz of [-2.54, 0, 2.54]) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.2, 0.6), pinGold); p.position.set(19.2 + ix, 4.7, iz); g.add(p);
+      }
+      [0x22c55e, 0xef4444, 0x3b82f6, 0xf59e0b].forEach((col, i) => {
+        const led = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.7, 0.9), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: i === 0 ? 0.8 : 0.15 }));
+        led.position.set(-10.5 + i * 2.2, 1.95, 3.8); g.add(led);
+      });
+      const pMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.2 });
+      for (let side of [-7.62, 7.62]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(38.1, 2.5, 2.5), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+        bar.position.set(0, -1.25, side); g.add(bar);
+        for (let i = 0; i < 15; i++) {
+          const pin = new THREE.Mesh(new THREE.BoxGeometry(0.64, 6.2, 0.64), pMat);
+          pin.position.set(-17.78 + i * 2.54, -4.2, side); g.add(pin);
+        }
+      }
+      g.position.set(x, 0, z); return g;
+    }
+
+    function buildESP32(x, z) {
+      const g = new THREE.Group();
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0x11131a, roughness: 0.5 });
+      const topMat = new THREE.MeshStandardMaterial({ map: texESP32PCB(), roughness: 0.4, metalness: 0.15 });
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(55.0, 1.6, 28.0), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+      pcb.position.y = 0.8; pcb.castShadow = true;
+      tag(pcb, "MCU · TRACK B", "ESP32-32S (38핀 · 55×28mm)", "양쪽 19핀×2 암헤더에 장착되며, Micro-USB 5V 입력 후 3V3 핀으로 WIZ550io와 INA226에 전원을 공급합니다.");
+      g.add(pcb);
+      const shieldSide = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.22 });
+      const shieldTop = new THREE.MeshStandardMaterial({ map: texESPShield(), metalness: 0.78, roughness: 0.28 });
+      const can = new THREE.Mesh(new THREE.BoxGeometry(18.0, 3.2, 18.0), [shieldSide, shieldSide, shieldTop, shieldSide, shieldSide, shieldSide]);
+      can.position.set(11.5, 3.2, 0); g.add(can);
+      g.add(buildUSBC(-24.8, 3.2, 0, -Math.PI / 2));
+      const cp = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.9, 5.0), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.35 }));
+      cp.position.set(-13.0, 2.05, 0); g.add(cp);
+      const reg = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.6, 3.5), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4 }));
+      reg.position.set(-14.0, 2.4, -7.8); g.add(reg);
+      const regTab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.5, 1.4), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 }));
+      regTab.position.set(-14.0, 1.9, -9.8); g.add(regTab);
+      [-7.5, 7.5].forEach(bz => {
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.2, 2.4), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8 }));
+        sw.position.set(-20.2, 2.2, bz); g.add(sw);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+        cap.position.set(-20.2, 3.0, bz); g.add(cap);
+      });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.7, 1.0), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.9 }));
+      led.position.set(-19.5, 2.0, -3.5); g.add(led);
+      const pMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.2 });
+      for (let side of [-12.7, 12.7]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(48.26, 2.5, 2.5), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+        bar.position.set(0, -1.25, side); g.add(bar);
+        for (let i = 0; i < 19; i++) {
+          const pin = new THREE.Mesh(new THREE.BoxGeometry(0.64, 6.2, 0.64), pMat);
+          pin.position.set(-22.86 + i * 2.54, -4.2, side); g.add(pin);
+        }
+      }
+      g.position.set(x, 0, z); return g;
+    }
+
+    // Yellow WIZnet WIZ550io (3.3V ONLY, J1 8P + J2 6P upward pins)
+    function buildW5500Flat(x, z) {
+      const g = new THREE.Group();
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.45 });
+      const topMat = new THREE.MeshStandardMaterial({ map: texW5500PCB(), roughness: 0.36, metalness: 0.14 });
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(55.0, 1.6, 28.5), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+      pcb.position.y = 0.8; pcb.castShadow = true;
+      tag(pcb, "ETHERNET · 3.3V ONLY", "노란 WIZnet WIZ550io (MAC 00:08:DC:85:D7:00)", "3.3V 전용 이더넷 모듈입니다(5V 인가 시 파손!). 상단 J1(8P)과 하단 J2(6P)에 케이블을 연결합니다.");
+      g.add(pcb);
+
+      const steel = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.9, roughness: 0.22 });
+      const shell = new THREE.Mesh(new THREE.BoxGeometry(21.0, 13.5, 16.0), steel);
+      shell.position.set(17.5, 8.35, 0);
+      tag(shell, "RJ45 MAGJACK", "유선 이더넷 RJ45 포트", "바닥 스페이서 고정으로 LAN 케이블 탈착 시에도 끄떡없습니다.");
+      g.add(shell);
+
+      const cav = new THREE.Mesh(new THREE.BoxGeometry(1.6, 8.6, 11.8), new THREE.MeshStandardMaterial({ color: 0x05070b, roughness: 0.9 }));
+      cav.position.set(27.5, 7.2, 0); g.add(cav);
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.95, roughness: 0.15 });
+      for (let i = 0; i < 8; i++) {
+        const finger = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.35, 0.45), goldMat);
+        finger.position.set(27.2, 9.8, -3.85 + i * 1.1); finger.rotation.z = -0.35; g.add(finger);
+      }
+      const ledG = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.2, 2.6), new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.85 }));
+      ledG.position.set(28.0, 13.3, -5.2); g.add(ledG);
+      const ledA = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.2, 2.6), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.75 }));
+      ledA.position.set(28.0, 13.3, 5.2); g.add(ledA);
+
+      const wChip = buildQFPChip(7.2, 12, 1.3); wChip.position.set(-4.0, 1.6, 0); g.add(wChip);
+      const xtal = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 4.2, 16), steel);
+      xtal.rotation.z = Math.PI / 2; xtal.position.set(-14.0, 3.0, 2.5); g.add(xtal);
+
+      // J1 (8P) on top edge (-z = -11.5), J2 (6P) on bottom edge (+z = +11.5)
+      const bar1 = new THREE.Mesh(new THREE.BoxGeometry(20.32, 2.5, 2.5), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+      bar1.position.set(-11.11, 2.85, -11.5); g.add(bar1);
+      for (let i = 0; i < 8; i++) {
+        const pin = new THREE.Mesh(new THREE.BoxGeometry(0.64, 6.2, 0.64), goldMat);
+        pin.position.set(-20.0 + i * 2.54, 6.0, -11.5); g.add(pin);
+      }
+      const bar2 = new THREE.Mesh(new THREE.BoxGeometry(15.24, 2.5, 2.5), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+      bar2.position.set(-13.65, 2.85, 11.5); g.add(bar2);
+      for (let i = 0; i < 6; i++) {
+        const pin = new THREE.Mesh(new THREE.BoxGeometry(0.64, 6.2, 0.64), goldMat);
+        pin.position.set(-20.0 + i * 2.54, 6.0, 11.5); g.add(pin);
+      }
+      g.position.set(x, 0, z); return g;
+    }
+
+    // Red INA226 (R010 0.01Ω, 4P VCC/GND/SDA/SCL, no VBS pin -> PACK+ to IN+ only, IN- empty)
+    function buildINA226RedFlat(x, z) {
+      const g = new THREE.Group();
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.45 });
+      const topMat = new THREE.MeshStandardMaterial({ map: texINA226RedPCB(), roughness: 0.35, metalness: 0.14 });
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(20.5, 1.6, 20.0), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+      pcb.position.y = 0.8; pcb.castShadow = true;
+      tag(pcb, "SENSOR · RED R010 (0.01Ω)", "빨간 INA226 (VBS핀 없음 · SDA/SCL 순서 주의)", "VCC-GND-SDA-SCL 4핀 헤더를 사용하며, PACK+만 IN+ 단자에 연결하고 IN-는 비워둡니다.");
+      g.add(pcb);
+
+      const kfBody = new THREE.Mesh(new THREE.BoxGeometry(10.2, 10.0, 7.6), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.42 }));
+      kfBody.position.set(0, 6.6, 5.4);
+      tag(kfBody, "IN+ ONLY! (IN- UNUSED)", "INA226 R010 단자 (IN+에만 PACK+ 연결!)", "IN+와 IN- 사이가 0.01Ω으로 붙어있으므로 IN+에만 PACK+(1kΩ)를 물리고 IN-는 절대 연결하지 마세요!");
+      g.add(kfBody);
+
+      const screwMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.18 });
+      const darkMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+      [-2.54, 2.54].forEach(sx => {
+        const well = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.3, 16), darkMat); well.position.set(sx, 11.55, 5.4); g.add(well);
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.5, 16), screwMat); head.position.set(sx, 11.68, 5.4); g.add(head);
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 0.45), darkMat); slot.position.set(sx, 11.92, 5.4); g.add(slot);
+        const entry = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.6, 0.6), darkMat); entry.position.set(sx, 5.2, 9.05); g.add(entry);
+      });
+
+      const shuntBody = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.2, 3.2), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4 }));
+      shuntBody.position.set(-4.0, 2.2, -0.8); g.add(shuntBody);
+      [-6.8, -1.2].forEach(cx => { const cap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.25, 3.25), screwMat); cap.position.set(cx, 2.2, -0.8); g.add(cap); });
+
+      const msop = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.9, 3.0), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.35 }));
+      msop.position.set(4.0, 2.05, -0.8); g.add(msop);
+
+      const pinGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 });
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(10.16, 2.5, 2.5), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+      bar.position.set(0, 2.85, -7.8); g.add(bar);
+      for (let i = 0; i < 4; i++) {
+        const pin = new THREE.Mesh(new THREE.BoxGeometry(0.64, 6.2, 0.64), pinGold);
+        pin.position.set(-3.81 + i * 2.54, 6.0, -7.8); g.add(pin);
+      }
+      g.position.set(x, 0, z); return g;
+    }
+
+    // INA226 Flat-Mounted on 4mm Nylon Spacers (Pins pointing UP — green IN+/IN- terminal UNUSED!)
+    function buildINA226Flat(x, z) {
+      const g = new THREE.Group();
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0x241f66, roughness: 0.45 });
+      const topMat = new THREE.MeshStandardMaterial({ map: texINA226PCB(), roughness: 0.35, metalness: 0.14 });
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(20.5, 1.6, 20.0), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+      pcb.position.y = 0.8; pcb.castShadow = true;
+      tag(pcb, "SENSOR · FLOOR MOUNT", "Voltly INA226 (스페이서 바닥 밀착 고정)", "4mm 절연 스페이서로 바닥 고정 후 상단 핀(VCC/GND/SCL/SDA/VBS)만 5P 케이블로 연결합니다. 녹색 IN+/IN-는 미사용!");
+      g.add(pcb);
+
+      const kfBody = new THREE.Mesh(new THREE.BoxGeometry(10.2, 10.0, 7.6), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.42 }));
+      kfBody.position.set(0, 6.6, 5.4);
+      tag(kfBody, "DO NOT USE (0.1Ω SHUNT)", "IN+ / IN- 션트 단자 (사용 안 함!)", "내부에 0.1Ω 저항이 직결되어 있어 PACK+/PACK-를 절대 연결하면 안 됩니다. 배터리 입력은 별도 2P 입력 터미널(VBS/GND)을 사용하세요.");
+      g.add(kfBody);
+
+      const screwMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.18 });
+      const darkMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+      [-2.54, 2.54].forEach(sx => {
+        const well = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.3, 16), darkMat); well.position.set(sx, 11.55, 5.4); g.add(well);
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.5, 16), screwMat); head.position.set(sx, 11.68, 5.4); g.add(head);
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 0.45), darkMat); slot.position.set(sx, 11.92, 5.4); g.add(slot);
+        const entry = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.6, 0.6), darkMat); entry.position.set(sx, 5.2, 9.05); g.add(entry);
+      });
+
+      const shuntBody = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.2, 3.2), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4 }));
+      shuntBody.position.set(-4.0, 2.2, -0.8); g.add(shuntBody);
+      [-6.8, -1.2].forEach(cx => { const cap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.25, 3.25), screwMat); cap.position.set(cx, 2.2, -0.8); g.add(cap); });
+
+      const msop = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.9, 3.0), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.35 }));
+      msop.position.set(4.0, 2.05, -0.8); g.add(msop);
+      for (let i = 0; i < 5; i++) [-1.85, 1.85].forEach(pz => {
+        const ld = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.7), screwMat); ld.position.set(2.8 + i * 0.6, 1.75, -0.8 + pz); g.add(ld);
+      });
+
+      // Upward-facing 8P male pins (VCC/GND/SCL/SDA + VBS used by 5P F-F jumper cable!)
+      const pinGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 });
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(20.32, 2.5, 2.5), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+      bar.position.set(0, 2.85, -7.8); g.add(bar);
+      for (let i = 0; i < 8; i++) {
+        const pin = new THREE.Mesh(new THREE.BoxGeometry(0.64, 6.2, 0.64), pinGold);
+        pin.position.set(-8.89 + i * 2.54, 6.0, -7.8); g.add(pin);
+      }
+      g.position.set(x, 0, z); return g;
+    }
+
+    // Separate 2P Battery Input Terminal Block + 1kΩ Series Protection Resistor
+    function buildPackTerminal(x, z, rotY = 0) {
+      const g = new THREE.Group();
+      const kfBody = new THREE.Mesh(new THREE.BoxGeometry(10.2, 10.0, 7.6), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.42 }));
+      kfBody.position.set(0, 5.0, 0);
+      tag(kfBody, "PACK INPUT · 2P TERMINAL", "별도 배터리 입력 2P 터미널 (PACK+ / PACK-)", "PACK+는 1kΩ 보호저항을 거쳐 INA226 VBS 핀으로, PACK-는 공통 GND로 연결합니다. (IN+/IN- 쇼트 방지)");
+      g.add(kfBody);
+
+      const screwMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.18 });
+      const darkMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+      const pinMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.9, roughness: 0.2 });
+      [-2.54, 2.54].forEach(sx => {
+        const well = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.3, 16), darkMat); well.position.set(sx, 9.95, 0); g.add(well);
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.5, 16), screwMat); head.position.set(sx, 10.08, 0); g.add(head);
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 0.45), darkMat); slot.position.set(sx, 10.32, 0); g.add(slot);
+        const entry = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.6, 0.6), darkMat); entry.position.set(sx, 3.6, 3.65); g.add(entry);
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.2, 0.9), pinMat); leg.position.set(sx, -1.6, 0); g.add(leg);
+      });
+
+      const makeLead = (sx, col) => {
+        const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(sx, 3.6, 3.6), new THREE.Vector3(sx * 1.15, 3.4, 9.5), new THREE.Vector3(sx * 1.45, 2.0, 15.0)]);
+        return new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.9, 10, false), new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 }));
+      };
+      g.add(makeLead(-2.54, 0xdc2626)); g.add(makeLead(2.54, 0x1e293b));
+
+      // 1kΩ series protection resistor next to PACK+ pin
+      const resBody = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 5.2, 12), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35 }));
+      resBody.rotation.x = Math.PI / 2; resBody.position.set(-2.54, 1.8, -6.5);
+      tag(resBody, "PROTECTION · 1kΩ", "VBS 직렬 보호저항 (1kΩ 1/4W)", "오결선·역접속 시 과전류 유입을 막아 INA226과 보드를 보호합니다 (측정 오차 약 0.12%).");
+      g.add(resBody);
+
+      g.position.set(x, 0, z); g.rotation.y = rotY; return g;
+    }
+
+    function addSolderWire(parent, pts, colorHex) {
+      const vecs = pts.map(([x, z]) => new THREE.Vector3(x, -1.35, z));
+      const curve = new THREE.CatmullRomCurve3(vecs, false, "catmullrom", 0.15);
+      parent.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.46, 8, false), new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.15 })));
+      const solderMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.15 });
+      [vecs[0], vecs[vecs.length - 1]].forEach(v => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.5, 12), solderMat);
+        cone.rotation.x = Math.PI; cone.position.set(v.x, -1.2, v.z); parent.add(cone);
+      });
+    }
+
+    function addGuide(parent, x, z, h) {
+      const mat = new THREE.LineDashedMaterial({ color: 0x38bdf8, dashSize: 2.2, gapSize: 1.8, transparent: true, opacity: 0.5 });
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 0, z), new THREE.Vector3(x, h, z)]);
+      const line = new THREE.Line(geo, mat); line.computeLineDistances(); parent.add(line);
+    }
+
+    function build3D(tk) {
+      scene.remove(root);
+      if (focusBoxHelper) { scene.remove(focusBoxHelper); focusBoxHelper = null; }
+      root = new THREE.Group();
+      scene.add(root);
+      hitMeshes = [];
+
+      const d = WB_DATA[tk], W = d.boardW, D = d.boardD;
+      const gPcb = new THREE.Group(), gHdr = new THREE.Group(), gMod = new THREE.Group(), gCov = new THREE.Group(), gGui = new THREE.Group();
+
+      const sideM = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 });
+      const pcbM = [
+        sideM, sideM,
+        new THREE.MeshStandardMaterial({ map: texPerfboard(W, D, false), roughness: 0.42, metalness: 0.16 }),
+        new THREE.MeshStandardMaterial({ map: texPerfboard(W, D, true), roughness: 0.42, metalness: 0.16 }),
+        sideM, sideM
+      ];
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(W, 1.6, D), pcbM);
+      pcb.castShadow = true; pcb.receiveShadow = true;
+      tag(pcb, "LAYER 1 · PERFBOARD", `양면 에폭시 만능기판 (${D}×${W}mm)`, "2.54mm 피치 FR-4 양면 기판입니다. 뒷면(SOLDER SIDE)에 MCU ↔ 커넥터 헤더 간 배선을 납땜합니다.");
+      gPcb.add(pcb);
+
+      if (tk === "a") {
+        // Track A: Nano on 2x 15P female headers; INA226 flat-mounted on 4mm nylon spacers + 5P header + separate 2P PACK terminal
+        gHdr.add(buildFemaleHeader(15, -6, -10 - 7.62));
+        gHdr.add(buildFemaleHeader(15, -6, -10 + 7.62));
+        // 5P male cable header (VCC / GND / SCL / SDA / VBS)
+        gHdr.add(buildMaleConnectorHeader(5, -6, 5.5, 0, "5P INA226 헤더 (VCC/GND/SCL/SDA/VBS)"));
+        // 2x 4mm Nylon spacers under INA226 corners
+        gHdr.add(buildNylonSpacer(16 - 8.2, 11 + 8.0, 4.0));
+        gHdr.add(buildNylonSpacer(16 + 8.2, 11 + 8.0, 4.0));
+
+        const nanoMod = buildNano(-6, -10);
+        nanoMod.position.y = 7.0;
+        gMod.add(nanoMod);
+
+        const inaMod = buildINA226Flat(16, 11);
+        inaMod.position.y = 0.0;
+        gMod.add(inaMod);
+
+        const termMod = buildPackTerminal(-22, 13);
+        termMod.position.y = -3.2;
+        gMod.add(termMod);
+
+        // 5-wire F-F jumper cable: 5P header -> INA226 [0:VCC, 1:GND, 2:SCL, 3:SDA, 5:VBS]
+        const inaTargetsA = [
+          { idx: 0, col: 0xef4444 }, // VCC
+          { idx: 1, col: 0x1e293b }, // GND
+          { idx: 2, col: 0xf97316 }, // SCL
+          { idx: 3, col: 0x3b82f6 }, // SDA
+          { idx: 5, col: 0xf59e0b }  // VBS (skipping 4:ALE)
+        ];
+        inaTargetsA.forEach((t, k) => {
+          const sx = -6 - 5.08 + k * 2.54;
+          const ex = 16 - 8.89 + t.idx * 2.54;
+          addJumperCable(gMod, new THREE.Vector3(sx, 2.2, 5.5), new THREE.Vector3(ex, 6.2, 11 - 7.8), t.col, 7.2 + k * 0.55);
+        });
+
+        // Bottom solder wires (exact Nano pin coords: GND=-21.24, 5V=-16.16, A5/SCL=-8.54, A4/SDA=-6.00 at z=-2.38)
+        addSolderWire(gPcb, [[-16.16, -2.38], [-16.16, 2.0], [-11.08, 2.0], [-11.08, 5.5]], 0xef4444); // 5V -> VCC
+        addSolderWire(gPcb, [[-21.24, -2.38], [-21.24, 5.5], [-8.54, 5.5]], 0x0f172a);                   // Nano GND -> 5P GND
+        addSolderWire(gPcb, [[-19.46, 13.0], [-19.46, 5.5], [-8.54, 5.5]], 0x0f172a);                    // PACK- -> common GND
+        addSolderWire(gPcb, [[-8.54, -2.38], [-8.54, 0.6], [-6.00, 0.6], [-6.00, 5.5]], 0xf97316);      // A5(SCL) -> SCL
+        addSolderWire(gPcb, [[-6.00, -2.38], [-6.00, -0.4], [-3.46, -0.4], [-3.46, 5.5]], 0x3b82f6);    // A4(SDA) -> SDA
+        addSolderWire(gPcb, [[-24.54, 13.0], [-24.54, 9.2], [-0.92, 9.2], [-0.92, 5.5]], 0xf59e0b);     // PACK+(1kΩ) -> VBS
+        addGuide(gGui, -6, -10, 56); addGuide(gGui, 16, 11, 56); addGuide(gGui, -22, 13, 56);
+      } else {
+        // Track B: ESP32-32S (38P) on 2x 19P female headers; WIZ550io (3.3V) & Red INA226 (R010) on 4mm spacers
+        gHdr.add(buildFemaleHeader(19, -14, -17 - 12.7));
+        gHdr.add(buildFemaleHeader(19, -14, -17 + 12.7));
+        gHdr.add(buildMaleConnectorHeader(4, -29, 1.0, 0, "4P 빨간 INA226 헤더 (3V3/GND/SDA/SCL)"));
+        gHdr.add(buildMaleConnectorHeader(8, -3, 1.0, 0, "8P WIZ550io 헤더 (3V3/GND/MOSI/MISO/SCK/SCS/RST/RDY)"));
+        // Nylon spacers for INA226 (2x) and WIZ550io (4x)
+        gHdr.add(buildNylonSpacer(-29 - 8.2, 18 + 8.0, 4.0));
+        gHdr.add(buildNylonSpacer(-29 + 8.2, 18 + 8.0, 4.0));
+        gHdr.add(buildNylonSpacer(16 - 24.5, 18 - 11.5, 4.0));
+        gHdr.add(buildNylonSpacer(16 + 24.5, 18 - 11.5, 4.0));
+        gHdr.add(buildNylonSpacer(16 - 24.5, 18 + 11.5, 4.0));
+        gHdr.add(buildNylonSpacer(16 + 24.5, 18 + 11.5, 4.0));
+
+        const espMod = buildESP32(-14, -17);
+        espMod.position.y = 7.0;
+        gMod.add(espMod);
+
+        const w55Mod = buildW5500Flat(16, 18);
+        w55Mod.position.y = 0.0;
+        gMod.add(w55Mod);
+
+        const inaMod = buildINA226RedFlat(-29, 18);
+        inaMod.position.y = 0.0;
+        gMod.add(inaMod);
+
+        const termMod = buildPackTerminal(28, -17);
+        termMod.position.y = -3.2;
+        gMod.add(termMod);
+
+        // 4P F-F cable harness -> Red INA226 [0:VCC, 1:GND, 2:SDA, 3:SCL]
+        const cIna = [0xef4444, 0x1e293b, 0x3b82f6, 0xf97316];
+        for (let k = 0; k < 4; k++) {
+          const sx = -29 - 3.81 + k * 2.54;
+          const ex = -29 - 3.81 + k * 2.54;
+          addJumperCable(gMod, new THREE.Vector3(sx, 2.2, 1.0), new THREE.Vector3(ex, 6.2, 18 - 7.8), cIna[k], 6.2 + k * 0.5);
+        }
+
+        // PACK+ (via 1kΩ) -> Red INA226 IN+ (-29 - 2.54 = -31.54, z=23.4)
+        addJumperCable(gMod, new THREE.Vector3(25.46, 2.2, -17.0), new THREE.Vector3(-31.54, 6.2, 23.4), 0xf59e0b, 14.0);
+
+        // 8P F-F cable harness -> Yellow WIZ550io J1(-z=6.5) & J2(+z=29.5)
+        const w55Targets = [
+          { wx: 16 - 20.0 + 6 * 2.54, wz: 18 - 11.5, col: 0xef4444 }, // 3V3D (J1-7)
+          { wx: 16 - 20.0 + 1 * 2.54, wz: 18 - 11.5, col: 0x1e293b }, // GND  (J1-2)
+          { wx: 16 - 20.0 + 2 * 2.54, wz: 18 - 11.5, col: 0x8b5cf6 }, // MOSI (J1-3)
+          { wx: 16 - 20.0 + 3 * 2.54, wz: 18 - 11.5, col: 0x10b981 }, // MISO (J1-4)
+          { wx: 16 - 20.0 + 4 * 2.54, wz: 18 - 11.5, col: 0x14b8a6 }, // SCLK (J1-5)
+          { wx: 16 - 20.0 + 5 * 2.54, wz: 18 - 11.5, col: 0xf59e0b }, // SCSn (J1-6)
+          { wx: 16 - 20.0 + 2 * 2.54, wz: 18 + 11.5, col: 0x06b6d4 }, // RSTn (J2-3)
+          { wx: 16 - 20.0 + 1 * 2.54, wz: 18 + 11.5, col: 0xec4899 }  // RDY  (J2-2)
+        ];
+        w55Targets.forEach((t, k) => {
+          const sx = -3 - 8.89 + k * 2.54;
+          addJumperCable(gMod, new THREE.Vector3(sx, 2.2, 1.0), new THREE.Vector3(t.wx, 6.2, t.wz), t.col, 7.0 + k * 0.45);
+        });
+
+        // Bottom solder wires (exact ESP32-32S 38P coords: 3V3=+8.86,-29.7; bot z=-4.3: D4=-21.62, D16=-19.08, D5=-14.00, D18=-11.46, D19=-8.92, GND=-6.38, D21=-3.84, D22=+3.78, D23=+6.32)
+        addSolderWire(gPcb, [[8.86, -29.7], [8.86, -32.2], [-40.5, -32.2], [-40.5, -1.2], [-32.81, -1.2], [-32.81, 1.0]], 0xef4444); // 3V3 -> 4P VCC
+        addSolderWire(gPcb, [[-32.81, 1.0], [-32.81, -1.2], [-11.89, -1.2], [-11.89, 1.0]], 0xef4444);                                 // 3V3 -> 8P 3V3D
+        addSolderWire(gPcb, [[-6.38, -4.3], [-6.38, -2.5], [-30.27, -2.5], [-30.27, 1.0]], 0x0f172a);                                  // GND -> 4P GND
+        addSolderWire(gPcb, [[-6.38, -4.3], [-6.38, -2.5], [-9.35, -2.5], [-9.35, 1.0]], 0x0f172a);                                    // GND -> 8P GND
+        addSolderWire(gPcb, [[30.54, -17.0], [30.54, -27.5], [8.86, -27.5], [8.86, -4.3]], 0x0f172a);                                  // PACK- -> ESP32 right GND
+        addSolderWire(gPcb, [[-3.84, -4.3], [-3.84, -1.9], [-27.73, -1.9], [-27.73, 1.0]], 0x3b82f6);                                  // D21(SDA) -> 4P SDA
+        addSolderWire(gPcb, [[3.78, -4.3], [3.78, -1.5], [-25.19, -1.5], [-25.19, 1.0]], 0xf97316);                                    // D22(SCL) -> 4P SCL
+        addSolderWire(gPcb, [[6.32, -4.3], [6.32, -0.9], [-6.81, -0.9], [-6.81, 1.0]], 0x8b5cf6);                                      // D23(MOSI) -> 8P MOSI
+        addSolderWire(gPcb, [[-8.92, -4.3], [-8.92, -0.5], [-4.27, -0.5], [-4.27, 1.0]], 0x10b981);                                    // D19(MISO) -> 8P MISO
+        addSolderWire(gPcb, [[-11.46, -4.3], [-11.46, 0.0], [-1.73, 0.0], [-1.73, 1.0]], 0x14b8a6);                                    // D18(SCLK) -> 8P SCLK
+        addSolderWire(gPcb, [[-14.00, -4.3], [-14.00, 0.4], [0.81, 0.4], [0.81, 1.0]], 0xf59e0b);                                      // D5(SCS) -> 8P SCSn
+        addSolderWire(gPcb, [[-21.62, -4.3], [-21.62, 2.7], [3.35, 2.7], [3.35, 1.0]], 0x06b6d4);                                      // D4(RST) -> 8P RSTn
+        addSolderWire(gPcb, [[-19.08, -4.3], [-19.08, 3.2], [5.89, 3.2], [5.89, 1.0]], 0xec4899);                                      // D16(RDY) -> 8P RDY
+        addGuide(gGui, -14, -17, 58); addGuide(gGui, 16, 18, 58); addGuide(gGui, -29, 18, 58); addGuide(gGui, 28, -17, 58);
+      }
+
+      const sh = tk === "a" ? 21 : 25;
+      const brass = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.22 });
+      const ox = W / 2 - 4.2, oz = D / 2 - 4.2;
+      [[-ox, -oz], [ox, -oz], [-ox, oz], [ox, oz]].forEach(([sx, sz]) => {
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, sh, 6), brass);
+        st.position.set(sx, sh / 2 + 0.8, sz); gCov.add(st);
+      });
+      const acr = new THREE.Mesh(
+        new THREE.BoxGeometry(W, 2.0, D),
+        new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.2, roughness: 0.08, metalness: 0.05 })
+      );
+      acr.position.y = sh + 1.8;
+      tag(acr, "LAYER 4 · COVER", "상부 투명 아크릴 보호 커버", "M3 황동 스페이서로 기판을 감싸 현장 공구 접촉이나 먼지 쇼트를 방지합니다.");
+      gCov.add(acr);
+      const ed = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, 2.0, D)), new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 }));
+      ed.position.copy(acr.position); gCov.add(ed);
+
+      gCov.visible = showCov; gGui.visible = false;
+      root.add(gPcb, gHdr, gMod, gCov, gGui);
+      layers = { pcb: gPcb, headers: gHdr, modules: gMod, cover: gCov, guides: gGui };
+
+      // Cache original opacity on all materials for clean layer focus ghosting
+      ["pcb", "headers", "modules", "cover"].forEach(lid => {
+        layers[lid].traverse(obj => {
+          if (obj.isMesh && obj.material) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            mats.forEach(m => {
+              if (m.userData._origOp === undefined) {
+                m.userData._origOp = m.opacity;
+                m.userData._origTrans = m.transparent;
+              }
+            });
+          }
+        });
+      });
+
+      activeLayerFocus = null;
+      orbit.targetRadius = tk === "a" ? 136 : 166;
+      orbit.targetFocusY = 9;
+      applyExplode();
+    }
+
+    function applyExplode() {
+      if (!layers.pcb) return;
+      const t = expCurr;
+      layers.pcb.position.y = 0;
+      layers.headers.position.y = 0.8 + t * 14;
+      layers.modules.position.y = 4.8 + t * 30;
+      layers.cover.position.y = t * 46;
+      layers.guides.visible = t > 0.05;
+      if (focusBoxHelper) focusBoxHelper.update();
+    }
+
+    // === TRUE LAYER FOCUS: CAMERA PAN/ZOOM + GHOSTING + BOUNDING FOCUS BOX ===
+    function focusOnLayer(lid) {
+      if (!layers.pcb) return;
+      // Clicking the already focused layer toggles back to full view
+      if (activeLayerFocus === lid) { lid = null; }
+      activeLayerFocus = lid;
+
+      document.querySelectorAll("#wb3d-layers .wb3d-layer-item").forEach(x => {
+        x.classList.toggle("selected", x.dataset.lid === lid);
+      });
+
+      if (focusBoxHelper) { scene.remove(focusBoxHelper); focusBoxHelper = null; }
+
+      // Apply ghosting / restore opacity
+      ["pcb", "headers", "modules", "cover"].forEach(keyName => {
+        const isTarget = (lid === null || keyName === lid);
+        layers[keyName].traverse(obj => {
+          if (obj.isMesh && obj.material) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            mats.forEach(m => {
+              if (isTarget) {
+                m.opacity = m.userData._origOp !== undefined ? m.userData._origOp : 1;
+                m.transparent = m.userData._origTrans !== undefined ? m.userData._origTrans : false;
+              } else {
+                m.transparent = true;
+                m.opacity = Math.min(m.userData._origOp || 1, 0.14);
+              }
+              m.needsUpdate = true;
+            });
+          }
+        });
+      });
+
+      if (!lid) {
+        orbit.targetTheta = 0.64;
+        orbit.targetPhi = 0.90;
+        orbit.targetRadius = track === "a" ? 136 : 166;
+        orbit.targetFocusY = 9 + expTarget * 20;
+        document.getElementById("wb3d-tt-k").textContent = "CAD ASSEMBLY";
+        document.getElementById("wb3d-tt-title").textContent = "전체 조립 뷰 복원됨";
+        document.getElementById("wb3d-tt-desc").textContent = "모든 적층 레이어가 100% 불투명도로 표시됩니다.";
+        return;
+      }
+
+      const d = WB_DATA[track];
+      const info = d.layers.find(x => x.id === lid);
+      if (info) {
+        document.getElementById("wb3d-tt-k").textContent = info.num + " · LAYER FOCUS";
+        document.getElementById("wb3d-tt-title").textContent = info.title;
+        document.getElementById("wb3d-tt-desc").textContent = info.desc;
+      }
+
+      // Ensure cover is visible if user clicks cover
+      if (lid === "cover" && !showCov) {
+        showCov = true;
+        layers.cover.visible = true;
+        document.getElementById("wb3d-btn-cov").classList.add("on");
+      }
+
+      // Compute exact target explosion, camera angle, zoom, and Y focus height per layer!
+      const baseR = track === "a" ? 105 : 132;
+      if (lid === "pcb") {
+        setExp(0.25);
+        orbit.targetTheta = 0.25;
+        orbit.targetPhi = Math.PI - 0.34; // Flip under to show solder traces clearly!
+        orbit.targetRadius = baseR + 10;
+        orbit.targetFocusY = 0;
+      } else if (lid === "headers") {
+        setExp(1.0);
+        orbit.targetTheta = 0.55;
+        orbit.targetPhi = 1.16; // Low angle to inspect female sockets + 4mm nylon spacers!
+        orbit.targetRadius = baseR;
+        orbit.targetFocusY = 18;
+      } else if (lid === "modules") {
+        setExp(0.9);
+        orbit.targetTheta = 0.58;
+        orbit.targetPhi = 0.78; // Crisp 3/4 macro angle onto Nano/ESP32/W5500/INA226 + cables!
+        orbit.targetRadius = baseR;
+        orbit.targetFocusY = 38;
+      } else if (lid === "cover") {
+        setExp(1.0);
+        orbit.targetTheta = 0.68;
+        orbit.targetPhi = 0.84;
+        orbit.targetRadius = baseR + 14;
+        orbit.targetFocusY = 60;
+      }
+
+      focusBoxHelper = new THREE.BoxHelper(layers[lid], 0x38bdf8);
+      scene.add(focusBoxHelper);
+    }
+
+    function renderSvg() {
+      const box = document.getElementById("wb3d-svg-wrap");
+      const isBack = face === "back";
+      const d = WB_DATA[track];
+      document.getElementById("wb3d-svg-lbl").textContent = isBack
+        ? `BOTTOM VIEW (SOLDER SIDE · 좌우반전) · ${d.dimBadge}`
+        : `TOP VIEW (COMPONENT SIDE) · ${d.dimBadge}`;
+      document.getElementById("wb3d-mirror-badge").style.display = isBack ? "inline-flex" : "none";
+
+      const W = 680, H = 410, px = 52, py = 40, bw = W - px * 2, bh = H - py * 2;
+      const cols = track === "a" ? 24 : 30, rows = track === "a" ? 16 : 22;
+      const dx = bw / (cols + 1), dy = bh / (rows + 1);
+      const gx = (c) => px + (isBack ? (cols + 1 - c) : c) * dx;
+      const gy = (r) => py + r * dy;
+
+      let holes = "";
+      for (let r = 1; r <= rows; r++) for (let c = 1; c <= cols; c++) {
+        holes += `<circle cx="${gx(c).toFixed(1)}" cy="${gy(r).toFixed(1)}" r="${track === 'a' ? 3.1 : 2.4}" fill="#1e293b" stroke="#94a3b8" stroke-width="0.9"/>`;
+      }
+
+      const op = (g) => (step === "all" || step === g) ? 1 : 0.14;
+      const cls = (g) => (step === g) ? "wb3d-trace-flow" : "";
+      const drawP = (pts, col, grp, lbl, lx, ly) => {
+        const ds = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${gx(p[0]).toFixed(1)} ${gy(p[1]).toFixed(1)}`).join(" ");
+        return `<g opacity="${op(grp)}">
+          <path d="${ds}" fill="none" stroke="${col}" stroke-width="${isBack ? 4.2 : 2.5}" stroke-linecap="round" stroke-linejoin="round" class="${cls(grp)}"/>
+          <circle cx="${gx(pts[0][0])}" cy="${gy(pts[0][1])}" r="4.2" fill="${col}" stroke="#fff" stroke-width="1.2"/>
+          <circle cx="${gx(pts[pts.length-1][0])}" cy="${gy(pts[pts.length-1][1])}" r="4.2" fill="${col}" stroke="#fff" stroke-width="1.2"/>
+          ${lbl ? `<rect x="${gx(lx)-30}" y="${gy(ly)-9}" width="60" height="16" rx="4" fill="#0f172a" stroke="${col}" stroke-width="1"/><text x="${gx(lx)}" y="${gy(ly)+2}" text-anchor="middle" fill="#f8fafc" font-size="9" font-weight="700" font-family="JetBrains Mono, monospace">${lbl}</text>` : ''}
+        </g>`;
+      };
+
+      const pinLbl = (c, r, txt, col = "#cbd5e1", dyPx = -6) =>
+        `<text x="${gx(c).toFixed(1)}" y="${(gy(r) + dyPx).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="7.6" font-weight="700" font-family="IBM Plex Mono, monospace">${txt}</text>`;
+
+      let mods = "", traces = "";
+      if (track === "a") {
+        const nx1 = Math.min(gx(3), gx(17)) - 10, nw = Math.abs(gx(17) - gx(3)) + 20, ny1 = gy(2) - 10, nh = gy(8) - gy(2) + 20;
+        const ix1 = Math.min(gx(15), gx(22)) - 10, iw = Math.abs(gx(22) - gx(15)) + 20, iy1 = gy(11) - 8, ih = gy(15) - gy(11) + 16;
+        const tx1 = Math.min(gx(2.5), gx(6.5)) - 6, tw = Math.abs(gx(6.5) - gx(2.5)) + 12, ty1 = gy(12) - 8, th = gy(15) - gy(12) + 16;
+        mods = `<rect x="${nx1}" y="${ny1}" width="${nw}" height="${nh}" rx="6" fill="${isBack?'rgba(0,103,132,0.14)':'rgba(0,103,132,0.38)'}" stroke="#38bdf8" stroke-width="2" ${isBack?'stroke-dasharray="6 4"':''}/>
+          <text x="${nx1+nw/2}" y="${ny1+nh/2-2}" text-anchor="middle" fill="#e0f2fe" font-size="12.5" font-weight="700" font-family="Pretendard, sans-serif">Arduino Nano V3 (암헤더 1×15P ×2)</text>
+          <text x="${nx1+nw/2}" y="${ny1+nh/2+13}" text-anchor="middle" fill="#7dd3fc" font-size="9" font-family="IBM Plex Mono, monospace">실물 보드 핀명 확인 (USB ← 왼쪽)</text>
+          ${pinLbl(4,8,"GND","#cbd5e1",-7)}${pinLbl(6,8,"5V","#fca5a5",-7)}${pinLbl(9,8,"A5","#fdba74",-7)}${pinLbl(10,8,"A4","#93c5fd",-7)}
+          <rect x="${ix1}" y="${iy1}" width="${iw}" height="${ih}" rx="6" fill="${isBack?'rgba(49,46,129,0.16)':'rgba(49,46,129,0.45)'}" stroke="#818cf8" stroke-width="2" ${isBack?'stroke-dasharray="6 4"':''}/>
+          <text x="${ix1+iw/2}" y="${iy1+ih/2-2}" text-anchor="middle" fill="#e0e7ff" font-size="11" font-weight="700" font-family="Pretendard, sans-serif">INA226 (바닥고정)</text>
+          <text x="${ix1+iw/2}" y="${iy1+ih/2+13}" text-anchor="middle" fill="#f87171" font-size="8.6" font-weight="700" font-family="Pretendard, sans-serif">✕ IN+/IN- 미사용 (0.1Ω)</text>
+          ${pinLbl(15,11,"VCC","#fca5a5",11)}${pinLbl(16,11,"GND","#cbd5e1",11)}${pinLbl(17,11,"SCL","#fdba74",11)}${pinLbl(18,11,"SDA","#93c5fd",11)}${pinLbl(20,11,"VBS","#fde047",11)}
+          <rect x="${tx1}" y="${ty1}" width="${tw}" height="${th}" rx="6" fill="${isBack?'rgba(15,118,110,0.16)':'rgba(15,118,110,0.45)'}" stroke="#2dd4bf" stroke-width="2" ${isBack?'stroke-dasharray="6 4"':''}/>
+          <text x="${tx1+tw/2}" y="${ty1+15}" text-anchor="middle" fill="#ccfbf1" font-size="9.8" font-weight="700" font-family="Pretendard, sans-serif">별도 2P 입력</text>
+          ${pinLbl(3,13,"PACK+","#fca5a5",12)}${pinLbl(5,13,"PACK-","#cbd5e1",12)}`;
+        traces += drawP([[6,8],[6,9.7],[15,9.7],[15,11]], "#ef4444", "power", "5V→VCC", 10.5, 9.7);
+        traces += drawP([[4,8],[4,10.6],[16,10.6],[16,11]], "#94a3b8", "power", "GND", 11, 10.6);
+        traces += drawP([[5,13],[5,10.6],[16,10.6]], "#94a3b8", "pack", "", 5, 11.5);
+        traces += drawP([[9,8],[9,8.9],[17,8.9],[17,11]], "#f97316", "i2c", "A5→SCL", 13.5, 8.9);
+        traces += drawP([[10,8],[10,8.2],[18,8.2],[18,11]], "#3b82f6", "i2c", "A4→SDA", 14.5, 7.6);
+        traces += drawP([[3,13],[3,15.6],[20,15.6],[20,11]], "#f59e0b", "pack", "1kΩ→VBS", 11.5, 15.6);
+      } else {
+        const ex1 = Math.min(gx(2), gx(20)) - 8, ew = Math.abs(gx(20) - gx(2)) + 16, ey1 = gy(2) - 8, eh = gy(10) - gy(2) + 16;
+        const wx1 = Math.min(gx(15), gx(29)) - 8, ww = Math.abs(gx(29) - gx(15)) + 16, wy1 = gy(13) - 8, wh = gy(21) - gy(13) + 16;
+        const ix1 = Math.min(gx(2), gx(9)) - 8, iw = Math.abs(gx(9) - gx(2)) + 16, iy1 = gy(15) - 8, ih = gy(20) - gy(15) + 16;
+        const tx1 = Math.min(gx(23), gx(28)) - 6, tw = Math.abs(gx(28) - gx(23)) + 12, ty1 = gy(3) - 8, th = gy(7) - gy(3) + 16;
+        mods = `<rect x="${ex1}" y="${ey1}" width="${ew}" height="${eh}" rx="6" fill="${isBack?'rgba(20,23,31,0.25)':'rgba(20,23,31,0.72)'}" stroke="#94a3b8" stroke-width="2" ${isBack?'stroke-dasharray="6 4"':''}/>
+          <text x="${ex1+ew/2}" y="${ey1+eh/2-4}" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700" font-family="Pretendard, sans-serif">ESP32-32S (38핀 · Micro-USB ← 왼쪽)</text>
+          <text x="${ex1+ew/2}" y="${ey1+eh/2+12}" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="Pretendard, sans-serif">1×19P 암헤더 ×2 · 보드 실물 인쇄명 기준</text>
+          ${pinLbl(2,2,"5V✕","#64748b",11)}${pinLbl(20,2,"3V3","#fca5a5",11)}${pinLbl(8,10,"D4","#67e8f9",-6)}${pinLbl(9,10,"16","#f472b6",-6)}${pinLbl(11,10,"D5","#fde047",-6)}${pinLbl(12,10,"18","#5eead4",-6)}${pinLbl(13,10,"19","#6ee7b7",-6)}${pinLbl(14,10,"GND","#cbd5e1",-6)}${pinLbl(15,10,"21","#93c5fd",-6)}${pinLbl(18,10,"22","#fdba74",-6)}${pinLbl(19,10,"23","#c4b5fd",-6)}${pinLbl(20,10,"GND","#cbd5e1",-6)}
+          <rect x="${wx1}" y="${wy1}" width="${ww}" height="${wh}" rx="6" fill="${isBack?'rgba(161,98,7,0.22)':'rgba(161,98,7,0.52)'}" stroke="#facc15" stroke-width="2" ${isBack?'stroke-dasharray="6 4"':''}/>
+          <text x="${wx1+ww/2+16}" y="${wy1+wh/2-2}" text-anchor="middle" fill="#fef08a" font-size="11.5" font-weight="700" font-family="Pretendard, sans-serif">WIZ550io [RJ45]</text>
+          <text x="${wx1+ww/2+16}" y="${wy1+wh/2+13}" text-anchor="middle" fill="#fde047" font-size="8.8" font-family="Pretendard, sans-serif">3.3V 전용 (5V 금지!)</text>
+          ${pinLbl(16,13,"GND","#cbd5e1",11)}${pinLbl(17,13,"MOSI","#c4b5fd",11)}${pinLbl(18,13,"MISO","#6ee7b7",11)}${pinLbl(19,13,"SCK","#5eead4",11)}${pinLbl(20,13,"SCS","#fde047",11)}${pinLbl(21,13,"3V3","#fca5a5",11)}
+          ${pinLbl(16,21,"RDY","#f472b6",-6)}${pinLbl(17,21,"RST","#67e8f9",-6)}
+          <rect x="${ix1}" y="${iy1}" width="${iw}" height="${ih}" rx="6" fill="${isBack?'rgba(153,27,27,0.20)':'rgba(153,27,27,0.52)'}" stroke="#f87171" stroke-width="2" ${isBack?'stroke-dasharray="6 4"':''}/>
+          <text x="${ix1+iw/2}" y="${iy1+ih/2-2}" text-anchor="middle" fill="#fee2e2" font-size="11" font-weight="700" font-family="Pretendard, sans-serif">빨간 INA226</text>
+          <text x="${ix1+iw/2}" y="${iy1+ih/2+13}" text-anchor="middle" fill="#fca5a5" font-size="8.4" font-weight="700" font-family="Pretendard, sans-serif">R010 · IN- 미사용!</text>
+          ${pinLbl(3,15,"VCC","#fca5a5",11)}${pinLbl(4,15,"GND","#cbd5e1",11)}${pinLbl(5,15,"SDA","#93c5fd",11)}${pinLbl(6,15,"SCL","#fdba74",11)}${pinLbl(4,20,"IN+","#fde047",-6)}${pinLbl(7,20,"IN-✕","#f87171",-6)}
+          <rect x="${tx1}" y="${ty1}" width="${tw}" height="${th}" rx="6" fill="${isBack?'rgba(15,118,110,0.18)':'rgba(15,118,110,0.48)'}" stroke="#2dd4bf" stroke-width="2" ${isBack?'stroke-dasharray="6 4"':''}/>
+          <text x="${tx1+tw/2}" y="${ty1+16}" text-anchor="middle" fill="#ccfbf1" font-size="10" font-weight="700" font-family="Pretendard, sans-serif">별도 2P 입력</text>
+          ${pinLbl(24,6,"PACK+","#fca5a5",-7)}${pinLbl(27,6,"PACK-","#cbd5e1",-7)}`;
+        traces += drawP([[20,2],[21,2],[21,13]], "#ef4444", "power", "3.3V", 21, 7.5);
+        traces += drawP([[21,13],[21,11.8],[3,11.8],[3,15]], "#ef4444", "power", "3V3→VCC", 6, 11.8);
+        traces += drawP([[14,10],[14,13.9],[4,13.9],[4,15]], "#94a3b8", "power", "GND", 8, 13.9);
+        traces += drawP([[14,10],[14,12.3],[16,12.3],[16,13]], "#94a3b8", "power", "", 15, 12.3);
+        traces += drawP([[27,6],[27,10],[20,10]], "#94a3b8", "pack", "PACK-→GND", 23.5, 10);
+        traces += drawP([[15,10],[15,13.1],[5,13.1],[5,15]], "#3b82f6", "i2c", "21→SDA", 10, 13.1);
+        traces += drawP([[18,10],[18,12.7],[6,12.7],[6,15]], "#f97316", "i2c", "22→SCL", 11.5, 12.7);
+        traces += drawP([[19,10],[19,11.4],[17,11.4],[17,13]], "#8b5cf6", "spi", "MOSI", 18.2, 11.4);
+        traces += drawP([[13,10],[13,11.1],[18,11.1],[18,13]], "#10b981", "spi", "MISO", 15.5, 11.1);
+        traces += drawP([[12,10],[12,10.7],[19,10.7],[19,13]], "#14b8a6", "spi", "SCK", 14.5, 10.7);
+        traces += drawP([[11,10],[11,10.3],[20,10.3],[20,13]], "#f59e0b", "spi", "SCS", 16.5, 10.3);
+        traces += drawP([[8,10],[8,22.2],[17,22.2],[17,21]], "#06b6d4", "spi", "4→RST", 12.5, 22.2);
+        traces += drawP([[9,10],[9,21.6],[16,21.6],[16,21]], "#ec4899", "spi", "16→RDY", 12.5, 21.6);
+        traces += drawP([[24,6],[24,22.6],[4,22.6],[4,20]], "#f59e0b", "pack", "1kΩ→IN+", 22.5, 15.5);
+      }
+      box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+        <rect x="${px-16}" y="${py-16}" width="${bw+32}" height="${bh+32}" rx="10" fill="${isBack?'#0f4c29':'#156034'}" stroke="#22c55e" stroke-width="2.2"/>
+        ${holes}${mods}${traces}
+      </svg>`;
+    }
+
+    function setExp(v) {
+      expTarget = Math.max(0, Math.min(1, v));
+      const pct = Math.round(expTarget * 100);
+      document.getElementById("wb3d-slider").value = pct;
+      document.getElementById("wb3d-pct").textContent = pct + "%";
+      document.getElementById("wb3d-hud-state").textContent = pct === 0 ? "STATE: ASSEMBLED (0%)" : `STATE: EXPLODED (${pct}%)`;
+      const btn = document.getElementById("wb3d-btn-explode");
+      btn.classList.toggle("exploded", expTarget > 0.5);
+      document.getElementById("wb3d-explode-lbl").textContent = expTarget > 0.5 ? "완제품으로 조립하기" : "분해도 펼치기";
+      if (!activeLayerFocus) {
+        orbit.targetFocusY = 9 + expTarget * 20;
+      }
+    }
+
+    function setCam(p) {
+      document.querySelectorAll(".wb3d-cam-btn").forEach(b => b.classList.toggle("active", b.dataset.wbcam === p));
+      if (p === "iso") { orbit.targetTheta = 0.64; orbit.targetPhi = 0.90; }
+      else if (p === "top") { orbit.targetTheta = 0.001; orbit.targetPhi = 0.08; }
+      else if (p === "bottom") { orbit.targetTheta = 0.001; orbit.targetPhi = Math.PI - 0.14; }
+      else if (p === "side") { orbit.targetTheta = 0.0; orbit.targetPhi = Math.PI / 2 - 0.06; }
+    }
+
+    function syncTrack(tk) {
+      track = tk === "b" ? "b" : "a";
+      step = "all";
+      const d = WB_DATA[track];
+      document.getElementById("wb3d-sec-title").textContent = d.secTitle;
+      document.getElementById("wb3d-stage-subtitle").textContent = d.subTitle;
+      document.getElementById("wb3d-dim-badge").textContent = d.dimBadge;
+      document.getElementById("wb3d-hud-dim").textContent = d.hudDim;
+
+      const lBox = document.getElementById("wb3d-layers");
+      lBox.innerHTML = d.layers.map(l => `<div class="wb3d-layer-item" data-lid="${l.id}">
+        <div class="wb3d-layer-num">${l.num}</div>
+        <div><h4>${l.title}</h4><p>${l.desc}</p></div>
+      </div>`).join("");
+      lBox.querySelectorAll(".wb3d-layer-item").forEach(el => {
+        el.addEventListener("click", () => focusOnLayer(el.dataset.lid));
+      });
+
+      const sBox = document.getElementById("wb3d-steps");
+      sBox.innerHTML = d.steps.map(s => `<button class="wb3d-step-btn ${step === s.id ? 'active' : ''}" data-st="${s.id}" type="button">
+        <span style="width:11px;height:11px;border-radius:50%;background:${s.color};margin-top:4px;flex-shrink:0;"></span>
+        <div><h4>${s.title}</h4><p>${s.desc}</p></div>
+      </button>`).join("");
+      sBox.querySelectorAll(".wb3d-step-btn").forEach(b => {
+        b.addEventListener("click", () => {
+          step = b.dataset.st;
+          sBox.querySelectorAll(".wb3d-step-btn").forEach(x => x.classList.toggle("active", x.dataset.st === step));
+          renderSvg();
+        });
+      });
+
+      build3D(track);
+      renderSvg();
+    }
+
+    window.update3DWorkbench = syncTrack;
+
+    document.getElementById("wb3d-btn-reset-focus").addEventListener("click", () => focusOnLayer(null));
+    document.getElementById("wb3d-btn-explode").addEventListener("click", () => setExp(expTarget > 0.5 ? 0 : 1));
+    document.getElementById("wb3d-slider").addEventListener("input", (e) => setExp(Number(e.target.value) / 100));
+    document.getElementById("wb3d-btn-rot").addEventListener("click", (e) => { orbit.autoRotate = !orbit.autoRotate; e.currentTarget.classList.toggle("on", orbit.autoRotate); });
+    document.getElementById("wb3d-btn-cov").addEventListener("click", (e) => { showCov = !showCov; e.currentTarget.classList.toggle("on", showCov); if (layers.cover) layers.cover.visible = showCov; });
+    document.querySelectorAll(".wb3d-cam-btn").forEach(b => b.addEventListener("click", () => setCam(b.dataset.wbcam)));
+    document.getElementById("wb3d-face-front").addEventListener("click", () => { face = "front"; document.getElementById("wb3d-face-front").classList.add("active"); document.getElementById("wb3d-face-back").classList.remove("active"); renderSvg(); });
+    document.getElementById("wb3d-face-back").addEventListener("click", () => { face = "back"; document.getElementById("wb3d-face-back").classList.add("active"); document.getElementById("wb3d-face-front").classList.remove("active"); renderSvg(); });
+
+    const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+    let dx0 = 0, dy0 = 0;
+    wrap.addEventListener("pointerdown", (e) => { orbit.dragging = true; orbit.lastX = dx0 = e.clientX; orbit.lastY = dy0 = e.clientY; });
+    window.addEventListener("pointermove", (e) => {
+      if (!orbit.dragging) return;
+      orbit.targetTheta -= (e.clientX - orbit.lastX) * 0.008;
+      orbit.targetPhi = Math.max(0.06, Math.min(Math.PI - 0.06, orbit.targetPhi - (e.clientY - orbit.lastY) * 0.008));
+      orbit.lastX = e.clientX; orbit.lastY = e.clientY;
+    });
+    window.addEventListener("pointerup", (e) => {
+      if (!orbit.dragging) return;
+      orbit.dragging = false;
+      if (Math.hypot(e.clientX - dx0, e.clientY - dy0) < 5) {
+        const r = canvas.getBoundingClientRect();
+        ptr.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+        ptr.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+        ray.setFromCamera(ptr, camera);
+        const hits = ray.intersectObjects(hitMeshes, false);
+        if (hits.length && hits[0].object.userData.title) {
+          const u = hits[0].object.userData;
+          document.getElementById("wb3d-tt-k").textContent = u.k;
+          document.getElementById("wb3d-tt-title").textContent = u.title;
+          document.getElementById("wb3d-tt-desc").textContent = u.desc;
+        }
+      }
+    });
+    wrap.addEventListener("wheel", (e) => { e.preventDefault(); orbit.targetRadius = Math.max(62, Math.min(260, orbit.targetRadius + e.deltaY * 0.14)); }, { passive: false });
+
+    function resize() {
+      const w = wrap.clientWidth || 720, h = wrap.clientHeight || 500;
+      camera.aspect = w / h; camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener("resize", resize);
+
+    function loop() {
+      requestAnimationFrame(loop);
+      if (orbit.autoRotate && !orbit.dragging) orbit.targetTheta += 0.0055;
+      orbit.theta += (orbit.targetTheta - orbit.theta) * 0.12;
+      orbit.phi += (orbit.targetPhi - orbit.phi) * 0.12;
+      orbit.radius += (orbit.targetRadius - orbit.radius) * 0.12;
+      orbit.focusY += (orbit.targetFocusY - orbit.focusY) * 0.12;
+      expCurr += (expTarget - expCurr) * 0.11;
+      applyExplode();
+      const cy = orbit.focusY;
+      camera.position.set(
+        orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta),
+        cy + orbit.radius * Math.cos(orbit.phi),
+        orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta)
+      );
+      camera.lookAt(0, cy, 0);
+      renderer.render(scene, camera);
+    }
+
+    resize();
+    syncTrack(typeof state !== "undefined" && state.track ? state.track : "b");
+    loop();
+  })();
+  </script>
+
+</body>
+</html>
