@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>셀 투입 · 조립 검사</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eaf0f6;color:#162b47;font:14px/1.5 "Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}
+header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{background:#12263f;color:white;padding:14px 20px}strong{font-size:18px;margin-right:auto}
+button,a{font:inherit;font-weight:600;cursor:pointer;text-decoration:none;border:1px solid #cbd6e5;color:#234368;background:white;border-radius:7px;padding:6px 11px}
+button:disabled{opacity:.5;cursor:default}nav button[aria-pressed=true]{background:#2871d5;border-color:#2871d5;color:white}
+main{display:grid;grid-template-columns:minmax(0,2fr) minmax(380px,1fr);gap:14px;padding:14px}
+body[data-view=r] main,body[data-view=v] main{grid-template-columns:1fr}
+body[data-view=r] aside,body[data-view=v] article,[hidden]{display:none!important}
+section,article{background:white;border:1px solid #d9e2ec;border-radius:12px;overflow:hidden;min-width:0}
+article{align-self:start}section,.row,#pose{padding:12px 15px}section{margin-bottom:10px}section .row{padding:0 0 10px}
+b{margin-right:auto;font-size:16px}small,#pose{color:#526781}#pose{white-space:pre-line;font:14px/1.9 monospace;overflow-wrap:anywhere}
+iframe{display:block;border:0;width:100%;height:max(620px,72vh)}
+#missing{padding:70px 15px;text-align:center;background:#f6f9fc}
+span{font-weight:700;color:#985615;background:#fff1d9;padding:4px 9px;border-radius:6px}
+.ok{color:#10654a;background:#dff7ec}.ng{color:#b52239;background:#ffe6ea}
+figure{margin:0;background:#102036;display:grid;place-items:center;height:clamp(230px,31vh,460px);color:#adc1d9;border-radius:8px;overflow:hidden}
+img{width:100%;height:100%;min-height:0;object-fit:contain}table{width:100%;border-collapse:collapse;text-align:left}
+td,th{padding:6px;border-bottom:1px solid #edf1f5}th{color:#637891;font-size:12px}#detail,#fault{overflow-wrap:anywhere;color:#a43527}
+@media(max-width:1100px){main{grid-template-columns:1fr}iframe{height:75vh}}
+</style>
+<header><strong>PACK &nbsp; / &nbsp; 셀 투입 · 조립 검사</strong>
+<nav><button data-mode="all" aria-pressed="true">전체</button><button data-mode="r">R1 확대</button><button data-mode="v">V1 확대</button></nav>
+<time></time></header>
+<main>
+<article>
+<div class="row"><b>R1 · 모니터 펜던트</b>읽기 전용 <span id="rs">확인 중</span></div>
+<div id="missing">R1 프로그램의 --watch 실행을 기다립니다 (8781)</div>
+<iframe hidden title="R1 3D 자세, QR 카메라, 슬롯별 ID 및 PLC"></iframe>
+<div id="pose"></div>
+</article>
+<aside>
+<section>
+<div class="row"><b>V1 · 조립 검사</b><span id="vs">확인 중</span><a href="http://127.0.0.1:8500/" target="_blank" rel="noopener">원본 ↗</a></div>
+<div id="fault"></div>
+<table><thead><tr><th>PLC 신호<th>번지<th>송신<th>읽기</thead><tbody id="signals"></tbody></table>
+</section>
+<section>
+<div class="row"><b id="caption">최근 판정 사진</b><button id="preview" disabled>실시간 보기</button></div>
+<figure><img hidden alt="비전 카메라"><div id="hint">판정 대기</div></figure>
+<p id="detail"></p>
+<small>PLC 연동 중에는 트리거마다 판정 사진이 갱신됩니다. 연속 영상은 브리지 정지 시에만 제공됩니다.</small>
+</section>
+<section><div class="row"><b>최근 판정 기록</b><small>R1과 별도 이력</small></div>
+<table><thead><tr><th>시간<th>결과<th>NG 코드<th>최저 신뢰도<th>소요</thead><tbody id="rows"></tbody></table>
+</section>
+</aside></main>
+<script>
+const $=s=>document.querySelector(s), frame=$('iframe'), img=$('img'), preview=$('#preview');
+const v1='http://127.0.0.1:8500';
+let boot, live=false, latest, source;
+for(const btn of document.querySelectorAll('nav button')) btn.onclick=()=>{
+  document.body.dataset.view=btn.dataset.mode;
+  for(const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed',b===btn);
+  if(btn.dataset.mode==='r' && live) toggle(false);
+};
+function badge(id,label,ok){$(id).textContent=label;$(id).className=ok?'ok':''}
+function table(id,rows){
+  const body=$(id);body.replaceChildren();
+  for(const values of rows){
+    const row=body.insertRow();
+    for(const x of values){
+      const cell=row.insertCell();cell.textContent=x??'–';
+      if(x==='OK'||x==='NG')cell.className=x.toLowerCase();
+    }
+  }
+}
+async function poll(path,render,delay){
+  for(;;){
+    let data=null;
+    try{
+      const res=await fetch(path,{signal:AbortSignal.timeout(3500)});
+      if(res.ok)data=await res.json();
+    }catch{}
+    try{render(data)}catch(e){console.error(e);render(null)}
+    await new Promise(r=>setTimeout(r,delay));
+  }
+}
+function vector(values){return values?.map(x=>Number(x).toFixed(1)).join('  ')||'–'}
+poll('/r1',s=>{
+  badge('#rs',!s?'연결 끊김':s.ended?'종료':s.cam.real?'QR 실물':'QR 모의',s&&!s.ended);
+  frame.hidden=!s;$('#missing').hidden=!!s;
+  if(!s){boot=null;frame.removeAttribute('src');$('#pose').textContent='';return}
+  if(boot!==s.boot){boot=s.boot;frame.src='http://127.0.0.1:8781/watch'}
+  const r=s.robot||{};
+  $('#pose').textContent=[
+    '관절 J1–J6 (°)   '+vector(r.q),'TCP (mm, °)   '+vector(r.p),
+    '그리퍼 '+(s.grip==null?'–':s.grip?'닫힘':'열림')+'   ·   QR '+(s.cam.code||'–'),
+    s.error||r.err||''
+  ].join('\n');
+},600);
+function picture(){
+  const url=live?v1+'/api/camera/v1/stream':latest?.photo?v1+'/api/bridge/photo/'+encodeURIComponent(latest.time):'';
+  if(url && url===source)return;
+  $('#hint').textContent=url?'영상 수신 중':latest?'저장된 사진 없음':'판정 대기';
+
+  source=url;img.hidden=true;$('#hint').hidden=false;
+  if(url){img.src=url;img.hidden=!live;$('#hint').hidden=live}
+  else img.removeAttribute('src');
+}
+img.onload=()=>{img.hidden=false;$('#hint').hidden=true};
+img.onerror=()=>{if(!source)return;img.hidden=true;$('#hint').hidden=false;$('#hint').textContent='영상 수신 실패'};
+function toggle(on){
+  live=on;preview.textContent=on?'영상 닫기':'실시간 보기';
+  $('#caption').textContent=on?'실시간 미리보기 · 판정 없음':'최근 판정 사진';
+  picture();
+}
+preview.onclick=()=>toggle(!live);
+poll('/v1',s=>{
+  preview.disabled=!s||s.running;
+  if(preview.disabled&&live)toggle(false);
+  badge('#vs',!s?'서버 연결 끊김':(s.mock?'모의 · ':'')+(!s.running?'브리지 정지':s.online?'PLC 연결':'PLC 미연결'),s?.online);
+  $('#fault').textContent=s?.error||'';
+  table('#signals',s?.signals||[]);
+},700);
+poll('/history',items=>{
+  latest=items?.[0];
+  table('#rows',(items||[]).map(i=>[i.time.slice(11,19),i.res===1?'OK':'NG',i.ng||'–',
+    i.min_conf==null?'–':Math.round(i.min_conf*100)+'%',i.ms==null?'–':i.ms+' ms']));
+  $('#detail').textContent=!items?'이력 조회 실패':latest?
+    [latest.time,latest.mock_cam||latest.mock_plc?'모의':'',latest.reason].filter(Boolean).join(' · '):'';
+  if(!live)picture();
+},950);
+setInterval(()=>$('time').textContent=new Date().toLocaleTimeString('ko-KR'),1000);
+</script></html>

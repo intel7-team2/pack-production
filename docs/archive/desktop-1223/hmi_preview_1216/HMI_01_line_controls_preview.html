@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HMI 01 · 전체 라인 현황</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#dde5ee;color:#182c41;font:16px "Malgun Gothic",sans-serif}
+h1,h2,p,dl,dd{margin:0}
+#screen{width:1024px;height:768px;margin:auto;background:#eaf0f6;display:grid;grid-template-rows:70px 48px 1fr 70px}
+header,.status,nav,.demo{display:flex;align-items:center}
+header{gap:22px;background:#152b45;color:#fff;padding:0 24px;border-left:8px solid #4e9bff}
+header b{font-size:18px;color:#bad5f3;padding-right:21px;border-right:1px solid #5a728c}
+header small{margin-left:auto;color:#d2dfed;font-size:15px}
+h1{font-size:29px}
+.status{gap:20px;padding:0 24px;background:#fff;border-bottom:1px solid #b8c6d6;font-weight:bold}
+.status #alarm{margin-left:auto}
+main{padding:17px 24px 13px;display:grid;grid-template-rows:99px 65px 1fr 89px;gap:11px;min-height:0}
+.panel{background:#fff;border:1px solid #b9c8d9;border-radius:5px;min-width:0;overflow:hidden}
+.summary{display:grid;grid-template-columns:1.45fr 1.35fr .7fr .7fr;align-items:center}
+.metric{padding:7px 16px;min-width:0}
+.metric+.metric{border-left:1px solid #d5dfe9}
+.label{color:#435a72;font-weight:bold}
+.metric strong{display:block;font-size:27px;margin-top:5px}
+.metric small{color:#435a72;font-size:14px}
+.mono{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+progress{width:100%;height:9px;display:block;margin-top:5px;accent-color:#235b9d}
+.tag{padding:4px 8px;border-radius:4px;display:inline-block;font-weight:bold;white-space:nowrap}
+.blue{background:#dceaff;color:#184c96}
+.green{background:#dff2e6;color:#176039}
+.red{background:#fce1e1;color:#a22020}
+.amber{background:#fff1cf;color:#734b00}
+.gray{background:#e7edf3;color:#4b5c70}
+.stations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.vision-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.vision-item{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:0 11px}
+.vision-item+.vision-item{border-left:1px solid #d5dfe9}
+.vision-item strong{font-size:15px}
+.vision-item .tag{font-size:14px}
+.station{display:grid;grid-template-rows:47px auto 1fr 49px;border-top:4px solid #377ac5}
+.station[data-tone=red]{border-top-color:#b73535}
+.station[data-tone=gray]{border-top-color:#8b9caf}
+h2{font-size:18px;padding:10px 12px;background:#f6f9fc;border-bottom:1px solid #d2dee9}
+.station-state{margin:9px 12px 3px}
+dl{padding:0 12px}
+dl div{display:flex;justify-content:space-between;gap:7px;align-items:center;min-height:38px;border-bottom:1px solid #e0e7ee}
+dl div:last-child{border:0}
+dt{color:#435a72;font-weight:bold;font-size:14px}
+dd{font-weight:bold;text-align:right;overflow-wrap:anywhere}
+.station a{display:grid;place-items:center;margin:0 12px 8px;background:#e8f0fb;color:#194e85;border:1px solid #a3bedc;border-radius:4px;text-decoration:none;font-weight:bold}
+.station a:hover,.station a:focus-visible{background:#cfe3ff}
+.operation{display:grid;grid-template-rows:37px 45px;gap:7px}
+#message{padding:6px 11px;background:#dceaff;border-left:5px solid #377ac5;color:#1b4a83;font-weight:bold}
+#message.red{background:#fce1e1;border-color:#b73535;color:#902424}
+#message.amber{background:#fff1cf;border-color:#ab7200;color:#734b00}
+.actions{display:grid;grid-template-columns:1fr 1fr .65fr;gap:9px}
+button,select{font:inherit}
+button{font-weight:bold;color:#1b3550;border:1px solid #9aafc4;border-radius:4px;background:#fff;min-height:45px}
+button:disabled{opacity:.62}
+.actions .line-command{font-size:17px;line-height:1.15}
+.actions .line-command:disabled{opacity:1;cursor:default}
+.actions .start{background:#e3f1e8;color:#195b39;border-color:#87b29a}
+.actions .stop{background:#f7e7e7;color:#832b2b;border-color:#c89090}
+.actions .line-command span{display:block;font-size:12px;font-weight:normal;margin-top:2px}
+nav{padding:9px 24px;gap:9px;background:#dce5ef;border-top:1px solid #b9c8d9}
+nav button{flex:1}
+nav .selected{color:#fff;background:#235b9d;border-color:#235b9d}
+.demo{width:1024px;margin:12px auto;padding:10px 24px;gap:10px;background:#fff}
+select{padding:5px}
+</style>
+<section id="screen" aria-label="HMI 01 전체 라인 현황">
+  <header><b>HMI 01</b><h1>팩 생산 라인 · 전체 현황</h1><small>시안 · 모의 데이터</small></header>
+  <div class="status"><span class="tag blue">자동</span><span id="line-state"></span><span id="alarm" class="tag"></span></div>
+  <main>
+    <section class="panel summary" aria-label="작업지시와 생산 집계">
+      <div class="metric"><p class="label">작업지시</p><strong class="mono">WO-261215-01</strong><small>18650 · 4S 팩</small></div>
+      <div class="metric"><p class="label">완료 / 목표</p><strong class="mono">41 / 100</strong><progress aria-label="생산 목표 달성률" value="41" max="100"></progress></div>
+      <div class="metric"><p class="label">OK</p><strong class="mono">38</strong><small>분류 완료</small></div>
+      <div class="metric"><p class="label">NG</p><strong class="mono">03</strong><small>분류 완료</small></div>
+    </section>
+    <section class="panel vision-strip" aria-label="라인 비전 3대 상태">
+      <div class="vision-item"><strong>픽앤플레이스 QR</strong><span id="qr-summary" class="tag"></span></div>
+      <div class="vision-item"><strong>비전1 · 4구 삽입 검사</strong><span id="cell-summary" class="tag"></span></div>
+      <div class="vision-item"><strong>비전2 · 뚜껑 검사</strong><span id="lid-summary" class="tag"></span></div>
+    </section>
+    <div class="stations">
+      <section class="panel station" id="r1">
+        <h2>R1 · 셀 QR 스캔 및 삽입</h2>
+        <p class="station-state"><strong id="r1-state" class="tag"></strong></p>
+        <dl>
+          <div><dt>현재 팩 ID</dt><dd class="mono">PK-261215-0044</dd></div>
+          <div><dt>삽입 완료</dt><dd id="r1-count" class="mono"></dd></div>
+          <div><dt>최근 셀 QR</dt><dd id="r1-qr" class="mono"></dd></div>
+        </dl>
+        <a href="./HMI_02_R1_preview.html">HMI 02 · R1 상세</a>
+      </section>
+      <section class="panel station" id="r2">
+        <h2>R2 · 뚜껑 조립 및 비전2</h2>
+        <p class="station-state"><strong id="r2-state" class="tag"></strong></p>
+        <dl>
+          <div><dt>현재 팩 ID</dt><dd class="mono">PK-261215-0043</dd></div>
+          <div><dt>입고 비전</dt><dd>OK</dd></div>
+          <div><dt>뚜껑 비전2</dt><dd id="vision"></dd></div>
+        </dl>
+        <a href="./HMI_03_R2_preview.html">HMI 03 · R2 상세</a>
+      </section>
+      <section class="panel station" id="r3">
+        <h2>전압 검사 · R3 분류</h2>
+        <p class="station-state"><strong id="r3-state" class="tag"></strong></p>
+        <dl>
+          <div><dt>현재 팩 ID</dt><dd id="r3-pack" class="mono"></dd></div>
+          <div><dt>측정 전압</dt><dd id="voltage" class="mono"></dd></div>
+          <div><dt>전압 판정</dt><dd id="judgment"></dd></div>
+        </dl>
+        <a href="./HMI_04_R3_preview.html">HMI 04 · 전압·분류 상세</a>
+      </section>
+    </div>
+    <section class="operation" aria-label="라인 운전 조작">
+      <p id="message" aria-live="polite"></p>
+      <div class="actions">
+        <button class="line-command start" type="button" disabled>전체 공정 START<span>I/O 미할당</span></button>
+        <button class="line-command stop" type="button" disabled>전체 공정 STOP<span>I/O 미할당</span></button>
+        <button type="button" disabled>라인 알람 확인</button>
+      </div>
+    </section>
+  </main>
+  <nav aria-label="화면 메뉴 배치">
+    <button class="selected" aria-current="page">전체 현황</button><button disabled>작업 설정</button><button disabled>현재 공정</button><button disabled>검사·수량</button><button disabled>수동조작</button><button disabled>알람</button>
+  </nav>
+</section>
+<div class="demo">
+  <label for="scenario">시안 상태 보기</label>
+  <select id="scenario">
+    <option value="running">정상 운전</option>
+    <option value="qr">픽앤플레이스 QR 판독 실패</option>
+    <option value="cells">비전1 · 4구 검사 NG</option>
+    <option value="vision">R2 비전2 검사 NG</option>
+    <option value="voltage">전압 NG · R3 분류 중</option>
+    <option value="offline">전압·분류 PLC 통신 끊김</option>
+  </select>
+</div>
+<script>
+const byId = id => document.getElementById(id);
+function tag(id, label, tone) {
+  const element = byId(id);
+  element.textContent = label;
+  element.className = 'tag ' + tone;
+}
+function render(state) {
+  const qrFault = state === 'qr';
+  const cellFault = state === 'cells';
+  const r1Fault = qrFault || cellFault;
+  const visionFault = state === 'vision';
+  const voltageNg = state === 'voltage';
+  const offline = state === 'offline';
+  byId('line-state').textContent = offline ? '일부 공정 상태 미확인' : r1Fault ? 'R1 확인 필요' : visionFault ? 'R2 확인 필요' : '라인 운전 중';
+  tag('alarm', offline ? 'R3 통신 끊김' : r1Fault || visionFault ? '공정 확인 1건' : '현재 알람 0건', offline || r1Fault || visionFault ? 'red' : 'gray');
+  tag('qr-summary', qrFault ? '판독 실패' : '판독 완료', qrFault ? 'red' : 'green');
+  tag('cell-summary', cellFault ? 'NG · C 슬롯' : '검사 대기', cellFault ? 'red' : 'gray');
+  tag('lid-summary', visionFault ? 'NG' : '검사 중', visionFault ? 'red' : 'blue');
+  tag('r1-state', qrFault ? 'QR 판독 보류' : cellFault ? '4구 검사 NG' : 'C 슬롯 삽입 중', r1Fault ? 'red' : 'blue');
+  byId('r1').dataset.tone = r1Fault ? 'red' : 'blue';
+  byId('r1-count').textContent = cellFault ? '4 / 4' : '2 / 4';
+  byId('r1-qr').textContent = qrFault ? '—' : cellFault ? 'CELL-26A-0195' : 'CELL-26A-0194';
+  tag('r2-state', visionFault ? '뚜껑 검사 NG' : '뚜껑 비전 검사 중', visionFault ? 'red' : 'blue');
+  tag('vision', visionFault ? 'NG' : '검사 중', visionFault ? 'red' : 'blue');
+  byId('r2').dataset.tone = visionFault ? 'red' : 'blue';
+  tag('r3-state', offline ? '상태 미확인' : voltageNg ? 'NG 트레이 이동 중' : 'OK 트레이 이동 중', offline ? 'gray' : voltageNg ? 'amber' : 'blue');
+  byId('r3').dataset.tone = offline ? 'gray' : 'blue';
+  byId('r3-pack').textContent = offline ? '—' : 'PK-261215-0042';
+  byId('voltage').textContent = offline ? '—' : voltageNg ? '14.69 V' : '15.00 V';
+  tag('judgment', offline ? '미확인' : voltageNg ? 'NG' : 'OK', offline ? 'gray' : voltageNg ? 'red' : 'green');
+  const messages = {
+    running:'각 공정의 현재 팩과 작업 단계를 표시합니다.',
+    qr:'R1 픽앤플레이스 QR 판독 실패 · HMI 02에서 셀과 카메라 상태를 확인하세요.',
+    cells:'R1 비전1 검사 NG · HMI 02에서 C 슬롯 안착 상태를 확인하세요.',
+    vision:'R2 뚜껑 검사 NG · HMI 03에서 검사 결과와 비전2 영상을 확인하세요.',
+    voltage:'전압 하한 미달 · R3가 해당 팩을 NG 트레이로 분류 중입니다.',
+    offline:'전압·분류 PLC 통신 끊김 · 현재 팩과 분류 상태를 확인할 수 없습니다.'
+  };
+  byId('message').textContent = messages[state];
+  byId('message').className = offline || visionFault || r1Fault ? 'red' : voltageNg ? 'amber' : '';
+}
+byId('scenario').addEventListener('change', event => render(event.target.value));
+render('running');
+</script>
+</html>

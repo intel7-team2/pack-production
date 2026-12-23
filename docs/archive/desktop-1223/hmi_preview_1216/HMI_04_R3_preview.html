@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HMI 04 · 팩 전압 검사 및 R3 분류</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#dde5ee;color:#182c41;font:16px "Malgun Gothic",sans-serif}
+h1,h2,p,dl,dd,ol{margin:0}
+#screen{width:1024px;height:768px;margin:auto;background:#eaf0f6;display:grid;grid-template-rows:70px 48px 1fr 70px}
+header,.status,nav,.demo{display:flex;align-items:center}
+header{gap:22px;background:#152b45;color:#fff;padding:0 24px;border-left:8px solid #4e9bff}
+header b{font-size:18px;color:#bad5f3;padding-right:21px;border-right:1px solid #5a728c}
+header small{margin-left:auto;color:#d2dfed;font-size:15px}
+h1{font-size:29px}
+.status{gap:20px;padding:0 24px;background:#fff;border-bottom:1px solid #b8c6d6;font-weight:bold}
+.status #robot{margin-left:auto}
+main{padding:17px 24px 13px;display:grid;grid-template-rows:151px 1fr 45px;gap:13px;min-height:0}
+.panel{background:#fff;border:1px solid #b9c8d9;border-radius:5px;min-width:0;overflow:hidden}
+.summary{display:grid;grid-template-columns:1.13fr .95fr .85fr .68fr;align-items:center}
+.metric{padding:8px 17px;min-width:0}
+.metric+.metric{border-left:1px solid #d5dfe9}
+.label{color:#435a72;font-weight:bold}
+.metric strong{display:block;font-size:25px;margin-top:8px}
+.metric .voltage{font-size:46px;line-height:1.05;color:#164c91}
+.voltage small{font-size:22px}
+.metric .range{font-size:20px;white-space:nowrap}
+.sub{margin-top:7px;color:#435a72;font-size:14px}
+.mono{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+.columns{display:grid;grid-template-columns:1.45fr 1fr;gap:13px;min-height:0}
+h2{font-size:19px;padding:11px 14px;background:#f6f9fc;border-bottom:1px solid #d2dee9}
+table{width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:7px 11px;border-bottom:1px solid #e0e7ee;white-space:nowrap}
+th{background:#f6f9fc;color:#435a72;font-size:15px}
+td:nth-child(3),th:nth-child(3){text-align:right}
+td:last-child,th:last-child{text-align:center}
+.tag{padding:3px 8px;border-radius:4px;display:inline-block;font-weight:bold;white-space:nowrap}
+.blue{background:#dceaff;color:#184c96}
+.green{background:#dff2e6;color:#176039}
+.red{background:#fce1e1;color:#a22020}
+.amber{background:#fff1cf;color:#734b00}
+.gray{background:#e7edf3;color:#4b5c70}
+.judgment{padding:5px 10px;width:max-content;max-width:100%;white-space:normal}
+dl{padding:3px 13px;border-bottom:1px solid #e0e7ee}
+dl div{display:flex;justify-content:space-between;gap:8px;padding:5px 0}
+dt{font-weight:bold}
+ol{list-style:none;padding:6px 10px;display:grid;gap:3px}
+li{min-height:39px;display:flex;justify-content:space-between;align-items:center;padding:3px 7px;border-left:4px solid transparent}
+li.active{background:#eef5ff;border-color:#377ac5;font-weight:bold}
+.message{padding:9px 12px;background:#dceaff;border-left:5px solid #377ac5;color:#1b4a83;font-weight:bold}
+.message.red{background:#fce1e1;border-color:#b73535;color:#902424}
+.message.amber{background:#fff1cf;border-color:#ab7200;color:#734b00}
+button,select{font:inherit}
+button{font-weight:bold;color:#1b3550;border:1px solid #9aafc4;border-radius:4px;background:#fff;min-height:45px}
+button:disabled{opacity:.62}
+nav{padding:9px 24px;gap:9px;background:#dce5ef;border-top:1px solid #b9c8d9}
+nav button{flex:1}
+nav .selected{color:#fff;background:#235b9d;border-color:#235b9d}
+.demo{width:1024px;margin:12px auto;padding:10px 24px;gap:10px;background:#fff}
+select{padding:5px}
+nav .overview-link{display:grid;place-items:center;flex:1;min-height:45px;border:1px solid #9aafc4;border-radius:4px;background:#fff;color:#1b3550;font-weight:bold;text-decoration:none}
+nav .overview-link:hover,nav .overview-link:focus-visible{background:#dceaff}
+</style>
+<section id="screen" aria-label="HMI 04 전압 검사와 R3 분류">
+  <header><b>HMI 04</b><h1>팩 전압 검사 · R3 분류</h1><small>시안 · 모의 데이터</small></header>
+  <div class="status"><span id="link" class="tag"></span><span id="measurement"></span><span id="robot"></span></div>
+  <main>
+    <section class="panel summary" aria-label="현재 전압과 판정">
+      <div class="metric"><p class="label">현재 팩 ID</p><strong id="pack" class="mono"></strong><p id="sample-time" class="sub"></p></div>
+      <div class="metric"><p class="label">실시간 측정 전압</p><strong class="voltage mono"><span id="voltage"></span> <small>V</small></strong><p id="voltage-status" class="sub"></p></div>
+      <div class="metric"><p class="label">조립 전압 판정 기준</p><strong id="voltage-range" class="range mono"></strong><p class="sub">4S · 임시 기준 · 양 끝값 포함</p></div>
+      <div class="metric"><p class="label">전압 판정</p><strong id="judgment" class="tag judgment"></strong></div>
+    </section>
+    <div class="columns">
+      <section class="panel">
+        <h2 id="history-title">최근 측정 이력 · 이전 5건</h2>
+        <table aria-labelledby="history-title">
+          <thead><tr><th scope="col">측정 시각</th><th scope="col">팩 ID</th><th scope="col">전압 (V)</th><th scope="col">판정</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+      </section>
+      <section class="panel">
+        <h2>R3 분류 진행</h2>
+        <dl>
+          <div><dt>분류 대상 팩</dt><dd id="sort-pack" class="mono"></dd></div>
+          <div><dt>분류 목적지</dt><dd id="destination"></dd></div>
+        </dl>
+        <ol id="steps"></ol>
+      </section>
+    </div>
+    <p id="message" class="message" aria-live="polite"></p>
+  </main>
+  <nav aria-label="화면 메뉴 배치">
+    <a class="overview-link" href="./HMI_01_line_controls_preview.html">전체 현황</a><button disabled>작업 설정</button><button class="selected" aria-current="page">현재 공정</button><button disabled>검사·수량</button><button disabled>수동조작</button><button disabled>알람</button>
+  </nav>
+</section>
+<div class="demo">
+  <label for="scenario">시안 상태 보기</label>
+  <select id="scenario">
+    <option value="pass">OK · 트레이 이동 중</option>
+    <option value="measuring">전압 측정 중 · 판정 대기</option>
+    <option value="fail">NG · 하한 미달</option>
+    <option value="high">NG · 상한 초과</option>
+    <option value="done">OK · 적재 완료</option>
+    <option value="offline">PLC 통신 끊김</option>
+  </select>
+</div>
+<script>
+const packId = 'PK-261215-0042';
+const assemblyRange = {minimum:14.70, maximum:15.30};
+const steps = ['분류 대기','팩 픽업','트레이 이동','적재 완료'];
+const history = [
+  ['14:32:11','PK-261215-0041',15.00],
+  ['14:31:36','PK-261215-0040',14.69],
+  ['14:31:01','PK-261215-0039',15.30],
+  ['14:30:22','PK-261215-0038',14.70],
+  ['14:29:48','PK-261215-0037',15.31]
+];
+const samples = {
+  pass:{voltage:'15.00',result:'OK',tone:'green',step:2,destination:'OK 트레이',robot:'이송 중',
+    reading:'확정값',message:'전압 판정 OK · R3가 OK 트레이로 이동 중입니다.'},
+  measuring:{voltage:'14.98',result:'대기',tone:'blue',step:0,destination:'미정',robot:'분류 대기',
+    reading:'측정 중 · 미확정',message:'전압 수신 중 · 측정이 확정되면 판정과 분류 목적지를 표시합니다.'},
+  fail:{voltage:'14.69',result:'NG',tone:'red',step:2,destination:'NG 트레이',robot:'이송 중',
+    reading:'확정값',message:'전압 하한 미달 · R3가 NG 트레이로 이동 중입니다.'},
+  high:{voltage:'15.31',result:'NG',tone:'red',step:2,destination:'NG 트레이',robot:'이송 중',
+    reading:'확정값',message:'전압 상한 초과 · R3가 NG 트레이로 이동 중입니다.'},
+  done:{voltage:'15.00',result:'OK',tone:'green',step:4,destination:'OK 트레이',robot:'적재 완료',
+    reading:'확정값',message:'전압 판정 OK · R3 적재 완료가 확인됐습니다.'},
+  offline:{voltage:'—',result:'미확인',tone:'gray',destination:'—',robot:'상태 미확인',
+    reading:'측정값 미수신',message:'PLC 통신을 확인하세요. 현재 전압·판정과 R3 진행 상태를 확인할 수 없습니다.'}
+};
+const byId = id => document.getElementById(id);
+const formatVoltage = value => value.toFixed(2);
+const inAssemblyRange = voltage => voltage >= assemblyRange.minimum && voltage <= assemblyRange.maximum;
+byId('voltage-range').textContent = formatVoltage(assemblyRange.minimum) + '–' + formatVoltage(assemblyRange.maximum) + ' V';
+for (const [time, id, voltage] of history) {
+  const reading = [time, id, formatVoltage(voltage), inAssemblyRange(voltage) ? 'OK' : 'NG'];
+  const row = document.createElement('tr');
+  for (let index = 0; index < reading.length; index++) {
+    const cell = document.createElement('td');
+    if (index === 3) {
+      const result = document.createElement('span');
+      result.className = 'tag ' + (reading[index] === 'OK' ? 'green' : 'red');
+      result.textContent = reading[index];
+      cell.append(result);
+    } else {
+      cell.className = 'mono';
+      cell.textContent = reading[index];
+    }
+    row.append(cell);
+  }
+  byId('history').append(row);
+}
+function render(key) {
+  const sample = samples[key];
+  const offline = key === 'offline';
+  const pending = key === 'measuring';
+  byId('link').textContent = offline ? 'PLC 통신 끊김' : 'PLC 통신 정상';
+  byId('link').className = 'tag ' + (offline ? 'red' : 'green');
+  byId('measurement').textContent = offline ? '전압 검사 상태 미확인' : pending ? '전압 검사 중' : '전압 검사 완료';
+  byId('robot').textContent = 'R3 · ' + sample.robot;
+  byId('pack').textContent = offline ? '—' : packId;
+  byId('sample-time').textContent = offline ? '측정 시각 —' : pending ? '최근 수신 14:32:45' : '측정 확정 14:32:46';
+  byId('voltage').textContent = sample.voltage;
+  byId('voltage-status').textContent = sample.reading;
+  byId('judgment').textContent = sample.result;
+  byId('judgment').className = 'tag judgment ' + sample.tone;
+  byId('sort-pack').textContent = offline || pending ? '—' : packId;
+  byId('destination').textContent = sample.destination;
+  byId('message').textContent = sample.message;
+  byId('message').className = 'message ' + (offline ? 'red' : sample.result === 'NG' ? 'amber' : '');
+  byId('steps').replaceChildren(...steps.map((label, index) => {
+    const row = document.createElement('li');
+    const title = document.createElement('span');
+    const status = document.createElement('span');
+    const current = index === sample.step;
+    const completed = index < sample.step;
+    title.textContent = label;
+    status.textContent = offline ? '미확인' : completed ? '완료' : current && !pending ? '진행 중' : '대기';
+    status.className = 'tag ' + (completed ? 'green' : current ? 'blue' : 'gray');
+    if (current) {
+      row.className = 'active';
+      row.setAttribute('aria-current','step');
+    }
+    row.append(title, status);
+    return row;
+  }));
+}
+byId('scenario').addEventListener('change', event => render(event.target.value));
+render('pass');
+</script>
+</html>

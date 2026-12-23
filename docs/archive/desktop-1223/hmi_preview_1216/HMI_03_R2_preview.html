@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HMI 03 · R2 뚜껑 조립</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#dde5ee;color:#182c41;font:16px "Malgun Gothic",sans-serif}
+h1,h2,p,dl,dd{margin:0}
+#screen{width:1024px;height:768px;margin:auto;background:#eaf0f6;display:grid;grid-template-rows:70px 48px 1fr 70px}
+header,.status,nav,.row,.actions,.demo{display:flex;align-items:center}
+header{gap:22px;background:#152b45;color:#fff;padding:0 24px;border-left:8px solid #4e9bff}
+header b{font-size:18px;color:#bad5f3;padding-right:21px;border-right:1px solid #5a728c}
+header small{margin-left:auto;color:#d2dfed;font-size:15px}
+h1{font-size:29px}
+.status{gap:20px;padding:0 24px;background:#fff;border-bottom:1px solid #b8c6d6;font-weight:bold}
+.status #alarm{margin-left:auto}
+main{padding:17px 24px 13px;display:grid;grid-template-rows:109px 298px 1fr;gap:13px;min-height:0}
+.panel{background:#fff;border:1px solid #b9c8d9;border-radius:5px;overflow:hidden}
+.summary{display:grid;grid-template-columns:1fr 390px;align-items:center;padding:12px 18px}
+.label{color:#435a72;font-weight:bold}
+.summary .current{padding-left:20px;border-left:1px solid #d5dfe9}
+.summary strong{display:block;font-size:30px;margin-top:5px}
+.mono{font-family:Consolas,monospace}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+h2{font-size:19px;padding:11px 14px;background:#f6f9fc;border-bottom:1px solid #d2dee9}
+ol{list-style:none;margin:8px 12px;padding:0;display:grid;gap:4px}
+li{min-height:42px;padding:4px 8px;display:grid;align-items:center;grid-template-columns:33px 1fr auto;gap:9px;border-left:4px solid transparent}
+li[data-tone=blue]{background:#eef5ff;border-color:#377ac5;font-weight:bold}
+li[data-tone=red]{background:#fff0f0;border-color:#b73535;font-weight:bold}
+.step-no{display:grid;place-items:center;width:29px;height:29px;background:#e6edf5;border-radius:4px;font-weight:bold}
+.row{justify-content:space-between;gap:12px;border-bottom:1px solid #e0e7ee;padding:9px 0;min-height:45px}
+.row:last-child{border:none}
+dl{padding:4px 14px}
+dt{font-weight:bold}
+dd{text-align:right}
+.tag{padding:4px 9px;border-radius:4px;display:inline-block;font-weight:bold;white-space:nowrap}
+.blue{background:#dceaff;color:#184c96}
+.green{background:#dff2e6;color:#176039}
+.red{background:#fce1e1;color:#a22020}
+.amber{background:#fff1cf;color:#734b00}
+.gray{background:#e7edf3;color:#4b5c70}
+.operation{display:flex;flex-direction:column;justify-content:space-between}
+.message{min-height:43px;padding:9px 12px;background:#dceaff;border-left:5px solid #377ac5;color:#1b4a83;font-weight:bold}
+.message.red{background:#fce1e1;border-color:#b73535;color:#902424}
+.message.amber{background:#fff1cf;border-color:#ab7200;color:#734b00}
+button,select{font:inherit}
+button{font-weight:bold;color:#1b3550;border:1px solid #9aafc4;border-radius:4px;background:white;min-height:45px}
+button:disabled{opacity:.62}
+.actions,nav{gap:9px}
+.actions button,nav button{flex:1}
+.actions button{font-size:18px}
+.actions .stop{color:#952828;border-color:#bb6464}
+nav{padding:9px 24px;background:#dce5ef;border-top:1px solid #b9c8d9}
+nav .selected{color:white;background:#235b9d;border-color:#235b9d}
+.demo{width:1024px;margin:12px auto;padding:10px 24px;gap:10px;background:white}
+select{padding:5px}
+[hidden]{display:none!important}
+.switch{padding:0 15px;color:white;background:#26588e;border-color:#83a8d1}
+#vision-view{padding:17px 24px 13px;display:grid;grid-template-columns:1.65fr 1fr;gap:14px;min-height:0}
+.camera-panel{display:flex;flex-direction:column;min-width:0}
+.video-area{flex:1;min-height:0;position:relative;display:grid;place-items:center;background:#0e1b2b;color:#dbe9f8;text-align:center;padding:18px}
+.video-area video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.camera-tools{display:flex;gap:8px;padding:10px}
+.camera-tools select{flex:1;min-width:0}
+.camera-tools button{padding:0 12px}
+.camera-note{padding:0 10px 10px;color:#435a72;font-size:15px}
+.inspection{display:grid;align-content:start;gap:17px;padding:17px}
+.inspection strong{font-size:25px;overflow-wrap:anywhere}
+.judgment{font-size:42px;padding:13px;text-align:center;white-space:normal}
+.inspection .note{color:#435a72;line-height:1.6}
+nav .overview-link{display:grid;place-items:center;flex:1;min-height:45px;border:1px solid #9aafc4;border-radius:4px;background:#fff;color:#1b3550;font-weight:bold;text-decoration:none}
+nav .overview-link:hover,nav .overview-link:focus-visible{background:#dceaff}
+</style>
+<section id="screen" aria-label="HMI 03 R2 작화 시안">
+  <header><b>HMI 03</b><h1 id="view-title">R2 뚜껑 조립 · 검사</h1><small>시안 · 모의 판정</small><button id="view-switch" class="switch" type="button">비전2 화면</button></header>
+  <div id="process-status" class="status"><span id="mode" class="tag"></span><span id="robot"></span><span id="link"></span><span id="alarm" class="tag"></span></div>
+  <div id="vision-status" class="status" hidden><span>비전2 · 뚜껑 검사</span><span id="camera-status" class="tag gray">영상 대기</span></div>
+  <main id="process-view">
+    <section class="panel summary" aria-label="현재 작업">
+      <div><p class="label">현재 팩 ID</p><strong id="pack" class="mono"></strong></div>
+      <div class="current"><p class="label">현재 공정</p><strong id="stage" aria-live="polite"></strong></div>
+    </section>
+    <div class="columns">
+      <section class="panel"><h2>작업 순서</h2><ol id="steps"></ol></section>
+      <section class="panel">
+        <h2>현재 팩 검사 · 설비 신호</h2>
+        <dl>
+          <div class="row"><dt>조립 비전 · 입고</dt><dd id="upstream"></dd></div>
+          <div class="row"><dt>뚜껑 비전 · 조립 후</dt><dd id="vision"></dd></div>
+          <div class="row"><dt>팩 감지 위치</dt><dd id="position"></dd></div>
+          <div class="row"><dt>그리퍼</dt><dd id="gripper"></dd></div>
+          <div class="row"><dt>다음 공정 이송</dt><dd id="exit"></dd></div>
+        </dl>
+      </section>
+    </div>
+    <section class="operation" aria-label="운전 상태 및 조작">
+      <p id="message" class="message" aria-live="polite"></p>
+      <div class="actions"><button disabled>검사 재요청</button><button disabled>알람 확인</button><button class="stop" disabled>R2 정지</button></div>
+    </section>
+  </main>
+  <section id="vision-view" aria-label="비전2 영상 및 뚜껑 검사 결과" hidden>
+    <section class="panel camera-panel">
+      <h2>비전2 실시간 영상</h2>
+      <div class="video-area">
+        <p id="video-placeholder">카메라를 선택하고 켜기를 누르세요.</p>
+        <video id="vision-video" autoplay muted playsinline hidden></video>
+      </div>
+      <div class="camera-tools">
+        <select id="camera-source" aria-label="카메라 선택"><option value="">기본 카메라</option></select>
+        <button id="camera-toggle" type="button">카메라 켜기</button>
+      </div>
+      <p id="camera-note" class="camera-note" role="status">브라우저에서 인식하는 PC 카메라로 미리 볼 수 있습니다.</p>
+    </section>
+    <section class="panel">
+      <h2>현재 팩 · 뚜껑 검사</h2>
+      <div class="inspection">
+        <p class="label">현재 팩 ID</p>
+        <strong id="vision-pack" class="mono"></strong>
+        <p class="label">뚜껑 검사 결과</p>
+        <p id="vision-judgment" class="tag judgment" aria-live="polite"></p>
+        <p id="vision-message" class="note"></p>
+        <p class="note">판정은 아래에서 고른 모의 상태입니다.</p>
+      </div>
+    </section>
+  </section>
+  <nav aria-label="화면 메뉴 배치">
+    <a class="overview-link" href="./HMI_01_line_controls_preview.html">전체 현황</a><button disabled>작업 설정</button><button class="selected" aria-current="page">현재 공정</button><button disabled>검사·수량</button><button disabled>수동조작</button><button disabled>알람</button>
+  </nav>
+</section>
+<div class="demo">
+  <label for="scenario">시안 상태 보기</label>
+  <select id="scenario">
+    <option value="closing">뚜껑 안착 중</option>
+    <option value="inspecting">뚜껑 비전 검사 중</option>
+    <option value="pass">뚜껑 비전 OK · 이송</option>
+    <option value="fail">뚜껑 비전 NG · 보류</option>
+    <option value="bypass">입고 검사 NG · 뚜껑 조립 건너뜀</option>
+    <option value="standalone">단독 운전 · 모의 판정</option>
+    <option value="offline">통신 끊김</option>
+  </select>
+</div>
+<script>
+const steps = ['팩 도착 확인','뚜껑 픽업','뚜껑 안착','뚜껑 비전 검사','다음 공정 이송'];
+const common = {step:2, stage:'뚜껑 안착 중', robot:'R2 작업 중', upstream:['OK','green'],
+  vision:['대기','gray'], position:'앞 스토퍼', gripper:'뚜껑 잡음', exit:'대기',
+  message:'R2가 뚜껑을 안착하는 중입니다. 이후 뚜껑 비전 검사를 진행합니다.'};
+const samples = {
+  closing:common,
+  inspecting:{...common,step:3,stage:'뚜껑 비전 검사 중',robot:'R2 작업 완료',
+    vision:['검사 중','blue'],position:'뒤 스토퍼',gripper:'열림',message:'뒤 스토퍼에서 뚜껑 비전 판정 대기 중입니다.'},
+  pass:{...common,step:4,stage:'다음 공정 이송 중',robot:'R2 작업 완료',
+    vision:['OK','green'],position:'배출 중',gripper:'열림',exit:'이송 중',message:'뚜껑 검사 OK · 전압 검사 공정으로 이송 중입니다.'},
+  fail:{...common,step:3,stage:'뚜껑 검사 NG',robot:'R2 작업 완료',
+    vision:['NG','red'],position:'뒤 스토퍼',gripper:'열림',exit:'보류',alarm:'알람 1건',
+    tone:'red',message:'뚜껑 검사 NG · 팩 상태와 현장 알람을 확인하세요. 이송 보류 표시는 검토용입니다.'},
+  bypass:{...common,step:4,stage:'뚜껑 조립 건너뜀',robot:'R2 대기',upstream:['NG','red'],
+    vision:['건너뜀','gray'],position:'배출 중',gripper:'열림',exit:'통과 중',tone:'amber',
+    message:'입고 비전 NG · 뚜껑 조립 없이 통과 중입니다.'},
+  standalone:{...common,step:3,stage:'단독 운전 확인',robot:'R2 작업 완료',upstream:['—','gray'],
+    vision:['모의 PASS','amber'],position:'뒤 스토퍼',gripper:'열림',tone:'amber',
+    message:'단독 운전 · 실제 뚜껑 비전 판정은 수행하지 않습니다.'},
+  offline:{stage:'PLC 연결 끊김',robot:'R2 상태 미확인',upstream:['미확인','gray'],vision:['미확인','gray'],
+    position:'—',gripper:'—',exit:'—',alarm:'알람 미확인',tone:'red',
+    message:'PLC 통신을 확인하세요. 현재 팩과 검사 상태를 확인할 수 없습니다.'}
+};
+const byId = id => document.getElementById(id);
+function tag(id, label, tone) {
+  const el = byId(id);
+  el.textContent = label;
+  el.className = 'tag ' + tone;
+}
+function render(key) {
+  const sample = samples[key];
+  const offline = key === 'offline';
+  const standalone = key === 'standalone';
+  tag('mode', offline ? '미확인' : standalone ? '단독 운전' : '자동', offline ? 'gray' : standalone ? 'amber' : 'blue');
+  tag('alarm', sample.alarm ?? '알람 0건', offline ? 'gray' : sample.alarm ? 'red' : 'gray');
+  tag('upstream', ...sample.upstream);
+  tag('vision', ...sample.vision);
+  const [judgment, judgmentTone] = sample.vision;
+  byId('vision-judgment').textContent = judgment;
+  byId('vision-judgment').className = 'tag judgment ' + judgmentTone;
+  byId('link').textContent = offline ? 'PLC 통신 끊김' : 'PLC 통신 정상';
+  byId('pack').textContent = offline || standalone ? '—' : 'PK-261215-0042';
+  byId('vision-pack').textContent = byId('pack').textContent;
+  byId('vision-message').textContent = sample.message;
+  for (const field of ['stage','robot','position','gripper','exit','message']) byId(field).textContent = sample[field];
+  byId('message').className = 'message ' + (sample.tone ?? '');
+  byId('steps').replaceChildren(...steps.map((label, index) => {
+    const row = document.createElement('li');
+    let state = '대기';
+    let tone = 'gray';
+    if (offline) state = '미확인';
+    else if (key === 'bypass' && index > 0 && index < 4) state = '건너뜀';
+    else if (index < sample.step) { state = '완료'; tone = 'green'; }
+    else if (index === sample.step) {
+      state = key === 'fail' ? 'NG' : standalone ? '모의' : '진행 중';
+      tone = key === 'fail' ? 'red' : standalone ? 'amber' : 'blue';
+      row.setAttribute('aria-current','step');
+    }
+    row.dataset.tone = tone;
+    row.innerHTML = '<span class="step-no">' + (index + 1) + '</span><span>' +
+      label + '</span><span class="tag ' + tone + '">' + state + '</span>';
+    return row;
+  }));
+}
+byId('scenario').addEventListener('change', event => render(event.target.value));
+render('closing');
+</script>
+<script>
+const visionView = byId('vision-view');
+const video = byId('vision-video');
+const chooser = byId('camera-source');
+const toggle = byId('camera-toggle');
+const cameraNote = byId('camera-note');
+let activeStream;
+let cameraSession = 0;
+
+async function listCameras() {
+  if (!navigator.mediaDevices?.enumerateDevices) return;
+  const selected = chooser.value;
+  const cameras = await navigator.mediaDevices.enumerateDevices();
+  chooser.replaceChildren(new Option('기본 카메라', ''), ...cameras
+    .filter(device => device.kind === 'videoinput' && device.deviceId)
+    .map((device, index) => new Option(device.label || '카메라 ' + (index + 1), device.deviceId)));
+  if (Array.from(chooser.options).some(option => option.value === selected)) chooser.value = selected;
+}
+
+function stopCamera(message = '카메라가 꺼져 있습니다.') {
+  cameraSession += 1;
+  activeStream?.getTracks().forEach(track => track.stop());
+  activeStream = undefined;
+  video.srcObject = null;
+  video.hidden = true;
+  byId('video-placeholder').hidden = false;
+  toggle.textContent = '카메라 켜기';
+  toggle.disabled = false;
+  chooser.disabled = false;
+  cameraNote.textContent = message;
+  tag('camera-status', '영상 대기', 'gray');
+}
+
+async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    cameraNote.textContent = '카메라를 지원하는 브라우저에서 이 파일을 열어 주세요.';
+    return;
+  }
+  const session = ++cameraSession;
+  const deviceId = chooser.value;
+  toggle.disabled = true;
+  chooser.disabled = true;
+  cameraNote.textContent = '카메라 연결 중…';
+  try {
+    const media = await navigator.mediaDevices.getUserMedia({
+      audio:false, video:{width:{ideal:1280},height:{ideal:720},deviceId:deviceId ? {exact:deviceId} : undefined}
+    });
+    if (session !== cameraSession) {
+      media.getTracks().forEach(track => track.stop());
+      return;
+    }
+    activeStream = media;
+    video.srcObject = media;
+    await video.play();
+    if (session !== cameraSession) return;
+    media.getVideoTracks()[0].addEventListener('ended', () => {
+      if (session === cameraSession) stopCamera('카메라 연결이 끊겼습니다.');
+    });
+    video.hidden = false;
+    byId('video-placeholder').hidden = true;
+    toggle.textContent = '카메라 끄기';
+    toggle.disabled = false;
+    cameraNote.textContent = 'PC 카메라 영상 수신 중';
+    tag('camera-status', '영상 수신 중', 'green');
+    listCameras().catch(() => {});
+  } catch (error) {
+    if (session !== cameraSession) return;
+    stopCamera(error.name === 'NotAllowedError'
+      ? '브라우저에서 카메라 권한을 허용해 주세요.'
+      : '카메라를 열 수 없습니다. 연결 상태와 다른 프로그램의 사용 여부를 확인해 주세요.');
+  }
+}
+
+toggle.addEventListener('click', () => activeStream ? stopCamera() : startCamera());
+byId('view-switch').addEventListener('click', () => {
+  const opening = visionView.hidden;
+  visionView.hidden = !opening;
+  byId('vision-status').hidden = !opening;
+  byId('process-view').hidden = opening;
+  byId('process-status').hidden = opening;
+  byId('view-title').textContent = opening ? 'R2 비전2 · 뚜껑 검사' : 'R2 뚜껑 조립 · 검사';
+  byId('view-switch').textContent = opening ? '작업 화면' : '비전2 화면';
+  if (opening) listCameras().catch(() => {});
+  else stopCamera();
+});
+window.addEventListener('pagehide', () => stopCamera());
+</script>
+</html>

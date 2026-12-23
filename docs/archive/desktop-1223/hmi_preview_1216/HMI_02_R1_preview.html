@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HMI 02 · R1 셀 삽입</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#dde5ee; color:#182c41; font:16px "Malgun Gothic",sans-serif }
+#screen { width:1024px; height:768px; margin:auto; background:#eaf0f6; display:grid; grid-template-rows:70px 48px 1fr 70px }
+header { display:flex; align-items:center; gap:22px; background:#152b45; color:white; padding:0 24px; border-left:8px solid #4e9bff }
+h1,h2,p { margin:0 }
+h1 { font-size:29px }
+.station { font-size:18px; font-weight:bold; color:#bad5f3; padding-right:21px; border-right:1px solid #5a728c }
+header small { margin-left:auto; color:#d2dfed; font-size:15px }
+.view-switch { margin-left:auto; padding:0 15px; color:white; background:#26588e; border-color:#83a8d1 }
+[hidden] { display:none !important }
+#camera-view { display:grid; grid-template-columns:1.65fr 1fr; gap:14px; padding:17px 24px 13px; min-height:0 }
+.video-panel,.result-panel { overflow:hidden }
+.video-panel { display:flex; flex-direction:column }
+.video-area { flex:1; min-height:0; background:#0e1b2b; color:#dbe9f8; display:grid; place-items:center; position:relative }
+.video-area video { width:100%; height:100%; object-fit:contain; position:absolute; inset:0 }
+.video-area p { padding:16px; text-align:center }
+.camera-controls { display:flex; gap:8px; padding:10px }
+.camera-controls select { flex:1; min-width:0 }
+.camera-controls button { padding:0 12px }
+.camera-tabs { display:flex; gap:8px; padding:9px 10px }
+.camera-tabs button { flex:1 }
+.camera-tabs [aria-pressed="true"] { background:#235b9d; color:white; border-color:#235b9d }
+.inspection-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.inspection-grid div { border:1px solid #c7d4e0; padding:8px; display:flex; align-items:center; justify-content:space-between; gap:3px }
+.inspection-result { width:max-content; font-size:28px }
+.camera-note { padding:0 10px 10px; color:#435a72; font-size:15px }
+.result-panel .scan-body { gap:13px }
+#live-qr { overflow-wrap:anywhere; font-size:25px }
+#qr-fields { margin:0; display:grid; grid-template-columns:auto 1fr; gap:8px 12px }
+#qr-fields dd { margin:0; overflow-wrap:anywhere; font-weight:bold }
+.status { display:flex; align-items:center; gap:20px; padding:0 24px; background:white; border-bottom:1px solid #b8c6d6; font-weight:bold }
+.status .alarm { margin-left:auto }
+.tag { padding:4px 9px; border-radius:4px; display:inline-block; font-weight:bold }
+.blue { background:#dceaff; color:#184c96 }
+.green { background:#dff2e6; color:#176039 }
+.red { background:#fce1e1; color:#a22020 }
+.gray { background:#e7edf3; color:#4b5c70 }
+main { padding:17px 24px 13px; display:grid; grid-template-rows:109px 298px 1fr; gap:13px; min-height:0 }
+.panel { background:white; border:1px solid #b9c8d9; border-radius:5px; min-width:0 }
+.summary { display:grid; grid-template-columns:1fr 290px; align-items:center; padding:12px 18px }
+.label { color:#435a72; font-weight:bold; font-size:16px }
+.mono { font-family:Consolas,monospace; font-variant-numeric:tabular-nums }
+#pack { font-size:34px; display:block; margin-top:5px }
+.progress { border-left:1px solid #d5dfe9; padding-left:18px }
+.progress-line { display:flex; align-items:center; justify-content:space-between }
+.progress strong { font-size:32px; line-height:1 }
+.segments { display:flex; gap:5px; margin-top:10px }
+.segments i { flex:1; height:10px; background:#d7e0e9; border-radius:2px }
+.segments i.filled { background:#278255 }
+.columns { display:grid; grid-template-columns:326px 1fr; gap:13px }
+h2 { font-size:19px; padding:11px 14px; border-bottom:1px solid #d2dee9; background:#f6f9fc; border-radius:5px 5px 0 0 }
+.scan-body { padding:14px; display:grid; gap:10px }
+#qr { font-size:26px; font-weight:bold; overflow-wrap:anywhere }
+.scan-meta { margin-top:2px; color:#465b71; line-height:1.65 }
+.scan-meta b { color:#182c41 }
+.slots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; padding:10px }
+.slot { min-height:109px; padding:10px 11px; background:#f7f9fc; border:1px solid #c7d4e0; border-left:5px solid #aebdcc; border-radius:4px }
+.slot[data-state="done"] { border-left-color:#278255 }
+.slot[data-state="active"] { border-color:#4682cf; background:#eef5ff }
+.slot[data-state="hold"] { border-color:#bc3939; background:#fff4f4 }
+.slot div { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.slot div b { font-size:21px }
+.slot code { display:block; margin-top:8px; font: bold 20px Consolas,monospace; overflow-wrap:anywhere }
+.operation { display:flex; flex-direction:column; justify-content:space-between; min-height:0 }
+.message { padding:9px 12px; background:#dceaff; color:#1b4a83; border-left:5px solid #377ac5; line-height:24px; font-weight:bold }
+.message.fault { background:#fce1e1; color:#902424; border-color:#b73535 }
+.actions { display:grid; grid-template-columns:repeat(3,1fr); gap:10px }
+button { font:inherit; font-weight:bold; min-height:45px; color:#1b3550; border:1px solid #9aafc4; border-radius:4px; background:white }
+.actions button { font-size:18px }
+.actions .stop { color:#952828; border-color:#bb6464 }
+button:disabled { opacity:.55 }
+nav { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; padding:9px 24px; background:#dce5ef; border-top:1px solid #b9c8d9 }
+nav button { font-size:17px }
+nav .selected { background:#235b9d; color:white; border-color:#235b9d }
+.preview { width:1024px; margin:12px auto; padding:10px 24px; display:flex; gap:12px; align-items:center; background:white }
+select { font:inherit; padding:5px }
+nav .overview-link{display:grid;place-items:center;flex:1;min-height:45px;border:1px solid #9aafc4;border-radius:4px;background:#fff;color:#1b3550;font-weight:bold;text-decoration:none}
+nav .overview-link:hover,nav .overview-link:focus-visible{background:#dceaff}
+</style>
+<section id="screen" aria-label="HMI 02 R1 작화 시안">
+  <header><span class="station">HMI 02</span><h1 id="screen-title">R1 셀 스캔 · 삽입</h1><small id="screen-mode">시안 · 모의 데이터</small><button id="view-switch" class="view-switch" type="button">비전 화면</button></header>
+  <div class="status" id="operation-status"><span class="tag blue">자동</span><span id="robot"></span><span>PLC 통신 정상</span><span class="alarm" id="alarm"></span></div>
+  <div class="status" id="camera-status" hidden><span>R1 카메라</span><span id="camera-purpose">최근 판독 QR 확인</span></div>
+  <main id="insertion-view">
+    <section class="panel summary" aria-label="현재 팩">
+      <div><p class="label">현재 팩 ID</p><strong id="pack" class="mono">PK-261215-0042</strong></div>
+      <div class="progress"><div class="progress-line"><span class="label">삽입 완료</span><strong id="count" class="mono"></strong></div><div id="segments" class="segments" aria-hidden="true"></div></div>
+    </section>
+    <div class="columns">
+      <section class="panel">
+        <h2>최근 스캔</h2>
+        <div class="scan-body">
+          <div><span id="scan-status" class="tag"></span></div>
+          <p class="label">셀 QR 코드</p>
+          <p id="qr" class="mono"></p>
+          <div class="scan-meta">대상 슬롯 <b id="target"></b><br>스캔 시각 <b id="scan-time" class="mono"></b></div>
+        </div>
+      </section>
+      <section class="panel"><h2>팩 내부 · 슬롯별 셀 코드</h2><div id="slots" class="slots"></div></section>
+    </div>
+    <section class="operation" aria-label="운전 상태 및 조작">
+      <p class="message" id="message" aria-live="polite"></p>
+      <div class="actions"><button disabled>QR 재스캔</button><button disabled>삽입 재시도</button><button disabled class="stop">R1 정지</button></div>
+    </section>
+  </main>
+  <section id="camera-view" hidden aria-label="R1 실시간 카메라 및 판독">
+    <section class="panel video-panel">
+      <h2 id="video-title">픽앤플레이스 QR · 실시간 영상</h2>
+      <div class="camera-tabs" aria-label="R1 비전 선택">
+        <button id="qr-camera-tab" type="button" aria-pressed="true">픽앤플레이스 QR</button>
+        <button id="inspect-camera-tab" type="button" aria-pressed="false">비전1 · 4구 검사</button>
+      </div>
+      <div class="video-area">
+        <p id="camera-placeholder">카메라를 선택하고 켜기를 누르세요.</p>
+        <video id="camera-live" autoplay muted playsinline hidden></video>
+      </div>
+      <div class="camera-controls">
+        <select id="camera-device" aria-label="카메라 선택"><option value="">기본 카메라</option></select>
+        <button id="camera-toggle" type="button">카메라 켜기</button>
+      </div>
+      <p id="camera-note" class="camera-note" role="status">PC에 연결되어 브라우저에서 인식되는 카메라를 사용합니다.</p>
+    </section>
+    <section id="qr-result-panel" class="panel result-panel">
+      <h2>최근 판독 셀</h2>
+      <div class="scan-body">
+        <div><span id="live-status" class="tag gray">판독 대기</span></div>
+        <p class="label">셀 QR 코드</p>
+        <strong id="live-qr" class="mono">—</strong>
+        <dl id="qr-fields"></dl>
+        <p class="scan-meta">판독 시각 <b id="live-time" class="mono">—</b></p>
+        <p class="scan-meta">셀 정보는 QR에 포함된 항목만 표시합니다.</p>
+      </div>
+    </section>
+    <section id="inspection-panel" class="panel result-panel" hidden>
+      <h2>비전1 · 4구 삽입 검사</h2>
+      <div class="scan-body">
+        <p class="label">현재 팩 ID</p>
+        <strong id="inspect-pack" class="mono"></strong>
+        <div><strong id="inspect-result" class="tag inspection-result" aria-live="polite"></strong></div>
+        <p class="label">슬롯별 검사 결과</p>
+        <div id="inspect-slots" class="inspection-grid"></div>
+        <p id="inspect-message" class="scan-meta"></p>
+        <p class="scan-meta">검사 판정은 모의 데이터입니다.</p>
+      </div>
+    </section>
+  </section>
+  <nav aria-label="기존 화면 메뉴 배치">
+    <a class="overview-link" href="./HMI_01_line_controls_preview.html">전체 현황</a><button disabled>작업 설정</button><button class="selected" aria-current="page">현재 공정</button><button disabled>검사·수량</button><button disabled>수동조작</button><button disabled>알람</button>
+  </nav>
+</section>
+<div class="preview">
+  <label for="scenario">시안 상태 보기</label>
+  <select id="scenario"><option value="running">삽입 중 · 2/4</option><option value="fault">QR 판독 실패 · 2/4</option><option value="complete">삽입 완료 · 비전1 검사 대기</option><option value="inspectOK">비전1 · 4구 검사 OK</option><option value="inspectNG">비전1 · C 슬롯 검사 NG</option></select>
+</div>
+<script>
+const readings = ['CELL-26A-0184', 'CELL-26A-0185', 'CELL-26A-0186', 'CELL-26A-0187'];
+const scenarios = {
+  running: {
+    slots:['done','done','active','waiting'], target:'C', qr:readings[2], time:'14:32:08',
+    scan:'판독 완료', robot:'R1 삽입 중', alarm:'알람 없음',
+    message:'C 슬롯 삽입 중 · 로봇의 삽입 완료 신호 대기'
+  },
+  fault: {
+    slots:['done','done','hold','waiting'], target:'C', qr:'—', time:'14:32:08',
+    scan:'판독 실패', robot:'R1 보류', alarm:'QR 판독 오류',
+    message:'C 슬롯 보류 · 셀 QR과 카메라 상태를 확인한 뒤 재스캔'
+  },
+  complete: {
+    slots:['done','done','done','done'], target:'D', qr:readings[3], time:'14:32:13',
+    scan:'판독 완료', robot:'R1 삽입 완료', alarm:'알람 없음',
+    message:'4개 슬롯 삽입 완료 · 다음 공정 이송 대기'
+  }
+};
+const stateLabels = {
+  done:['삽입 완료','green'], active:['삽입 중','blue'],
+  waiting:['대기','gray'], hold:['판독 실패','red']
+};
+const byId = (id) => document.getElementById(id);
+function render(key) {
+  const sample = scenarios[key] ?? scenarios.complete;
+  const fault = key === 'fault';
+  const completeCount = sample.slots.filter(state => state === 'done').length;
+  byId('count').textContent = completeCount + ' / 4';
+  byId('segments').replaceChildren(...sample.slots.map(state => {
+    const segment = document.createElement('i');
+    segment.classList.toggle('filled', state === 'done');
+    return segment;
+  }));
+  byId('slots').replaceChildren(...sample.slots.map((state, index) => {
+    const slot = document.createElement('article');
+    slot.className = 'slot';
+    slot.dataset.state = state;
+    const [label, tone] = stateLabels[state];
+    const code = state === 'done' || state === 'active' ? readings[index] : '—';
+    slot.innerHTML = '<div><b>' + 'ABCD'[index] + '</b><span class="tag ' + tone +
+      '">' + label + '</span></div><code>' + code + '</code>';
+    return slot;
+  }));
+  byId('robot').textContent = sample.robot;
+  byId('alarm').textContent = sample.alarm;
+  byId('alarm').className = 'alarm tag ' + (fault ? 'red' : 'gray');
+  byId('scan-status').textContent = sample.scan;
+  byId('scan-status').className = 'tag ' + (fault ? 'red' : 'green');
+  byId('qr').textContent = sample.qr;
+  byId('target').textContent = sample.target;
+  byId('scan-time').textContent = sample.time;
+  byId('message').textContent = sample.message;
+  byId('message').classList.toggle('fault', fault);
+  renderInspection(key);
+}
+function renderInspection(key) {
+  const ok = key === 'inspectOK';
+  const ng = key === 'inspectNG';
+  byId('inspect-pack').textContent = byId('pack').textContent;
+  byId('inspect-result').textContent = ok ? 'OK' : ng ? 'NG' : '검사 대기';
+  byId('inspect-result').className = 'tag inspection-result ' + (ok ? 'green' : ng ? 'red' : 'gray');
+  byId('inspect-slots').replaceChildren(...Array.from('ABCD', slot => {
+    const row = document.createElement('div');
+    const name = document.createElement('b');
+    const result = document.createElement('span');
+    const failed = ng && slot === 'C';
+    name.textContent = slot;
+    result.textContent = failed ? 'NG' : ok || ng ? 'OK' : '대기';
+    result.className = 'tag ' + (failed ? 'red' : ok || ng ? 'green' : 'gray');
+    row.append(name, result);
+    return row;
+  }));
+  const message = ok ? '4구 검사 완료 · 모두 OK' :
+    ng ? 'C 슬롯 안착 NG · 해당 위치 확인' :
+    key === 'complete' ? '4구 삽입 완료 · 비전1 결과 대기' : '4구 삽입 완료 후 비전1 검사';
+  byId('inspect-message').textContent = message;
+  if (ok || ng) byId('message').textContent = message;
+  if (ng) byId('message').classList.add('fault');
+}
+byId('scenario').addEventListener('change', event => render(event.target.value));
+render('running');
+</script>
+<script>
+const cameraView = byId('camera-view');
+const video = byId('camera-live');
+const device = byId('camera-device');
+const note = byId('camera-note');
+const toggle = byId('camera-toggle');
+const canvas = document.createElement('canvas');
+const context = canvas.getContext('2d', { willReadFrequently:true });
+let stream;
+let scanTimer;
+let cameraSession = 0;
+let lastResult;
+let decoderPromise;
+let cameraMode = 'qr';
+const cameraChoices = {qr:'', inspection:''};
+
+async function updateCameras() {
+  if (!navigator.mediaDevices?.enumerateDevices) return;
+  const selected = device.value;
+  const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(item => item.kind === 'videoinput');
+  device.replaceChildren(new Option('기본 카메라', ''), ...cameras
+    .filter(item => item.deviceId)
+    .map((item, index) => new Option(item.label || '카메라 ' + (index + 1), item.deviceId)));
+  if (Array.from(device.options).some(option => option.value === selected)) device.value = selected;
+}
+
+async function createDecoder() {
+  if (window.BarcodeDetector) {
+    const formats = await BarcodeDetector.getSupportedFormats().catch(() => []);
+    if (formats.includes('qr_code')) {
+      const detector = new BarcodeDetector({ formats:['qr_code'] });
+      return async () => (await detector.detect(video))[0]?.rawValue;
+    }
+  }
+  const script = document.createElement('script');
+  script.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+  await new Promise((resolve, reject) => {
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('QR 모듈을 불러오지 못했습니다. 인터넷 연결 후 카메라를 다시 켜세요.'));
+    document.head.append(script);
+  });
+  return () => {
+    const scale = Math.min(1, 960 / video.videoWidth);
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+    return window.jsQR(frame.data, frame.width, frame.height)?.data;
+  };
+}
+
+function showReading(raw) {
+  if (!raw || raw === lastResult) return;
+  lastResult = raw;
+  byId('live-qr').textContent = raw;
+  byId('live-time').textContent = new Date().toLocaleTimeString('ko-KR', { hour12:false });
+  byId('live-status').textContent = '판독 완료';
+  byId('live-status').className = 'tag green';
+  let payload;
+  try { payload = JSON.parse(raw); } catch { return; }
+  const labels = {cell_id:'셀 ID', model:'모델', lot:'LOT', serial:'시리얼', grade:'등급'};
+  for (const [key, label] of Object.entries(labels)) {
+    const value = payload?.[key];
+    if (typeof value !== 'string' && typeof value !== 'number') continue;
+    const term = document.createElement('dt');
+    const detail = document.createElement('dd');
+    term.textContent = label;
+    detail.textContent = value;
+    byId('qr-fields').append(term, detail);
+  }
+}
+
+async function scanFrame(session, decode) {
+  if (session !== cameraSession || !stream) return;
+  try {
+    if (video.readyState >= 2) {
+      const reading = await decode();
+      if (session !== cameraSession) return;
+      if (reading && reading !== lastResult) byId('qr-fields').replaceChildren();
+      showReading(reading);
+    }
+  } catch {
+    note.textContent = 'QR 판독 중 오류가 발생했습니다. 카메라를 다시 켜세요.';
+    return;
+  }
+  scanTimer = setTimeout(() => scanFrame(session, decode), 180);
+}
+
+function stopCamera() {
+  cameraSession += 1;
+  clearTimeout(scanTimer);
+  stream?.getTracks().forEach(track => track.stop());
+  stream = undefined;
+  video.srcObject = null;
+  video.hidden = true;
+  byId('camera-placeholder').hidden = false;
+  toggle.textContent = '카메라 켜기';
+  toggle.disabled = false;
+  device.disabled = false;
+  note.textContent = '카메라가 꺼져 있습니다.';
+}
+
+async function startCamera() {
+  const session = ++cameraSession;
+  toggle.disabled = true;
+  device.disabled = true;
+  note.textContent = '카메라 연결 중…';
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('카메라를 지원하는 브라우저에서 이 파일을 열어 주세요.');
+    const selectedCamera = device.value ? { deviceId:{ exact:device.value } } : {};
+    const media = await navigator.mediaDevices.getUserMedia({
+      audio:false, video:{ width:{ ideal:1280 }, height:{ ideal:720 }, ...selectedCamera }
+    });
+    if (session !== cameraSession) {
+      media.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = media;
+    video.srcObject = media;
+    await video.play();
+    if (session !== cameraSession) return;
+  } catch (error) {
+    if (session !== cameraSession) return;
+    stopCamera();
+    note.textContent = error.name === 'NotAllowedError'
+      ? '브라우저의 카메라 권한을 허용해 주세요.'
+      : (error.name === 'Error' ? error.message : '카메라 연결에 실패했습니다. 연결 상태와 다른 프로그램의 사용 여부를 확인해 주세요.');
+    return;
+  }
+  video.hidden = false;
+  byId('camera-placeholder').hidden = true;
+  toggle.textContent = '카메라 끄기';
+  toggle.disabled = false;
+  updateCameras().catch(() => {});
+  if (cameraMode === 'inspection') {
+    note.textContent = '영상 연결됨 · 4구 검사 결과는 하단에서 모의 상태를 선택하세요.';
+    return;
+  }
+  note.textContent = '영상 연결됨 · QR 판독 준비 중';
+  try {
+    decoderPromise ??= createDecoder().catch(error => {
+      decoderPromise = undefined;
+      throw error;
+    });
+    const decode = await decoderPromise;
+    if (session !== cameraSession) return;
+    note.textContent = '영상 연결됨 · 셀 QR을 카메라 중앙에 보여 주세요.';
+    scanFrame(session, decode);
+  } catch (error) {
+    if (session === cameraSession) note.textContent = error.message;
+  }
+}
+
+toggle.addEventListener('click', () => stream ? stopCamera() : startCamera());
+device.addEventListener('change', () => { cameraChoices[cameraMode] = device.value; });
+function selectCameraMode(mode) {
+  if (cameraMode === mode) return;
+  stopCamera();
+  cameraMode = mode;
+  device.value = cameraChoices[mode];
+  const inspection = mode === 'inspection';
+  byId('qr-camera-tab').setAttribute('aria-pressed', String(!inspection));
+  byId('inspect-camera-tab').setAttribute('aria-pressed', String(inspection));
+  byId('qr-result-panel').hidden = inspection;
+  byId('inspection-panel').hidden = !inspection;
+  byId('video-title').textContent = inspection ? '비전1 4구 검사 · 실시간 영상' : '픽앤플레이스 QR · 실시간 영상';
+  byId('camera-purpose').textContent = inspection ? '삽입 후 슬롯별 상태 확인' : '최근 판독 QR 확인';
+}
+byId('qr-camera-tab').addEventListener('click', () => selectCameraMode('qr'));
+byId('inspect-camera-tab').addEventListener('click', () => selectCameraMode('inspection'));
+byId('view-switch').addEventListener('click', () => {
+  const opening = cameraView.hidden;
+  cameraView.hidden = !opening;
+  byId('insertion-view').hidden = opening;
+  byId('operation-status').hidden = opening;
+  byId('camera-status').hidden = !opening;
+  byId('screen-title').textContent = opening ? 'R1 카메라 · 검사' : 'R1 셀 스캔 · 삽입';
+  byId('screen-mode').textContent = opening ? '카메라 미리보기' : '시안 · 모의 데이터';
+  byId('view-switch').textContent = opening ? '삽입 화면' : '비전 화면';
+  if (opening) updateCameras().catch(() => {});
+  else stopCamera();
+});
+window.addEventListener('pagehide', stopCamera);
+</script>
+</html>
