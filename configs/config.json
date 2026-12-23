@@ -53,7 +53,7 @@
   },
   "cameras": {
     "v1": {
-      "index": 3,
+      "index": 0,
       "backend": "msmf",
       "device_path": "\\\\?\\usb#vid_8086&pid_0b07&mi_03#6&d94720d&1&0003#{e5323777-f976-4f5b-9b55-b94699c46e44}\\global",
       "width": 1280,
@@ -68,7 +68,14 @@
   "v1": {
     "model_path": "models/v1_cell_polarity_best.pt",
     "conf_thresh": 0.85,
-    "expected_cw_6": ["neg", "pos", "neg", "pos", "neg", "pos"],
+    "expected_cw_6": [
+      "neg",
+      "pos",
+      "neg",
+      "pos",
+      "neg",
+      "pos"
+    ],
     "expected_cw": [
       "neg",
       "pos",
