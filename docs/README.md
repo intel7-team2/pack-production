@@ -35,6 +35,7 @@ docs/
 ```
 
 - [CellPacktory 발표 자료](presentation/README.md) — 발표 초안, 스토리보드, 시연 촬영 계획
+- [프로젝트 계획서 · 결과보고서](report/) — 한글(.hwp) 파일, 결과보고서는 12/23 최종본
 
 ## 규칙
 
