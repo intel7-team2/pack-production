@@ -20,5 +20,5 @@ def ik(x, y, z, q0, w=None):
     print([round(v, 1) for v in (x, y, z)], "err", round(best[0], 4), best[1].round(1)); return [round(float(v), 2) for v in best[1]]
 
 H = [0, 0, -90, 0, -90, 0]
-json.dump({"r1": ik(322, 468, 575, H, 97), "r2": ik(223.9, -302.4, 213.4 + 110, H, 180), "r3": ik(242.2, -599.1, 65.9 + 210 + 60, [-51, -42, -69, 0, -70, -51])},
+json.dump({"r1": ik(322, 468, 505, H, 97), "r2": ik(203.9, -302.4, 465, H, 180), "r3": ik(242.2, -599.1, 65.9 + 210 + 130, [-51, -42, -69, 0, -70, -51])},
           open(HERE / "poses.json", "w"))

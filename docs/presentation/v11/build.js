@@ -9,7 +9,7 @@ const brand = f => b64(path.join(__dirname, '../../brand', f), 'image/svg+xml');
 const P = json(pick('pack.json')), C = P.cells, TEAM = json(pick('team.json')), parts = require('./parts.js'), map = require('./map.js');
 const todo = t => `<span class="ph">${t}</span>`;
 // 같은 이름의 mp4 → jpg → 빈 틀 순서. 시뮬레이션 화면에는 딱지, 실물을 local/media에 넣으면 사라진다
-const SIM = ['data', 'hmi_lid', 'hmi_ok', 'hmi_alarm'];
+const SIM = ['hmi_lid', 'hmi_ok', 'hmi_alarm'];
 const ft = (name, x, y, w, h, cap, need) => {
   const has = e => fs.existsSync(pick(`media/${name}.${e}`)), v = has('mp4'), bx = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
   if (!v && !has('jpg')) return need ? `<div class="ft none" style="${bx}"><div>${need}</div></div>` : '';

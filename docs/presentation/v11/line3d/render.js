@@ -9,5 +9,5 @@ const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURICom
   const s = (method, params = {}) => new Promise(r => { P[++id] = r; ws.send(JSON.stringify({ id, method, params })); }), ev = async e => (await s('Runtime.evaluate', { expression: e, returnByValue: true })).result.value;
   await s('Runtime.enable'); for (let i = 0; i < 90 && await ev('document.title') !== 'ready'; i++) await w(1000);
   const o = await ev('JSON.stringify(window.OUT||null)'); if (o && o !== 'null') { fs.writeFileSync(path.join(__dirname, '../media/line.json'), o); console.log('line.json', Math.round(o.length / 1024) + ' KB', Object.keys(JSON.parse(o).img).join(' ')); } else console.log('그리지 못함');
-  await s('Browser.close'); c.kill(); srv.close(); process.exit();
+  await Promise.race([s('Browser.close'), w(1500)]); c.kill(); srv.close(); process.exit();
 });
